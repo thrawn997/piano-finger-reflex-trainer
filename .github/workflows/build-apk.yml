@@ -40,4 +40,4 @@ jobs:
           path: PianoFingerReflexTrainer-v1.0.2.apk
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create v1.0.2 PianoFingerReflexTrainer-v1.0.2.apk --title "Piano Finger Reflex Trainer v1.0.2 (Persistent Signing Key)" --notes "Signed with a persistent keystore so all future releases update in place without uninstalling. Tap PianoFingerReflexTrainer-v1.0.2.apk below to install." || gh release upload v1.0.2 PianoFingerReflexTrainer-v1.0.2.apk --clobbercontents: write
+        run: gh release create v1.0.2 PianoFingerReflexTrainer-v1.0.2.apk --title "Piano Finger Reflex Trainer v1.0.2 (Persistent Signing Key)" --notes "Signed with a persistent keystore so all future releases update in place without uninstalling. Tap PianoFingerReflexTrainer-v1.0.2.apk below to install." || gh release upload v1.0.2 PianoFingerReflexTrainer-v1.0.2.apk --clobber
