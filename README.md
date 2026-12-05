@@ -8,6 +8,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - **Letters only** mode: shows a letter (A to G); play that key on any octave.
 - **Finger + key** mode: shows a hand, a finger number and a key.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
+- **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
+  so notes start at once and ring out to silence.
 - **Rounds**: practice runs in rounds (20 keys by default) that end with a summary comparing you
   with your last round and your 7-day average.
 - **Feedback against yourself**: each press is compared with your usual time for that key, with a

@@ -70,6 +70,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Settings (persisted)
   private boolean lettersOnly, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  private final SynthEngine audio = new SynthEngine();
   private int handFilter;
   /** Keys per round; 0 means practise until Stop. */
   private int roundLength;
@@ -526,8 +527,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** @param keyIndex on-screen key that was tapped, or -1 for a hardware keyboard or the "I played it" button. */
   private void onInput(String note, int keyIndex, boolean synth) {
     int semi = SEMI[idxOf(note)];
+    // The right-hand half of the on-screen keyboard sounds an octave higher, like the real thing.
+    int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
     if (!running) {
-      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
+      if (synth && soundOn) audio.note(pitch);
       piano.flash(note, keyIndex, true);
       if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
       return;
@@ -535,6 +538,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (awaiting) return;
     int el = (int) Math.max(80L, SystemClock.elapsedRealtime() - startMs);
     boolean ok = note.equals(curNote);
+    // Sound first: everything below (stats, saving, redrawing) would otherwise delay it.
+    if (soundOn) {
+      if (!ok) audio.miss(48 + semi);
+      else if (synth) audio.note(pitch);
+    }
     piano.flash(note, keyIndex, ok);
 
     // Where this key stood before the press, so the feedback can say how the press compares.
@@ -549,7 +557,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     buzz(ok);
 
     if (!ok) {
-      if (soundOn) TrainerAudioStore.playTone(48 + semi, true);
       roundMisses++; roundKeyMiss[key]++;
       say(lettersOnly
           ? getString(R.string.feedback_wrong_letters, note, curNote)
@@ -559,7 +566,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       return;
     }
 
-    if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
     awaiting = true;
     roundDone++; roundSum += el; roundKeySum[key] += el; roundKeyCount[key]++;
     tvTimer.setText(Ui.seconds(el));
@@ -937,7 +943,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     shapeGroup(practice);
 
     LinearLayout feedback = findViewById(R.id.groupFeedback);
-    addSwitch(inf, feedback, R.string.pref_sound, R.string.pref_sound_summary, soundOn, on -> { soundOn = on; save("soundOn", on); });
+    addSwitch(inf, feedback, R.string.pref_sound, R.string.pref_sound_summary, soundOn, on -> {
+      soundOn = on; save("soundOn", on);
+      if (on) audio.start(this); else audio.stop();
+    });
     addSwitch(inf, feedback, R.string.pref_voice, R.string.pref_voice_summary, voiceOn, on -> {
       voiceOn = on; save("voiceOn", on);
       if (on) { ensureTts(); speak(); }
@@ -1057,8 +1066,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
   }
 
+  @Override protected void onStart() {
+    super.onStart();
+    // Open the audio stream before the first key press, so even that one sounds without delay.
+    if (soundOn) audio.start(this);
+  }
+
   @Override protected void onStop() {
     if (running) stop();
+    audio.stop();
     super.onStop();
   }
 

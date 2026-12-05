@@ -114,8 +114,8 @@ public class PianoView extends View {
 
   @Override public boolean performClick() {
     super.performClick();
-    // An accessibility click has no position, so it plays middle C.
-    if (lastTouched < 0) lastTouched = 7;
+    // An accessibility click has no position, so it plays middle C (the first key).
+    if (lastTouched < 0) lastTouched = 0;
     if (listener != null) listener.onWhiteKey(WHITE[lastTouched % 7]);
     return true;
   }

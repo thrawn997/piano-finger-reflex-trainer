@@ -1,9 +1,6 @@
 package com.pianoreflex.trainer;
 
 import android.content.SharedPreferences;
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
-import android.media.AudioTrack;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,27 +44,5 @@ public class TrainerAudioStore {
     long s = 0; int c = 0;
     for (Rep r : history) if (r.correct && r.finger == f) { s += r.ms; c++; }
     return c == 0 ? 0 : (int) (s / c);
-  }
-
-  public static void playTone(int midiNote, boolean isErr) {
-    new Thread(() -> {
-      try {
-        int sr = 22050, durMs = isErr ? 240 : 520, samples = sr * durMs / 1000;
-        short[] pcm = new short[samples];
-        double freq = 440.0 * Math.pow(2.0, (midiNote - 69) / 12.0);
-        for (int i = 0; i < samples; i++) {
-          double t = i / (double) sr, env = Math.exp(-t * (isErr ? 9.0 : 4.2));
-          double w = isErr ? Math.signum(Math.sin(2 * Math.PI * freq * t)) * 0.25
-              : (Math.sin(2 * Math.PI * freq * t) * 0.65 + Math.sin(4 * Math.PI * freq * t) * 0.2);
-          pcm[i] = (short) (w * env * 14000);
-        }
-        AudioTrack at = new AudioTrack.Builder()
-            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(pcm.length * 2).setTransferMode(AudioTrack.MODE_STATIC).build();
-        at.write(pcm, 0, pcm.length); at.play();
-        Thread.sleep(durMs + 40L); at.release();
-      } catch (Exception ignored) {}
-    }).start();
   }
 }

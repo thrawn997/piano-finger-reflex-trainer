@@ -8,8 +8,8 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 6
-    versionName "2.1.0"
+    versionCode 7
+    versionName "2.1.1"
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
