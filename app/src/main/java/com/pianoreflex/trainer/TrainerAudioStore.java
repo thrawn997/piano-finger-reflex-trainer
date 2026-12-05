@@ -9,33 +9,28 @@ import java.util.List;
 
 public class TrainerAudioStore {
   public static class Rep {
+    public final long ts;
     public final boolean rightHand, correct;
-    public final int finger, ms;
+    /** 1-5, or 0 for a Letters Only rep where no finger was prompted. */
+    public final int finger;
+    public final int ms;
     public final String note;
-    public Rep(boolean rh, int f, String n, int ms, boolean ok) {
-      rightHand = rh; finger = f; note = n; this.ms = ms; correct = ok;
+    public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
+      this.ts = ts; rightHand = rh; finger = f; note = n; this.ms = ms; correct = ok;
     }
   }
 
-  public static void save(SharedPreferences prefs, List<Rep> history) {
-    StringBuilder sb = new StringBuilder();
-    for (int i = Math.max(0, history.size() - 150); i < history.size(); i++) {
-      Rep r = history.get(i);
-      if (sb.length() > 0) sb.append(';');
-      sb.append(r.rightHand ? 'R' : 'L').append(',').append(r.finger).append(',')
-        .append(r.note).append(',').append(r.ms).append(',').append(r.correct ? '1' : '0');
-    }
-    prefs.edit().putString("reps", sb.toString()).apply();
-  }
-
-  public static List<Rep> load(SharedPreferences prefs) {
+  /** Reads the pre-1.1 history (last 150 reps, no timestamps) so it can be moved into the history file. */
+  public static List<Rep> loadLegacy(SharedPreferences prefs) {
     List<Rep> list = new ArrayList<>();
     String raw = prefs.getString("reps", "");
     if (raw == null || raw.isEmpty()) return list;
-    for (String item : raw.split(";")) {
-      String[] p = item.split(",");
+    String[] items = raw.split(";");
+    long base = System.currentTimeMillis() - items.length * 1000L;
+    for (int i = 0; i < items.length; i++) {
+      String[] p = items[i].split(",");
       if (p.length == 5) {
-        try { list.add(new Rep("R".equals(p[0]), Integer.parseInt(p[1]), p[2], Integer.parseInt(p[3]), "1".equals(p[4]))); }
+        try { list.add(new Rep(base + i * 1000L, "R".equals(p[0]), Integer.parseInt(p[1]), p[2], Integer.parseInt(p[3]), "1".equals(p[4]))); }
         catch (Exception ignored) {}
       }
     }

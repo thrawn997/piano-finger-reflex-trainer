@@ -1,7 +1,10 @@
 package com.pianoreflex.trainer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -19,7 +22,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -30,13 +38,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private static final String[] SEMI_NAMES = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
   private static final String[] FINGERS = {"", "Thumb", "Pointer (Index)", "Middle", "Ring", "Pinky"};
 
+  private static final int REQ_EXPORT = 41, REQ_IMPORT = 42;
+  /** How many of the latest reps feed the "current form" tiles, so old slow reps stop dragging them down. */
+  private static final int RECENT = 150;
+
   private boolean running = false, awaiting = false, soundOn = true, voiceOn = false, weakSpots = false;
+  private boolean lettersOnly = false;
   private int handFilter = 0, curFinger = 2;
   private boolean curRight = true;
   private String curNote = "F";
   private long startMs = 0L;
 
   private List<Rep> history = new ArrayList<>();
+  private List<Rep> recent = new ArrayList<>();
+  private File historyFile;
   private final Random rng = new Random();
   private final Handler ui = new Handler(Looper.getMainLooper());
   private NativeMidiController midi;
@@ -45,13 +60,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
   private SharedPreferences prefs;
 
   private TextView tvMidi, tvHand, tvTimer, tvFinNum, tvFinName, tvNote, tvToast;
-  private TextView tvLast, tvAvg, tvHunt, tvAcc;
+  private TextView tvLast, tvAvg, tvHunt, tvAcc, tvBreakdown, tvDaysTitle, tvDays;
+  private View fingerCol, arrowLbl, fingerRow;
   private final TextView[] keyCells = new TextView[7];
   private final TextView[] finCells = new TextView[5];
-  private Button btnStart, btnSound, btnVoice, btnLabels, btnWeak, btnHand;
+  private Button btnStart, btnSound, btnVoice, btnLabels, btnWeak, btnHand, btnMode;
   private TrainerViews.HandsView handsView;
   private TrainerViews.PianoView pianoView;
-  private TrainerViews.TrendView trendView;
+  private TrainerViews.TrendView trendView, dayTrendView;
 
   private final Runnable tick = new Runnable() {
     @Override public void run() {
@@ -71,7 +87,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     getWindow().setStatusBarColor(0xFF0F1117);
     getWindow().setNavigationBarColor(0xFF0F1117);
     prefs = getSharedPreferences("piano_reflex_prefs", MODE_PRIVATE);
-    history = TrainerAudioStore.load(prefs);
+    lettersOnly = prefs.getBoolean("lettersOnly", false);
+    historyFile = new File(getFilesDir(), "history.csv");
+    history = StatsStore.load(historyFile);
+    if (prefs.contains("reps")) {
+      StatsStore.merge(history, TrainerAudioStore.loadLegacy(prefs));
+      if (StatsStore.saveAll(historyFile, history)) prefs.edit().remove("reps").apply();
+    }
     tts = new TextToSpeech(this, this);
 
     ScrollView sc = new ScrollView(this);
@@ -98,7 +120,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       pianoView.invalidate();
     });
     gap(bar, btnStart); gap(bar, btnSound); gap(bar, btnVoice); bar.addView(btnLabels);
-    hdr.addView(bar); sec(root, hdr);
+    hdr.addView(bar);
+    btnMode = btn("", 0xFF2B3347, 0xFFE0E7FF);
+    btnMode.setOnClickListener(v -> {
+      lettersOnly = !lettersOnly;
+      prefs.edit().putBoolean("lettersOnly", lettersOnly).apply();
+      applyMode(); updateStats(); nextCard();
+    });
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2); mlp.topMargin = dp(8);
+    hdr.addView(btnMode, mlp); sec(root, hdr);
 
     LinearLayout mc = card();
     LinearLayout mr = new LinearLayout(this); mr.setGravity(Gravity.CENTER_VERTICAL);
@@ -139,7 +169,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     tvNote.setPadding(dp(24), dp(4), dp(24), dp(4));
     nc.addView(tvNote); nc.addView(lbl("Any Octave", 12, 0xFF9AA4B8, false));
 
-    mid.addView(fc); mid.addView(lbl("   ->   ", 24, 0xFF64748B, true)); mid.addView(nc);
+    fingerCol = fc; arrowLbl = lbl("   ->   ", 24, 0xFF64748B, true);
+    mid.addView(fc); mid.addView(arrowLbl); mid.addView(nc);
     pc.addView(mid);
 
     handsView = new TrainerViews.HandsView(this);
@@ -173,7 +204,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, dp(114)); tlp.topMargin = dp(10);
     st.addView(trendView, tlp);
 
-    st.addView(lbl("Avg Speed by White Key & Finger", 12, 0xFF9AA4B8, true));
+    tvBreakdown = lbl("", 12, 0xFF9AA4B8, true);
+    st.addView(tvBreakdown);
     LinearLayout nr = new LinearLayout(this); nr.setPadding(0, dp(6), 0, dp(6));
     for (int i = 0; i < 7; i++) {
       keyCells[i] = cell(WHITE[i] + (char) 10 + "-");
@@ -190,12 +222,28 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       if (i < 4) clp.rightMargin = dp(4);
       fr.addView(finCells[i], clp);
     }
-    Button bRst = btn("Reset", 0xFF212736, 0xFFFB7185);
-    bRst.setOnClickListener(v -> { history.clear(); prefs.edit().remove("reps").apply(); updateStats(); tvToast.setText("Stats cleared."); });
-    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, -2); rlp.leftMargin = dp(8);
-    fr.addView(bRst, rlp); st.addView(fr); sec(root, st);
+    fingerRow = fr; st.addView(fr);
+
+    tvDaysTitle = lbl("", 12, 0xFF9AA4B8, true); tvDaysTitle.setPadding(0, dp(12), 0, 0);
+    st.addView(tvDaysTitle);
+    dayTrendView = new TrainerViews.TrendView(this);
+    dayTrendView.emptyText = "Your daily average appears here after your first session";
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(104)); dlp.topMargin = dp(6);
+    st.addView(dayTrendView, dlp);
+    tvDays = lbl("", 11, 0xFFCBD5E1, false); tvDays.setPadding(0, dp(6), 0, 0);
+    tvDays.setTypeface(Typeface.MONOSPACE);
+    st.addView(tvDays);
+
+    LinearLayout sr = new LinearLayout(this); sr.setPadding(0, dp(10), 0, 0);
+    Button bSave = btn("Save File", 0xFF6366F1, 0xFFFFFFFF); bSave.setOnClickListener(v -> exportFile());
+    Button bImp = btn("Import", 0xFF212736, 0xFFE2E8F0); bImp.setOnClickListener(v -> importFile());
+    Button bShare = btn("Share", 0xFF212736, 0xFFE2E8F0); bShare.setOnClickListener(v -> shareStats());
+    Button bRst = btn("Reset", 0xFF212736, 0xFFFB7185); bRst.setOnClickListener(v -> confirmReset());
+    gap(sr, bSave); gap(sr, bImp); gap(sr, bShare); sr.addView(bRst);
+    st.addView(sr); sec(root, st);
 
     setContentView(sc);
+    applyMode();
     showCard(); updateStats();
 
     midi = new NativeMidiController(this, new NativeMidiController.Listener() {
@@ -234,19 +282,34 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     if (handFilter == 2) nr = false;
     int nf = 1 + rng.nextInt(5);
     String nn = pickNote();
-    if (nr == curRight && nf == curFinger && nn.equals(curNote)) nn = WHITE[(idxOf(nn) + 1 + rng.nextInt(6)) % 7];
+    if ((lettersOnly || (nr == curRight && nf == curFinger)) && nn.equals(curNote)) nn = WHITE[(idxOf(nn) + 1 + rng.nextInt(6)) % 7];
     curRight = nr; curFinger = nf; curNote = nn;
     startMs = SystemClock.elapsedRealtime();
     showCard(); speak();
   }
 
   private String pickNote() {
-    if (!weakSpots || history.isEmpty()) return WHITE[rng.nextInt(7)];
+    if (!weakSpots || recent.isEmpty()) return WHITE[rng.nextInt(7)];
     double[] w = new double[7]; double tot = 0;
-    for (int i = 0; i < 7; i++) { int a = TrainerAudioStore.avgNote(history, WHITE[i]); w[i] = (a == 0 || a > 2200) ? 3.2 : 1.0; tot += w[i]; }
+    for (int i = 0; i < 7; i++) { int a = TrainerAudioStore.avgNote(recent, WHITE[i]); w[i] = (a == 0 || a > 2200) ? 3.2 : 1.0; tot += w[i]; }
     double r = rng.nextDouble() * tot;
     for (int i = 0; i < 7; i++) { r -= w[i]; if (r <= 0) return WHITE[i]; }
     return WHITE[0];
+  }
+
+  private void applyMode() {
+    int vis = lettersOnly ? View.GONE : View.VISIBLE;
+    btnMode.setText(lettersOnly ? "Mode: Letters Only (tap for Finger + Key)" : "Mode: Finger + Key (tap for Letters Only)");
+    tvHand.setVisibility(vis); btnHand.setVisibility(vis); fingerCol.setVisibility(vis); arrowLbl.setVisibility(vis);
+    handsView.setVisibility(vis); fingerRow.setVisibility(vis);
+    tvBreakdown.setText(lettersOnly ? "Avg Speed by White Key (recent)" : "Avg Speed by White Key & Finger (recent)");
+  }
+
+  private void record(boolean ok, int el) {
+    Rep r = new Rep(System.currentTimeMillis(), curRight, lettersOnly ? 0 : curFinger, curNote, el, ok);
+    history.add(r);
+    if (!StatsStore.append(historyFile, r)) StatsStore.saveAll(historyFile, history);
+    updateStats();
   }
 
   private void showCard() {
@@ -273,24 +336,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     if (ok) {
       if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
       awaiting = true;
-      history.add(new Rep(curRight, curFinger, curNote, el, true));
-      TrainerAudioStore.save(prefs, history); updateStats();
+      record(true, el);
       String tier = el < 1200 ? "Instant!" : (el <= 2500 ? "Getting Quick" : "Still Hunting");
       tvTimer.setText(String.format(Locale.US, "%.2fs", el / 1000.0));
       tvTimer.setTextColor(TrainerViews.tierColor(el));
-      tvToast.setText(String.format(Locale.US, "%s %d -> %s in %.2fs (%s)", curRight ? "RH" : "LH", curFinger, curNote, el / 1000.0, tier));
+      tvToast.setText(lettersOnly
+          ? String.format(Locale.US, "%s in %.2fs (%s)", curNote, el / 1000.0, tier)
+          : String.format(Locale.US, "%s %d -> %s in %.2fs (%s)", curRight ? "RH" : "LH", curFinger, curNote, el / 1000.0, tier));
       ui.postDelayed(() -> { if (running) nextCard(); }, 460L);
     } else {
       if (soundOn) TrainerAudioStore.playTone(48 + semi, true);
-      history.add(new Rep(curRight, curFinger, curNote, el, false));
-      TrainerAudioStore.save(prefs, history); updateStats();
-      tvToast.setText("That was " + note + " — find " + curNote + " with " + (curRight ? "Right " : "Left ") + "Finger " + curFinger + "!");
+      record(false, el);
+      tvToast.setText("That was " + note + " — find " + curNote + (lettersOnly ? "!" : " with " + (curRight ? "Right " : "Left ") + "Finger " + curFinger + "!"));
     }
   }
 
   private void updateStats() {
+    List<Rep> mine = StatsStore.forMode(history, lettersOnly);
+    recent = new ArrayList<>(mine.subList(Math.max(0, mine.size() - RECENT), mine.size()));
     List<Rep> ok = new ArrayList<>(); List<Integer> ms = new ArrayList<>();
-    for (Rep r : history) if (r.correct) { ok.add(r); ms.add(r.ms); }
+    for (Rep r : recent) if (r.correct) { ok.add(r); ms.add(r.ms); }
     if (ok.isEmpty()) { tvLast.setText("-"); tvAvg.setText("-"); tvHunt.setText("-"); }
     else {
       Rep last = ok.get(ok.size() - 1);
@@ -303,22 +368,104 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
       for (int i = ok.size() - n20; i < ok.size(); i++) if (ok.get(i).ms > 2500) h++;
       tvHunt.setText((h * 100 / n20) + "%");
     }
-    tvAcc.setText(history.isEmpty() ? "-" : (ok.size() * 100 / history.size()) + "%");
+    tvAcc.setText(recent.isEmpty() ? "-" : (ok.size() * 100 / recent.size()) + "%");
     for (int i = 0; i < 7; i++) {
-      int a = TrainerAudioStore.avgNote(history, WHITE[i]);
+      int a = TrainerAudioStore.avgNote(recent, WHITE[i]);
       keyCells[i].setText(a == 0 ? WHITE[i] + (char) 10 + "-" : String.format(Locale.US, "%s%c%.1fs", WHITE[i], (char) 10, a / 1000.0));
       keyCells[i].setBackground(bg(a == 0 ? 0xFF212736 : tierBg(a), 0x22FFFFFF, dp(8)));
     }
     for (int f = 1; f <= 5; f++) {
-      int a = TrainerAudioStore.avgFinger(history, f);
+      int a = TrainerAudioStore.avgFinger(recent, f);
       finCells[f - 1].setText(a == 0 ? "F" + f + (char) 10 + "-" : String.format(Locale.US, "F%d%c%.1fs", f, (char) 10, a / 1000.0));
       finCells[f - 1].setBackground(bg(a == 0 ? 0xFF212736 : tierBg(a), 0x22FFFFFF, dp(8)));
     }
     trendView.setRecentMs(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())));
+
+    List<StatsStore.Day> days = StatsStore.days(mine);
+    tvDaysTitle.setText(String.format(Locale.US, "Progress Over Time — %s (%d presses, %d days)",
+        lettersOnly ? "Letters Only" : "Finger + Key", mine.size(), days.size()));
+    List<Integer> dayAvg = new ArrayList<>();
+    for (int i = Math.max(0, days.size() - 30); i < days.size(); i++) if (days.get(i).correct > 0) dayAvg.add(days.get(i).avgMs());
+    dayTrendView.setRecentMs(dayAvg);
+    StringBuilder sb = new StringBuilder();
+    for (int i = days.size() - 1; i >= Math.max(0, days.size() - 7); i--) {
+      StatsStore.Day d = days.get(i);
+      if (sb.length() > 0) sb.append((char) 10);
+      sb.append(String.format(Locale.US, "%s  %4d presses  avg %s  %3d%%", d.date, d.reps,
+          d.correct == 0 ? "  -  " : String.format(Locale.US, "%.2fs", d.avgMs() / 1000.0), d.accuracy()));
+    }
+    tvDays.setText(sb.length() == 0 ? "No saved practice in this mode yet." : sb.toString());
   }
 
+  private void exportFile() {
+    if (history.isEmpty()) { tvToast.setText("Nothing to save yet — play a few keys first."); return; }
+    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("text/csv");
+    i.putExtra(Intent.EXTRA_TITLE, "piano-reflex-stats-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".csv");
+    try { startActivityForResult(i, REQ_EXPORT); } catch (Exception e) { tvToast.setText("No file picker available on this device."); }
+  }
+
+  private void importFile() {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
+    try { startActivityForResult(i, REQ_IMPORT); } catch (Exception e) { tvToast.setText("No file picker available on this device."); }
+  }
+
+  private void shareStats() {
+    if (history.isEmpty()) { tvToast.setText("Nothing to share yet — play a few keys first."); return; }
+    Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+    i.putExtra(Intent.EXTRA_SUBJECT, "Piano Finger Reflex Trainer stats");
+    i.putExtra(Intent.EXTRA_TEXT, StatsStore.shareText(history, 2000));
+    startActivity(Intent.createChooser(i, "Share stats"));
+  }
+
+  private void confirmReset() {
+    if (history.isEmpty()) { tvToast.setText("No stats to clear."); return; }
+    new AlertDialog.Builder(this)
+        .setTitle("Delete all saved stats?")
+        .setMessage("This removes all " + history.size() + " saved presses from both modes. Use Save File first if you want a copy.")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Delete", (d, w) -> {
+          history.clear(); StatsStore.saveAll(historyFile, history); updateStats(); tvToast.setText("Stats cleared.");
+        })
+        .show();
+  }
+
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    super.onActivityResult(req, res, data);
+    if (res != RESULT_OK || data == null || data.getData() == null) return;
+    final Uri uri = data.getData();
+    if (req == REQ_EXPORT) {
+      final List<Rep> snap = new ArrayList<>(history);
+      new Thread(() -> {
+        String msg;
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+          StatsStore.write(out, snap);
+          msg = "Saved " + snap.size() + " presses to file.";
+        } catch (Exception e) { msg = "Could not save the file."; }
+        final String m = msg;
+        ui.post(() -> tvToast.setText(m));
+      }).start();
+    } else if (req == REQ_IMPORT) {
+      new Thread(() -> {
+        List<Rep> in = null;
+        try (InputStream is = getContentResolver().openInputStream(uri)) { in = StatsStore.read(is); } catch (Exception ignored) {}
+        final List<Rep> got = in;
+        ui.post(() -> {
+          if (got == null) { tvToast.setText("Could not read that file."); return; }
+          if (got.isEmpty()) { tvToast.setText("No stats found in that file — pick a CSV saved by this app."); return; }
+          int added = StatsStore.merge(history, got);
+          if (added > 0) StatsStore.saveAll(historyFile, history);
+          updateStats();
+          tvToast.setText("Imported " + added + " new presses (" + (got.size() - added) + " already here).");
+        });
+      }).start();
+    }
+  }
+
+
   private void speak() {
-    if (voiceOn && ttsOk && tts != null) tts.speak((curRight ? "Right " : "Left ") + curFinger + ", " + curNote, TextToSpeech.QUEUE_FLUSH, null, "p");
+    if (voiceOn && ttsOk && tts != null) tts.speak(lettersOnly ? curNote : (curRight ? "Right " : "Left ") + curFinger + ", " + curNote, TextToSpeech.QUEUE_FLUSH, null, "p");
   }
 
   @Override public void onInit(int s) {
