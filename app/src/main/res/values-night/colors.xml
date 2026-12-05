@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="tier_fast">#86D99B</color>
+  <color name="tier_ok">#F0BF48</color>
+  <color name="tier_slow">#FFB4AB</color>
+  <color name="tier_fast_container">#1E4D2D</color>
+  <color name="tier_ok_container">#574300</color>
+  <color name="tier_slow_container">#7A2B26</color>
+  <color name="piano_white">#E9E3EE</color>
+  <color name="piano_white_edge">#B5AFBB</color>
+  <color name="piano_black">#0F0D13</color>
+  <color name="piano_label">#49454F</color>
+</resources>

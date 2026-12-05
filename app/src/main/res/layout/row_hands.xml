@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingVertical="@dimen/space_md">
+
+  <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="@string/pref_hands"
+      android:textAppearance="?attr/textAppearanceBodyLarge"
+      android:textColor="?attr/colorOnSurface" />
+
+  <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="@string/pref_hands_summary"
+      android:textAppearance="?attr/textAppearanceBodyMedium"
+      android:textColor="?attr/colorOnSurfaceVariant" />
+
+  <com.google.android.material.button.MaterialButtonToggleGroup
+      android:id="@+id/handsGroup"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
+      android:contentDescription="@string/pref_hands"
+      app:selectionRequired="true"
+      app:singleSelection="true">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/handsBoth"
+        style="?attr/materialButtonTonalStyle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/hands_both" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/handsRight"
+        style="?attr/materialButtonTonalStyle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/hand_right_title" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/handsLeft"
+        style="?attr/materialButtonTonalStyle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/hand_left_title" />
+  </com.google.android.material.button.MaterialButtonToggleGroup>
+</LinearLayout>

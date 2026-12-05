@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Finger Reflex Trainer</string>
+
+  <string name="nav_practice">Practice</string>
+  <string name="nav_progress">Progress</string>
+  <string name="nav_settings">Settings</string>
+
+  <string name="mode_letters">Letters only</string>
+  <string name="mode_finger">Finger + key</string>
+  <string name="mode_label">Practice mode</string>
+
+  <string name="start">Start</string>
+  <string name="stop">Stop</string>
+  <string name="skip">Skip this prompt</string>
+  <string name="mark_played">I played it</string>
+  <string name="hint_idle_letters">Tap Start, then play the key you see.</string>
+  <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
+  <string name="hint_running_letters">Play %1$s on any octave.</string>
+  <string name="hint_running_finger">%1$s hand, finger %2$d on %3$s.</string>
+  <string name="feedback_correct">%1$s · %2$s</string>
+  <string name="feedback_wrong_letters">That was %1$s. Find %2$s.</string>
+  <string name="feedback_wrong_finger">That was %1$s. Find %2$s with %3$s finger %4$d.</string>
+  <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
+  <string name="feedback_black_key">Black keys are landmarks. Prompts use the white keys A to G.</string>
+  <string name="tier_fast">Instant</string>
+  <string name="tier_ok">Getting quick</string>
+  <string name="tier_slow">Still hunting</string>
+
+  <string name="hand_right">Right hand</string>
+  <string name="hand_left">Left hand</string>
+  <string name="hand_right_word">right</string>
+  <string name="hand_left_word">left</string>
+  <string name="hand_right_title">Right</string>
+  <string name="hand_left_title">Left</string>
+  <string name="finger_label">Finger</string>
+  <string-array name="finger_names">
+    <item>Thumb</item>
+    <item>Index</item>
+    <item>Middle</item>
+    <item>Ring</item>
+    <item>Pinky</item>
+  </string-array>
+
+  <string name="session_last">Last</string>
+  <string name="session_avg">Session avg</string>
+  <string name="session_streak">Streak</string>
+  <string name="dash">–</string>
+
+  <string name="keyboard_on_screen">On-screen keys</string>
+  <string name="keyboard_connected">%1$s connected</string>
+  <string name="piano_description">Piano keyboard, two octaves</string>
+  <string name="prompt_description_letters">Play %1$s</string>
+  <string name="prompt_description_finger">%1$s, finger %2$d, play %3$s</string>
+
+  <string name="progress_title">Progress</string>
+  <string name="kpi_last">Last press</string>
+  <string name="kpi_avg">Average, last 10</string>
+  <string name="kpi_hunting">Slower than 2.5 s</string>
+  <string name="kpi_accuracy">Accuracy</string>
+  <string name="recent_title">Last 25 correct presses</string>
+  <string name="recent_empty">Your reaction times appear here as you play</string>
+  <string name="by_key_title">Speed by key</string>
+  <string name="by_finger_title">Speed by finger</string>
+  <string name="recent_note">Based on your latest %1$d presses in this mode.</string>
+  <string name="days_title">Day by day</string>
+  <string name="days_empty">Your daily average appears here after your first session</string>
+  <string name="days_none">No saved practice in this mode yet.</string>
+  <plurals name="days_summary">
+    <item quantity="one">Presses: %1$,d · %2$d day of practice</item>
+    <item quantity="other">Presses: %1$,d · %2$d days of practice</item>
+  </plurals>
+  <string name="day_today">Today</string>
+  <string name="day_yesterday">Yesterday</string>
+  <plurals name="day_row_detail">
+    <item quantity="one">%1$,d press · %2$d%% correct</item>
+    <item quantity="other">%1$,d presses · %2$d%% correct</item>
+  </plurals>
+
+  <string name="data_title">Back up and share</string>
+  <string name="data_body">Every press is saved on this phone. Save a copy to Google Drive or Files, or share the file with another app such as an AI assistant.</string>
+  <string name="data_save">Save a copy</string>
+  <string name="data_share">Share</string>
+  <string name="data_import">Import</string>
+  <string name="data_copy">Copy as text</string>
+  <string name="data_delete">Delete all</string>
+  <string name="data_nothing">Nothing to save yet. Play a few keys first.</string>
+  <plurals name="data_saved">
+    <item quantity="one">Saved %1$,d press.</item>
+    <item quantity="other">Saved %1$,d presses.</item>
+  </plurals>
+  <string name="data_save_failed">Couldn\'t save the file.</string>
+  <string name="data_read_failed">Couldn\'t read that file.</string>
+  <string name="data_import_empty">No stats found. Pick a file saved by this app.</string>
+  <plurals name="data_imported">
+    <item quantity="one">Imported %1$,d new press. %2$,d already here.</item>
+    <item quantity="other">Imported %1$,d new presses. %2$,d already here.</item>
+  </plurals>
+  <string name="data_copied">Copied to clipboard.</string>
+  <string name="data_deleted">All stats deleted.</string>
+  <string name="data_no_app">No app available for that on this phone.</string>
+  <string name="share_subject">Piano reflex stats</string>
+  <string name="delete_title">Delete all saved stats?</string>
+  <plurals name="delete_body">
+    <item quantity="one">This removes your %1$,d saved press. Save a copy first if you want to keep it.</item>
+    <item quantity="other">This removes all %1$,d saved presses from both modes. Save a copy first if you want to keep them.</item>
+  </plurals>
+  <string name="delete_confirm">Delete</string>
+  <string name="cancel">Cancel</string>
+
+  <string name="settings_title">Settings</string>
+  <string name="section_practice">Practice</string>
+  <string name="section_feedback">Sound and feel</string>
+  <string name="section_keyboard">Keyboard</string>
+  <string name="pref_hands">Hands</string>
+  <string name="pref_hands_summary">Which hand Finger + key mode asks for.</string>
+  <string name="hands_both">Both</string>
+  <string name="pref_weak">Focus on slow keys</string>
+  <string name="pref_weak_summary">Asks more often for the keys you find slowest.</string>
+  <string name="pref_labels">Show letters on keys</string>
+  <string name="pref_labels_summary">Names each white key on the on-screen keyboard.</string>
+  <string name="pref_sound">Key sounds</string>
+  <string name="pref_sound_summary">Plays a tone when you tap the on-screen keys.</string>
+  <string name="pref_voice">Speak prompts</string>
+  <string name="pref_voice_summary">Reads each prompt aloud so you can keep your eyes on the keys.</string>
+  <string name="pref_haptics">Vibration</string>
+  <string name="pref_haptics_summary">A short buzz for right and wrong keys.</string>
+  <string name="pref_midi">MIDI keyboard</string>
+  <string name="midi_none">None connected. Plug in over USB-C or pair with Bluetooth, and set the keyboard\'s USB mode to MIDI.</string>
+  <string name="midi_rescan">Rescan</string>
+  <string name="version_line">Version %1$s</string>
+</resources>

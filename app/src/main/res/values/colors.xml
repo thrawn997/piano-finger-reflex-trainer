@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="launcher_background">#3B3F8F</color>
+  <!-- Speed tiers carry meaning, so they stay fixed instead of following the wallpaper colours. -->
+  <color name="tier_fast">#1B6E3C</color>
+  <color name="tier_ok">#7A5900</color>
+  <color name="tier_slow">#BA1A1A</color>
+  <color name="tier_fast_container">#C8F2D1</color>
+  <color name="tier_ok_container">#FFE9A6</color>
+  <color name="tier_slow_container">#FFDAD6</color>
+  <color name="piano_white">#FFFFFF</color>
+  <color name="piano_white_edge">#D9D4DE</color>
+  <color name="piano_black">#1D1B20</color>
+  <color name="piano_label">#49454F</color>
+</resources>
