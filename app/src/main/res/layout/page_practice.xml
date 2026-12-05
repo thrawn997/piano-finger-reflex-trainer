@@ -48,21 +48,51 @@
         android:layout_weight="1">
 
       <LinearLayout
+          android:id="@+id/promptContent"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
           android:gravity="center_horizontal"
           android:orientation="vertical"
           android:paddingHorizontal="20dp"
           android:paddingTop="@dimen/space_md"
-          android:paddingBottom="@dimen/space_md">
+          android:paddingBottom="12dp">
 
-        <TextView
-            android:id="@+id/tvHand"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="@dimen/space_md"
-            android:paddingVertical="6dp"
-            android:textAppearance="?attr/textAppearanceLabelLargeEmphasized" />
+            android:gravity="center_vertical"
+            android:minHeight="32dp">
+
+          <TextView
+              android:id="@+id/tvHand"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:paddingHorizontal="@dimen/space_md"
+              android:paddingVertical="6dp"
+              android:textAppearance="?attr/textAppearanceLabelLargeEmphasized" />
+
+          <Space
+              android:layout_width="0dp"
+              android:layout_height="1dp"
+              android:layout_weight="1" />
+
+          <TextView
+              android:id="@+id/tvRound"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:fontFeatureSettings="tnum"
+              android:textAppearance="?attr/textAppearanceLabelLarge"
+              android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/roundBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:importantForAccessibility="no"
+            app:trackCornerRadius="3dp"
+            app:trackThickness="6dp" />
 
         <LinearLayout
             android:id="@+id/promptRow"
@@ -121,7 +151,7 @@
         <com.pianoreflex.trainer.HandsView
             android:id="@+id/handsView"
             android:layout_width="match_parent"
-            android:layout_height="88dp"
+            android:layout_height="80dp"
             android:importantForAccessibility="no" />
 
         <TextView
@@ -138,10 +168,65 @@
             android:layout_height="wrap_content"
             android:accessibilityLiveRegion="polite"
             android:gravity="center"
+            android:layout_marginTop="2dp"
             android:minLines="2"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
       </LinearLayout>
+
+      <LinearLayout
+          android:id="@+id/summaryContent"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:gravity="center"
+          android:orientation="vertical"
+          android:paddingHorizontal="@dimen/space_lg"
+          android:paddingVertical="@dimen/space_md"
+          android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvSummaryTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/round_complete"
+            android:textAppearance="?attr/textAppearanceLabelLarge"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <TextView
+            android:id="@+id/tvSummaryAvg"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="?attr/textAppearanceDisplayMediumEmphasized" />
+
+        <TextView
+            android:id="@+id/tvSummaryCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <TextView
+            android:id="@+id/tvSummaryVerdict"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceTitleMediumEmphasized"
+            android:textColor="?attr/colorOnSurface" />
+
+        <LinearLayout
+            android:id="@+id/summaryRows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
+      </LinearLayout>
+
+      <com.pianoreflex.trainer.BurstView
+          android:id="@+id/burst"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent" />
     </com.google.android.material.card.MaterialCardView>
 
     <com.google.android.material.card.MaterialCardView
@@ -171,7 +256,7 @@
         <com.pianoreflex.trainer.PianoView
             android:id="@+id/piano"
             android:layout_width="match_parent"
-            android:layout_height="120dp"
+            android:layout_height="112dp"
             android:contentDescription="@string/piano_description" />
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -183,24 +268,30 @@
         android:baselineAligned="false">
 
       <include
-          android:id="@+id/sessLast"
-          layout="@layout/tile_stat" />
+          android:id="@+id/tileMomentum"
+          layout="@layout/tile_momentum" />
 
       <Space
           android:layout_width="@dimen/space_sm"
           android:layout_height="1dp" />
 
       <include
-          android:id="@+id/sessAvg"
-          layout="@layout/tile_stat" />
+          android:id="@+id/tileToday"
+          layout="@layout/tile_stat"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1" />
 
       <Space
           android:layout_width="@dimen/space_sm"
           android:layout_height="1dp" />
 
       <include
-          android:id="@+id/sessStreak"
-          layout="@layout/tile_stat" />
+          android:id="@+id/tileStreak"
+          layout="@layout/tile_stat"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1" />
     </LinearLayout>
 
     <LinearLayout

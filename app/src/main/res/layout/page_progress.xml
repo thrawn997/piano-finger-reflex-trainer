@@ -58,9 +58,9 @@
         android:layout_marginTop="12dp"
         android:baselineAligned="false">
 
-      <include android:id="@+id/kpiLast" layout="@layout/tile_stat" />
-      <Space android:layout_width="@dimen/space_sm" android:layout_height="1dp" />
-      <include android:id="@+id/kpiAvg" layout="@layout/tile_stat" />
+      <include android:id="@+id/kpiStreak" layout="@layout/tile_stat" />
+      <Space android:layout_width="@dimen/space_sm" android:layout_height="match_parent" />
+      <include android:id="@+id/kpiToday" layout="@layout/tile_stat" />
     </LinearLayout>
 
     <LinearLayout
@@ -69,8 +69,8 @@
         android:layout_marginTop="@dimen/space_sm"
         android:baselineAligned="false">
 
-      <include android:id="@+id/kpiHunting" layout="@layout/tile_stat" />
-      <Space android:layout_width="@dimen/space_sm" android:layout_height="1dp" />
+      <include android:id="@+id/kpiWeek" layout="@layout/tile_stat" />
+      <Space android:layout_width="@dimen/space_sm" android:layout_height="match_parent" />
       <include android:id="@+id/kpiAccuracy" layout="@layout/tile_stat" />
     </LinearLayout>
 
@@ -118,23 +118,29 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:accessibilityHeading="true"
-            android:text="@string/by_key_title"
+            android:text="@string/mastery_title"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurface" />
 
-        <LinearLayout
-            android:id="@+id/rowKeys"
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="12dp"
-            android:baselineAligned="false" />
+            android:text="@string/mastery_body"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <LinearLayout
+            android:id="@+id/masteryRows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm"
+            android:orientation="vertical" />
 
         <TextView
             android:id="@+id/tvByFinger"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="@dimen/space_md"
             android:accessibilityHeading="true"
             android:text="@string/by_finger_title"
             android:textAppearance="?attr/textAppearanceTitleMedium"

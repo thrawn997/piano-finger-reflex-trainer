@@ -8,7 +8,15 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - **Letters only** mode: shows a letter (A to G); play that key on any octave.
 - **Finger + key** mode: shows a hand, a finger number and a key.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
-- **Progress** screen: recent reaction times, speed per key and finger, and a day-by-day history.
+- **Rounds**: practice runs in rounds (20 keys by default) that end with a summary comparing you
+  with your last round and your 7-day average.
+- **Feedback against yourself**: each press is compared with your usual time for that key, with a
+  small celebration for a personal best or a level up.
+- **Key mastery**: every key has a level (Learning, Getting quick, Instant, Reflex) and a ring
+  that fills or drains with your latest presses.
+- **Daily goal, day streak and momentum**: a press target for the day, a streak that forgives one
+  missed day, and a meter that builds on quick correct presses and only dips on a miss.
+- **Progress** screen: recent reaction times, key mastery, speed per finger, and a day-by-day history.
 - **Back up and share**: every press is stored on the phone as CSV. Save a copy to Google Drive or
   Files, share the file with another app, or import a saved file on another phone.
 

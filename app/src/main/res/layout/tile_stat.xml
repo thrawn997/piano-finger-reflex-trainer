@@ -2,7 +2,7 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Widget.App.Tile"
     android:layout_width="0dp"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 
   <LinearLayout
@@ -29,5 +29,13 @@
         android:text="@string/dash"
         android:textAppearance="?attr/textAppearanceTitleLargeEmphasized"
         android:textColor="?attr/colorOnSurface" />
+
+    <TextView
+        android:id="@+id/tileNote"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
   </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

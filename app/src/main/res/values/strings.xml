@@ -16,8 +16,6 @@
   <string name="mark_played">I played it</string>
   <string name="hint_idle_letters">Tap Start, then play the key you see.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
-  <string name="hint_running_letters">Play %1$s on any octave.</string>
-  <string name="hint_running_finger">%1$s hand, finger %2$d on %3$s.</string>
   <string name="feedback_correct">%1$s · %2$s</string>
   <string name="feedback_wrong_letters">That was %1$s. Find %2$s.</string>
   <string name="feedback_wrong_finger">That was %1$s. Find %2$s with %3$s finger %4$d.</string>
@@ -42,10 +40,60 @@
     <item>Pinky</item>
   </string-array>
 
-  <string name="session_last">Last</string>
-  <string name="session_avg">Session avg</string>
-  <string name="session_streak">Streak</string>
   <string name="dash">–</string>
+
+  <!-- Per-press feedback, always against the player's own usual time for that key. -->
+  <string name="feedback_faster">%1$s faster than your usual %2$s</string>
+  <string name="feedback_slower">%1$s slower than your usual %2$s</string>
+  <string name="feedback_usual">Right on your usual pace for %1$s</string>
+  <string name="feedback_best">New best on %1$s!</string>
+  <string name="feedback_level_up">%1$s levelled up to %2$s!</string>
+  <string name="feedback_first_level">%1$s starts at %2$s</string>
+  <string name="feedback_goal">Daily goal reached. %1$d presses today!</string>
+  <string name="hint_round_start">Play each key as it appears.</string>
+
+  <string-array name="level_names">
+    <item>New</item>
+    <item>Learning</item>
+    <item>Getting quick</item>
+    <item>Instant</item>
+    <item>Reflex</item>
+  </string-array>
+
+  <string name="momentum">Momentum</string>
+  <string name="momentum_description">Momentum %1$d of %2$d</string>
+  <string name="today">Today</string>
+  <string name="today_value">%1$d / %2$d</string>
+  <string name="day_streak">Day streak</string>
+  <plurals name="days">
+    <item quantity="one">%1$d day</item>
+    <item quantity="other">%1$d days</item>
+  </plurals>
+  <string name="round_progress">%1$d / %2$d</string>
+  <plurals name="round_endless">
+    <item quantity="one">%1$d press</item>
+    <item quantity="other">%1$d presses</item>
+  </plurals>
+
+  <string name="go_again">Go again</string>
+  <string name="round_complete">Round complete</string>
+  <plurals name="round_count">
+    <item quantity="one">average over %1$d press</item>
+    <item quantity="other">average over %1$d presses</item>
+  </plurals>
+  <string name="round_first">First round in this mode. Next time you\'ll see how you compare.</string>
+  <string name="round_faster">%1$s faster than your last round</string>
+  <string name="round_slower">%1$s slower than your last round</string>
+  <string name="round_level">Level with your last round</string>
+  <string name="summary_week">7-day average</string>
+  <string name="summary_week_faster">%1$s · you were %2$s faster</string>
+  <string name="summary_week_slower">%1$s · you were %2$s slower</string>
+  <string name="summary_accuracy">Accuracy</string>
+  <string name="summary_fastest">Fastest key</string>
+  <string name="summary_work_on">Work on</string>
+  <string name="summary_levels">Levelled up</string>
+  <string name="summary_key_time">%1$s · %2$s</string>
+  <string name="percent">%1$d%%</string>
 
   <string name="keyboard_on_screen">On-screen keys</string>
   <string name="keyboard_connected">%1$s connected</string>
@@ -54,13 +102,28 @@
   <string name="prompt_description_finger">%1$s, finger %2$d, play %3$s</string>
 
   <string name="progress_title">Progress</string>
-  <string name="kpi_last">Last press</string>
-  <string name="kpi_avg">Average, last 10</string>
-  <string name="kpi_hunting">Slower than 2.5 s</string>
   <string name="kpi_accuracy">Accuracy</string>
+  <string name="kpi_week">This week</string>
+  <string name="week_faster">%1$s faster vs last week</string>
+  <string name="week_slower">%1$s slower vs last week</string>
+  <string name="week_level">Level with last week</string>
+  <string name="streak_note">A missed day is fine</string>
+  <string name="today_note_done">Goal reached</string>
+  <plurals name="today_note_left">
+    <item quantity="one">%1$d press to go</item>
+    <item quantity="other">%1$d presses to go</item>
+  </plurals>
+  <string name="mastery_title">Key mastery</string>
+  <string name="mastery_body">Each ring fills as your recent presses on that key get faster, and drains if they slow down.</string>
+  <string name="mastery_detail">Usually %1$s · best %2$s</string>
+  <plurals name="mastery_new">
+    <item quantity="one">%1$d more press to get a level</item>
+    <item quantity="other">%1$d more presses to get a level</item>
+  </plurals>
+  <string name="mastery_next">%1$s to\n%2$s</string>
+  <string name="mastery_top">Top level</string>
   <string name="recent_title">Last 25 correct presses</string>
   <string name="recent_empty">Your reaction times appear here as you play</string>
-  <string name="by_key_title">Speed by key</string>
   <string name="by_finger_title">Speed by finger</string>
   <string name="recent_note">Based on your latest %1$d presses in this mode.</string>
   <string name="days_title">Day by day</string>
@@ -112,6 +175,11 @@
   <string name="section_practice">Practice</string>
   <string name="section_feedback">Sound and feel</string>
   <string name="section_keyboard">Keyboard</string>
+  <string name="pref_round">Round length</string>
+  <string name="pref_round_summary">How many keys before you get a summary.</string>
+  <string name="round_endless_choice">Endless</string>
+  <string name="pref_goal">Daily goal</string>
+  <string name="pref_goal_summary">Correct presses to aim for each day, across both modes.</string>
   <string name="pref_hands">Hands</string>
   <string name="pref_hands_summary">Which hand Finger + key mode asks for.</string>
   <string name="hands_both">Both</string>

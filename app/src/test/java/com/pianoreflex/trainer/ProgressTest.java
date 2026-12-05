@@ -1,0 +1,136 @@
+package com.pianoreflex.trainer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.ArrayList;
+import java.util.GregorianCalendar;
+import java.util.List;
+import org.junit.Test;
+
+public class ProgressTest {
+  private static final long DAY = 86400000L;
+  // Local noon, so whole-day offsets never cross a date boundary in any time zone.
+  private static final long NOON = new GregorianCalendar(2026, 5, 15, 12, 0, 0).getTimeInMillis();
+
+  private static List<Rep> presses(String note, int... ms) {
+    List<Rep> reps = new ArrayList<>();
+    for (int i = 0; i < ms.length; i++) reps.add(new Rep(NOON + i * 1000L, true, 0, note, Math.abs(ms[i]), ms[i] > 0));
+    return reps;
+  }
+
+  private static void addDay(List<Rep> reps, int daysAgo, int count) {
+    for (int i = 0; i < count; i++) reps.add(new Rep(NOON - daysAgo * DAY + i * 1000L, true, 0, "C", 1000, true));
+  }
+
+  @Test public void noBaselineUntilThreePresses() {
+    assertEquals(0, Progress.baseline(presses("F", 1000, 1200), "F"));
+    assertEquals(1100, Progress.baseline(presses("F", 1000, 1200, 1100), "F"));
+  }
+
+  @Test public void baselineIgnoresOtherKeysAndMisses() {
+    List<Rep> reps = presses("F", 1000, 1000, 1000, -5000);
+    reps.addAll(presses("G", 3000, 3000, 3000));
+    assertEquals(1000, Progress.baseline(reps, "F"));
+  }
+
+  @Test public void baselineUsesOnlyTheLatestWindow() {
+    int[] ms = new int[20];
+    for (int i = 0; i < 20; i++) ms[i] = i < 10 ? 3000 : 1000;
+    assertEquals(1000, Progress.baseline(presses("F", ms), "F"));
+  }
+
+  @Test public void newKeyFillsTowardsItsFirstLevel() {
+    Progress.Mastery m = Progress.mastery(presses("F", 900, 900), "F");
+    assertEquals(Progress.NEW, m.level);
+    assertEquals(2f / 3f, m.fill, 0.001f);
+  }
+
+  @Test public void levelsFollowTypicalTime() {
+    assertEquals(Progress.LEARNING, Progress.mastery(presses("F", 2600, 2600, 2600), "F").level);
+    assertEquals(Progress.QUICK, Progress.mastery(presses("F", 1600, 1600, 1600), "F").level);
+    assertEquals(Progress.INSTANT, Progress.mastery(presses("F", 1000, 1000, 1000), "F").level);
+    assertEquals(Progress.REFLEX, Progress.mastery(presses("F", 700, 700, 700), "F").level);
+  }
+
+  @Test public void fillAndDistanceToNextLevel() {
+    Progress.Mastery m = Progress.mastery(presses("F", 1600, 1600, 1600), "F");
+    assertEquals(0.5f, m.fill, 0.001f);
+    assertEquals(400, m.toNextMs);
+    assertEquals(1600, m.bestMs);
+    assertEquals(0, Progress.mastery(presses("F", 600, 600, 600), "F").toNextMs);
+  }
+
+  @Test public void oneSlowPressDrainsTheRingWithoutDroppingALevel() {
+    Progress.Mastery before = Progress.mastery(presses("F", 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000), "F");
+    Progress.Mastery after = Progress.mastery(presses("F", 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1900), "F");
+    assertEquals(Progress.INSTANT, after.level);
+    assertTrue(after.fill < before.fill);
+  }
+
+  @Test public void missesCostALittle() {
+    int clean = Progress.mastery(presses("F", 1000, 1000, 1000), "F").typicalMs;
+    int withMiss = Progress.mastery(presses("F", 1000, 1000, 1000, -1000), "F").typicalMs;
+    assertEquals(clean + 150, withMiss);
+  }
+
+  @Test public void momentumBuildsAndSoftensOnAMiss() {
+    assertEquals(4, Progress.momentumAfter(3, true, true));
+    assertEquals(3, Progress.momentumAfter(3, true, false));
+    assertEquals(1, Progress.momentumAfter(3, false, false));
+    assertEquals(0, Progress.momentumAfter(1, false, false));
+    assertEquals(Progress.MOMENTUM_MAX, Progress.momentumAfter(Progress.MOMENTUM_MAX, true, true));
+  }
+
+  @Test public void quickMeansAtLeastYourUsual() {
+    assertTrue(Progress.isQuick(1050, 1000));
+    assertFalse(Progress.isQuick(1200, 1000));
+    assertTrue(Progress.isQuick(1100, 0));
+    assertFalse(Progress.isQuick(1300, 0));
+  }
+
+  @Test public void streakCountsPracticeDaysAndForgivesOneGap() {
+    List<Rep> reps = new ArrayList<>();
+    addDay(reps, 5, 10);
+    addDay(reps, 4, 10);
+    addDay(reps, 2, 10);
+    addDay(reps, 0, 10);
+    assertEquals(4, Progress.dayStreak(reps, NOON));
+  }
+
+  @Test public void streakEndsAfterTwoMissedDays() {
+    List<Rep> reps = new ArrayList<>();
+    addDay(reps, 6, 10);
+    addDay(reps, 3, 10);
+    addDay(reps, 0, 10);
+    assertEquals(1, Progress.dayStreak(reps, NOON));
+  }
+
+  @Test public void streakSurvivesUntilTodayIsPractised() {
+    List<Rep> reps = new ArrayList<>();
+    addDay(reps, 2, 10);
+    addDay(reps, 1, 10);
+    assertEquals(2, Progress.dayStreak(reps, NOON));
+    addDay(reps, 0, 9);
+    assertEquals(2, Progress.dayStreak(reps, NOON));
+  }
+
+  @Test public void shortDaysDoNotCount() {
+    List<Rep> reps = new ArrayList<>();
+    addDay(reps, 0, 9);
+    assertEquals(0, Progress.dayStreak(reps, NOON));
+    assertEquals(9, Progress.correctOn(reps, Progress.dayKey(NOON)));
+  }
+
+  @Test public void averageBetweenRespectsTheRange() {
+    List<Rep> reps = new ArrayList<>();
+    reps.add(new Rep(NOON - 8 * DAY, true, 0, "C", 2000, true));
+    reps.add(new Rep(NOON - 2 * DAY, true, 0, "C", 1000, true));
+    reps.add(new Rep(NOON - DAY, true, 0, "C", 1400, true));
+    assertEquals(1200, Progress.averageBetween(reps, NOON - 7 * DAY, NOON));
+    assertEquals(2000, Progress.averageBetween(reps, NOON - 14 * DAY, NOON - 7 * DAY));
+    assertEquals(0, Progress.averageBetween(reps, NOON, NOON + DAY));
+  }
+}

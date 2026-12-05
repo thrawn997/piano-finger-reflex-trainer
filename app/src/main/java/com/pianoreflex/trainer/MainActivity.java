@@ -43,6 +43,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
 import java.io.File;
@@ -70,14 +71,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Settings (persisted)
   private boolean lettersOnly, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private int handFilter;
+  /** Keys per round; 0 means practise until Stop. */
+  private int roundLength;
+  private int dailyGoal;
 
   // Practice state
   private boolean running = false, awaiting = false, curRight = true;
   private int curFinger = 2;
   private String curNote = "F";
   private long startMs = 0L;
-  private int sessCount = 0, sessStreak = 0, sessLast = -1;
-  private long sessSum = 0L;
+
+  // Current round
+  private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
+  private long roundSum = 0L;
+  private final int[] roundKeySum = new int[7], roundKeyCount = new int[7], roundKeyMiss = new int[7];
+  private final List<String> roundLevelUps = new ArrayList<>();
+  private boolean showingSummary = false;
 
   private List<Rep> history = new ArrayList<>();
   private List<Rep> recent = new ArrayList<>();
@@ -101,11 +110,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private HandsView handsView;
   private PianoView piano;
   private MaterialButton btnStart, btnPlayed, btnSkip;
-  private TextView sessLastValue, sessAvgValue, sessStreakValue;
-  private TextView kpiLast, kpiAvg, kpiHunting, kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary;
+  private TextView tvRound, todayValue, streakValue;
+  private View promptContent, summaryContent;
+  private LinearProgressIndicator roundBar;
+  private MomentumView momentumView;
+  private BurstView burst;
+  private TextView kpiStreak, kpiStreakNote, kpiToday, kpiTodayNote, kpiWeek, kpiWeekNote;
+  private LinearLayout masteryRows;
+  private TextView kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary;
   private TrendView trendRecent, trendDays;
-  private LinearLayout rowKeys, rowFingers, dayRows;
-  private final View[] keyCells = new View[7], fingerCells = new View[5];
+  private LinearLayout rowFingers, dayRows;
+  private final View[] masteryCells = new View[7], fingerCells = new View[5];
   private int colorPrimary, colorOnPrimary, colorTertiary, colorOnTertiary, colorOnSurfaceVariant;
   private SpringAnimation badgeScaleX, badgeScaleY, badgeShake;
 
@@ -144,6 +159,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showLabels = prefs.getBoolean("showLabels", false);
     hapticsOn = prefs.getBoolean("hapticsOn", true);
     handFilter = prefs.getInt("handFilter", 0);
+    roundLength = prefs.getInt("roundLength", 20);
+    dailyGoal = prefs.getInt("dailyGoal", 50);
     statsLetters = lettersOnly;
     curRight = handFilter != 2;
 
@@ -172,7 +189,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showIdleTimer();
     setIdleHint();
     updateStats();
-    updateSession();
+    updateRoundHeader();
 
     midi = new NativeMidiController(this, new NativeMidiController.Listener() {
       @Override public void onDevicesChanged(List<String> names) {
@@ -214,19 +231,28 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnStart = findViewById(R.id.btnStart);
     btnPlayed = findViewById(R.id.btnPlayed);
     btnSkip = findViewById(R.id.btnSkip);
-    sessLastValue = tile(R.id.sessLast, R.string.session_last);
-    sessAvgValue = tile(R.id.sessAvg, R.string.session_avg);
-    sessStreakValue = tile(R.id.sessStreak, R.string.session_streak);
-    kpiLast = tile(R.id.kpiLast, R.string.kpi_last);
-    kpiAvg = tile(R.id.kpiAvg, R.string.kpi_avg);
-    kpiHunting = tile(R.id.kpiHunting, R.string.kpi_hunting);
+    tvRound = findViewById(R.id.tvRound);
+    roundBar = findViewById(R.id.roundBar);
+    roundBar.setSaveEnabled(false); // a restored bar would show the old round against a fresh "0 / 20"
+    promptContent = findViewById(R.id.promptContent);
+    summaryContent = findViewById(R.id.summaryContent);
+    burst = findViewById(R.id.burst);
+    momentumView = findViewById(R.id.momentumView);
+    todayValue = tile(R.id.tileToday, R.string.today);
+    streakValue = tile(R.id.tileStreak, R.string.day_streak);
+    kpiStreak = tile(R.id.kpiStreak, R.string.day_streak);
+    kpiStreakNote = findViewById(R.id.kpiStreak).findViewById(R.id.tileNote);
+    kpiToday = tile(R.id.kpiToday, R.string.today);
+    kpiTodayNote = findViewById(R.id.kpiToday).findViewById(R.id.tileNote);
+    kpiWeek = tile(R.id.kpiWeek, R.string.kpi_week);
+    kpiWeekNote = findViewById(R.id.kpiWeek).findViewById(R.id.tileNote);
+    masteryRows = findViewById(R.id.masteryRows);
     kpiAccuracy = tile(R.id.kpiAccuracy, R.string.kpi_accuracy);
     tvByFinger = findViewById(R.id.tvByFinger);
     tvRecentNote = findViewById(R.id.tvRecentNote);
     tvDaysSummary = findViewById(R.id.tvDaysSummary);
     trendRecent = findViewById(R.id.trendRecent);
     trendDays = findViewById(R.id.trendDays);
-    rowKeys = findViewById(R.id.rowKeys);
     rowFingers = findViewById(R.id.rowFingers);
     dayRows = findViewById(R.id.dayRows);
   }
@@ -268,6 +294,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       pageSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
       backToPractice.setEnabled(id != R.id.nav_practice);
       if (id != R.id.nav_practice && running) stop();
+      if (id == R.id.nav_progress) renderProgress();
       return true;
     });
     nav.setSelectedItemId(startPage);
@@ -302,13 +329,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void setMode(boolean letters) {
+    if (running) stop();
     lettersOnly = letters;
     prefs.edit().putBoolean("lettersOnly", letters).apply();
     statsLetters = letters;
     statsModeGroup.check(letters ? R.id.statsLetters : R.id.statsFinger);
     applyMode();
     updateStats();
-    if (running) nextCard(); else { showCard(); setIdleHint(); }
+    showPrompt();
+    showCard();
+    showIdleTimer();
+    setIdleHint();
+    resetRound();
   }
 
   private void applyMode() {
@@ -317,7 +349,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     fingerCol.setVisibility(vis);
     promptArrow.setVisibility(vis);
     handsView.setVisibility(vis);
-    int size = Math.round(Ui.dp(this, lettersOnly ? 184 : 124));
+    int size = Math.round(Ui.dp(this, lettersOnly ? 176 : 120));
     ViewGroup.LayoutParams lp = badge.getLayoutParams();
     lp.width = size; lp.height = size;
     badge.setLayoutParams(lp);
@@ -326,23 +358,48 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void start() {
     running = true;
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    resetRound();
+    weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, lettersOnly), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
+    showPrompt();
     styleStartButton();
+    say(getString(R.string.hint_round_start), false);
     nextCard();
     ui.removeCallbacks(tick);
     ui.post(tick);
   }
 
+  /** Ends practice. A round with enough presses to mean something finishes with its summary. */
   private void stop() {
     running = false; awaiting = false;
     ui.removeCallbacks(tick);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    if (roundDone >= Progress.MIN_SAMPLES) {
+      showSummary();
+    } else {
+      showIdleTimer();
+      setIdleHint();
+      resetRound();
+    }
     styleStartButton();
-    showIdleTimer();
-    setIdleHint();
+  }
+
+  private void resetRound() {
+    roundDone = 0; roundMisses = 0; roundSum = 0L;
+    java.util.Arrays.fill(roundKeySum, 0);
+    java.util.Arrays.fill(roundKeyCount, 0);
+    java.util.Arrays.fill(roundKeyMiss, 0);
+    roundLevelUps.clear();
+    updateRoundHeader();
+  }
+
+  private void showPrompt() {
+    showingSummary = false;
+    summaryContent.setVisibility(View.GONE);
+    promptContent.setVisibility(View.VISIBLE);
   }
 
   private void styleStartButton() {
-    btnStart.setText(running ? R.string.stop : R.string.start);
+    btnStart.setText(running ? R.string.stop : (showingSummary ? R.string.go_again : R.string.start));
     btnStart.setIconResource(running ? R.drawable.ic_stop : R.drawable.ic_play);
     int bg = running ? Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer) : colorPrimary;
     int fg = running ? Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer) : colorOnPrimary;
@@ -359,7 +416,49 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void setIdleHint() {
-    tvFeedback.setText(lettersOnly ? R.string.hint_idle_letters : R.string.hint_idle_finger);
+    say(getString(lettersOnly ? R.string.hint_idle_letters : R.string.hint_idle_finger), false);
+  }
+
+  /** The line under the timer. Good news is tinted; everything else stays neutral, including slower presses. */
+  private void say(String msg, boolean positive) {
+    tvFeedback.setText(msg);
+    tvFeedback.setTextColor(positive ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
+  }
+
+  private void updateRoundHeader() {
+    if (roundLength > 0) {
+      tvRound.setText(getString(R.string.round_progress, roundDone, roundLength));
+      roundBar.setVisibility(View.VISIBLE);
+      roundBar.setMax(roundLength);
+      roundBar.setProgressCompat(roundDone, running);
+    } else {
+      tvRound.setText(getResources().getQuantityString(R.plurals.round_endless, roundDone, roundDone));
+      roundBar.setVisibility(View.INVISIBLE);
+    }
+    momentumView.setLevel(momentum);
+    momentumView.setContentDescription(getString(R.string.momentum_description, momentum, Progress.MOMENTUM_MAX));
+  }
+
+  /** Today's count and the day streak, shown on both the Practice strip and the Progress tiles. */
+  private void updateDaily() {
+    long now = System.currentTimeMillis();
+    int today = Progress.correctOn(history, Progress.dayKey(now));
+    int streak = Progress.dayStreak(history, now);
+    boolean reached = today >= dailyGoal;
+    int goalColor = reached ? ContextCompat.getColor(this, R.color.tier_fast) : Ui.attr(this, com.google.android.material.R.attr.colorOnSurface);
+    String todayText = getString(R.string.today_value, today, dailyGoal);
+    String streakText = getResources().getQuantityString(R.plurals.days, streak, streak);
+    todayValue.setText(todayText);
+    todayValue.setTextColor(goalColor);
+    streakValue.setText(streakText);
+    kpiToday.setText(todayText);
+    kpiToday.setTextColor(goalColor);
+    kpiTodayNote.setVisibility(View.VISIBLE);
+    kpiTodayNote.setText(reached ? getString(R.string.today_note_done)
+        : getResources().getQuantityString(R.plurals.today_note_left, dailyGoal - today, dailyGoal - today));
+    kpiStreak.setText(streakText);
+    kpiStreakNote.setVisibility(View.VISIBLE);
+    kpiStreakNote.setText(R.string.streak_note);
   }
 
   private void nextCard() {
@@ -374,9 +473,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     startMs = SystemClock.elapsedRealtime();
     showCard();
     if (running) {
-      tvFeedback.setText(lettersOnly
-          ? getString(R.string.hint_running_letters, curNote)
-          : getString(R.string.hint_running_finger, getString(curRight ? R.string.hand_right_title : R.string.hand_left_title), curFinger, curNote));
+      // The feedback line keeps showing how the last press went, so the new prompt is announced separately.
+      badge.announceForAccessibility(badge.getContentDescription());
       ObjectAnimator turn = ObjectAnimator.ofFloat(badge, "shapeRotation", badge.getShapeRotation(), badge.getShapeRotation() + 40f);
       turn.setDuration(420L);
       turn.setInterpolator(new OvershootInterpolator(2.2f));
@@ -431,33 +529,137 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!running) {
       if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
       piano.flash(note, keyIndex, true);
-      tvFeedback.setText(getString(R.string.feedback_free_play, note));
+      if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
       return;
     }
     if (awaiting) return;
     int el = (int) Math.max(80L, SystemClock.elapsedRealtime() - startMs);
     boolean ok = note.equals(curNote);
     piano.flash(note, keyIndex, ok);
+
+    // Where this key stood before the press, so the feedback can say how the press compares.
+    List<Rep> before = StatsStore.forMode(history, lettersOnly);
+    int baseline = Progress.baseline(before, curNote);
+    Progress.Mastery was = Progress.mastery(before, curNote);
+    int todayBefore = Progress.correctOn(history, Progress.dayKey(System.currentTimeMillis()));
     record(ok, el);
+    Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, lettersOnly), curNote);
+    momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline));
+    int key = idxOf(curNote);
     buzz(ok);
-    if (ok) {
-      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
-      awaiting = true;
-      sessCount++; sessSum += el; sessStreak++; sessLast = el;
-      tvTimer.setText(Ui.seconds(el));
-      tvTimer.setTextColor(Ui.tierColor(this, el));
-      tvFeedback.setText(getString(R.string.feedback_correct, getString(Ui.tierLabel(el)), Ui.seconds(el)));
-      pop(1.14f);
-      ui.postDelayed(() -> { if (running) nextCard(); }, 460L);
-    } else {
+
+    if (!ok) {
       if (soundOn) TrainerAudioStore.playTone(48 + semi, true);
-      sessStreak = 0;
-      tvFeedback.setText(lettersOnly
+      roundMisses++; roundKeyMiss[key]++;
+      say(lettersOnly
           ? getString(R.string.feedback_wrong_letters, note, curNote)
-          : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger));
+          : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger), false);
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
+      updateRoundHeader();
+      return;
     }
-    updateSession();
+
+    if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
+    awaiting = true;
+    roundDone++; roundSum += el; roundKeySum[key] += el; roundKeyCount[key]++;
+    tvTimer.setText(Ui.seconds(el));
+    tvTimer.setTextColor(Ui.tierColor(this, el));
+
+    String[] levels = getResources().getStringArray(R.array.level_names);
+    boolean celebrate = false;
+    if (todayBefore + 1 == dailyGoal) {
+      say(getString(R.string.feedback_goal, dailyGoal), true);
+      celebrate = true;
+    } else if (now.level > was.level && was.level != Progress.NEW) {
+      say(getString(R.string.feedback_level_up, curNote, levels[now.level]), true);
+      roundLevelUps.add(getString(R.string.summary_key_time, curNote, levels[now.level]));
+      celebrate = true;
+    } else if (now.level > was.level) {
+      say(getString(R.string.feedback_first_level, curNote, levels[now.level]), true);
+    } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs) {
+      say(getString(R.string.feedback_best, curNote), true);
+      celebrate = true;
+    } else if (baseline == 0) {
+      say(getString(R.string.feedback_correct, getString(Ui.tierLabel(el)), Ui.seconds(el)), el < Ui.FAST_MS);
+    } else if (baseline - el >= 100) {
+      say(getString(R.string.feedback_faster, Ui.seconds(baseline - el), curNote), true);
+    } else if (el - baseline >= 100) {
+      say(getString(R.string.feedback_slower, Ui.seconds(el - baseline), curNote), false);
+    } else {
+      say(getString(R.string.feedback_usual, curNote), true);
+    }
+    pop(celebrate ? 1.3f : 1.14f);
+    if (celebrate) celebrate();
+    updateRoundHeader();
+
+    final boolean roundOver = roundLength > 0 && roundDone >= roundLength;
+    ui.postDelayed(() -> {
+      if (!running) return;
+      if (roundOver) stop(); else nextCard();
+    }, roundOver ? 900L : 460L);
+  }
+
+  /** Confetti from the middle of the prompt badge. */
+  private void celebrate() {
+    int[] at = new int[2], origin = new int[2];
+    badge.getLocationInWindow(at);
+    burst.getLocationInWindow(origin);
+    burst.burst(at[0] - origin[0] + badge.getWidth() / 2f, at[1] - origin[1] + badge.getHeight() / 2f);
+  }
+
+  private void showSummary() {
+    showingSummary = true;
+    int avg = (int) (roundSum / roundDone);
+    String key = lettersOnly ? "lastRoundLetters" : "lastRoundFinger";
+    int last = prefs.getInt(key, 0);
+    // A round cut short after a few keys isn't a fair benchmark for the next one.
+    if (roundDone >= Math.min(10, roundLength == 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
+
+    ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
+    ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, avg));
+    ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(R.plurals.round_count, roundDone, roundDone));
+    TextView verdict = findViewById(R.id.tvSummaryVerdict);
+    boolean improved = last > 0 && last - avg >= 50;
+    verdict.setText(last == 0 ? getString(R.string.round_first)
+        : improved ? getString(R.string.round_faster, Ui.seconds(last - avg))
+        : avg - last >= 50 ? getString(R.string.round_slower, Ui.seconds(avg - last))
+        : getString(R.string.round_level));
+    verdict.setTextColor(improved ? ContextCompat.getColor(this, R.color.tier_fast) : Ui.attr(this, com.google.android.material.R.attr.colorOnSurface));
+
+    LinearLayout rows = findViewById(R.id.summaryRows);
+    rows.removeAllViews();
+    if (weekAvgAtStart > 0) {
+      int d = weekAvgAtStart - avg;
+      summaryRow(rows, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(weekAvgAtStart)
+          : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(weekAvgAtStart), Ui.seconds(Math.abs(d))));
+    }
+    summaryRow(rows, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
+    int fastest = -1, slowest = -1;
+    for (int i = 0; i < 7; i++) {
+      if (roundKeyCount[i] == 0) continue;
+      if (fastest < 0 || keyScore(i) < keyScore(fastest)) fastest = i;
+      if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
+    }
+    if (fastest >= 0 && fastest != slowest) {
+      summaryRow(rows, R.string.summary_fastest, getString(R.string.summary_key_time, WHITE[fastest], Ui.seconds(roundKeySum[fastest] / roundKeyCount[fastest])));
+      summaryRow(rows, R.string.summary_work_on, getString(R.string.summary_key_time, WHITE[slowest], Ui.seconds(roundKeySum[slowest] / roundKeyCount[slowest])));
+    }
+    if (!roundLevelUps.isEmpty()) summaryRow(rows, R.string.summary_levels, String.join(", ", roundLevelUps));
+
+    promptContent.setVisibility(View.GONE);
+    summaryContent.setVisibility(View.VISIBLE);
+    summaryContent.announceForAccessibility(getString(R.string.round_complete) + ". " + verdict.getText());
+    if (improved) summaryContent.post(() -> burst.burst(burst.getWidth() / 2f, burst.getHeight() * 0.3f));
+  }
+
+  /** Average time on a key this round, with each wrong key counted as half a second lost. */
+  private int keyScore(int i) { return roundKeySum[i] / roundKeyCount[i] + 500 * roundKeyMiss[i]; }
+
+  private void summaryRow(LinearLayout rows, int label, String value) {
+    View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
+    ((TextView) row.findViewById(R.id.summaryLabel)).setText(label);
+    ((TextView) row.findViewById(R.id.summaryValue)).setText(value);
+    rows.addView(row);
   }
 
   private void pop(float from) {
@@ -480,18 +682,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     updateStats();
   }
 
-  private void updateSession() {
-    if (sessLast < 0) {
-      sessLastValue.setText(R.string.dash);
-      sessAvgValue.setText(R.string.dash);
-    } else {
-      sessLastValue.setText(Ui.seconds(sessLast));
-      sessLastValue.setTextColor(Ui.tierColor(this, sessLast));
-      sessAvgValue.setText(Ui.seconds((int) (sessSum / sessCount)));
-    }
-    sessStreakValue.setText(String.format(Locale.getDefault(), "%d", sessStreak));
-  }
-
   // ---------------------------------------------------------------- Progress
 
   private void setUpProgress() {
@@ -503,7 +693,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     trendDays.setEmptyText(getString(R.string.days_empty));
     LayoutInflater inf = getLayoutInflater();
     int gap = getResources().getDimensionPixelSize(R.dimen.space_xs);
-    for (int i = 0; i < 7; i++) keyCells[i] = addCell(inf, rowKeys, WHITE[i], i == 6 ? 0 : gap);
+    for (int i = 0; i < 7; i++) {
+      masteryCells[i] = inf.inflate(R.layout.row_mastery, masteryRows, false);
+      masteryRows.addView(masteryCells[i]);
+    }
     for (int i = 0; i < 5; i++) fingerCells[i] = addCell(inf, rowFingers, String.valueOf(i + 1), i == 4 ? 0 : gap);
     findViewById(R.id.btnSave).setOnClickListener(v -> saveCopy());
     findViewById(R.id.btnShare).setOnClickListener(v -> shareFile());
@@ -535,7 +728,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void updateStats() {
     List<Rep> mine = StatsStore.forMode(history, lettersOnly);
     recent = new ArrayList<>(mine.subList(Math.max(0, mine.size() - RECENT), mine.size()));
-    renderProgress();
+    updateDaily();
+    // The Progress screen is rebuilt when it is opened, so there is no need to redraw it on every press.
+    if (pageProgress.getVisibility() == View.VISIBLE) renderProgress();
   }
 
   private void renderProgress() {
@@ -544,29 +739,42 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     List<Integer> ms = new ArrayList<>();
     for (Rep r : latest) if (r.correct) ms.add(r.ms);
 
-    int onSurface = Ui.attr(this, com.google.android.material.R.attr.colorOnSurface);
-    if (ms.isEmpty()) {
-      kpiLast.setText(R.string.dash); kpiLast.setTextColor(onSurface);
-      kpiAvg.setText(R.string.dash);
-      kpiHunting.setText(R.string.dash);
-    } else {
-      int last = ms.get(ms.size() - 1);
-      kpiLast.setText(Ui.seconds(last));
-      kpiLast.setTextColor(Ui.tierColor(this, last));
-      int n10 = Math.min(10, ms.size()), n20 = Math.min(20, ms.size()), hunting = 0;
-      long sum = 0;
-      for (int i = ms.size() - n10; i < ms.size(); i++) sum += ms.get(i);
-      for (int i = ms.size() - n20; i < ms.size(); i++) if (ms.get(i) > Ui.SLOW_MS) hunting++;
-      kpiAvg.setText(Ui.seconds((int) (sum / n10)));
-      kpiHunting.setText(String.format(Locale.getDefault(), "%d%%", hunting * 100 / n20));
+    long now = System.currentTimeMillis(), week = 7 * 86400000L;
+    int thisWeek = Progress.averageBetween(mine, now - week, Long.MAX_VALUE);
+    int lastWeek = Progress.averageBetween(mine, now - 2 * week, now - week);
+    kpiWeek.setText(thisWeek == 0 ? getString(R.string.dash) : Ui.seconds(thisWeek));
+    kpiWeekNote.setVisibility(thisWeek > 0 && lastWeek > 0 ? View.VISIBLE : View.GONE);
+    if (thisWeek > 0 && lastWeek > 0) {
+      int d = lastWeek - thisWeek;
+      kpiWeekNote.setText(Math.abs(d) < 30 ? getString(R.string.week_level)
+          : getString(d > 0 ? R.string.week_faster : R.string.week_slower, Ui.seconds(Math.abs(d))));
+      kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
     }
-    kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : String.format(Locale.getDefault(), "%d%%", ms.size() * 100 / latest.size()));
+    kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : getString(R.string.percent, ms.size() * 100 / latest.size()));
     trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())));
 
-    for (int i = 0; i < 7; i++) setCell(keyCells[i], TrainerAudioStore.avgNote(latest, WHITE[i]));
+    String[] levels = getResources().getStringArray(R.array.level_names);
+    for (int i = 0; i < 7; i++) {
+      Progress.Mastery m = Progress.mastery(mine, WHITE[i]);
+      View row = masteryCells[i];
+      ((RingView) row.findViewById(R.id.masteryRing)).set(WHITE[i], m.fill);
+      ((TextView) row.findViewById(R.id.masteryLevel)).setText(levels[m.level]);
+      TextView detail = row.findViewById(R.id.masteryDetail), next = row.findViewById(R.id.masteryNext);
+      if (m.level == Progress.NEW) {
+        int need = Progress.MIN_SAMPLES - m.correctCount;
+        detail.setText(getResources().getQuantityString(R.plurals.mastery_new, need, need));
+        next.setText("");
+      } else {
+        detail.setText(getString(R.string.mastery_detail, Ui.seconds(m.typicalMs), Ui.seconds(m.bestMs)));
+        next.setText(m.level == Progress.REFLEX ? getString(R.string.mastery_top)
+            : getString(R.string.mastery_next, Ui.seconds(m.toNextMs), levels[m.level + 1]));
+      }
+      row.setContentDescription(WHITE[i] + ", " + levels[m.level] + ". " + detail.getText());
+    }
     for (int f = 1; f <= 5; f++) setCell(fingerCells[f - 1], TrainerAudioStore.avgFinger(latest, f));
     tvByFinger.setVisibility(statsLetters ? View.GONE : View.VISIBLE);
     rowFingers.setVisibility(statsLetters ? View.GONE : View.VISIBLE);
+    tvRecentNote.setVisibility(statsLetters ? View.GONE : View.VISIBLE);
     tvRecentNote.setText(getString(R.string.recent_note, RECENT));
 
     List<StatsStore.Day> days = StatsStore.days(mine);
@@ -704,15 +912,24 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void setUpSettings() {
     LayoutInflater inf = getLayoutInflater();
     LinearLayout practice = findViewById(R.id.groupPractice);
-    View hands = inf.inflate(R.layout.row_hands, practice, false);
-    practice.addView(hands);
-    MaterialButtonToggleGroup handsGroup = hands.findViewById(R.id.handsGroup);
-    handsGroup.check(handFilter == 1 ? R.id.handsRight : (handFilter == 2 ? R.id.handsLeft : R.id.handsBoth));
-    handsGroup.addOnButtonCheckedListener((g, id, checked) -> {
-      if (!checked) return;
-      handFilter = id == R.id.handsRight ? 1 : (id == R.id.handsLeft ? 2 : 0);
-      prefs.edit().putInt("handFilter", handFilter).apply();
-    });
+    final int[] rounds = {10, 20, 30, 0}, goals = {25, 50, 100};
+    addChoice(inf, practice, R.string.pref_round, R.string.pref_round_summary,
+        new String[]{"10", "20", "30", getString(R.string.round_endless_choice)}, indexOf(rounds, roundLength, 1), i -> {
+          roundLength = rounds[i];
+          prefs.edit().putInt("roundLength", roundLength).apply();
+          updateRoundHeader();
+        });
+    addChoice(inf, practice, R.string.pref_goal, R.string.pref_goal_summary,
+        new String[]{"25", "50", "100"}, indexOf(goals, dailyGoal, 1), i -> {
+          dailyGoal = goals[i];
+          prefs.edit().putInt("dailyGoal", dailyGoal).apply();
+          updateDaily();
+        });
+    addChoice(inf, practice, R.string.pref_hands, R.string.pref_hands_summary,
+        new String[]{getString(R.string.hands_both), getString(R.string.hand_right_title), getString(R.string.hand_left_title)}, handFilter, i -> {
+          handFilter = i;
+          prefs.edit().putInt("handFilter", handFilter).apply();
+        });
     addSwitch(inf, practice, R.string.pref_weak, R.string.pref_weak_summary, weakSpots, on -> { weakSpots = on; save("weakSpots", on); });
     addSwitch(inf, practice, R.string.pref_labels, R.string.pref_labels_summary, showLabels, on -> {
       showLabels = on; save("showLabels", on); piano.setShowLabels(on);
@@ -744,6 +961,36 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private interface Toggle { void set(boolean on); }
+
+  private interface Choice { void pick(int index); }
+
+  private static int indexOf(int[] values, int value, int fallback) {
+    for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
+    return fallback;
+  }
+
+  /** A settings row with a connected button group; the buttons are tagged with their index. */
+  private void addChoice(LayoutInflater inf, LinearLayout group, int title, int summary, String[] labels, int selected, Choice onPick) {
+    View row = inf.inflate(R.layout.row_choice, group, false);
+    ((TextView) row.findViewById(R.id.rowTitle)).setText(title);
+    ((TextView) row.findViewById(R.id.rowSummary)).setText(summary);
+    MaterialButtonToggleGroup choices = row.findViewById(R.id.rowChoices);
+    choices.setContentDescription(getString(title));
+    for (int i = 0; i < labels.length; i++) {
+      MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle);
+      b.setId(View.generateViewId());
+      b.setText(labels[i]);
+      b.setTag(i);
+      // Ids are generated, so restoring saved state by id could tick the wrong button.
+      b.setSaveEnabled(false);
+      choices.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      if (i == selected) choices.check(b.getId());
+    }
+    choices.addOnButtonCheckedListener((g, id, checked) -> {
+      if (checked) onPick.pick((Integer) g.findViewById(id).getTag());
+    });
+    group.addView(row);
+  }
 
   private void save(String key, boolean value) { prefs.edit().putBoolean(key, value).apply(); }
 
