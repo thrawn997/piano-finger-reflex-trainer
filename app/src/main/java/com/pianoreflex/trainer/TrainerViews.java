@@ -137,6 +137,7 @@ public class TrainerViews {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private List<Integer> recentMs = new ArrayList<>();
+    public String emptyText = "Reaction speed curve appears here as you play";
 
     public TrendView(Context c) { super(c); }
 
@@ -165,7 +166,7 @@ public class TrainerViews {
         p.setColor(0xFF9AA4B8);
         p.setTextSize(dp(ctx, 12));
         p.setTextAlign(Paint.Align.CENTER);
-        c.drawText("Reaction speed curve appears here as you play", w / 2f, h / 2f, p);
+        c.drawText(emptyText, w / 2f, h / 2f, p);
         return;
       }
       path.reset();

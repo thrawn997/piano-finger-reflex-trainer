@@ -1,0 +1,158 @@
+package com.pianoreflex.trainer;
+
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
+public class StatsStore {
+  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct";
+
+  public static class Day {
+    public final String date;
+    public int reps, correct;
+    public long sumMs;
+    Day(String d) { date = d; }
+    public int avgMs() { return correct == 0 ? 0 : (int) (sumMs / correct); }
+    public int accuracy() { return reps == 0 ? 0 : correct * 100 / reps; }
+  }
+
+  private static SimpleDateFormat stamp() { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US); }
+  private static SimpleDateFormat dayKey() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US); }
+
+  static String toLine(Rep r, SimpleDateFormat fmt) {
+    return fmt.format(new Date(r.ts)) + "," + r.ts + "," + (r.finger == 0 ? "letter" : "finger") + ","
+        + (r.finger == 0 ? "" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
+        + (r.correct ? 1 : 0);
+  }
+
+  static Rep parseLine(String line) {
+    String[] p = line.trim().split(",", -1);
+    if (p.length < 8) return null;
+    try {
+      long ts = Long.parseLong(p[1].trim());
+      int finger = Integer.parseInt(p[4].trim()), ms = Integer.parseInt(p[6].trim());
+      String note = p[5].trim().toUpperCase(Locale.US);
+      if (ts <= 0 || finger < 0 || finger > 5 || ms < 0 || ms > 3600000) return null;
+      if (note.length() != 1 || note.charAt(0) < 'A' || note.charAt(0) > 'G') return null;
+      return new Rep(ts, !"L".equalsIgnoreCase(p[3].trim()), finger, note, ms, "1".equals(p[7].trim()));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  public static List<Rep> read(InputStream in) throws IOException {
+    List<Rep> list = new ArrayList<>();
+    BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+    String line;
+    while ((line = br.readLine()) != null) {
+      Rep r = parseLine(line);
+      if (r != null) list.add(r);
+    }
+    return list;
+  }
+
+  public static void write(OutputStream out, List<Rep> reps) throws IOException {
+    BufferedWriter w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+    SimpleDateFormat fmt = stamp();
+    w.write(HEADER); w.write('\n');
+    for (Rep r : reps) { w.write(toLine(r, fmt)); w.write('\n'); }
+    w.flush();
+  }
+
+  public static List<Rep> load(File f) {
+    if (!f.exists()) return new ArrayList<>();
+    try (InputStream in = new FileInputStream(f)) { return read(in); }
+    catch (IOException e) { return new ArrayList<>(); }
+  }
+
+  /** Rewrites the whole file via a temp file so a crash mid-write can't lose the history. */
+  public static boolean saveAll(File f, List<Rep> reps) {
+    File tmp = new File(f.getPath() + ".tmp");
+    try (OutputStream out = new FileOutputStream(tmp)) { write(out, reps); }
+    catch (IOException e) { return false; }
+    return tmp.renameTo(f);
+  }
+
+  public static boolean append(File f, Rep r) {
+    boolean fresh = !f.exists() || f.length() == 0;
+    try (OutputStream out = new FileOutputStream(f, true)) {
+      String s = (fresh ? HEADER + "\n" : "") + toLine(r, stamp()) + "\n";
+      out.write(s.getBytes(StandardCharsets.UTF_8));
+      return true;
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  private static String key(Rep r) { return r.ts + "|" + r.finger + "|" + r.note + "|" + r.ms + "|" + r.correct; }
+
+  /** Adds reps not already present (so re-importing a backup is harmless); returns how many were new. */
+  public static int merge(List<Rep> into, List<Rep> incoming) {
+    Set<String> seen = new HashSet<>();
+    for (Rep r : into) seen.add(key(r));
+    int added = 0;
+    for (Rep r : incoming) if (seen.add(key(r))) { into.add(r); added++; }
+    if (added > 0) Collections.sort(into, (a, b) -> Long.compare(a.ts, b.ts));
+    return added;
+  }
+
+  /** Reps of one mode: letters-only reps are stored with finger 0. */
+  public static List<Rep> forMode(List<Rep> all, boolean lettersOnly) {
+    List<Rep> out = new ArrayList<>();
+    for (Rep r : all) if ((r.finger == 0) == lettersOnly) out.add(r);
+    return out;
+  }
+
+  /** Per-day totals in chronological order (expects reps sorted by time). */
+  public static List<Day> days(List<Rep> reps) {
+    List<Day> out = new ArrayList<>();
+    SimpleDateFormat fmt = dayKey();
+    Day cur = null;
+    for (Rep r : reps) {
+      String d = fmt.format(new Date(r.ts));
+      if (cur == null || !cur.date.equals(d)) { cur = new Day(d); out.add(cur); }
+      cur.reps++;
+      if (r.correct) { cur.correct++; cur.sumMs += r.ms; }
+    }
+    return out;
+  }
+
+  /** Plain-text report for pasting into a chat or notes app: daily summaries plus the latest raw rows. */
+  public static String shareText(List<Rep> all, int maxRows) {
+    StringBuilder sb = new StringBuilder("Piano Finger Reflex Trainer stats\n");
+    sb.append("Reaction time = prompt shown to correct key pressed. Lower is better.\n");
+    for (int m = 0; m < 2; m++) {
+      List<Rep> reps = forMode(all, m == 0);
+      if (reps.isEmpty()) continue;
+      sb.append('\n').append(m == 0 ? "Letters Only mode" : "Finger + Key mode").append(" - by day\n");
+      sb.append("date,presses,accuracy_pct,avg_reaction_ms\n");
+      for (Day d : days(reps)) {
+        sb.append(d.date).append(',').append(d.reps).append(',').append(d.accuracy()).append(',').append(d.avgMs()).append('\n');
+      }
+    }
+    int from = Math.max(0, all.size() - maxRows);
+    sb.append('\n').append(from > 0 ? "Latest " + maxRows + " of " + all.size() + " presses" : "All " + all.size() + " presses").append('\n');
+    sb.append(HEADER).append('\n');
+    SimpleDateFormat fmt = stamp();
+    for (int i = from; i < all.size(); i++) sb.append(toLine(all.get(i), fmt)).append('\n');
+    return sb.toString();
+  }
+}
