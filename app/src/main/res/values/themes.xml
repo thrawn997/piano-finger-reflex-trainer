@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Material 3 Expressive with the wallpaper-based colour scheme on Android 12+, light and dark. -->
+  <style name="Theme.ReflexTrainer" parent="Theme.Material3Expressive.DynamicColors.DayNight.NoActionBar">
+    <item name="android:windowBackground">?attr/colorSurfaceContainer</item>
+  </style>
+
+  <style name="Widget.App.Card" parent="Widget.Material3.CardView.Filled">
+    <item name="cardBackgroundColor">?attr/colorSurfaceBright</item>
+    <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.ExtraLarge</item>
+  </style>
+
+  <style name="Widget.App.Tile" parent="Widget.App.Card">
+    <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.LargeIncreased</item>
+  </style>
+
+  <style name="TextAppearance.App.Timer" parent="TextAppearance.Material3.HeadlineMedium.Emphasized">
+    <item name="android:fontFeatureSettings">tnum</item>
+  </style>
+
+  <style name="Widget.App.SectionLabel" parent="">
+    <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+    <item name="android:textColor">?attr/colorPrimary</item>
+    <item name="android:paddingStart">@dimen/space_md</item>
+    <item name="android:paddingEnd">@dimen/space_md</item>
+    <item name="android:paddingTop">@dimen/space_lg</item>
+    <item name="android:paddingBottom">@dimen/space_sm</item>
+  </style>
+</resources>

@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+
+android {
+  namespace 'com.pianoreflex.trainer'
+  compileSdk 36
+
+  defaultConfig {
+    applicationId "com.pianoreflex.trainer"
+    minSdk 26
+    targetSdk 36
+    versionCode 5
+    versionName "2.0.0"
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  testOptions { unitTests.includeAndroidResources = true }
+}
+
+dependencies {
+  // Material 3 Expressive components; brings AppCompat, Activity and Core with it.
+  implementation 'com.google.android.material:material:1.14.0'
+  testImplementation 'junit:junit:4.13.2'
+}

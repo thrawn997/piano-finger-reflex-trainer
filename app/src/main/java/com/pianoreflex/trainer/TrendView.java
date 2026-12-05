@@ -1,0 +1,111 @@
+package com.pianoreflex.trainer;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.util.AttributeSet;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Line chart of reaction times against the "instant" and "hunting" thresholds. */
+public class TrendView extends View {
+  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Path line = new Path(), area = new Path();
+  private final int lineColor, gridColor, textColor, surface;
+  private List<Integer> values = new ArrayList<>();
+  private String emptyText = "";
+  private final DashPathEffect dash;
+  private final float[] thresholds = {Ui.FAST_MS / 1000f, Ui.SLOW_MS / 1000f};
+  private float[] xs = new float[0], ys = new float[0];
+
+  public TrendView(Context c) { this(c, null); }
+
+  public TrendView(Context c, AttributeSet a) {
+    super(c, a);
+    lineColor = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
+    gridColor = Ui.attr(c, com.google.android.material.R.attr.colorOutlineVariant);
+    textColor = Ui.attr(c, com.google.android.material.R.attr.colorOnSurfaceVariant);
+    surface = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
+    dash = new DashPathEffect(new float[]{Ui.dp(c, 4), Ui.dp(c, 4)}, 0);
+  }
+
+  public void setEmptyText(String s) { emptyText = s; invalidate(); }
+
+  public void setValues(List<Integer> ms) {
+    values = ms;
+    xs = new float[ms.size()];
+    ys = new float[ms.size()];
+    StringBuilder sb = new StringBuilder();
+    for (int v : ms) sb.append(Ui.seconds(v)).append(", ");
+    setContentDescription(ms.isEmpty() ? emptyText : sb.toString());
+    invalidate();
+  }
+
+  @Override protected void onDraw(Canvas c) {
+    Context ctx = getContext();
+    float w = getWidth(), h = getHeight();
+    float padL = Ui.dp(ctx, 38), padR = Ui.dp(ctx, 8), padT = Ui.dp(ctx, 10), padB = Ui.dp(ctx, 10);
+    float plotH = h - padT - padB, plotW = w - padL - padR;
+    float maxS = 3.2f;
+    for (int ms : values) maxS = Math.max(maxS, ms / 1000f + 0.3f);
+
+    p.setTextSize(Ui.sp(ctx, 11));
+    for (float t : thresholds) {
+      float y = padT + plotH * (1f - t / maxS);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(Ui.dp(ctx, 1));
+      p.setPathEffect(dash);
+      p.setColor(gridColor);
+      c.drawLine(padL, y, w - padR, y, p);
+      p.setPathEffect(null);
+      p.setStyle(Paint.Style.FILL);
+      p.setColor(textColor);
+      p.setTextAlign(Paint.Align.LEFT);
+      c.drawText(String.format(Locale.getDefault(), "%.1f s", t), 0, y + Ui.dp(ctx, 4), p);
+    }
+
+    if (values.isEmpty()) {
+      p.setColor(textColor);
+      p.setTextSize(Ui.sp(ctx, 13));
+      p.setTextAlign(Paint.Align.CENTER);
+      c.drawText(emptyText, padL + plotW / 2f, padT + plotH * 0.5f - Ui.dp(ctx, 12), p);
+      return;
+    }
+
+    int n = values.size();
+    line.reset(); area.reset();
+    for (int i = 0; i < n; i++) {
+      xs[i] = n == 1 ? padL + plotW / 2f : padL + plotW * i / (n - 1f);
+      ys[i] = padT + plotH * (1f - Math.min(maxS, values.get(i) / 1000f) / maxS);
+      if (i == 0) line.moveTo(xs[i], ys[i]); else line.lineTo(xs[i], ys[i]);
+    }
+    if (n > 1) {
+      area.addPath(line);
+      area.lineTo(xs[n - 1], h - padB);
+      area.lineTo(xs[0], h - padB);
+      area.close();
+      p.setStyle(Paint.Style.FILL);
+      p.setColor(Ui.withAlpha(lineColor, 0x1F));
+      c.drawPath(area, p);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(Ui.dp(ctx, 2.5f));
+      p.setStrokeJoin(Paint.Join.ROUND);
+      p.setStrokeCap(Paint.Cap.ROUND);
+      p.setColor(lineColor);
+      c.drawPath(line, p);
+    }
+    p.setStyle(Paint.Style.FILL);
+    for (int i = 0; i < n; i++) {
+      boolean lastPoint = i == n - 1;
+      float r = Ui.dp(ctx, lastPoint ? 6 : 4);
+      p.setColor(surface);
+      c.drawCircle(xs[i], ys[i], r + Ui.dp(ctx, 1.5f), p);
+      p.setColor(Ui.tierColor(ctx, values.get(i)));
+      c.drawCircle(xs[i], ys[i], r, p);
+    }
+  }
+}

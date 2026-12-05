@@ -1,308 +1,476 @@
 package com.pianoreflex.trainer;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Intent;
+import android.animation.ObjectAnimator;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
-import android.net.Uri;
-import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
-import android.util.TypedValue;
-import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ShareCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.snackbar.Snackbar;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
+public class MainActivity extends AppCompatActivity implements TextToSpeech.OnInitListener {
   private static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
   private static final int[] SEMI = {0, 2, 4, 5, 7, 9, 11};
-  private static final String[] SEMI_NAMES = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-  private static final String[] FINGERS = {"", "Thumb", "Pointer (Index)", "Middle", "Ring", "Pinky"};
-
-  private static final int REQ_EXPORT = 41, REQ_IMPORT = 42;
-  /** How many of the latest reps feed the "current form" tiles, so old slow reps stop dragging them down. */
+  private static final String[] SEMI_NAMES = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  /** How many of the latest presses feed the "current form" figures, so old slow presses stop dragging them down. */
   private static final int RECENT = 150;
+  private static final String STATE_PAGE = "page";
 
-  private boolean running = false, awaiting = false, soundOn = true, voiceOn = false, weakSpots = false;
-  private boolean lettersOnly = false;
-  private int handFilter = 0, curFinger = 2;
-  private boolean curRight = true;
+  // Settings (persisted)
+  private boolean lettersOnly, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  private int handFilter;
+
+  // Practice state
+  private boolean running = false, awaiting = false, curRight = true;
+  private int curFinger = 2;
   private String curNote = "F";
   private long startMs = 0L;
+  private int sessCount = 0, sessStreak = 0, sessLast = -1;
+  private long sessSum = 0L;
 
   private List<Rep> history = new ArrayList<>();
   private List<Rep> recent = new ArrayList<>();
+  private boolean statsLetters;
   private File historyFile;
+  private SharedPreferences prefs;
+
   private final Random rng = new Random();
   private final Handler ui = new Handler(Looper.getMainLooper());
+  private final ExecutorService io = Executors.newSingleThreadExecutor();
   private NativeMidiController midi;
   private TextToSpeech tts;
   private boolean ttsOk = false;
-  private SharedPreferences prefs;
 
-  private TextView tvMidi, tvHand, tvTimer, tvFinNum, tvFinName, tvNote, tvToast;
-  private TextView tvLast, tvAvg, tvHunt, tvAcc, tvBreakdown, tvDaysTitle, tvDays;
-  private View fingerCol, arrowLbl, fingerRow;
-  private final TextView[] keyCells = new TextView[7];
-  private final TextView[] finCells = new TextView[5];
-  private Button btnStart, btnSound, btnVoice, btnLabels, btnWeak, btnHand, btnMode;
-  private TrainerViews.HandsView handsView;
-  private TrainerViews.PianoView pianoView;
-  private TrainerViews.TrendView trendView, dayTrendView;
+  private View pages, pagePractice, pageProgress, pageSettings;
+  private BottomNavigationView nav;
+  private MaterialButtonToggleGroup modeGroup, statsModeGroup;
+  private TextView tvHand, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi;
+  private View fingerCol, promptArrow;
+  private PromptBadgeView badge;
+  private HandsView handsView;
+  private PianoView piano;
+  private MaterialButton btnStart, btnPlayed, btnSkip;
+  private TextView sessLastValue, sessAvgValue, sessStreakValue;
+  private TextView kpiLast, kpiAvg, kpiHunting, kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary;
+  private TrendView trendRecent, trendDays;
+  private LinearLayout rowKeys, rowFingers, dayRows;
+  private final View[] keyCells = new View[7], fingerCells = new View[5];
+  private int colorPrimary, colorOnPrimary, colorTertiary, colorOnTertiary, colorOnSurfaceVariant;
+  private SpringAnimation badgeScaleX, badgeScaleY, badgeShake;
+
+  private final OnBackPressedCallback backToPractice = new OnBackPressedCallback(false) {
+    @Override public void handleOnBackPressed() { nav.setSelectedItemId(R.id.nav_practice); }
+  };
+
+  private final ActivityResultLauncher<String> saveLauncher =
+      registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), this::writeCopyTo);
+  private final ActivityResultLauncher<String[]> importLauncher =
+      registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::importFrom);
 
   private final Runnable tick = new Runnable() {
     @Override public void run() {
       if (!running) return;
       if (!awaiting) {
-        long el = Math.max(0L, SystemClock.elapsedRealtime() - startMs);
-        tvTimer.setText(String.format(Locale.US, "%.2fs", el / 1000.0));
-        tvTimer.setTextColor(TrainerViews.tierColor((int) el));
+        int el = (int) Math.max(0L, SystemClock.elapsedRealtime() - startMs);
+        tvTimer.setText(Ui.seconds(el));
+        tvTimer.setTextColor(Ui.tierColor(MainActivity.this, el));
       }
       ui.postDelayed(this, 40L);
     }
   };
 
-  @Override protected void onCreate(Bundle b) {
-    super.onCreate(b);
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    getWindow().setStatusBarColor(0xFF0F1117);
-    getWindow().setNavigationBarColor(0xFF0F1117);
+  @Override protected void onCreate(Bundle state) {
+    EdgeToEdge.enable(this);
+    super.onCreate(state);
+    if (Ui.hasGoogleSans()) getTheme().applyStyle(R.style.ThemeOverlay_App_GoogleSans, true);
+    setContentView(R.layout.activity_main);
+
     prefs = getSharedPreferences("piano_reflex_prefs", MODE_PRIVATE);
-    lettersOnly = prefs.getBoolean("lettersOnly", false);
+    lettersOnly = prefs.getBoolean("lettersOnly", true);
+    soundOn = prefs.getBoolean("soundOn", true);
+    voiceOn = prefs.getBoolean("voiceOn", false);
+    weakSpots = prefs.getBoolean("weakSpots", false);
+    showLabels = prefs.getBoolean("showLabels", false);
+    hapticsOn = prefs.getBoolean("hapticsOn", true);
+    handFilter = prefs.getInt("handFilter", 0);
+    statsLetters = lettersOnly;
+    curRight = handFilter != 2;
+
     historyFile = new File(getFilesDir(), "history.csv");
     history = StatsStore.load(historyFile);
     if (prefs.contains("reps")) {
       StatsStore.merge(history, TrainerAudioStore.loadLegacy(prefs));
       if (StatsStore.saveAll(historyFile, history)) prefs.edit().remove("reps").apply();
     }
-    tts = new TextToSpeech(this, this);
 
-    ScrollView sc = new ScrollView(this);
-    sc.setBackgroundColor(0xFF0F1117); sc.setFillViewport(true);
-    LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setPadding(dp(14), dp(12), dp(14), dp(28));
-    sc.addView(root);
+    colorPrimary = Ui.attr(this, androidx.appcompat.R.attr.colorPrimary);
+    colorOnPrimary = Ui.attr(this, com.google.android.material.R.attr.colorOnPrimary);
+    colorTertiary = Ui.attr(this, com.google.android.material.R.attr.colorTertiary);
+    colorOnTertiary = Ui.attr(this, com.google.android.material.R.attr.colorOnTertiary);
+    colorOnSurfaceVariant = Ui.attr(this, com.google.android.material.R.attr.colorOnSurfaceVariant);
 
-    LinearLayout hdr = card();
-    hdr.addView(lbl("Finger & Key Reflex Trainer", 18, 0xFFF3F5F9, true));
-    hdr.addView(lbl("Hand + Finger (1-5) to White Key (A-G) Speed Tracker", 12, 0xFF9AA4B8, false));
-    LinearLayout bar = new LinearLayout(this); bar.setPadding(0, dp(10), 0, 0);
-    btnStart = btn("Start Practice", 0xFF6366F1, 0xFFFFFFFF);
-    btnStart.setOnClickListener(v -> { if (running) stop(); else start(); });
-    btnSound = btn("Sound: On", 0xFF212736, 0xFFC7D2FE);
-    btnSound.setOnClickListener(v -> { soundOn = !soundOn; btnSound.setText(soundOn ? "Sound: On" : "Sound: Off"); });
-    btnVoice = btn("Voice: Off", 0xFF212736, 0xFF9AA4B8);
-    btnVoice.setOnClickListener(v -> { voiceOn = !voiceOn; btnVoice.setText(voiceOn ? "Voice: On" : "Voice: Off"); if (voiceOn) speak(); });
-    btnLabels = btn("Letters: Off", 0xFF212736, 0xFF9AA4B8);
-    btnLabels.setOnClickListener(v -> {
-      pianoView.showLabels = !pianoView.showLabels;
-      btnLabels.setText(pianoView.showLabels ? "Letters: On" : "Letters: Off");
-      pianoView.invalidate();
-    });
-    gap(bar, btnStart); gap(bar, btnSound); gap(bar, btnVoice); bar.addView(btnLabels);
-    hdr.addView(bar);
-    btnMode = btn("", 0xFF2B3347, 0xFFE0E7FF);
-    btnMode.setOnClickListener(v -> {
-      lettersOnly = !lettersOnly;
-      prefs.edit().putBoolean("lettersOnly", lettersOnly).apply();
-      applyMode(); updateStats(); nextCard();
-    });
-    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2); mlp.topMargin = dp(8);
-    hdr.addView(btnMode, mlp); sec(root, hdr);
+    bindViews();
+    setUpInsets();
+    setUpPractice();
+    setUpProgress();
+    setUpSettings();
+    setUpNavigation(state == null ? R.id.nav_practice : state.getInt(STATE_PAGE, R.id.nav_practice));
 
-    LinearLayout mc = card();
-    LinearLayout mr = new LinearLayout(this); mr.setGravity(Gravity.CENTER_VERTICAL);
-    tvMidi = lbl("Checking USB/BLE MIDI...", 13, 0xFF38BDF8, true);
-    mr.addView(tvMidi, new LinearLayout.LayoutParams(0, -2, 1f));
-    Button bScan = btn("Re-Scan", 0xFF212736, 0xFFE2E8F0);
-    bScan.setOnClickListener(v -> { if (midi != null) midi.rescan(); });
-    Button bTap = btn("Tap Clock", 0xFF2B3347, 0xFFE0E7FF);
-    bTap.setOnClickListener(v -> { if (!running) start(); else onInput(curNote, true); });
-    gap(mr, bScan); mr.addView(bTap); mc.addView(mr); sec(root, mc);
-
-    LinearLayout pc = card();
-    LinearLayout pt = new LinearLayout(this); pt.setGravity(Gravity.CENTER_VERTICAL);
-    tvHand = lbl("RIGHT HAND", 13, 0xFFFB923C, true);
-    tvHand.setPadding(dp(12), dp(5), dp(12), dp(5));
-    pt.addView(tvHand);
-    pt.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-    btnHand = btn("Hands: Both", 0xFF212736, 0xFFCBD5E1);
-    btnHand.setOnClickListener(v -> {
-      handFilter = (handFilter + 1) % 3;
-      btnHand.setText(handFilter == 0 ? "Hands: Both" : (handFilter == 1 ? "Right Only" : "Left Only"));
-      nextCard();
-    });
-    gap(pt, btnHand);
-    tvTimer = lbl("Ready", 16, 0xFFF3F5F9, true); pt.addView(tvTimer);
-    pc.addView(pt);
-
-    LinearLayout mid = new LinearLayout(this); mid.setGravity(Gravity.CENTER); mid.setPadding(0, dp(10), 0, dp(10));
-    LinearLayout fc = new LinearLayout(this); fc.setOrientation(LinearLayout.VERTICAL); fc.setGravity(Gravity.CENTER);
-    fc.addView(lbl("FINGER", 11, 0xFF9AA4B8, true));
-    tvFinNum = lbl("2", 52, 0xFFFB923C, true); fc.addView(tvFinNum);
-    tvFinName = lbl("Pointer (Index)", 13, 0xFFCBD5E1, false); fc.addView(tvFinName);
-
-    LinearLayout nc = new LinearLayout(this); nc.setOrientation(LinearLayout.VERTICAL); nc.setGravity(Gravity.CENTER);
-    nc.addView(lbl("WHITE KEY", 11, 0xFF9AA4B8, true));
-    tvNote = lbl("F", 52, 0xFFF8FAFC, true);
-    tvNote.setBackground(bg(0xFF212736, 0x33FFFFFF, dp(16)));
-    tvNote.setPadding(dp(24), dp(4), dp(24), dp(4));
-    nc.addView(tvNote); nc.addView(lbl("Any Octave", 12, 0xFF9AA4B8, false));
-
-    fingerCol = fc; arrowLbl = lbl("   ->   ", 24, 0xFF64748B, true);
-    mid.addView(fc); mid.addView(arrowLbl); mid.addView(nc);
-    pc.addView(mid);
-
-    handsView = new TrainerViews.HandsView(this);
-    pc.addView(handsView, new LinearLayout.LayoutParams(-1, dp(134)));
-
-    LinearLayout pb = new LinearLayout(this); pb.setGravity(Gravity.CENTER_VERTICAL); pb.setPadding(0, dp(8), 0, 0);
-    tvToast = lbl("Plug in GO:KEYS 3 via USB-C or tap Start Practice!", 13, 0xFFE2E8F0, false);
-    pb.addView(tvToast, new LinearLayout.LayoutParams(0, -2, 1f));
-    btnWeak = btn("Slow Focus: Off", 0xFF212736, 0xFF9AA4B8);
-    btnWeak.setOnClickListener(v -> { weakSpots = !weakSpots; btnWeak.setText(weakSpots ? "Slow Focus: On" : "Slow Focus: Off"); });
-    gap(pb, btnWeak);
-    Button bNext = btn("Next", 0xFF212736, 0xFFE2E8F0); bNext.setOnClickListener(v -> nextCard());
-    pb.addView(bNext); pc.addView(pb); sec(root, pc);
-
-    LinearLayout pk = card();
-    pk.addView(lbl("2-Octave Landmark Keyboard (C left of 2 black | F left of 3 black)", 12, 0xFF9AA4B8, true));
-    pianoView = new TrainerViews.PianoView(this, new TrainerViews.KeyTapListener() {
-      @Override public void onWhiteKey(String n) { onInput(n, true); }
-      @Override public void onBlackLandmark() { tvToast.setText("Black keys are landmarks — target white keys A-G!"); }
-    });
-    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(158)); plp.topMargin = dp(8);
-    pk.addView(pianoView, plp); sec(root, pk);
-
-    LinearLayout st = card();
-    LinearLayout kr = new LinearLayout(this);
-    tvLast = kpi(kr, "Last Time"); tvAvg = kpi(kr, "Avg (Last 10)");
-    tvHunt = kpi(kr, "Hunting >2.5s"); tvAcc = kpi(kr, "Accuracy");
-    st.addView(kr);
-
-    trendView = new TrainerViews.TrendView(this);
-    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, dp(114)); tlp.topMargin = dp(10);
-    st.addView(trendView, tlp);
-
-    tvBreakdown = lbl("", 12, 0xFF9AA4B8, true);
-    st.addView(tvBreakdown);
-    LinearLayout nr = new LinearLayout(this); nr.setPadding(0, dp(6), 0, dp(6));
-    for (int i = 0; i < 7; i++) {
-      keyCells[i] = cell(WHITE[i] + (char) 10 + "-");
-      LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
-      if (i < 6) clp.rightMargin = dp(4);
-      nr.addView(keyCells[i], clp);
-    }
-    st.addView(nr);
-
-    LinearLayout fr = new LinearLayout(this);
-    for (int i = 0; i < 5; i++) {
-      finCells[i] = cell("F" + (i + 1) + (char) 10 + "-");
-      LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
-      if (i < 4) clp.rightMargin = dp(4);
-      fr.addView(finCells[i], clp);
-    }
-    fingerRow = fr; st.addView(fr);
-
-    tvDaysTitle = lbl("", 12, 0xFF9AA4B8, true); tvDaysTitle.setPadding(0, dp(12), 0, 0);
-    st.addView(tvDaysTitle);
-    dayTrendView = new TrainerViews.TrendView(this);
-    dayTrendView.emptyText = "Your daily average appears here after your first session";
-    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(104)); dlp.topMargin = dp(6);
-    st.addView(dayTrendView, dlp);
-    tvDays = lbl("", 11, 0xFFCBD5E1, false); tvDays.setPadding(0, dp(6), 0, 0);
-    tvDays.setTypeface(Typeface.MONOSPACE);
-    st.addView(tvDays);
-
-    LinearLayout sr = new LinearLayout(this); sr.setPadding(0, dp(10), 0, 0);
-    Button bSave = btn("Save File", 0xFF6366F1, 0xFFFFFFFF); bSave.setOnClickListener(v -> exportFile());
-    Button bImp = btn("Import", 0xFF212736, 0xFFE2E8F0); bImp.setOnClickListener(v -> importFile());
-    Button bShare = btn("Share", 0xFF212736, 0xFFE2E8F0); bShare.setOnClickListener(v -> shareStats());
-    Button bRst = btn("Reset", 0xFF212736, 0xFFFB7185); bRst.setOnClickListener(v -> confirmReset());
-    gap(sr, bSave); gap(sr, bImp); gap(sr, bShare); sr.addView(bRst);
-    st.addView(sr); sec(root, st);
-
-    setContentView(sc);
     applyMode();
-    showCard(); updateStats();
+    showCard();
+    showIdleTimer();
+    setIdleHint();
+    updateStats();
+    updateSession();
 
     midi = new NativeMidiController(this, new NativeMidiController.Listener() {
       @Override public void onDevicesChanged(List<String> names) {
-        if (names.isEmpty()) {
-          tvMidi.setText("USB/BLE MIDI Ready — plug GO:KEYS 3 via USB-C (set USB mode to MIDI)");
-          tvMidi.setTextColor(0xFF9AA4B8);
-        } else {
-          tvMidi.setText("MIDI Connected: " + String.join(", ", names));
-          tvMidi.setTextColor(0xFF34D399);
-        }
+        boolean none = names.isEmpty();
+        String joined = String.join(", ", names);
+        tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
+        tvKeyboard.setText(none ? getString(R.string.keyboard_on_screen) : getString(R.string.keyboard_connected, joined));
+        tvKeyboard.setTextColor(none ? colorOnSurfaceVariant : colorPrimary);
       }
       @Override public void onNoteOn(int note, int vel, String dev) {
-        String p = SEMI_NAMES[((note % 12) + 12) % 12];
-        if (p.contains("#")) { tvToast.setText("MIDI saw " + p + " — target white keys A-G!"); return; }
-        onInput(p, false);
+        String name = SEMI_NAMES[((note % 12) + 12) % 12];
+        if (name.contains("#")) { tvFeedback.setText(R.string.feedback_black_key); return; }
+        onInput(name, -1, false);
       }
     });
     midi.start();
+    if (voiceOn) ensureTts();
   }
 
-  private void start() {
-    running = true; btnStart.setText("Stop Practice"); btnStart.setBackground(bg(0xFFE11D48, 0, dp(99)));
-    nextCard(); ui.removeCallbacks(tick); ui.post(tick);
+  private void bindViews() {
+    pages = findViewById(R.id.pages);
+    pagePractice = findViewById(R.id.pagePractice);
+    pageProgress = findViewById(R.id.pageProgress);
+    pageSettings = findViewById(R.id.pageSettings);
+    nav = findViewById(R.id.nav);
+    modeGroup = findViewById(R.id.modeGroup);
+    statsModeGroup = findViewById(R.id.statsModeGroup);
+    tvHand = findViewById(R.id.tvHand);
+    tvTimer = findViewById(R.id.tvTimer);
+    tvFinNum = findViewById(R.id.tvFinNum);
+    tvFinName = findViewById(R.id.tvFinName);
+    tvFeedback = findViewById(R.id.tvFeedback);
+    tvKeyboard = findViewById(R.id.tvKeyboard);
+    fingerCol = findViewById(R.id.fingerCol);
+    promptArrow = findViewById(R.id.promptArrow);
+    badge = findViewById(R.id.badge);
+    handsView = findViewById(R.id.handsView);
+    piano = findViewById(R.id.piano);
+    btnStart = findViewById(R.id.btnStart);
+    btnPlayed = findViewById(R.id.btnPlayed);
+    btnSkip = findViewById(R.id.btnSkip);
+    sessLastValue = tile(R.id.sessLast, R.string.session_last);
+    sessAvgValue = tile(R.id.sessAvg, R.string.session_avg);
+    sessStreakValue = tile(R.id.sessStreak, R.string.session_streak);
+    kpiLast = tile(R.id.kpiLast, R.string.kpi_last);
+    kpiAvg = tile(R.id.kpiAvg, R.string.kpi_avg);
+    kpiHunting = tile(R.id.kpiHunting, R.string.kpi_hunting);
+    kpiAccuracy = tile(R.id.kpiAccuracy, R.string.kpi_accuracy);
+    tvByFinger = findViewById(R.id.tvByFinger);
+    tvRecentNote = findViewById(R.id.tvRecentNote);
+    tvDaysSummary = findViewById(R.id.tvDaysSummary);
+    trendRecent = findViewById(R.id.trendRecent);
+    trendDays = findViewById(R.id.trendDays);
+    rowKeys = findViewById(R.id.rowKeys);
+    rowFingers = findViewById(R.id.rowFingers);
+    dayRows = findViewById(R.id.dayRows);
   }
 
-  private void stop() {
-    running = false; awaiting = false; ui.removeCallbacks(tick);
-    btnStart.setText("Start Practice"); btnStart.setBackground(bg(0xFF6366F1, 0, dp(99)));
-    tvTimer.setText("Paused"); tvTimer.setTextColor(0xFF9AA4B8);
+  private TextView tile(int id, int label) {
+    View t = findViewById(id);
+    ((TextView) t.findViewById(R.id.tileLabel)).setText(label);
+    return t.findViewById(R.id.tileValue);
   }
 
-  private void nextCard() {
-    awaiting = false;
-    boolean nr = handFilter == 1 || (handFilter == 0 && rng.nextBoolean());
-    if (handFilter == 2) nr = false;
-    int nf = 1 + rng.nextInt(5);
-    String nn = pickNote();
-    if ((lettersOnly || (nr == curRight && nf == curFinger)) && nn.equals(curNote)) nn = WHITE[(idxOf(nn) + 1 + rng.nextInt(6)) % 7];
-    curRight = nr; curFinger = nf; curNote = nn;
-    startMs = SystemClock.elapsedRealtime();
-    showCard(); speak();
+  /** Draws behind the system bars, keeps content clear of them, and centres it on wide screens. */
+  private void setUpInsets() {
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (v, wi) -> {
+      Insets in = wi.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+      pages.setPadding(in.left, in.top, in.right, 0);
+      return wi;
+    });
+    final int margin = getResources().getDimensionPixelSize(R.dimen.screen_margin);
+    final int maxWidth = getResources().getDimensionPixelSize(R.dimen.content_max_width);
+    pages.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (r - l == or - ol) return;
+      int inner = r - l - v.getPaddingLeft() - v.getPaddingRight();
+      int side = Math.max(margin, (inner - maxWidth) / 2);
+      v.post(() -> {
+        for (View page : new View[]{pagePractice, pageProgress, pageSettings}) {
+          View content = ((ViewGroup) page).getChildAt(0);
+          content.setPadding(side, content.getPaddingTop(), side, content.getPaddingBottom());
+        }
+      });
+    });
   }
 
-  private String pickNote() {
-    if (!weakSpots || recent.isEmpty()) return WHITE[rng.nextInt(7)];
-    double[] w = new double[7]; double tot = 0;
-    for (int i = 0; i < 7; i++) { int a = TrainerAudioStore.avgNote(recent, WHITE[i]); w[i] = (a == 0 || a > 2200) ? 3.2 : 1.0; tot += w[i]; }
-    double r = rng.nextDouble() * tot;
-    for (int i = 0; i < 7; i++) { r -= w[i]; if (r <= 0) return WHITE[i]; }
-    return WHITE[0];
+  private void setUpNavigation(int startPage) {
+    getOnBackPressedDispatcher().addCallback(this, backToPractice);
+    nav.setOnItemSelectedListener(item -> {
+      int id = item.getItemId();
+      pagePractice.setVisibility(id == R.id.nav_practice ? View.VISIBLE : View.GONE);
+      pageProgress.setVisibility(id == R.id.nav_progress ? View.VISIBLE : View.GONE);
+      pageSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
+      backToPractice.setEnabled(id != R.id.nav_practice);
+      if (id != R.id.nav_practice && running) stop();
+      return true;
+    });
+    nav.setSelectedItemId(startPage);
+  }
+
+  @Override protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    out.putInt(STATE_PAGE, nav.getSelectedItemId());
+  }
+
+  // ---------------------------------------------------------------- Practice
+
+  private void setUpPractice() {
+    modeGroup.check(lettersOnly ? R.id.modeLetters : R.id.modeFinger);
+    modeGroup.addOnButtonCheckedListener((g, id, checked) -> {
+      if (checked && (id == R.id.modeLetters) != lettersOnly) setMode(id == R.id.modeLetters);
+    });
+    btnStart.setOnClickListener(v -> { if (running) stop(); else start(); });
+    btnPlayed.setOnClickListener(v -> onInput(curNote, -1, false));
+    btnSkip.setOnClickListener(v -> nextCard());
+    piano.setShowLabels(showLabels);
+    piano.setListener(new PianoView.Listener() {
+      @Override public void onWhiteKey(String note) { onInput(note, piano.consumeLastTouched(), true); }
+      @Override public void onBlackKey() { tvFeedback.setText(R.string.feedback_black_key); }
+    });
+    SpringForce bouncy = new SpringForce(1f).setDampingRatio(0.45f).setStiffness(380f);
+    badgeScaleX = new SpringAnimation(badge, DynamicAnimation.SCALE_X).setSpring(bouncy);
+    badgeScaleY = new SpringAnimation(badge, DynamicAnimation.SCALE_Y).setSpring(bouncy);
+    badgeShake = new SpringAnimation(badge, DynamicAnimation.TRANSLATION_X)
+        .setSpring(new SpringForce(0f).setDampingRatio(0.25f).setStiffness(900f));
+    styleStartButton();
+  }
+
+  private void setMode(boolean letters) {
+    lettersOnly = letters;
+    prefs.edit().putBoolean("lettersOnly", letters).apply();
+    statsLetters = letters;
+    statsModeGroup.check(letters ? R.id.statsLetters : R.id.statsFinger);
+    applyMode();
+    updateStats();
+    if (running) nextCard(); else { showCard(); setIdleHint(); }
   }
 
   private void applyMode() {
     int vis = lettersOnly ? View.GONE : View.VISIBLE;
-    btnMode.setText(lettersOnly ? "Mode: Letters Only (tap for Finger + Key)" : "Mode: Finger + Key (tap for Letters Only)");
-    tvHand.setVisibility(vis); btnHand.setVisibility(vis); fingerCol.setVisibility(vis); arrowLbl.setVisibility(vis);
-    handsView.setVisibility(vis); fingerRow.setVisibility(vis);
-    tvBreakdown.setText(lettersOnly ? "Avg Speed by White Key (recent)" : "Avg Speed by White Key & Finger (recent)");
+    tvHand.setVisibility(vis);
+    fingerCol.setVisibility(vis);
+    promptArrow.setVisibility(vis);
+    handsView.setVisibility(vis);
+    int size = Math.round(Ui.dp(this, lettersOnly ? 184 : 124));
+    ViewGroup.LayoutParams lp = badge.getLayoutParams();
+    lp.width = size; lp.height = size;
+    badge.setLayoutParams(lp);
+  }
+
+  private void start() {
+    running = true;
+    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    styleStartButton();
+    nextCard();
+    ui.removeCallbacks(tick);
+    ui.post(tick);
+  }
+
+  private void stop() {
+    running = false; awaiting = false;
+    ui.removeCallbacks(tick);
+    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    styleStartButton();
+    showIdleTimer();
+    setIdleHint();
+  }
+
+  private void styleStartButton() {
+    btnStart.setText(running ? R.string.stop : R.string.start);
+    btnStart.setIconResource(running ? R.drawable.ic_stop : R.drawable.ic_play);
+    int bg = running ? Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer) : colorPrimary;
+    int fg = running ? Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer) : colorOnPrimary;
+    btnStart.setBackgroundTintList(ColorStateList.valueOf(bg));
+    btnStart.setTextColor(fg);
+    btnStart.setIconTint(ColorStateList.valueOf(fg));
+    btnPlayed.setEnabled(running);
+    btnSkip.setEnabled(running);
+  }
+
+  private void showIdleTimer() {
+    tvTimer.setText(Ui.seconds(0));
+    tvTimer.setTextColor(Ui.withAlpha(colorOnSurfaceVariant, 0x80));
+  }
+
+  private void setIdleHint() {
+    tvFeedback.setText(lettersOnly ? R.string.hint_idle_letters : R.string.hint_idle_finger);
+  }
+
+  private void nextCard() {
+    awaiting = false;
+    boolean right = handFilter == 1 || (handFilter == 0 && rng.nextBoolean());
+    int finger = 1 + rng.nextInt(5);
+    String note = pickNote();
+    if ((lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
+      note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % 7];
+    }
+    curRight = right; curFinger = finger; curNote = note;
+    startMs = SystemClock.elapsedRealtime();
+    showCard();
+    if (running) {
+      tvFeedback.setText(lettersOnly
+          ? getString(R.string.hint_running_letters, curNote)
+          : getString(R.string.hint_running_finger, getString(curRight ? R.string.hand_right_title : R.string.hand_left_title), curFinger, curNote));
+      ObjectAnimator turn = ObjectAnimator.ofFloat(badge, "shapeRotation", badge.getShapeRotation(), badge.getShapeRotation() + 40f);
+      turn.setDuration(420L);
+      turn.setInterpolator(new OvershootInterpolator(2.2f));
+      turn.start();
+      pop(0.86f);
+    }
+    speak();
+  }
+
+  private String pickNote() {
+    if (!weakSpots || recent.isEmpty()) return WHITE[rng.nextInt(7)];
+    double[] w = new double[7];
+    double total = 0;
+    for (int i = 0; i < 7; i++) {
+      int avg = TrainerAudioStore.avgNote(recent, WHITE[i]);
+      w[i] = (avg == 0 || avg > 2200) ? 3.2 : 1.0;
+      total += w[i];
+    }
+    double r = rng.nextDouble() * total;
+    for (int i = 0; i < 7; i++) { r -= w[i]; if (r <= 0) return WHITE[i]; }
+    return WHITE[0];
+  }
+
+  private void showCard() {
+    int accent = lettersOnly || curRight ? colorPrimary : colorTertiary;
+    int onAccent = lettersOnly || curRight ? colorOnPrimary : colorOnTertiary;
+    badge.setLabel(curNote);
+    badge.setColors(accent, onAccent);
+    String hand = getString(curRight ? R.string.hand_right : R.string.hand_left);
+    badge.setContentDescription(lettersOnly
+        ? getString(R.string.prompt_description_letters, curNote)
+        : getString(R.string.prompt_description_finger, hand, curFinger, curNote));
+    tvHand.setText(hand);
+    tvHand.setTextColor(Ui.attr(this, curRight
+        ? com.google.android.material.R.attr.colorOnPrimaryContainer
+        : com.google.android.material.R.attr.colorOnTertiaryContainer));
+    GradientDrawable pill = new GradientDrawable();
+    pill.setCornerRadius(Ui.dp(this, 100));
+    pill.setColor(Ui.attr(this, curRight
+        ? com.google.android.material.R.attr.colorPrimaryContainer
+        : com.google.android.material.R.attr.colorTertiaryContainer));
+    tvHand.setBackground(pill);
+    tvFinNum.setText(String.valueOf(curFinger));
+    tvFinNum.setTextColor(accent);
+    tvFinName.setText(getResources().getStringArray(R.array.finger_names)[curFinger - 1]);
+    handsView.setActive(curRight, curFinger);
+  }
+
+  /** @param keyIndex on-screen key that was tapped, or -1 for a hardware keyboard or the "I played it" button. */
+  private void onInput(String note, int keyIndex, boolean synth) {
+    int semi = SEMI[idxOf(note)];
+    if (!running) {
+      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
+      piano.flash(note, keyIndex, true);
+      tvFeedback.setText(getString(R.string.feedback_free_play, note));
+      return;
+    }
+    if (awaiting) return;
+    int el = (int) Math.max(80L, SystemClock.elapsedRealtime() - startMs);
+    boolean ok = note.equals(curNote);
+    piano.flash(note, keyIndex, ok);
+    record(ok, el);
+    buzz(ok);
+    if (ok) {
+      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
+      awaiting = true;
+      sessCount++; sessSum += el; sessStreak++; sessLast = el;
+      tvTimer.setText(Ui.seconds(el));
+      tvTimer.setTextColor(Ui.tierColor(this, el));
+      tvFeedback.setText(getString(R.string.feedback_correct, getString(Ui.tierLabel(el)), Ui.seconds(el)));
+      pop(1.14f);
+      ui.postDelayed(() -> { if (running) nextCard(); }, 460L);
+    } else {
+      if (soundOn) TrainerAudioStore.playTone(48 + semi, true);
+      sessStreak = 0;
+      tvFeedback.setText(lettersOnly
+          ? getString(R.string.feedback_wrong_letters, note, curNote)
+          : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger));
+      badgeShake.setStartValue(Ui.dp(this, 14)).start();
+    }
+    updateSession();
+  }
+
+  private void pop(float from) {
+    badgeScaleX.setStartValue(from).start();
+    badgeScaleY.setStartValue(from).start();
+  }
+
+  private void buzz(boolean ok) {
+    if (!hapticsOn) return;
+    int effect = Build.VERSION.SDK_INT >= 30
+        ? (ok ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT)
+        : (ok ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.LONG_PRESS);
+    badge.performHapticFeedback(effect);
   }
 
   private void record(boolean ok, int el) {
@@ -312,209 +480,351 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     updateStats();
   }
 
-  private void showCard() {
-    tvHand.setText(curRight ? "RIGHT HAND" : "LEFT HAND");
-    int c = curRight ? 0xFFFB923C : 0xFF38BDF8;
-    tvHand.setTextColor(c); tvHand.setBackground(bg(curRight ? 0x28FB923C : 0x2838BDF8, c, dp(99)));
-    tvFinNum.setText(String.valueOf(curFinger)); tvFinNum.setTextColor(c);
-    tvFinName.setText(FINGERS[curFinger]); tvNote.setText(curNote);
-    handsView.curRight = curRight; handsView.curFinger = curFinger; handsView.invalidate();
+  private void updateSession() {
+    if (sessLast < 0) {
+      sessLastValue.setText(R.string.dash);
+      sessAvgValue.setText(R.string.dash);
+    } else {
+      sessLastValue.setText(Ui.seconds(sessLast));
+      sessLastValue.setTextColor(Ui.tierColor(this, sessLast));
+      sessAvgValue.setText(Ui.seconds((int) (sessSum / sessCount)));
+    }
+    sessStreakValue.setText(String.format(Locale.getDefault(), "%d", sessStreak));
   }
 
-  private void onInput(String note, boolean synth) {
-    int semi = SEMI[Math.max(0, idxOf(note))];
-    if (!running) {
-      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
-      pianoView.flashKey(note, true);
-      tvToast.setText("Played " + note + " — tap Start Practice to time your speed!");
-      return;
-    }
-    if (awaiting) return;
-    int el = (int) Math.max(80L, SystemClock.elapsedRealtime() - startMs);
-    boolean ok = note.equals(curNote);
-    pianoView.flashKey(note, ok);
-    if (ok) {
-      if (synth && soundOn) TrainerAudioStore.playTone(60 + semi, false);
-      awaiting = true;
-      record(true, el);
-      String tier = el < 1200 ? "Instant!" : (el <= 2500 ? "Getting Quick" : "Still Hunting");
-      tvTimer.setText(String.format(Locale.US, "%.2fs", el / 1000.0));
-      tvTimer.setTextColor(TrainerViews.tierColor(el));
-      tvToast.setText(lettersOnly
-          ? String.format(Locale.US, "%s in %.2fs (%s)", curNote, el / 1000.0, tier)
-          : String.format(Locale.US, "%s %d -> %s in %.2fs (%s)", curRight ? "RH" : "LH", curFinger, curNote, el / 1000.0, tier));
-      ui.postDelayed(() -> { if (running) nextCard(); }, 460L);
-    } else {
-      if (soundOn) TrainerAudioStore.playTone(48 + semi, true);
-      record(false, el);
-      tvToast.setText("That was " + note + " — find " + curNote + (lettersOnly ? "!" : " with " + (curRight ? "Right " : "Left ") + "Finger " + curFinger + "!"));
-    }
+  // ---------------------------------------------------------------- Progress
+
+  private void setUpProgress() {
+    statsModeGroup.check(statsLetters ? R.id.statsLetters : R.id.statsFinger);
+    statsModeGroup.addOnButtonCheckedListener((g, id, checked) -> {
+      if (checked && (id == R.id.statsLetters) != statsLetters) { statsLetters = id == R.id.statsLetters; renderProgress(); }
+    });
+    trendRecent.setEmptyText(getString(R.string.recent_empty));
+    trendDays.setEmptyText(getString(R.string.days_empty));
+    LayoutInflater inf = getLayoutInflater();
+    int gap = getResources().getDimensionPixelSize(R.dimen.space_xs);
+    for (int i = 0; i < 7; i++) keyCells[i] = addCell(inf, rowKeys, WHITE[i], i == 6 ? 0 : gap);
+    for (int i = 0; i < 5; i++) fingerCells[i] = addCell(inf, rowFingers, String.valueOf(i + 1), i == 4 ? 0 : gap);
+    findViewById(R.id.btnSave).setOnClickListener(v -> saveCopy());
+    findViewById(R.id.btnShare).setOnClickListener(v -> shareFile());
+    findViewById(R.id.btnImport).setOnClickListener(v -> {
+      try { importLauncher.launch(new String[]{"*/*"}); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
+    });
+    findViewById(R.id.btnCopy).setOnClickListener(v -> copySummary());
+    findViewById(R.id.btnDelete).setOnClickListener(v -> confirmDelete());
+  }
+
+  private View addCell(LayoutInflater inf, LinearLayout row, String name, int endGap) {
+    View cell = inf.inflate(R.layout.cell_speed, row, false);
+    ((TextView) cell.findViewById(R.id.cellName)).setText(name);
+    ((LinearLayout.LayoutParams) cell.getLayoutParams()).setMarginEnd(endGap);
+    row.addView(cell);
+    return cell;
+  }
+
+  private void setCell(View cell, int avgMs) {
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(Ui.dp(this, 14));
+    bg.setColor(avgMs == 0
+        ? Ui.attr(this, com.google.android.material.R.attr.colorSurfaceContainer)
+        : ContextCompat.getColor(this, Ui.tierContainer(avgMs)));
+    cell.setBackground(bg);
+    ((TextView) cell.findViewById(R.id.cellValue)).setText(avgMs == 0 ? getString(R.string.dash) : Ui.secondsShort(avgMs));
   }
 
   private void updateStats() {
     List<Rep> mine = StatsStore.forMode(history, lettersOnly);
     recent = new ArrayList<>(mine.subList(Math.max(0, mine.size() - RECENT), mine.size()));
-    List<Rep> ok = new ArrayList<>(); List<Integer> ms = new ArrayList<>();
-    for (Rep r : recent) if (r.correct) { ok.add(r); ms.add(r.ms); }
-    if (ok.isEmpty()) { tvLast.setText("-"); tvAvg.setText("-"); tvHunt.setText("-"); }
-    else {
-      Rep last = ok.get(ok.size() - 1);
-      tvLast.setText(String.format(Locale.US, "%.2fs", last.ms / 1000.0));
-      tvLast.setTextColor(TrainerViews.tierColor(last.ms));
-      int n10 = Math.min(10, ok.size()); long s10 = 0;
-      for (int i = ok.size() - n10; i < ok.size(); i++) s10 += ok.get(i).ms;
-      tvAvg.setText(String.format(Locale.US, "%.2fs", (s10 / n10) / 1000.0));
-      int n20 = Math.min(20, ok.size()), h = 0;
-      for (int i = ok.size() - n20; i < ok.size(); i++) if (ok.get(i).ms > 2500) h++;
-      tvHunt.setText((h * 100 / n20) + "%");
+    renderProgress();
+  }
+
+  private void renderProgress() {
+    List<Rep> mine = StatsStore.forMode(history, statsLetters);
+    List<Rep> latest = mine.subList(Math.max(0, mine.size() - RECENT), mine.size());
+    List<Integer> ms = new ArrayList<>();
+    for (Rep r : latest) if (r.correct) ms.add(r.ms);
+
+    int onSurface = Ui.attr(this, com.google.android.material.R.attr.colorOnSurface);
+    if (ms.isEmpty()) {
+      kpiLast.setText(R.string.dash); kpiLast.setTextColor(onSurface);
+      kpiAvg.setText(R.string.dash);
+      kpiHunting.setText(R.string.dash);
+    } else {
+      int last = ms.get(ms.size() - 1);
+      kpiLast.setText(Ui.seconds(last));
+      kpiLast.setTextColor(Ui.tierColor(this, last));
+      int n10 = Math.min(10, ms.size()), n20 = Math.min(20, ms.size()), hunting = 0;
+      long sum = 0;
+      for (int i = ms.size() - n10; i < ms.size(); i++) sum += ms.get(i);
+      for (int i = ms.size() - n20; i < ms.size(); i++) if (ms.get(i) > Ui.SLOW_MS) hunting++;
+      kpiAvg.setText(Ui.seconds((int) (sum / n10)));
+      kpiHunting.setText(String.format(Locale.getDefault(), "%d%%", hunting * 100 / n20));
     }
-    tvAcc.setText(recent.isEmpty() ? "-" : (ok.size() * 100 / recent.size()) + "%");
-    for (int i = 0; i < 7; i++) {
-      int a = TrainerAudioStore.avgNote(recent, WHITE[i]);
-      keyCells[i].setText(a == 0 ? WHITE[i] + (char) 10 + "-" : String.format(Locale.US, "%s%c%.1fs", WHITE[i], (char) 10, a / 1000.0));
-      keyCells[i].setBackground(bg(a == 0 ? 0xFF212736 : tierBg(a), 0x22FFFFFF, dp(8)));
-    }
-    for (int f = 1; f <= 5; f++) {
-      int a = TrainerAudioStore.avgFinger(recent, f);
-      finCells[f - 1].setText(a == 0 ? "F" + f + (char) 10 + "-" : String.format(Locale.US, "F%d%c%.1fs", f, (char) 10, a / 1000.0));
-      finCells[f - 1].setBackground(bg(a == 0 ? 0xFF212736 : tierBg(a), 0x22FFFFFF, dp(8)));
-    }
-    trendView.setRecentMs(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())));
+    kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : String.format(Locale.getDefault(), "%d%%", ms.size() * 100 / latest.size()));
+    trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())));
+
+    for (int i = 0; i < 7; i++) setCell(keyCells[i], TrainerAudioStore.avgNote(latest, WHITE[i]));
+    for (int f = 1; f <= 5; f++) setCell(fingerCells[f - 1], TrainerAudioStore.avgFinger(latest, f));
+    tvByFinger.setVisibility(statsLetters ? View.GONE : View.VISIBLE);
+    rowFingers.setVisibility(statsLetters ? View.GONE : View.VISIBLE);
+    tvRecentNote.setText(getString(R.string.recent_note, RECENT));
 
     List<StatsStore.Day> days = StatsStore.days(mine);
-    tvDaysTitle.setText(String.format(Locale.US, "Progress Over Time — %s (%d presses, %d days)",
-        lettersOnly ? "Letters Only" : "Finger + Key", mine.size(), days.size()));
+    tvDaysSummary.setText(days.isEmpty()
+        ? getString(R.string.days_none)
+        : getResources().getQuantityString(R.plurals.days_summary, days.size(), mine.size(), days.size()));
     List<Integer> dayAvg = new ArrayList<>();
     for (int i = Math.max(0, days.size() - 30); i < days.size(); i++) if (days.get(i).correct > 0) dayAvg.add(days.get(i).avgMs());
-    dayTrendView.setRecentMs(dayAvg);
-    StringBuilder sb = new StringBuilder();
+    trendDays.setValues(dayAvg);
+
+    dayRows.removeAllViews();
+    LayoutInflater inf = getLayoutInflater();
     for (int i = days.size() - 1; i >= Math.max(0, days.size() - 7); i--) {
       StatsStore.Day d = days.get(i);
-      if (sb.length() > 0) sb.append((char) 10);
-      sb.append(String.format(Locale.US, "%s  %4d presses  avg %s  %3d%%", d.date, d.reps,
-          d.correct == 0 ? "  -  " : String.format(Locale.US, "%.2fs", d.avgMs() / 1000.0), d.accuracy()));
+      View row = inf.inflate(R.layout.row_day, dayRows, false);
+      ((TextView) row.findViewById(R.id.dayDate)).setText(dayLabel(d.date));
+      ((TextView) row.findViewById(R.id.dayDetail)).setText(getResources().getQuantityString(R.plurals.day_row_detail, d.reps, d.reps, d.accuracy()));
+      TextView avg = row.findViewById(R.id.dayAvg);
+      if (d.correct == 0) { avg.setText(R.string.dash); avg.setTextColor(colorOnSurfaceVariant); }
+      else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(this, d.avgMs())); }
+      dayRows.addView(row);
     }
-    tvDays.setText(sb.length() == 0 ? "No saved practice in this mode yet." : sb.toString());
   }
 
-  private void exportFile() {
-    if (history.isEmpty()) { tvToast.setText("Nothing to save yet — play a few keys first."); return; }
-    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-    i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("text/csv");
-    i.putExtra(Intent.EXTRA_TITLE, "piano-reflex-stats-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".csv");
-    try { startActivityForResult(i, REQ_EXPORT); } catch (Exception e) { tvToast.setText("No file picker available on this device."); }
+  private String dayLabel(String isoDay) {
+    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+    long now = System.currentTimeMillis();
+    if (isoDay.equals(iso.format(new Date(now)))) return getString(R.string.day_today);
+    if (isoDay.equals(iso.format(new Date(now - 86400000L)))) return getString(R.string.day_yesterday);
+    try {
+      Date d = iso.parse(isoDay);
+      return d == null ? isoDay : new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(d);
+    } catch (ParseException e) {
+      return isoDay;
+    }
   }
 
-  private void importFile() {
-    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-    i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
-    try { startActivityForResult(i, REQ_IMPORT); } catch (Exception e) { tvToast.setText("No file picker available on this device."); }
+  // ---------------------------------------------------------------- Back up and share
+
+  private String exportName() {
+    return "piano-reflex-stats-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".csv";
   }
 
-  private void shareStats() {
-    if (history.isEmpty()) { tvToast.setText("Nothing to share yet — play a few keys first."); return; }
-    Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
-    i.putExtra(Intent.EXTRA_SUBJECT, "Piano Finger Reflex Trainer stats");
-    i.putExtra(Intent.EXTRA_TEXT, StatsStore.shareText(history, 2000));
-    startActivity(Intent.createChooser(i, "Share stats"));
+  private void snack(String msg) { Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show(); }
+
+  private void saveCopy() {
+    if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
+    try { saveLauncher.launch(exportName()); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
   }
 
-  private void confirmReset() {
-    if (history.isEmpty()) { tvToast.setText("No stats to clear."); return; }
-    new AlertDialog.Builder(this)
-        .setTitle("Delete all saved stats?")
-        .setMessage("This removes all " + history.size() + " saved presses from both modes. Use Save File first if you want a copy.")
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton("Delete", (d, w) -> {
-          history.clear(); StatsStore.saveAll(historyFile, history); updateStats(); tvToast.setText("Stats cleared.");
+  private void writeCopyTo(Uri uri) {
+    if (uri == null) return;
+    final List<Rep> snapshot = new ArrayList<>(history);
+    io.execute(() -> {
+      String msg;
+      try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+        StatsStore.write(out, snapshot);
+        msg = getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size());
+      } catch (Exception e) {
+        msg = getString(R.string.data_save_failed);
+      }
+      final String m = msg;
+      ui.post(() -> snack(m));
+    });
+  }
+
+  private void importFrom(Uri uri) {
+    if (uri == null) return;
+    io.execute(() -> {
+      List<Rep> read = null;
+      try (InputStream in = getContentResolver().openInputStream(uri)) { read = StatsStore.read(in); } catch (Exception ignored) {}
+      final List<Rep> got = read;
+      ui.post(() -> {
+        if (got == null) { snack(getString(R.string.data_read_failed)); return; }
+        if (got.isEmpty()) { snack(getString(R.string.data_import_empty)); return; }
+        int added = StatsStore.merge(history, got);
+        if (added > 0) StatsStore.saveAll(historyFile, history);
+        updateStats();
+        snack(getResources().getQuantityString(R.plurals.data_imported, added, added, got.size() - added));
+      });
+    });
+  }
+
+  /** Shares the full history as a CSV attachment, so Drive, email and AI apps all receive a real file. */
+  private void shareFile() {
+    if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
+    final List<Rep> snapshot = new ArrayList<>(history);
+    io.execute(() -> {
+      File dir = new File(getCacheDir(), "shared");
+      File f = new File(dir, exportName());
+      boolean ok = dir.isDirectory() || dir.mkdirs();
+      if (ok) {
+        try (OutputStream out = new FileOutputStream(f)) { StatsStore.write(out, snapshot); } catch (Exception e) { ok = false; }
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (!written || isFinishing() || isDestroyed()) { if (!written) snack(getString(R.string.data_save_failed)); return; }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+        new ShareCompat.IntentBuilder(this)
+            .setType("text/csv")
+            .setStream(uri)
+            .setSubject(getString(R.string.share_subject))
+            .setChooserTitle(R.string.data_share)
+            .startChooser();
+      });
+    });
+  }
+
+  private void copySummary() {
+    if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
+    ClipboardManager cm = getSystemService(ClipboardManager.class);
+    if (cm == null) return;
+    cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.share_subject), StatsStore.shareText(history, 500)));
+    // Android 13 and later show their own confirmation when something is copied.
+    if (Build.VERSION.SDK_INT < 33) snack(getString(R.string.data_copied));
+  }
+
+  private void confirmDelete() {
+    if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
+    new MaterialAlertDialogBuilder(this)
+        .setTitle(R.string.delete_title)
+        .setMessage(getResources().getQuantityString(R.plurals.delete_body, history.size(), history.size()))
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.delete_confirm, (d, w) -> {
+          history.clear();
+          StatsStore.saveAll(historyFile, history);
+          updateStats();
+          snack(getString(R.string.data_deleted));
         })
         .show();
   }
 
-  @Override protected void onActivityResult(int req, int res, Intent data) {
-    super.onActivityResult(req, res, data);
-    if (res != RESULT_OK || data == null || data.getData() == null) return;
-    final Uri uri = data.getData();
-    if (req == REQ_EXPORT) {
-      final List<Rep> snap = new ArrayList<>(history);
-      new Thread(() -> {
-        String msg;
-        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-          StatsStore.write(out, snap);
-          msg = "Saved " + snap.size() + " presses to file.";
-        } catch (Exception e) { msg = "Could not save the file."; }
-        final String m = msg;
-        ui.post(() -> tvToast.setText(m));
-      }).start();
-    } else if (req == REQ_IMPORT) {
-      new Thread(() -> {
-        List<Rep> in = null;
-        try (InputStream is = getContentResolver().openInputStream(uri)) { in = StatsStore.read(is); } catch (Exception ignored) {}
-        final List<Rep> got = in;
-        ui.post(() -> {
-          if (got == null) { tvToast.setText("Could not read that file."); return; }
-          if (got.isEmpty()) { tvToast.setText("No stats found in that file — pick a CSV saved by this app."); return; }
-          int added = StatsStore.merge(history, got);
-          if (added > 0) StatsStore.saveAll(historyFile, history);
-          updateStats();
-          tvToast.setText("Imported " + added + " new presses (" + (got.size() - added) + " already here).");
-        });
-      }).start();
+  // ---------------------------------------------------------------- Settings
+
+  private void setUpSettings() {
+    LayoutInflater inf = getLayoutInflater();
+    LinearLayout practice = findViewById(R.id.groupPractice);
+    View hands = inf.inflate(R.layout.row_hands, practice, false);
+    practice.addView(hands);
+    MaterialButtonToggleGroup handsGroup = hands.findViewById(R.id.handsGroup);
+    handsGroup.check(handFilter == 1 ? R.id.handsRight : (handFilter == 2 ? R.id.handsLeft : R.id.handsBoth));
+    handsGroup.addOnButtonCheckedListener((g, id, checked) -> {
+      if (!checked) return;
+      handFilter = id == R.id.handsRight ? 1 : (id == R.id.handsLeft ? 2 : 0);
+      prefs.edit().putInt("handFilter", handFilter).apply();
+    });
+    addSwitch(inf, practice, R.string.pref_weak, R.string.pref_weak_summary, weakSpots, on -> { weakSpots = on; save("weakSpots", on); });
+    addSwitch(inf, practice, R.string.pref_labels, R.string.pref_labels_summary, showLabels, on -> {
+      showLabels = on; save("showLabels", on); piano.setShowLabels(on);
+    });
+    shapeGroup(practice);
+
+    LinearLayout feedback = findViewById(R.id.groupFeedback);
+    addSwitch(inf, feedback, R.string.pref_sound, R.string.pref_sound_summary, soundOn, on -> { soundOn = on; save("soundOn", on); });
+    addSwitch(inf, feedback, R.string.pref_voice, R.string.pref_voice_summary, voiceOn, on -> {
+      voiceOn = on; save("voiceOn", on);
+      if (on) { ensureTts(); speak(); }
+    });
+    addSwitch(inf, feedback, R.string.pref_haptics, R.string.pref_haptics_summary, hapticsOn, on -> {
+      hapticsOn = on; save("hapticsOn", on);
+      if (on) buzz(true);
+    });
+    shapeGroup(feedback);
+
+    LinearLayout keyboard = findViewById(R.id.groupKeyboard);
+    View midiRow = inf.inflate(R.layout.row_midi, keyboard, false);
+    keyboard.addView(midiRow);
+    tvMidi = midiRow.findViewById(R.id.tvMidi);
+    midiRow.findViewById(R.id.btnRescan).setOnClickListener(v -> { if (midi != null) midi.rescan(); });
+    shapeGroup(keyboard);
+
+    String version = "";
+    try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
+    ((TextView) findViewById(R.id.tvVersion)).setText(getString(R.string.version_line, version));
+  }
+
+  private interface Toggle { void set(boolean on); }
+
+  private void save(String key, boolean value) { prefs.edit().putBoolean(key, value).apply(); }
+
+  private void addSwitch(LayoutInflater inf, LinearLayout group, int title, int summary, boolean checked, Toggle onChange) {
+    View row = inf.inflate(R.layout.row_switch, group, false);
+    ((TextView) row.findViewById(R.id.rowTitle)).setText(title);
+    ((TextView) row.findViewById(R.id.rowSummary)).setText(summary);
+    MaterialSwitch sw = row.findViewById(R.id.rowSwitch);
+    sw.setChecked(checked);
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setOnClickListener(v -> { sw.toggle(); onChange.set(sw.isChecked()); });
+    // The whole row is the control, so it reports itself to TalkBack as the switch.
+    row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+      @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(host, info);
+        info.setClassName("android.widget.Switch");
+        info.setCheckable(true);
+        info.setChecked(sw.isChecked());
+      }
+    });
+    group.addView(row);
+  }
+
+  /** Gives a settings group the segmented look: large outer corners, small inner ones, hairline gaps. */
+  private void shapeGroup(LinearLayout group) {
+    float outer = getResources().getDimension(R.dimen.group_corner_outer), inner = getResources().getDimension(R.dimen.group_corner_inner);
+    int gap = getResources().getDimensionPixelSize(R.dimen.group_gap);
+    int fill = Ui.attr(this, com.google.android.material.R.attr.colorSurfaceBright);
+    ColorStateList ripple = ColorStateList.valueOf(Ui.withAlpha(Ui.attr(this, com.google.android.material.R.attr.colorOnSurface), 0x1F));
+    int n = group.getChildCount();
+    for (int i = 0; i < n; i++) {
+      View row = group.getChildAt(i);
+      float top = i == 0 ? outer : inner, bottom = i == n - 1 ? outer : inner;
+      float[] radii = {top, top, top, top, bottom, bottom, bottom, bottom};
+      GradientDrawable shape = new GradientDrawable();
+      shape.setColor(fill);
+      shape.setCornerRadii(radii);
+      GradientDrawable mask = new GradientDrawable();
+      mask.setColor(0xFFFFFFFF);
+      mask.setCornerRadii(radii);
+      row.setBackground(new RippleDrawable(ripple, shape, mask));
+      if (i > 0) ((LinearLayout.LayoutParams) row.getLayoutParams()).topMargin = gap;
     }
   }
 
+  // ---------------------------------------------------------------- Voice
 
-  private void speak() {
-    if (voiceOn && ttsOk && tts != null) tts.speak(lettersOnly ? curNote : (curRight ? "Right " : "Left ") + curFinger + ", " + curNote, TextToSpeech.QUEUE_FLUSH, null, "p");
+  private void ensureTts() {
+    if (tts == null) tts = new TextToSpeech(getApplicationContext(), this);
   }
 
-  @Override public void onInit(int s) {
-    if (s == TextToSpeech.SUCCESS && tts != null) { tts.setLanguage(Locale.US); tts.setSpeechRate(1.1f); ttsOk = true; }
+  private void speak() {
+    if (!voiceOn || !ttsOk || tts == null) return;
+    String text = lettersOnly ? curNote : getString(curRight ? R.string.hand_right_title : R.string.hand_left_title) + " " + curFinger + ", " + curNote;
+    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "prompt");
+  }
+
+  @Override public void onInit(int status) {
+    if (status == TextToSpeech.SUCCESS && tts != null) {
+      tts.setLanguage(Locale.US);
+      tts.setSpeechRate(1.1f);
+      ttsOk = true;
+    }
+  }
+
+  @Override protected void onStop() {
+    if (running) stop();
+    super.onStop();
   }
 
   @Override protected void onDestroy() {
-    ui.removeCallbacks(tick); if (midi != null) midi.close();
+    ui.removeCallbacksAndMessages(null);
+    if (midi != null) midi.close();
     if (tts != null) { tts.stop(); tts.shutdown(); }
+    io.shutdown();
     super.onDestroy();
   }
 
-  private int idxOf(String n) { for (int i = 0; i < 7; i++) if (WHITE[i].equals(n)) return i; return 0; }
-  private int tierBg(int m) { return m < 1200 ? 0x2634D399 : (m <= 2500 ? 0x26FBBF24 : 0x28FB7185); }
-  private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
-  private GradientDrawable bg(int fill, int strk, int rad) {
-    GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(rad);
-    if (strk != 0) d.setStroke(dp(1), strk);
-    return d;
-  }
-  private LinearLayout card() {
-    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-    l.setBackground(bg(0xFF181C26, 0x18FFFFFF, dp(14))); int p = dp(12); l.setPadding(p, p, p, p); return l;
-  }
-  private void sec(LinearLayout r, View c) {
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(10); r.addView(c, lp);
-  }
-  private void gap(LinearLayout r, View v) {
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); r.addView(v, lp);
-  }
-  private TextView lbl(String t, float sp, int c, boolean b) {
-    TextView tv = new TextView(this); tv.setText(t); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); tv.setTextColor(c);
-    if (b) tv.setTypeface(Typeface.DEFAULT_BOLD);
-    return tv;
-  }
-  private Button btn(String t, int fill, int fg) {
-    Button b = new Button(this); b.setAllCaps(false); b.setText(t); b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    b.setTextColor(fg); b.setBackground(bg(fill, 0x22FFFFFF, dp(99)));
-    b.setMinimumHeight(0); b.setMinHeight(0); b.setMinimumWidth(0); b.setMinWidth(0);
-    b.setPadding(dp(11), dp(6), dp(11), dp(6)); return b;
-  }
-  private TextView kpi(LinearLayout r, String name) {
-    LinearLayout bx = new LinearLayout(this); bx.setOrientation(LinearLayout.VERTICAL);
-    bx.setBackground(bg(0xFF212736, 0x18FFFFFF, dp(10))); bx.setPadding(dp(8), dp(8), dp(8), dp(8));
-    bx.addView(lbl(name, 10, 0xFF9AA4B8, true)); TextView v = lbl("-", 16, 0xFFF3F5F9, true); bx.addView(v);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f); lp.rightMargin = dp(4); r.addView(bx, lp); return v;
-  }
-  private TextView cell(String t) {
-    TextView tv = lbl(t, 11, 0xFFF3F5F9, true); tv.setGravity(Gravity.CENTER);
-    tv.setBackground(bg(0xFF212736, 0x22FFFFFF, dp(8))); tv.setPadding(dp(2), dp(5), dp(2), dp(5)); return tv;
+  private int idxOf(String n) {
+    for (int i = 0; i < 7; i++) if (WHITE[i].equals(n)) return i;
+    return 0;
   }
 }

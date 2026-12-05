@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Applied by MainActivity when the device has Google Sans, so text matches the rest of a Pixel. -->
+<resources>
+  <style name="ThemeOverlay.App.GoogleSans" parent="">
+    <item name="textAppearanceDisplayLarge">@style/TextAppearance.App.GoogleSans.DisplayLarge</item>
+    <item name="textAppearanceDisplayLargeEmphasized">@style/TextAppearance.App.GoogleSans.DisplayLarge.Emphasized</item>
+    <item name="textAppearanceDisplayMedium">@style/TextAppearance.App.GoogleSans.DisplayMedium</item>
+    <item name="textAppearanceDisplayMediumEmphasized">@style/TextAppearance.App.GoogleSans.DisplayMedium.Emphasized</item>
+    <item name="textAppearanceDisplaySmall">@style/TextAppearance.App.GoogleSans.DisplaySmall</item>
+    <item name="textAppearanceDisplaySmallEmphasized">@style/TextAppearance.App.GoogleSans.DisplaySmall.Emphasized</item>
+    <item name="textAppearanceHeadlineLarge">@style/TextAppearance.App.GoogleSans.HeadlineLarge</item>
+    <item name="textAppearanceHeadlineLargeEmphasized">@style/TextAppearance.App.GoogleSans.HeadlineLarge.Emphasized</item>
+    <item name="textAppearanceHeadlineMedium">@style/TextAppearance.App.GoogleSans.HeadlineMedium</item>
+    <item name="textAppearanceHeadlineMediumEmphasized">@style/TextAppearance.App.GoogleSans.HeadlineMedium.Emphasized</item>
+    <item name="textAppearanceHeadlineSmall">@style/TextAppearance.App.GoogleSans.HeadlineSmall</item>
+    <item name="textAppearanceHeadlineSmallEmphasized">@style/TextAppearance.App.GoogleSans.HeadlineSmall.Emphasized</item>
+    <item name="textAppearanceTitleLarge">@style/TextAppearance.App.GoogleSans.TitleLarge</item>
+    <item name="textAppearanceTitleLargeEmphasized">@style/TextAppearance.App.GoogleSans.TitleLarge.Emphasized</item>
+    <item name="textAppearanceTitleMedium">@style/TextAppearance.App.GoogleSans.TitleMedium</item>
+    <item name="textAppearanceTitleMediumEmphasized">@style/TextAppearance.App.GoogleSans.TitleMedium.Emphasized</item>
+    <item name="textAppearanceTitleSmall">@style/TextAppearance.App.GoogleSans.TitleSmall</item>
+    <item name="textAppearanceTitleSmallEmphasized">@style/TextAppearance.App.GoogleSans.TitleSmall.Emphasized</item>
+    <item name="textAppearanceBodyLarge">@style/TextAppearance.App.GoogleSans.BodyLarge</item>
+    <item name="textAppearanceBodyLargeEmphasized">@style/TextAppearance.App.GoogleSans.BodyLarge.Emphasized</item>
+    <item name="textAppearanceBodyMedium">@style/TextAppearance.App.GoogleSans.BodyMedium</item>
+    <item name="textAppearanceBodyMediumEmphasized">@style/TextAppearance.App.GoogleSans.BodyMedium.Emphasized</item>
+    <item name="textAppearanceBodySmall">@style/TextAppearance.App.GoogleSans.BodySmall</item>
+    <item name="textAppearanceBodySmallEmphasized">@style/TextAppearance.App.GoogleSans.BodySmall.Emphasized</item>
+    <item name="textAppearanceLabelLarge">@style/TextAppearance.App.GoogleSans.LabelLarge</item>
+    <item name="textAppearanceLabelLargeEmphasized">@style/TextAppearance.App.GoogleSans.LabelLarge.Emphasized</item>
+    <item name="textAppearanceLabelMedium">@style/TextAppearance.App.GoogleSans.LabelMedium</item>
+    <item name="textAppearanceLabelMediumEmphasized">@style/TextAppearance.App.GoogleSans.LabelMedium.Emphasized</item>
+    <item name="textAppearanceLabelSmall">@style/TextAppearance.App.GoogleSans.LabelSmall</item>
+    <item name="textAppearanceLabelSmallEmphasized">@style/TextAppearance.App.GoogleSans.LabelSmall.Emphasized</item>
+  </style>
+
+  <style name="TextAppearance.App.GoogleSans.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.DisplayLarge.Emphasized" parent="TextAppearance.Material3.DisplayLarge.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.DisplayMedium.Emphasized" parent="TextAppearance.Material3.DisplayMedium.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.DisplaySmall.Emphasized" parent="TextAppearance.Material3.DisplaySmall.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineLarge.Emphasized" parent="TextAppearance.Material3.HeadlineLarge.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineMedium.Emphasized" parent="TextAppearance.Material3.HeadlineMedium.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.HeadlineSmall.Emphasized" parent="TextAppearance.Material3.HeadlineSmall.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+    <item name="fontFamily">google-sans</item>
+    <item name="android:fontFamily">google-sans</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleLarge.Emphasized" parent="TextAppearance.Material3.TitleLarge.Emphasized">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleMedium.Emphasized" parent="TextAppearance.Material3.TitleMedium.Emphasized">
+    <item name="fontFamily">google-sans-bold</item>
+    <item name="android:fontFamily">google-sans-bold</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+    <item name="fontFamily">google-sans-medium</item>
+    <item name="android:fontFamily">google-sans-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.TitleSmall.Emphasized" parent="TextAppearance.Material3.TitleSmall.Emphasized">
+    <item name="fontFamily">google-sans-bold</item>
+    <item name="android:fontFamily">google-sans-bold</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+    <item name="fontFamily">google-sans-text</item>
+    <item name="android:fontFamily">google-sans-text</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodyLarge.Emphasized" parent="TextAppearance.Material3.BodyLarge.Emphasized">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+    <item name="fontFamily">google-sans-text</item>
+    <item name="android:fontFamily">google-sans-text</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodyMedium.Emphasized" parent="TextAppearance.Material3.BodyMedium.Emphasized">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodySmall" parent="TextAppearance.Material3.BodySmall">
+    <item name="fontFamily">google-sans-text</item>
+    <item name="android:fontFamily">google-sans-text</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.BodySmall.Emphasized" parent="TextAppearance.Material3.BodySmall.Emphasized">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelLarge.Emphasized" parent="TextAppearance.Material3.LabelLarge.Emphasized">
+    <item name="fontFamily">google-sans-text-bold</item>
+    <item name="android:fontFamily">google-sans-text-bold</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelMedium.Emphasized" parent="TextAppearance.Material3.LabelMedium.Emphasized">
+    <item name="fontFamily">google-sans-text-bold</item>
+    <item name="android:fontFamily">google-sans-text-bold</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+    <item name="fontFamily">google-sans-text-medium</item>
+    <item name="android:fontFamily">google-sans-text-medium</item>
+  </style>
+  <style name="TextAppearance.App.GoogleSans.LabelSmall.Emphasized" parent="TextAppearance.Material3.LabelSmall.Emphasized">
+    <item name="fontFamily">google-sans-text-bold</item>
+    <item name="android:fontFamily">google-sans-text-bold</item>
+  </style>
+</resources>
