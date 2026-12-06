@@ -82,6 +82,19 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   /** Run on the main thread whenever what [learner] knows of the keys has changed. */
   var onKeysChanged: Runnable? = null
 
+  /**
+   * Whether the keys are looked for in the playing at all. Switched off in Settings, nothing is
+   * learnt and nothing learnt is used: the keys are only where they were lined up by hand.
+   */
+  var learning = true
+    set(value) {
+      if (field == value) return
+      field = value
+      learner.forget()
+      keysLogged = null
+      onKeysChanged?.run()
+    }
+
   /** When the latest notes arrived. Only a note played on its own says which key a falling finger was on. */
   private val noteTimes = ArrayDeque<Long>()
   private var keysLogged: KeyboardLearner.Line? = null
@@ -268,7 +281,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     noteAt(at)
     val byHand = keyLine
     // The keys as they were known when the note sounded: this press is judged by them before it adds to them.
-    val learnt = if (byHand == null) learner.line else null
+    val learnt = if (byHand == null && learning) learner.line else null
     val line = byHand ?: learnt?.let { found -> KeyLine { note, x, z -> found.keysFrom(note, x, z) } }
     val capture = activity.lifecycleScope.launch {
       try {
@@ -352,7 +365,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
    */
   private fun learn(midiNote: Int, at: Long, verdict: FingerJudge.Verdict?) {
     val white = StudioKeys.whiteIndex(midiNote)
-    if (verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return
+    if (!learning || verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return
     if (noteTimes.any { it != at && kotlin.math.abs(it - at) <= JUDGE_MS }) return
     val tip = TIPS[verdict.fallFinger - 1] * 3
     var x = 0.0

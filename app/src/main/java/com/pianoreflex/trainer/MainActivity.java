@@ -257,6 +257,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     weakSpots = prefs.getBoolean("weakSpots", false);
     showLabels = prefs.getBoolean("showLabels", false);
     hapticsOn = prefs.getBoolean("hapticsOn", true);
+    hands.setLearning(prefs.getBoolean("learnKeys", true));
     handFilter = prefs.getInt("handFilter", 0);
     roundLength = prefs.getInt("roundLength", 20);
     dailyGoal = prefs.getInt("dailyGoal", 50);
@@ -772,6 +773,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   boolean studioGuideDismissed() { return prefs.getBoolean("guideDismissed", false); }
 
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
+
+  /** What the studio says of playing on a real piano: that the note guide lines itself up, unless that is switched off. */
+  int studioStatusReal() { return hands.getLearning() ? R.string.studio_status_real : R.string.studio_status_real_by_hand; }
 
   /** The hand tracker, for what it has found out about where the real piano's keys are. */
   HandTracker handTracker() { return hands; }
@@ -2126,6 +2130,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       showHandsButton();
     });
     handsRow.findViewById(R.id.btnHandsShare).setOnClickListener(v -> shareHands());
+    if (studio != null) {
+      // Only where there is a note guide to line up. Off, everything about the keys is as it was before the app could find them.
+      addSwitch(inf, handsGroup, R.string.pref_learn_keys, R.string.pref_learn_keys_summary, hands.getLearning(), on -> {
+        save("learnKeys", on);
+        hands.setLearning(on);
+        log("finding the keys from the playing switched " + (on ? "on" : "off"));
+      });
+    }
     shapeGroup(handsGroup);
 
     LinearLayout diagGroup = findViewById(R.id.groupDiag);

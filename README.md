@@ -32,11 +32,24 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   buttons say what each attempt did.
 - **Spatial studio (Android XR glasses and headsets)**. In Practice, choose **Enter spatial
   studio**. The prompt stays on its panel with a movable stats panel beside it.
-  - **On your own piano.** Choose **Use my piano** and, with a MIDI keyboard connected, **Align note
-    guide** between rounds. A small card appears beside your right index finger and walks you
-    through it, so you never have to look up: hold the lowest C of a comfortable area with that
-    finger near the front of the key, then a C two octaves up (or one) at the same depth. A chime
-    and an amber tip confirm each C. From then on everything is at the keys:
+  - **On your own piano.** Choose **Use my piano** with a MIDI keyboard connected. With the finger
+    check on, the note guide lines itself up: play a few notes, in a round or before one, and the
+    app finds your keys from the playing. Each white key played on its own, with one finger (not a
+    thumb) plainly seen going down, marks where that key is; five such marks on three or more
+    keys, at least five keys apart, give the line of the keyboard, and the guide appears on it.
+    On the recorded rounds it is tested against, that took 7 to 9 presses of a round, and the Cs it
+    found were within half a key of the Cs lined up by hand in the same session. It is drawn on one
+    octave until the keys seen allow two, settles as more notes are played, and is put away and
+    found again if the keys turn up somewhere else (the glasses lost their place, the keyboard was
+    moved, its octave switch was pressed). Marks that disagree with the rest, such as a finger of
+    the other hand seen falling, are left out. **Find my keys from my playing**, beside the finger
+    check in Settings, switches all of this off, leaving the guide only where you align it by hand.
+    You can still line it up by hand: choose **Align note guide** between rounds and a small card
+    appears beside your right index finger and walks you through it, so you never have to look up:
+    hold the lowest C of a comfortable area with that finger near the front of the key, then a C
+    two octaves up (or one) at the same depth. A chime and an amber tip confirm each C. Two Cs
+    held by hand stand until fresh playing puts one of them more than a key away. Either way,
+    from then on everything is at the keys:
     - A card above the middle of those keys shows the hand, the finger number with a small picture
       of the hand, and the note, with a bar for the round and your last time. Right hand is blue,
       left is pink.
@@ -53,9 +66,17 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       the app says "wrong hand" aloud (two falling notes on a device with no voice; nothing with
       key sounds off). The answer still counts as right and stats are unchanged; the round summary
       counts the right notes played with the other hand.
+    - In Finger + key rounds the right note played with a finger other than the one asked for is
+      told the same way: the key turns amber, the hand stands above it with the finger that was
+      asked for lit and tapping, the card says "Last note: wrong finger" and the app says "wrong
+      finger". This is only done when the finger is plain: it fell ahead of the others and no other
+      finger of that hand was nearer the key. Otherwise the finger check line says it "may have
+      been" another finger and the keys are left alone. The answer still counts as right, and the
+      round summary counts these too.
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
-      app. **Remove note guide** clears it.
+      app. **Remove note guide** clears it, and a guide you removed stays away, the next time you
+      open the app too, until you choose **Align note guide** and line it up by hand.
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about
@@ -71,14 +92,21 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   or that it could not tell. The finger that plays is the fingertip that drops most against the
   other four on its hand, in the 0.35 s around the note; on the recorded round it is tested
   against, that named the asked finger in 18 of 19 presses and was never wrong when it claimed to
-  be sure. The hand is a separate question. Once the note guide is lined up on a real piano, the
+  be sure. The hand is a separate question. Once the keys of a real piano are known, found from
+  the playing or lined up by hand, the
   hand that played is the one with a fingertip over the key: within a key and a half of it along
   the keyboard, with the other hand at least two keys further off. A hand on its way somewhere
   else can drop further than the finger that plays, so the place decides the hand and the fall
   only picks the finger of that hand. On a second recorded round, with some notes played with the
   other hand on purpose, that named the hand at all 24 presses, where the fall alone was sure of
   16 and named the wrong hand once. So the hand is reported even when the finger is unclear, and
-  in Letters rounds too. It does not change stats, and Runs are not checked yet. Every press is also saved, with
+  in Letters rounds too. The place helps with the finger as well: neighbouring fingertips sit
+  about a key apart, so of two fingers that went down together the one over the key played it,
+  and a finger that fell more than a key and a quarter from the key is not believed. On the first
+  recorded round, with the keys found on the way, that settled one of the two ring-finger presses
+  the fall had left in doubt and left the other a guess, said to be one; on the second it settled
+  five and stopped a thumb four keys from the note being named with confidence.
+  It does not change stats, and Runs are not checked yet. Every press is also saved, with
   each hand joint from 0.3 s before to 0.5 s after and what the prompt asked for, so the check can
   be measured and improved from a shared recording (the newest 6 MB are kept). On phones it
   reports that hand tracking is not available.
@@ -151,7 +179,7 @@ gradle :app:lintDebug
 ```
 
 The studio's 3D models are generated, not drawn by hand. `python3 tools/make_strike_effects.py`
-writes the animated effects shown above a played key (the wrong-hand ones among them), a still
+writes the animated effects shown above a played key (the wrong-hand and wrong-finger ones among them), a still
 copy of each symbol, and the lights that lie on the key (plain Python, no other tools needed);
 `blender -b -P tools/make_studio_models.py` rebuilds the virtual piano and the amber pointer.
 Every shape in a model must come with an index list (`indices` in glTF). The renderer on Android

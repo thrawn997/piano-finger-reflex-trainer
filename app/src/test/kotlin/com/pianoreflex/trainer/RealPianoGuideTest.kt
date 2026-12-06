@@ -651,5 +651,32 @@ class RealPianoGuideTest {
       controller.pause().stop().destroy()
     }
   }
+
+  @Test fun withFindingTheKeysSwitchedOffInSettingsNothingLinesItselfUp() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62)) play(note)
+      expect(R.string.guide_found)
+      // Switched off: the guide that lined itself up goes, and what was learnt with it.
+      hands.learning = false
+      clock.idle()
+      assertNull(card)
+      assertNull(hands.learner.line)
+      expect(R.string.studio_status_real_by_hand)
+      assertEquals(activity.getString(R.string.guide_align), button.text.toString())
+      for (note in listOf(48, 52, 55, 59, 62, 65, 69)) play(note)
+      assertNull(hands.learner.line)
+      assertNull(card)
+      // It was not the player who removed the guide, so switched back on it lines itself up again.
+      hands.learning = true
+      for (note in listOf(48, 52, 55, 59)) play(note)
+      assertNull(card)
+      play(62)
+      expect(R.string.guide_found)
+      assertTrue(card!!.isEnabled())
+      controller.pause().stop().destroy()
+    }
+  }
 }
 

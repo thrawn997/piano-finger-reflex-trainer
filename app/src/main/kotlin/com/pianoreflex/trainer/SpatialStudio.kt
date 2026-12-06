@@ -298,7 +298,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     reach.setText(if (placed) R.string.studio_reach_back else R.string.studio_reach)
     if (inStudio) {
       if (placing?.isActive != true) {
-        say(if (realPiano) R.string.studio_status_real else if (placed) R.string.studio_placed else R.string.studio_status_ready)
+        say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
       }
     } else if (was) {
       // Anything said while outside the studio is a reason it did not open, and stays.

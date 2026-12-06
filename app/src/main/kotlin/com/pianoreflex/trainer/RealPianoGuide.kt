@@ -78,7 +78,7 @@ internal class RealPianoGuide(
   init {
     button.setOnClickListener {
       when {
-        aligning -> { clear(); say(R.string.studio_status_real) }
+        aligning -> { clear(); say(activity.studioStatusReal()) }
         span != null -> {
           clear()
           // Taken away on purpose: it is not for the playing to bring it back.
@@ -388,6 +388,12 @@ internal class RealPianoGuide(
     val current = span
     val drawnBy = learnt
     when {
+      // Switched off in Settings: a guide that lined itself up goes, without a word about keys being lost.
+      !activity.handTracker().learning -> if (drawnBy != null) {
+        DiagLog.log("studio", "real key guide put away: finding the keys from the playing was switched off")
+        clear()
+        if (visible) say(activity.studioStatusReal())
+      }
       line == null -> if (drawnBy != null) lostKeys()
       current == null -> if (visible && !dismissed) lineUp(line, R.string.guide_found)
       drawnBy != null -> {
@@ -398,11 +404,15 @@ internal class RealPianoGuide(
     }
   }
 
-  /** Whether the playing puts either of the two Cs that were held more than a key from where it was held. */
+  /**
+   * Whether the playing puts the keys more than a key from where the guide lined up by hand has
+   * them. The two are compared at the lowest and highest keys the playing was seen on, where what
+   * was found from it is sure, and not out at the Cs if nothing was played near them.
+   */
   private fun elsewhere(byHand: KeyboardSpan, line: KeyboardLearner.Line): Boolean {
     if (line.count < MOVED_MARKS) return false
-    return byHand.ends.toList().any { c ->
-      val off = line.from(StudioKeys.whiteIndex(c.midi).toFloat(), c.tip)
+    return intArrayOf(line.low, line.high).any { white ->
+      val off = line.from(white.toFloat(), byHand.at(white))
       kotlin.math.abs(off[0]) > MOVED_KEYS || kotlin.math.abs(off[1]) > MOVED_UP || kotlin.math.abs(off[2]) > MOVED_BACK
     }
   }
@@ -434,7 +444,8 @@ internal class RealPianoGuide(
       }
       updateCue()
       if (first) effects.prepare()
-      if (announce != 0) {
+      // Out of sight (the virtual piano, another tab) it moves without a word; the status line is not the guide's then.
+      if (announce != 0 && visible) {
         say(announce)
         // Mid-round the card simply turns up above the keys. Between rounds it is worth a chime.
         if (!activity.studioRoundRunning()) {
@@ -450,10 +461,8 @@ internal class RealPianoGuide(
   /** The keys are no longer where the guide found them. Nothing is better than lights on the wrong keys. */
   private fun lostKeys() {
     DiagLog.log("studio", "real key guide put away: the keys are no longer where the playing found them")
-    val was = dismissed
     clear()
-    dismissed = was
-    say(R.string.guide_lost)
+    if (visible) say(R.string.guide_lost)
   }
 
   /** The pointer with this number, making it and any before it on first use. */
@@ -470,7 +479,7 @@ internal class RealPianoGuide(
   fun updateCue() {
     if (aligning && activity.studioRoundRunning()) {
       clear()
-      say(R.string.studio_status_real)
+      say(activity.studioStatusReal())
     }
     val measured = span ?: return
     if (!visible) return

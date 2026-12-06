@@ -43,6 +43,9 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   /** Where the two Cs are, lowest first. */
   val ends get() = low to high
 
+  /** Where this guide takes a white key to be, on the line through its two Cs, however far along. */
+  fun at(white: Int): Vector3 = keyAt(white.toFloat())
+
   /**
    * Whether a played key can be marked. The keys carry on in the same line past the two Cs, but any
    * error in the two fingertips that measured it grows with the distance: so as far again as the Cs
