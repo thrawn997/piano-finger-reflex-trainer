@@ -394,4 +394,200 @@ class RealPianoGuideTest {
     assertNull(hands.keyLine)
     controller.pause().stop().destroy()
   }
+
+  /** The studio's real piano with a keyboard connected and the hands being followed, and nothing lined up. */
+  private inner class Played {
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity: MidiActivity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+    val status: TextView = activity.findViewById(R.id.studioStatus)
+    val button: Button = activity.findViewById(R.id.studioGuide)
+    lateinit var session: Session
+    lateinit var guide: RealPianoGuide
+
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    fun expect(id: Int) = assertEquals(activity.getString(id), status.text.toString())
+
+    fun open() {
+      click(R.id.studioSpace)
+      click(R.id.studioInstrument)
+      midi.onDevicesChanged(listOf("Test piano"))
+      setField(hands, "job", kotlinx.coroutines.Job())
+      session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+      guide = getField(getField<SpatialStudio>(activity, "studio"), "guide")
+    }
+
+    /** Where a white key is on this piano: C below middle C at nought, each key 23.5 mm on, [moved] metres along. */
+    var moved = 0f
+    fun keyX(midi: Int) = (StudioKeys.whiteIndex(midi) - 28) * .0235f + moved
+
+    /** One hand: its index fingertip at [index], the other fingers a key apart from it, the index [drop] metres down. */
+    fun hand(right: Boolean, index: Float, drop: Float = 0f): FloatArray {
+      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+      for (finger in 0..4) {
+        val i = HandTracker.TIPS[finger] * 3
+        joints[i] = index + (finger - 1) * .0235f * (if (right) 1 else -1)
+        joints[i + 1] = .8f - (if (finger == 1) drop else 0f)
+        joints[i + 2] = -.5f
+      }
+      return joints
+    }
+
+    /** Plays one note with an index finger, the other hand resting an octave and a half away, and waits for it to be looked at. */
+    fun play(note: Int, right: Boolean = true) {
+      fun frame(drop: Float) {
+        hands.acceptFrame(!right, true, hand(!right, keyX(note) + (if (right) -.26f else .26f)))
+        hands.acceptFrame(right, true, hand(right, keyX(note), drop))
+        clock.idleFor(Duration.ofMillis(22))
+      }
+      repeat(5) { frame(0f) }
+      midi.onNoteOn(note, 90, "Test piano")
+      // The finger is seen going down a little after the keyboard reports the note.
+      for (step in 0..16) frame(.012f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+    }
+
+    val markers get() = getField<List<GltfModelEntity>>(guide, "markers").toList()
+    val card get() = getField<PanelEntity?>(guide, "card")
+    val label get() = getField<KeyboardPromptView?>(guide, "cardView")
+    fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it !in markers && it.isEnabled() }
+    fun lights() = effects().filter { it.getPose().translation.y < .82f }
+  }
+
+  private fun onGlasses() {
+    shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+    // Animations take their frames from the test's clock, so a wait is as long as it says.
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+  }
+
+  @Test fun theGuideLinesItselfUpFromAFewNotesAndIsThereForTheRound() {
+    onGlasses()
+    with(Played()) {
+      open()
+      expect(R.string.studio_status_real)
+      assertEquals(activity.getString(R.string.guide_align), button.text.toString())
+      // Four notes are not enough to go by.
+      for (note in listOf(48, 52, 55, 59)) play(note, right = false)
+      assertNull(hands.learner.line)
+      assertNull(card)
+      // The fifth is. The guide appears on the keys by itself, with nothing held and no button pressed.
+      play(62)
+      val found = hands.learner.line!!
+      assertEquals(.0235f, found.pitch, .0002f)
+      expect(R.string.guide_found)
+      assertEquals(activity.getString(R.string.guide_hide), button.text.toString())
+      assertTrue(card!!.isEnabled())
+      assertTrue(label!!.offersStart)
+      // The keys played so far are C to D an octave up: the guide is drawn on the one octave it can be sure of,
+      // an amber tip above each of its Cs, and the card floats above the middle of the playing.
+      assertEquals(listOf(keyX(48), keyX(60)), markers.filter { it.isEnabled() }.map { it.getPose().translation.x }.sorted().map { Math.round(it * 10000f) / 10000f })
+      assertEquals(keyX(55), card!!.getPose().translation.x, .0005f)
+      // The hands are checked against what was found; nothing was lined up by hand.
+      assertNull(hands.keyLine)
+
+      // More of the keyboard is played, and the guide grows to the two octaves it is drawn for. The card stays where it is.
+      val cardAt = card!!.getPose()
+      for (note in listOf(65, 69, 72)) play(note)
+      // (A key played between rounds is pointed out for a moment; then the two Cs are marked again.)
+      clock.idleFor(Duration.ofMillis(700))
+      assertEquals(listOf(keyX(48), keyX(72)), markers.filter { it.isEnabled() }.map { it.getPose().translation.x }.sorted().map { Math.round(it * 10000f) / 10000f })
+      assertEquals(cardAt, card!!.getPose())
+
+      // A round, started from the card. The right key with the hand that was not asked for is told
+      // at the key, by what the playing found.
+      activity.onInit(TextToSpeech.ERROR)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      setField(activity, "curRight", false)
+      setField(activity, "curNote", "E")
+      guide.updateCue()
+      play(64)
+      assertEquals(1, activity.studioRoundDone())
+      assertEquals(activity.getString(R.string.guide_card_wrong_hand), label!!.cautionShown)
+      assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
+      assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun whenTheKeysTurnUpSomewhereElseTheGuideIsPutAwayAndComesBackOnThem() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note, right = note >= 60)
+      expect(R.string.guide_found)
+      val before = card!!.getPose().translation.x
+      // The glasses lose their place: the same keys are now seen 30 cm to one side.
+      moved = .30f
+      play(60)
+      play(64)
+      assertTrue(card!!.isEnabled())
+      play(67)
+      // Three fingers in a row nowhere near their keys. Lights on the wrong keys would be worse than none.
+      expect(R.string.guide_lost)
+      assertNull(card)
+      assertNull(hands.learner.line)
+      assertEquals(activity.getString(R.string.guide_align), button.text.toString())
+      // Two more notes and the keys are known again, where they are now.
+      play(71)
+      assertNull(card)
+      play(74)
+      expect(R.string.guide_found)
+      assertEquals(keyX(60), markers.filter { it.isEnabled() }.minOf { it.getPose().translation.x }, .0005f)
+      assertTrue(card!!.getPose().translation.x > before + .2f)
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun aGuideThePlayerRemovedStaysAwayAndTwoCsHeldByHandStandUnlessTheKeysPlainlyMove() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62)) play(note)
+      expect(R.string.guide_found)
+      // Removed on purpose: the playing does not bring it back.
+      click(R.id.studioGuide)
+      expect(R.string.guide_removed)
+      assertNull(card)
+      for (note in listOf(64, 67, 71)) play(note)
+      assertNotNull(hands.learner.line)
+      assertNull(card)
+      assertEquals(activity.getString(R.string.guide_align), button.text.toString())
+
+      // Lined up by hand instead, on two Cs. What the playing said before is put aside.
+      click(R.id.studioGuide)
+      expect(R.string.guide_first)
+      for (note in listOf(48, 72)) {
+        midi.onNoteOn(note, 90, "Test piano")
+        hands.handListener!!.onHand(true, true, hand(true, keyX(note)))
+        clock.idleFor(Duration.ofMillis(500))
+      }
+      expect(R.string.guide_ready)
+      assertNotNull(hands.keyLine)
+      assertNull(hands.learner.line)
+      val byHand = card!!.getPose()
+
+      // Playing that agrees with the two Cs changes nothing, however much of it there is.
+      for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note)
+      assertNotNull(hands.learner.line)
+      assertNotNull(hands.keyLine)
+      assertEquals(byHand, card!!.getPose())
+      expect(R.string.guide_ready)
+
+      // The keyboard is pushed 10 cm along. Once enough fingertips say so, the guide goes with it.
+      moved = .10f
+      for (note in listOf(48, 52, 55)) play(note)
+      assertNotNull(hands.keyLine)
+      for (note in listOf(59, 62, 65, 69, 72)) play(note)
+      expect(R.string.guide_moved)
+      assertNull(hands.keyLine)
+      clock.idleFor(Duration.ofMillis(700))
+      assertEquals(keyX(48), markers.filter { it.isEnabled() }.minOf { it.getPose().translation.x }, .0005f)
+      controller.pause().stop().destroy()
+    }
+  }
 }
+

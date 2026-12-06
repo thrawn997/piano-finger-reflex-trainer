@@ -88,6 +88,30 @@ class HandAtKeyTest {
     assertEquals(16, before.count { it.handSure })
     assertTrue(before.filter { it.handSure }.zip(presses.filterIndexed { i, _ -> before[i].handSure }).all { (v, p) -> v.right == (p.midi >= 60) })
     // Being sure of the finger asks more, as it did before.
-    assertTrue(verdicts.count { it.sure } in 15..20)
+    assertEquals(21, verdicts.count { it.sure })
+  }
+
+  @Test fun whereTheFingersWereSettlesWhatTheirFallCouldNot() {
+    val verdicts = presses.map { judge(it, linedUp = true)!! }
+    val before = presses.map { judge(it, linedUp = false)!! }
+    // Five times two fingers of the hand went down together, and one of them was the one over the key.
+    val settled = verdicts.withIndex().filter { it.value.byPlace }.map { it.index }
+    assertEquals(listOf(2, 6, 15, 20, 22), settled)
+    for (press in settled) {
+      assertFalse("press $press", before[press].sure)
+      assertTrue("press $press", verdicts[press].sure && kotlin.math.abs(verdicts[press].offKeys) < .5f)
+    }
+    // A thumb that fell ahead of every other finger while four keys from the one that sounded was
+    // named with confidence before. It did not play that key.
+    assertTrue(before[5].sure)
+    assertEquals(1, verdicts[5].finger)
+    assertTrue(verdicts[5].offKeys > 4f)
+    assertFalse(verdicts[5].sure)
+    assertTrue(verdicts[5].handSure)
+    // Whenever the finger is believed, it was within a key of the key.
+    assertTrue(verdicts.filter { it.sure }.all { kotlin.math.abs(it.offKeys) < 1f })
+    // Telling a player they used the wrong finger asks for more still.
+    assertEquals(20, verdicts.count { it.plain })
+    assertTrue(verdicts.filter { it.plain }.all { it.sure })
   }
 }

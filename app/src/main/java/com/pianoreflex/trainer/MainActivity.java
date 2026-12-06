@@ -286,6 +286,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       studio.setLabelsVisible(showLabels);
       studio.connect();
       hands.setHandListener(studio::onHand);
+      hands.setOnKeysChanged(() -> { if (studio != null) studio.onKeysChanged(); });
     }
     setUpProgress();
     setUpSettings();
@@ -317,6 +318,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (studio != null) {
           if (studio.captureGuideNote(note)) return;
           studio.mirror(note);
+        }
+        if (hands.getRunning() && !(running && !awaiting)) {
+          // Not part of a round: nothing to check, but where the keys are can be learnt from it.
+          hands.heard(note);
         }
         if (hands.getRunning() && running && !awaiting) {
           // What was being asked for when this key went down, so the hand positions can be judged against it.
@@ -763,10 +768,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   boolean handsRunning() { return hands.getRunning(); }
 
+  /** The hand tracker, for what it has found out about where the real piano's keys are. */
+  HandTracker handTracker() { return hands; }
+
   /** Where the keys of the real piano are while its guide is lined up, or null once it no longer is. */
   void studioKeyLine(HandTracker.KeyLine line) {
     hands.setKeyLine(line);
-    log(line == null ? "hands are no longer checked against the lined-up keys" : "the hand over a played key can now be told from the lined-up keys");
+    log(line == null ? "hands are no longer checked against keys lined up by hand" : "the hand over a played key can now be told from the keys lined up by hand");
   }
 
   /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */

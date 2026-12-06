@@ -14,7 +14,7 @@ internal data class GuidePoint(val midi: Int, val tip: Vector3)
  * The measured line along the fronts of the white keys. Pointers to keys stay between the two played
  * Cs; a key that has been played is marked a little way past them too, where the line carries on.
  */
-internal class KeyboardSpan private constructor(private val low: GuidePoint, private val high: GuidePoint) {
+internal class KeyboardSpan private constructor(private val low: GuidePoint, private val high: GuidePoint, cardAt: Float?) {
   val first = low.midi / 12 * 7
   val last = high.midi / 12 * 7
 
@@ -35,7 +35,13 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     return markerAbove(keyAt(white.toFloat()))
   }
 
-  val promptPose = Pose(keyAt((first + last) / 2f) + back * .095f + Vector3.Up * .074f, tilt)
+  /** The white key the card floats above: half-way between the two Cs unless the playing is centred somewhere else. */
+  val cardAt = cardAt ?: ((first + last) / 2f)
+
+  val promptPose = Pose(keyAt(this.cardAt) + back * .095f + Vector3.Up * .074f, tilt)
+
+  /** Where the two Cs are, lowest first. */
+  val ends get() = low to high
 
   /**
    * Whether a played key can be marked. The keys carry on in the same line past the two Cs, but any
@@ -115,7 +121,7 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
     const val FULL_SIZE_PITCH = .0235f
 
-    fun measure(low: GuidePoint, high: GuidePoint): KeyboardSpan? {
+    fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||
           low.midi % 12 != 0 || high.midi % 12 != 0) return null
       val delta = high.tip - low.tip
@@ -123,7 +129,7 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
       val length = hypot(delta.x, delta.z)
       // Covers mini and full-sized keys. Reject a stale fingertip, a tracking jump or hands at different heights.
       if (length / steps !in .014f.. .031f || !delta.y.isFinite() || abs(delta.y) > .012f + length * .12f) return null
-      return KeyboardSpan(low, high)
+      return KeyboardSpan(low, high, cardAt?.takeIf { it.isFinite() })
     }
   }
 }

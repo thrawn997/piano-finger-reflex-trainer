@@ -15,6 +15,10 @@ import java.util.List;
  * the hand that played is the one with a fingertip over the key. A hand on its way somewhere else
  * can drop further than the finger that plays, so where the keys are known, the place decides the
  * hand and the fall only picks the finger of that hand.
+ *
+ * The place helps with the finger as well. Neighbouring fingers sit about a key apart, so when two
+ * fingers of the hand went down together, the one over the key is the one that played it; and a
+ * finger more than a key away did not, however far it fell.
  */
 public final class FingerJudge {
   /** The stretch of time around the note, in milliseconds, in which the playing finger is seen to fall. */
@@ -33,6 +37,19 @@ public final class FingerJudge {
    */
   static final float AT_KEYS = 1.5f, APART_KEYS = 2f, ALONE_KEYS = .75f;
   private static final int MIN_AT = 3;
+  /**
+   * In white keys, for the finger once the hand is known: a finger further from the key than
+   * OWN_KEYS did not play it; of fingers that went down together, the one within ON_KEYS of the key
+   * played it if the next is CLEAR_KEYS further off. A finger counts as having gone down with the
+   * one that fell furthest when it fell at least SHARE as far.
+   */
+  static final float OWN_KEYS = 1.25f, ON_KEYS = .6f, CLEAR_KEYS = .5f, SHARE = .6f;
+  /**
+   * What it takes to tell a player they used the wrong finger: no other finger of the hand may be
+   * more than CLOSER_KEYS nearer the key, and where the keys are not lined up the fall has to be
+   * plainer than for merely naming the finger.
+   */
+  static final float CLOSER_KEYS = .25f, PLAIN_MM = 4f, PLAIN_RATIO = 2f;
 
   /** One hand at one moment: when it was, relative to the note, and how high each fingertip was. */
   public static final class Sample {
@@ -60,26 +77,58 @@ public final class FingerJudge {
     final boolean placed;
     /** Whether the hand can be believed. It can be when the finger cannot: the hand over the key played it. */
     final boolean handSure;
+    /** How far the named fingertip was from the played key, in white keys, to the right being positive; NaN where the keys are not lined up. */
+    final float offKeys;
+    /** True when the finger was settled by which one was over the key, two having gone down together. */
+    final boolean byPlace;
+    /** Whether the finger is plain enough to tell the player it was the wrong one. */
+    final boolean plain;
+    /**
+     * What the fall alone says, both hands taken together and no heed paid to where the keys are:
+     * the hand, the finger (1 to 5), how far it fell and whether that was ahead of every other. This
+     * is what the keys are found from, so it must not lean on where they are thought to be.
+     */
+    final boolean fallRight, fallSure;
+    final int fallFinger;
+    final float fallMm;
+
     Verdict(boolean right, int finger, float fellMm, float nextMm) { this(right, finger, fellMm, nextMm, Float.NaN, Float.NaN, false); }
     Verdict(boolean right, int finger, float fellMm, float nextMm, float leftKeys, float rightKeys, boolean placed) {
+      this(right, finger, fellMm, nextMm, leftKeys, rightKeys, placed, Float.NaN, false,
+          // A finger seen falling somewhere else along the keyboard did not play this key, however far it fell.
+          !(far(right ? rightKeys : leftKeys, AT_KEYS)) && ahead(fellMm, nextMm, SURE_MM, SURE_RATIO),
+          ahead(fellMm, nextMm, PLAIN_MM, PLAIN_RATIO), right, finger, fellMm, ahead(fellMm, nextMm, SURE_MM, SURE_RATIO));
+    }
+    private Verdict(boolean right, int finger, float fellMm, float nextMm, float leftKeys, float rightKeys, boolean placed,
+        float offKeys, boolean byPlace, boolean sure, boolean plain, boolean fallRight, int fallFinger, float fallMm, boolean fallSure) {
       this.right = right; this.finger = finger; this.fellMm = fellMm; this.nextMm = nextMm;
       this.leftKeys = leftKeys; this.rightKeys = rightKeys; this.placed = placed;
-      // A finger seen falling somewhere else along the keyboard did not play this key, however far it fell.
-      float mine = right ? rightKeys : leftKeys;
-      boolean elsewhere = !Float.isNaN(mine) && mine > AT_KEYS;
-      this.sure = !elsewhere && fellMm >= SURE_MM && fellMm >= nextMm * SURE_RATIO;
+      this.offKeys = offKeys; this.byPlace = byPlace;
+      this.sure = sure;
+      this.plain = sure && plain;
       this.handSure = placed || sure;
+      this.fallRight = fallRight; this.fallFinger = fallFinger; this.fallMm = fallMm; this.fallSure = fallSure;
     }
   }
+
+  private static boolean ahead(float fellMm, float nextMm, float mm, float ratio) { return fellMm >= mm && fellMm >= nextMm * ratio; }
+
+  private static boolean far(float keys, float limit) { return !Float.isNaN(keys) && Math.abs(keys) > limit; }
 
   private FingerJudge() {}
 
   /** The finger that pressed, or null if neither hand was followed well enough to say. */
   static Verdict judge(List<Sample> samples) {
     float[][] falls = new float[2][];
+    float[][] offs = new float[2][];
     float[] near = new float[2];
     for (int hand = 0; hand < 2; hand++) {
-      near[hand] = nearest(samples, hand == 1);
+      offs[hand] = offsets(samples, hand == 1);
+      near[hand] = Float.NaN;
+      if (offs[hand] != null) {
+        near[hand] = Float.MAX_VALUE;
+        for (float off : offs[hand]) near[hand] = Math.min(near[hand], Math.abs(off));
+      }
       List<Sample> mine = new ArrayList<>();
       for (Sample s : samples) if (s.right == (hand == 1) && s.dtMs >= FROM_MS && s.dtMs <= TO_MS && s.tipY.length == 5) mine.add(s);
       if (mine.size() < MIN_SAMPLES) continue;
@@ -87,26 +136,85 @@ public final class FingerJudge {
       falls[hand] = new float[5];
       for (int finger = 0; finger < 5; finger++) falls[hand][finger] = fall(mine, finger);
     }
+    // By the fall alone, both hands together.
+    int[] fell = furthest(falls, -1);
+    if (fell == null) return null;
+    float fallMm = falls[fell[0]][fell[1]] * 1000f;
+    boolean fallSure = ahead(fallMm, next(falls, -1, fell) * 1000f, SURE_MM, SURE_RATIO);
+
     int placed = handAtKey(near);
     if (placed >= 0 && falls[placed] == null) placed = -1;
-    float best = -1f, next = 0f;
-    boolean bestRight = false;
-    int bestFinger = 0;
-    for (int hand = 0; hand < 2; hand++) {
-      // Once the place has named the hand, whatever the other hand did is beside the point.
-      if (falls[hand] == null || (placed >= 0 && hand != placed)) continue;
-      for (int finger = 0; finger < 5; finger++) {
-        float fell = falls[hand][finger];
-        if (fell > best) { next = Math.max(next, best); best = fell; bestRight = hand == 1; bestFinger = finger + 1; }
-        else if (fell > next) next = fell;
+    // Once the place has named the hand, whatever the other hand did is beside the point.
+    int[] pick = placed >= 0 ? furthest(falls, placed) : fell;
+    int hand = pick[0], finger = pick[1];
+    float[] off = offs[hand];
+    float mm = falls[hand][finger] * 1000f, nextMm = next(falls, placed, pick) * 1000f;
+    boolean sure, byPlace = false;
+    if (off == null) {
+      sure = ahead(mm, nextMm, SURE_MM, SURE_RATIO);
+    } else if (ahead(mm, nextMm, SURE_MM, SURE_RATIO)) {
+      // It fell ahead of every other. It still has to have been at the key to have played it.
+      sure = Math.abs(off[finger]) <= (placed >= 0 ? OWN_KEYS : AT_KEYS);
+    } else if (placed >= 0) {
+      // Two or more went down together: of those, the one over the key, if only one was.
+      int on = -1;
+      float onOff = Float.MAX_VALUE, nextOff = Float.MAX_VALUE;
+      for (int f = 0; f < 5; f++) {
+        float went = falls[hand][f] * 1000f;
+        if (went < SURE_MM || went < mm * SHARE) continue;
+        float away = Math.abs(off[f]);
+        if (away < onOff) { nextOff = onOff; onOff = away; on = f; } else if (away < nextOff) nextOff = away;
       }
+      sure = on >= 0 && onOff <= ON_KEYS && nextOff - onOff >= CLEAR_KEYS;
+      if (sure) {
+        byPlace = true;
+        finger = on;
+        mm = falls[hand][on] * 1000f;
+        nextMm = 0f;
+        for (int f = 0; f < 5; f++) if (f != on) nextMm = Math.max(nextMm, falls[hand][f] * 1000f);
+      }
+    } else {
+      sure = false;
     }
-    return bestFinger == 0 ? null
-        : new Verdict(bestRight, bestFinger, best * 1000f, Math.max(0f, next) * 1000f, near[0], near[1], placed >= 0);
+    boolean plain;
+    if (off == null) {
+      plain = ahead(mm, nextMm, PLAIN_MM, PLAIN_RATIO);
+    } else {
+      // Not if another finger of the hand was the one over the key.
+      plain = true;
+      for (int f = 0; f < 5; f++) plain &= f == finger || Math.abs(off[f]) >= Math.abs(off[finger]) - CLOSER_KEYS;
+      if (placed < 0) plain &= ahead(mm, nextMm, PLAIN_MM, PLAIN_RATIO);
+    }
+    return new Verdict(hand == 1, finger + 1, mm, Math.max(0f, nextMm), near[0], near[1], placed >= 0,
+        off == null ? Float.NaN : off[finger], byPlace, sure, plain, fell[0] == 1, fell[1] + 1, fallMm, fallSure);
   }
 
-  /** How far a hand's nearest fingertip was from the played key as it went down, in white keys, or NaN if that cannot be said. */
-  private static float nearest(List<Sample> samples, boolean right) {
+  /** The hand and finger that fell furthest, in one hand or (with -1) in either; null if no hand was followed. */
+  private static int[] furthest(float[][] falls, int only) {
+    int[] best = null;
+    for (int hand = 0; hand < 2; hand++) {
+      if (falls[hand] == null || (only >= 0 && hand != only)) continue;
+      for (int finger = 0; finger < 5; finger++) {
+        if (best == null || falls[hand][finger] > falls[best[0]][best[1]]) best = new int[]{hand, finger};
+      }
+    }
+    return best;
+  }
+
+  /** How far the next finger fell after the one that fell furthest, in the same hands. */
+  private static float next(float[][] falls, int only, int[] first) {
+    float next = 0f;
+    for (int hand = 0; hand < 2; hand++) {
+      if (falls[hand] == null || (only >= 0 && hand != only)) continue;
+      for (int finger = 0; finger < 5; finger++) {
+        if (hand != first[0] || finger != first[1]) next = Math.max(next, falls[hand][finger]);
+      }
+    }
+    return next;
+  }
+
+  /** How far along the keys each fingertip of a hand was from the played key as it went down, in white keys, or null if that cannot be said. */
+  private static float[] offsets(List<Sample> samples, boolean right) {
     float[] sum = new float[5];
     int count = 0;
     for (Sample s : samples) {
@@ -117,10 +225,9 @@ public final class FingerJudge {
       for (int f = 0; f < 5; f++) sum[f] += s.keys[f];
       count++;
     }
-    if (count < MIN_AT) return Float.NaN;
-    float near = Float.MAX_VALUE;
-    for (int f = 0; f < 5; f++) near = Math.min(near, Math.abs(sum[f] / count));
-    return near;
+    if (count < MIN_AT) return null;
+    for (int f = 0; f < 5; f++) sum[f] /= count;
+    return sum;
   }
 
   /** 0 for the left hand, 1 for the right, or -1 where the place of the hands does not settle it. */

@@ -120,10 +120,86 @@ public class FingerJudgeTest {
     List<Sample> all = still();
     press(all, false, 4, 8f, 60);
     press(all, false, 5, 7f, 60);
-    Verdict v = FingerJudge.judge(placed(all, 4f, 12f));
+    // The key lies between the two fingers that went down, so neither is the one over it.
+    Verdict v = FingerJudge.judge(placed(all, 3.5f, 12f));
     assertFalse(v.right);
     assertFalse(v.sure);
+    assertFalse(v.plain);
     assertTrue(v.handSure);
+  }
+
+  @Test public void ofTwoFingersGoingDownTogetherTheOneOverTheKeyPlayedIt() {
+    List<Sample> all = still();
+    press(all, false, 4, 8f, 60);
+    press(all, false, 5, 7f, 60);
+    // By the fall alone this is a guess, and the guess is the ring finger.
+    Verdict byFall = FingerJudge.judge(all);
+    assertEquals(4, byFall.finger);
+    assertFalse(byFall.sure);
+    // The little finger was on the key and the ring finger one key along.
+    Verdict v = FingerJudge.judge(placed(all, 4f, 12f));
+    assertFalse(v.right);
+    assertEquals(5, v.finger);
+    assertTrue(v.sure);
+    assertTrue(v.byPlace);
+    assertEquals(0f, v.offKeys, .01f);
+    // Each fall is measured against the other four fingertips, one of which went down too.
+    assertEquals(5f, v.fellMm, .3f);
+    assertEquals(6.25f, v.nextMm, .3f);
+    // What the fall alone said is kept as it was, for finding the keys by.
+    assertEquals(4, v.fallFinger);
+    assertFalse(v.fallRight);
+    assertFalse(v.fallSure);
+  }
+
+  @Test public void aFingerThatBarelyMovedIsNotChosenForBeingOverTheKey() {
+    List<Sample> all = still();
+    press(all, false, 3, 9f, 60);
+    press(all, false, 4, 8f, 60);
+    press(all, false, 5, 2f, 60);
+    // The little finger is on the key but hardly went down; the two that did are one and two keys off.
+    Verdict v = FingerJudge.judge(placed(all, 4f, 12f));
+    assertFalse(v.sure);
+    assertFalse(v.byPlace);
+    assertTrue(v.handSure);
+  }
+
+  @Test public void aFingerOfTheRightHandButNotOverTheKeyDidNotPlayIt() {
+    List<Sample> all = still();
+    // The left thumb falls ahead of every other finger, three keys from the key the little finger rests on.
+    press(all, false, 1, 9f, 60);
+    Verdict v = FingerJudge.judge(placed(all, 4f, 12f));
+    assertFalse(v.right);
+    assertTrue(v.placed);
+    assertEquals(1, v.finger);
+    assertEquals(4f, v.offKeys, .01f);
+    assertFalse(v.sure);
+    assertTrue(v.handSure);
+    // The fall alone was sure of it, which is all it takes to be offered as a mark of where the keys are.
+    assertTrue(v.fallSure);
+    assertEquals(1, v.fallFinger);
+  }
+
+  @Test public void theWrongFingerIsOnlyCalledWhenNoOtherFingerWasNearerTheKey() {
+    List<Sample> all = still();
+    press(all, true, 3, 10f, 60);
+    // Middle finger on the key: plain.
+    Verdict on = FingerJudge.judge(placed(all, -8f, -2f));
+    assertEquals(3, on.finger);
+    assertTrue(on.sure && on.plain);
+    // The middle finger fell, but the index finger was the one nearer the key: named, yet not held against the player.
+    Verdict beside = FingerJudge.judge(placed(all, -8f, -1.2f));
+    assertEquals(3, beside.finger);
+    assertTrue(beside.sure);
+    assertFalse(beside.plain);
+    // With no keys lined up, the fall has to be plainer than it has to be for naming the finger.
+    assertTrue(FingerJudge.judge(all).plain);
+    List<Sample> close = still();
+    press(close, true, 3, 10f, 60);
+    press(close, true, 4, 7f, 60);
+    Verdict v = FingerJudge.judge(close);
+    assertTrue(v.sure);
+    assertFalse(v.plain);
   }
 
   @Test public void handsSideBySideAreToldApartByTheFingerThatFell() {

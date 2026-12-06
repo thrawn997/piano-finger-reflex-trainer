@@ -24,8 +24,11 @@ import kotlinx.coroutines.launch
  * press and the steps of lining the guide up; the key that was played lights up, green or red, with
  * a symbol blooming above it; amber pointers mark keys only when asked.
  *
- * The guide is lined up by holding two Cs with the right index finger. The alignment is kept while
- * the card is out of sight (another tab, the virtual piano, the home space) and shown again on return.
+ * The guide lines itself up: with the hands being followed, a few notes are enough for the keys to
+ * be found from the playing (see [KeyboardLearner]), and the guide appears on them and follows them if
+ * they turn up somewhere else. It can also be lined up by hand, by holding two Cs with the right index
+ * finger; that stands until the playing plainly says the keys are somewhere else. The alignment is kept
+ * while the card is out of sight (another tab, the virtual piano, the home space) and shown again on return.
  */
 internal class RealPianoGuide(
   private val activity: MainActivity,
@@ -51,6 +54,12 @@ internal class RealPianoGuide(
   private var aligning = false
   private var low: GuidePoint? = null
   private var span: KeyboardSpan? = null
+  /** The line the guide is drawn by when it lined itself up from the playing; null while lined up by hand, or not at all. */
+  private var learnt: KeyboardLearner.Line? = null
+  /** The white key the card floats above on a guide that lined itself up, kept so that it does not wander as the line settles. */
+  private var cardWhite: Float? = null
+  /** The player took the guide away. It does not come back by itself. */
+  private var dismissed = false
   private var lastCue: GuideCue? = null
   private var capture: Job? = null
   private var timeout: Job? = null
@@ -65,7 +74,14 @@ internal class RealPianoGuide(
   init {
     button.setOnClickListener {
       when {
-        aligning || span != null -> { clear(); say(R.string.studio_status_real) }
+        aligning -> { clear(); say(R.string.studio_status_real) }
+        span != null -> {
+          clear()
+          // Taken away on purpose: it is not for the playing to bring it back.
+          dismissed = true
+          DiagLog.log("studio", "real key guide removed by the player")
+          say(R.string.guide_removed)
+        }
         activity.studioRoundRunning() -> say(R.string.guide_between_rounds)
         !activity.studioMidiConnected() -> say(R.string.guide_connect)
         else -> {
@@ -172,6 +188,9 @@ internal class RealPianoGuide(
       say(message)
       updateCue()
       effects.prepare()
+    } else {
+      // The keys may have been found while the guide was out of sight.
+      keysChanged()
     }
   }
 
@@ -319,9 +338,14 @@ internal class RealPianoGuide(
       }
       try {
         span = measured
+        learnt = null
+        cardWhite = null
+        dismissed = false
         tooFarNoted = false
         // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
         activity.studioKeyLine { note, x, z -> measured.keysFrom(note, x, z) }
+        // What the playing said before is put aside: these two Cs stand until fresh playing plainly says otherwise.
+        activity.handTracker().learner.forget()
         // One reusable pointer per C. This is the greatest number of answers to any single prompt.
         pointer((measured.last - measured.first) / 7)
         cardView()
@@ -345,6 +369,87 @@ internal class RealPianoGuide(
       }
     }
     return true
+  }
+
+  // ---- Lining itself up ----
+
+  /**
+   * What has been found out about the keys from the playing has changed. With no guide lined up, one
+   * appears; one that lined itself up settles onto the latest line; one lined up by hand gives way
+   * only when the playing says the keys are plainly somewhere else.
+   */
+  fun keysChanged() {
+    if (aligning) return
+    val line = activity.handTracker().learner.line
+    val current = span
+    val drawnBy = learnt
+    when {
+      line == null -> if (drawnBy != null) lostKeys()
+      current == null -> if (visible && !dismissed) lineUp(line, R.string.guide_found)
+      drawnBy != null -> {
+        val next = line.span(cardFor(line))
+        if (next != null && (line.differsFrom(drawnBy) || next.first != current.first || next.last != current.last)) lineUp(line, 0)
+      }
+      elsewhere(current, line) -> lineUp(line, R.string.guide_moved)
+    }
+  }
+
+  /** Whether the playing puts either of the two Cs that were held more than a key from where it was held. */
+  private fun elsewhere(byHand: KeyboardSpan, line: KeyboardLearner.Line): Boolean {
+    if (line.count < MOVED_MARKS) return false
+    return byHand.ends.toList().any { c ->
+      val off = line.from(StudioKeys.whiteIndex(c.midi).toFloat(), c.tip)
+      kotlin.math.abs(off[0]) > MOVED_KEYS || kotlin.math.abs(off[1]) > MOVED_UP || kotlin.math.abs(off[2]) > MOVED_BACK
+    }
+  }
+
+  /** The card stays above the key it is above unless the middle of the playing has moved well away from it. */
+  private fun cardFor(line: KeyboardLearner.Line): Float {
+    val middle = (line.low + line.high) / 2f
+    return cardWhite?.takeIf { kotlin.math.abs(it - middle) <= CARD_STAYS } ?: middle
+  }
+
+  private fun lineUp(line: KeyboardLearner.Line, announce: Int) {
+    val at = cardFor(line)
+    val measured = line.span(at) ?: return
+    val first = span == null
+    try {
+      // A guide lined up by hand that is giving way: the hands are checked against what the playing found from here on.
+      if (span != null && learnt == null) activity.studioKeyLine(null)
+      span = measured
+      learnt = line
+      cardWhite = at
+      tooFarNoted = false
+      pointer((measured.last - measured.first) / 7)
+      cardView()
+      lastCue = null
+      updateButton()
+      if (announce != 0) {
+        DiagLog.log("studio", (if (first) "real key guide lined itself up from the playing" else "real key guide moved to where the playing says the keys are") +
+          ": $line, drawn between MIDI ${measured.ends.first.midi} and ${measured.ends.second.midi}, keys at %.2f of full size".format(java.util.Locale.US, measured.keyScale))
+      }
+      updateCue()
+      if (first) effects.prepare()
+      if (announce != 0) {
+        say(announce)
+        // Mid-round the card simply turns up above the keys. Between rounds it is worth a chime.
+        if (!activity.studioRoundRunning()) {
+          activity.studioChime(2)
+          activity.studioSpeak(activity.getString(R.string.guide_card_ready))
+        }
+      }
+    } catch (e: RuntimeException) {
+      failed(e)
+    }
+  }
+
+  /** The keys are no longer where the guide found them. Nothing is better than lights on the wrong keys. */
+  private fun lostKeys() {
+    DiagLog.log("studio", "real key guide put away: the keys are no longer where the playing found them")
+    val was = dismissed
+    clear()
+    dismissed = was
+    say(R.string.guide_lost)
   }
 
   /** The pointer with this number, making it and any before it on first use. */
@@ -491,8 +596,10 @@ internal class RealPianoGuide(
     restoreEndpoints?.cancel()
     audition = null
     low = null
-    if (span != null) activity.studioKeyLine(null)
+    if (span != null && learnt == null) activity.studioKeyLine(null)
     span = null
+    learnt = null
+    cardWhite = null
     tip = null
     wrist = null
     lastCue = null
@@ -531,5 +638,16 @@ internal class RealPianoGuide(
     const val CARD_SETTLE_MS = 500L
     const val HOLD_MS = 200L
     const val SAMPLE_MS = 45L
+    /** In white keys: how far the middle of the playing may drift from the card before the card follows. */
+    const val CARD_STAYS = 3f
+    /**
+     * What it takes for the playing to overrule two Cs held by hand: this many fingertips agreeing,
+     * and a C more than this far from where it was held, along the keys in white keys or in height or
+     * depth in metres.
+     */
+    const val MOVED_MARKS = 6
+    const val MOVED_KEYS = 1f
+    const val MOVED_UP = .030f
+    const val MOVED_BACK = .070f
   }
 }

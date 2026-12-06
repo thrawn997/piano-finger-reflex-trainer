@@ -560,6 +560,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun updateCue() { guide?.updateCue() }
 
+  /** The hand tracker has found the real piano's keys from the playing, or lost them. */
+  fun onKeysChanged() { guide?.keysChanged() }
+
   /** Dips the matching virtual key when a real keyboard plays a note, so the two can be compared. */
   fun mirror(midiNote: Int) {
     if (!inStudio || realPiano || !practiceVisible) return

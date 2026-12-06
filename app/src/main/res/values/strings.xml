@@ -329,7 +329,7 @@
   <string name="studio_status_opening">Asking the device for a 3D space…</string>
   <string name="studio_status_loading">Building the piano…</string>
   <string name="studio_status_ready">Point at a key and pinch to play it. Or choose Keys to my hands and tap them with your fingertips.</string>
-  <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it.</string>
+  <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it. With the finger check on, a note guide lines itself up at your keys after a few notes.</string>
   <string name="studio_no_space">This device didn’t open a 3D space for the app, so the studio can’t start. The log in Settings shows what it answered.</string>
   <string name="studio_hands_starting">Starting hand tracking…</string>
   <string name="studio_show_hands">Hold your hands out in front of you, palms down, where the glasses can see them.</string>
@@ -390,5 +390,9 @@
     <item quantity="one">%1$d run.\nTap here to go again</item>
     <item quantity="other">%1$d runs.\nTap here to go again</item>
   </plurals>
+  <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, remove the guide and align it by hand.</string>
+  <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
+  <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
+  <string name="guide_removed">Note guide removed. It stays away until you choose Align note guide.</string>
   <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
 </resources>
