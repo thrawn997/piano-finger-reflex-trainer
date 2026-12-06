@@ -595,6 +595,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     badgeShake = new SpringAnimation(badge, DynamicAnimation.TRANSLATION_X)
         .setSpring(new SpringForce(0f).setDampingRatio(0.25f).setStiffness(900f));
     styleStartButton();
+    summaryContent.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (showingSummary && (b - t != ob - ot || r - l != or - ol)) summaryContent.post(this::fitSummary);
+    });
   }
 
   private static final int[] MODE_BUTTON = {R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns};
@@ -1055,10 +1058,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     rows.removeAllViews();
     if (weekAvgAtStart > 0) {
       int d = weekAvgAtStart - avg;
-      summaryRow(rows, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(weekAvgAtStart)
+      summaryRow(rows, 50, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(weekAvgAtStart)
           : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(weekAvgAtStart), Ui.seconds(Math.abs(d))));
     }
-    summaryRow(rows, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
+    summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
     int fastest = -1, slowest = -1;
     for (int i = 0; i < 7; i++) {
       if (roundKeyCount[i] == 0) continue;
@@ -1069,27 +1072,35 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (typicalGap >= 0) {
       int together = 0;
       for (int g : roundGaps) if (g <= Progress.TOGETHER_MS) together++;
-      summaryRow(rows, R.string.summary_hands, getString(R.string.summary_hands_value, typicalGap, together, roundGaps.size()));
+      summaryRow(rows, 80, R.string.summary_hands, getString(R.string.summary_hands_value, typicalGap, together, roundGaps.size()));
     }
     int typicalEven = Progress.median(roundEven);
     if (typicalEven >= 0) {
-      summaryRow(rows, R.string.summary_even, getString(R.string.percent, typicalEven));
-      summaryRow(rows, R.string.summary_run_time, Ui.seconds(Progress.median(roundRunMs)));
+      summaryRow(rows, 80, R.string.summary_even, getString(R.string.percent, typicalEven));
+      summaryRow(rows, 60, R.string.summary_run_time, Ui.seconds(Progress.median(roundRunMs)));
     }
     // Modes with rows of their own drop the fastest key (and Runs the slowest too) to keep the card the same height.
     boolean spread = fastest >= 0 && fastest != slowest && typicalEven < 0;
     if (spread && typicalGap < 0) {
-      summaryRow(rows, R.string.summary_fastest, getString(R.string.summary_key_time, WHITE[fastest], Ui.seconds(roundKeySum[fastest] / roundKeyCount[fastest])));
+      summaryRow(rows, 40, R.string.summary_fastest, getString(R.string.summary_key_time, WHITE[fastest], Ui.seconds(roundKeySum[fastest] / roundKeyCount[fastest])));
     }
     if (spread) {
-      summaryRow(rows, R.string.summary_work_on, getString(R.string.summary_key_time, WHITE[slowest], Ui.seconds(roundKeySum[slowest] / roundKeyCount[slowest])));
+      summaryRow(rows, 70, R.string.summary_work_on, getString(R.string.summary_key_time, WHITE[slowest], Ui.seconds(roundKeySum[slowest] / roundKeyCount[slowest])));
     }
-    if (!roundLevelUps.isEmpty()) summaryRow(rows, R.string.summary_levels, String.join(", ", roundLevelUps));
+    if (!roundLevelUps.isEmpty()) summaryRow(rows, 30, R.string.summary_levels, String.join(", ", roundLevelUps));
+    // The pointer to the next mode leads the list and is the one row that is never dropped for space.
     int next = nextStep();
-    if (next >= 0) summaryRow(rows, R.string.summary_next, getString(MODE_NAME[next]));
+    if (next >= 0) {
+      View row = summaryRow(rows, Integer.MAX_VALUE, R.string.summary_next, getString(MODE_NAME[next]));
+      ((TextView) row.findViewById(R.id.summaryValue)).setTextColor(ContextCompat.getColor(this, R.color.tier_fast));
+      rows.removeView(row);
+      rows.addView(row, 0);
+    }
 
     promptContent.setVisibility(View.GONE);
     summaryContent.setVisibility(View.VISIBLE);
+    fitSummary();
+    summaryContent.post(this::fitSummary);
     summaryContent.announceForAccessibility(getString(R.string.round_complete) + ". " + verdict.getText());
     if (improved) summaryContent.post(() -> burst.burst(burst.getWidth() / 2f, burst.getHeight() * 0.3f));
   }
@@ -1097,11 +1108,37 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Average time on a key this round, with each wrong key counted as half a second lost. */
   private int keyScore(int i) { return roundKeySum[i] / roundKeyCount[i] + 500 * roundKeyMiss[i]; }
 
-  private void summaryRow(LinearLayout rows, int label, String value) {
+  /** @param priority when the card is too short for every row, the lowest priority goes first. */
+  private View summaryRow(LinearLayout rows, int priority, int label, String value) {
     View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
     ((TextView) row.findViewById(R.id.summaryLabel)).setText(label);
     ((TextView) row.findViewById(R.id.summaryValue)).setText(value);
+    row.setTag(priority);
     rows.addView(row);
+    return row;
+  }
+
+  /** Drops the least important rows until the summary fits its card, so nothing is ever cut off at the bottom. */
+  private void fitSummary() {
+    int w = summaryContent.getWidth(), h = summaryContent.getHeight();
+    if (!showingSummary || w == 0 || h == 0) return;
+    // On a phone the card stretches to hold the summary and pushes the buttons off the screen instead; count that too.
+    int viewport = pagePractice.getHeight() - pagePractice.getPaddingTop() - pagePractice.getPaddingBottom();
+    h -= Math.max(0, practiceContent.getHeight() - viewport);
+    LinearLayout rows = findViewById(R.id.summaryRows);
+    while (true) {
+      summaryContent.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+      if (summaryContent.getMeasuredHeight() <= h) break;
+      View drop = null;
+      for (int i = 0; i < rows.getChildCount(); i++) {
+        View row = rows.getChildAt(i);
+        int pr = (Integer) row.getTag();
+        if (pr != Integer.MAX_VALUE && (drop == null || pr < (Integer) drop.getTag())) drop = row;
+      }
+      if (drop == null) break;
+      rows.removeView(drop);
+    }
+    summaryContent.requestLayout();
   }
 
   private void pop(float from) {
