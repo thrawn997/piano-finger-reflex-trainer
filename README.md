@@ -30,6 +30,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
+- **Spatial studio (Android XR)**. In Practice, choose **Enter spatial studio**. The prompt stays on
+  a music stand, with a movable stats panel beside it. Point and pinch or use a controller to play
+  the two-octave virtual piano. Grab the instrument to reposition it. **Use my piano** clears the
+  instrument and acoustic panels and requests passthrough so you can see a physical MIDI keyboard.
+  **Back to Home Space** returns to the window layout.
 - **Finger check (experimental, Android XR glasses and headsets)**: start it in Settings and the
   app follows both hands with the device's hand tracking. After each correct key on a MIDI keyboard
   it says which finger pressed it and whether that was the finger (and hand) the prompt asked for,

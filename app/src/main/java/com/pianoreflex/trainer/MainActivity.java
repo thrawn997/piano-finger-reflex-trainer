@@ -123,6 +123,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private NativeMidiController midi;
   /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
   private HandTracker hands;
+  private SpatialStudio studio;
+  private boolean studioActive;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
   private TextToSpeech tts;
@@ -267,6 +269,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     bindViews();
     setUpInsets();
     setUpPractice();
+    if (getPackageManager().hasSystemFeature("android.software.xr.api.spatial")) {
+      studio = new SpatialStudio(this);
+      studio.setLabelsVisible(showLabels);
+      studio.connect();
+    }
     setUpProgress();
     setUpSettings();
     setUpNavigation(state == null ? R.id.nav_practice : state.getInt(STATE_PAGE, R.id.nav_practice));
@@ -433,8 +440,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (windowWidth <= 0 || pageHeight <= 0) return;
     float d = getResources().getDisplayMetrics().density;
     boolean wide = windowWidth >= WIDE_DP * d;
-    boolean table = measureTabletop();
-    boolean two = wide && pageHeight >= 560 * d && !table;
+    boolean table = !studioActive && measureTabletop();
+    boolean two = !studioActive && wide && pageHeight >= 560 * d && !table;
     // The Finger + key prompt needs about 790dp of page at full size, 727dp tightened once, 664dp twice.
     int squeeze = two || table || pageHeight >= 790 * d ? 0 : pageHeight >= 727 * d ? 1 : 2;
     if (wide != wideNav || !arranged) {
@@ -495,15 +502,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       keys.topMargin = gap;
       practiceContent.addView(pianoCard, keys);
     } else {
-      for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) practiceContent.addView(v, compactParams.get(v));
+      for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) {
+        if (studioActive && v == tileStrip) {
+          studio.getStatsHost().addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        } else {
+          practiceContent.addView(v, compactParams.get(v));
+        }
+      }
     }
 
     // The three tiles sit in a row on a phone and stack to fill the side pane when unfolded.
     boolean panes = twoPane || tabletop;
-    tileStrip.setOrientation(panes ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+    boolean stackTiles = panes || studioActive;
+    tileStrip.setOrientation(stackTiles ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
     for (int i = 0; i < tileStrip.getChildCount(); i++) {
       View c = tileStrip.getChildAt(i);
-      if (!panes) c.setLayoutParams(compactParams.get(c));
+      if (!stackTiles) c.setLayoutParams(compactParams.get(c));
       else if (c instanceof android.widget.Space) c.setLayoutParams(new LinearLayout.LayoutParams(1, Math.round(Ui.dp(this, 8))));
       else c.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
@@ -612,6 +626,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     pageProgress.setVisibility(id == R.id.nav_progress ? View.VISIBLE : View.GONE);
     pageSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
     backToPractice.setEnabled(id != R.id.nav_practice);
+    if (studio != null) studio.setPracticeVisible(id == R.id.nav_practice);
     if (id != R.id.nav_practice && running) stop();
     if (id == R.id.nav_progress) renderProgress();
     return true;
@@ -642,9 +657,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         onInput(note, key, true, key);
       }
       @Override public void onBlackKey(int semitone) {
-        // Black keys play like any other key; they are just never the answer.
-        if (soundOn) audio.note(60 + semitone);
-        if (!showingSummary) tvFeedback.setText(R.string.feedback_black_key);
+        playBlackKey(semitone);
       }
     });
     SpringForce bouncy = new SpringForce(1f).setDampingRatio(0.45f).setStiffness(380f);
@@ -656,6 +669,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     summaryContent.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
       if (showingSummary && (b - t != ob - ot || r - l != or - ol)) summaryContent.post(this::fitSummary);
     });
+  }
+
+  void playStudioKey(int semitone, int whiteIndex) {
+    if (currentPage != R.id.nav_practice || !studioActive) return;
+    if (whiteIndex < 0) playBlackKey(semitone);
+    else onInput(WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex);
+  }
+
+  private void playBlackKey(int semitone) {
+    if (soundOn) audio.note(60 + semitone);
+    if (!showingSummary) tvFeedback.setText(R.string.feedback_black_key);
+  }
+
+  void setStudioLayout(boolean active) {
+    if (studioActive == active) return;
+    studioActive = active;
+    pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
+    arranged = false;
+    adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom());
   }
 
   private static final int[] MODE_BUTTON = {R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns};
@@ -1795,6 +1827,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     addSwitch(inf, practice, R.string.pref_weak, R.string.pref_weak_summary, weakSpots, on -> { weakSpots = on; save("weakSpots", on); });
     addSwitch(inf, practice, R.string.pref_labels, R.string.pref_labels_summary, showLabels, on -> {
       showLabels = on; save("showLabels", on); piano.setShowLabels(on);
+      if (studio != null) studio.setLabelsVisible(on);
     });
     shapeGroup(practice);
 

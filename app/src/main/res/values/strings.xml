@@ -314,4 +314,9 @@
   <string name="diag_save_failed">Couldn\'t save the log there. Try another place, or use Share log.</string>
   <string name="diag_copy_failed">Couldn\'t copy the log. Use Share log instead.</string>
   <string name="version_line">Version %1$s</string>
+  <string name="studio_enter">Enter spatial studio</string>
+  <string name="studio_leave">Back to Home Space</string>
+  <string name="studio_real_piano">Use my piano</string>
+  <string name="studio_virtual_piano">Use virtual piano</string>
+  <string name="studio_unavailable">The spatial studio couldn’t open. You can keep practicing here.</string>
 </resources>
