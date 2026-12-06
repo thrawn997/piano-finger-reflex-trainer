@@ -180,7 +180,7 @@ public final class StudioKeys {
    * with one, it lies square to the way the fingers point.
    */
   public static float[] place(float[] left, float[] right, float scale) {
-    float[] l = usable(left) ? left : null, r = usable(right) ? right : null;
+    float[] l = canPlace(left) ? left : null, r = canPlace(right) ? right : null;
     if (l == null && r == null) return null;
     float cx = 0, cz = 0, fx = 0, fz = 0, low = Float.MAX_VALUE;
     int hands = 0;
@@ -188,8 +188,14 @@ public final class StudioKeys {
     for (float[] h : new float[][]{l, r}) {
       if (h == null) { hands++; continue; }
       float mx = 0, mz = 0;
-      for (int f = 2; f <= 5; f++) { mx += h[f * 3] / 4; mz += h[f * 3 + 2] / 4; }
-      for (int f = 1; f <= 5; f++) low = Math.min(low, h[f * 3 + 1]);
+      int count = 0;
+      for (int f = 1; f <= 5; f++) {
+        if (!jointVisible(h, f)) continue;
+        low = Math.min(low, h[f * 3 + 1]);
+        if (f > 1) { mx += h[f * 3]; mz += h[f * 3 + 2]; count++; }
+      }
+      mx /= count;
+      mz /= count;
       float dx = mx - h[0], dz = mz - h[2], len = (float) Math.hypot(dx, dz);
       if (len > 1e-4f) { fx += dx / len; fz += dz / len; }
       centres[hands++] = new float[]{mx, mz};
@@ -212,10 +218,16 @@ public final class StudioKeys {
         cx + fx * PLAY_LINE * scale, low + REST_ABOVE_MM / 1000f - WHITE_TOP * scale, cz + fz * PLAY_LINE * scale, yaw};
   }
 
-  private static boolean usable(float[] hand) {
-    if (hand == null || hand.length < 18) return false;
-    for (float v : hand) if (Float.isNaN(v)) return false;
-    return true;
+  /** A wrist and one forward fingertip establish position and direction even when other fingers are hidden. */
+  static boolean canPlace(float[] hand) {
+    if (hand == null || hand.length < 18 || !jointVisible(hand, 0)) return false;
+    for (int finger = 2; finger <= 5; finger++) if (jointVisible(hand, finger)) return true;
+    return false;
+  }
+
+  private static boolean jointVisible(float[] hand, int joint) {
+    int i = joint * 3;
+    return Float.isFinite(hand[i]) && Float.isFinite(hand[i + 1]) && Float.isFinite(hand[i + 2]);
   }
 
   /** How many keys are down right now. */

@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.DisplayBlendMode
@@ -62,7 +63,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     var pinched = false
     /** Held down by a fingertip. */
     var tapped = false
-    var playedAt = 0L
+    var playedAt = -REPEAT_MS
   }
 
   private val space = activity.findViewById<Button>(R.id.studioSpace)
@@ -109,6 +110,15 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var mapNotes = 0
   private var presses = 0
   private var pinches = 0
+  private var virtualVisible = false
+  private var pointerKeys = 0
+  private var pointerDowns = 0
+  private var handFrames = 0
+  private var roundInput: RoundInput? = null
+  private class RoundInput(val downs: Int, val pinches: Int, val hands: Int, val taps: Int) {
+    var used = false
+    var placed = false
+  }
   private var heightNotes = 0
   private var heightNoteAt = 0L
 
@@ -180,8 +190,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     instrument.setOnClickListener {
       realPiano = !realPiano
-      log(if (realPiano) "own piano chosen, virtual keys hidden" else "virtual piano chosen")
+      log(if (realPiano) "virtual keyboard switched off; " + summary() else "virtual piano chosen")
       refresh()
+      if (realPiano) activity.updateLogCopy()
     }
     reach.setOnClickListener { if (placed) backToStand() else bringToHands() }
   }
@@ -263,7 +274,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val was = inStudio
     inStudio = fullSpace && piano != null
     val practicing = inStudio && practiceVisible
-    val virtual = practicing && !realPiano
+    val virtual = practicing && !realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (virtual) roundInput?.let { it.used = true; if (placed) it.placed = true }
     if (was != inStudio) log(if (inStudio) "in the studio" else "out of the studio")
     try {
       statsPanel?.setEnabled(practicing)
@@ -274,8 +286,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     if (!virtual) {
       placing?.cancel()
-      touch.releaseAll(touched)
+      if (virtualVisible) releaseVirtualKeys()
     }
+    virtualVisible = virtual
     space.setText(if (inStudio) R.string.studio_leave else R.string.studio_enter)
     instrument.visibility = if (inStudio) View.VISIBLE else View.GONE
     instrument.setText(if (realPiano) R.string.studio_virtual_piano else R.string.studio_real_piano)
@@ -448,9 +461,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     keys[semitone] = key
     entity.contentDescription = name(semitone)
     val attached = entity.addComponent(InteractableComponent.create(current, ContextCompat.getMainExecutor(activity)) { event ->
-      if (closed) return@create
+      if (closed || !virtualVisible) return@create
       when (event.action) {
-        InputEvent.Action.DOWN -> if (inStudio && practiceVisible && !realPiano && !key.tapped && fresh(key)) {
+        InputEvent.Action.DOWN -> {
+          pointerDowns++
+          if (key.tapped || !fresh(key)) return@create
           pinches++
           if (pinches <= 20 || pinches % 25 == 0) log(name(semitone) + " pinched from " + event.source + ", pinch number " + pinches)
           key.pinched = true
@@ -466,7 +481,17 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         InputEvent.Action.HOVER_EXIT -> if (idle(key)) pose(key, key.rest)
       }
     })
-    if (!attached) log(name(semitone) + " would not take pointer input")
+    if (attached) pointerKeys++ else log(name(semitone) + " would not take pointer input")
+  }
+
+  // A hidden or moved entity may never receive the UP for the pinch that held it.
+  private fun releaseVirtualKeys() {
+    touch.releaseAll(touched)
+    for (key in keys.filterNotNull()) {
+      key.pinched = false
+      key.playedAt = -REPEAT_MS
+      rise(key)
+    }
   }
 
   private fun idle(key: Key) = !key.pinched && !key.tapped && key.dipped?.isActive != true
@@ -566,7 +591,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (right) guide?.hand(tracked, xyz)
     val board = piano ?: return
     val current = session ?: return
-    if (!inStudio || !practiceVisible || realPiano || closed || !placed || placing?.isActive == true) return
+    if (!virtualVisible || closed) return
+    if (tracked) handFrames++
+    if (!placed || placing?.isActive == true) return
     try {
       if (now - mapAt > MAP_MS) {
         // Where the tracker's origin and one metre along its x axis fall in the board's own frame
@@ -620,7 +647,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
   }
 
-  private fun fresh(side: Int) = inView[side] && activity.handsRunning() && hands[side].none { it.isNaN() }
+  private fun fresh(side: Int) = inView[side] && activity.handsRunning() && StudioKeys.canPlace(hands[side])
 
   private fun bringToHands() {
     if (placing?.isActive == true) return
@@ -663,7 +690,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val wanted = Pose(Vector3(at[0], at[1], at[2]), Quaternion(0f, sin(at[3] / 2f), 0f, cos(at[3] / 2f)))
         val scene = current.scene
         val inActivity = scene.perceptionSpace.transformPoseTo(wanted, scene.activitySpace)
-        touch.releaseAll(touched)
+        releaseVirtualKeys()
         board.parent = scene.activitySpace
         board.setScale(TOUCH_SCALE)
         board.setPose(inActivity)
@@ -690,7 +717,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val current = session ?: return
     placing?.cancel()
     try {
-      touch.releaseAll(touched)
+      releaseVirtualKeys()
       board.parent = current.scene.mainPanelEntity
       board.setScale(1f)
       board.setPose(standPose)
@@ -719,12 +746,30 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     say(R.string.studio_unavailable, t.javaClass.simpleName + " while " + step)
   }
 
+  fun roundStarted() {
+    roundInput = RoundInput(pointerDowns, pinches, handFrames, presses).also {
+      it.used = virtualVisible
+      it.placed = virtualVisible && placed
+    }
+  }
+
+  fun roundEnded() {
+    val input = roundInput ?: return
+    roundInput = null
+    if (input.used) {
+      log("virtual keyboard this round: $pointerKeys/${keys.size} keys accept pointer input, " +
+        "${pointerDowns - input.downs} pointer downs, ${pinches - input.pinches} played; " +
+        "placed at hands=${input.placed}, ${handFrames - input.hands} tracked hand updates, ${presses - input.taps} fingertip presses")
+    }
+  }
+
   /** One line for the top of the diagnostic log. */
   fun summary(): String =
     (if (session == null) "not opened" else if (inStudio) "open" else "session open, not in a full space") +
       (if (piano != null) ", keyboard built" + (if (glow) " (bright models)" else " (dark models)") else "") +
       (if (placed) ", keys at the hands" else "") + (if (realPiano) ", own piano" else "") +
-      ", " + pinches + " pinches, " + presses + " fingertip presses"
+      ", session totals: $pointerKeys/${keys.size} pointer keys, $pointerDowns pointer downs, $pinches played, " +
+      "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
   private fun clearModels() {
     // Detaching lets SceneCore reclaim the entities. The session is shared with the hand recorder.
@@ -743,6 +788,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     alcove = null
     letters = null
     keys.fill(null)
+    pointerKeys = 0
+    virtualVisible = false
     placed = false
     mapScale = 0f
     flashModels = emptyMap()
@@ -759,7 +806,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     placing?.cancel()
     inView.fill(false)
     guide?.show(false)
-    touch.releaseAll(touched)
+    if (virtualVisible) releaseVirtualKeys()
+    virtualVisible = false
   }
 
   override fun onStart(owner: LifecycleOwner) {

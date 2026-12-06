@@ -35,7 +35,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   the room. Play it by pointing at a key and pinching, or choose **Keys to my hands**: hold your
   hands where you want the keyboard, in the air or resting on a table, and after a count of three it
   is placed under them, flat, at about 1.3 times real key size. Then tap the keys with your
-  fingertips (this uses the same hand tracking as the finger check). A key dips when played and
+  fingertips. Placement needs one visible wrist and one visible non-thumb fingertip on that hand. A key dips when played and
   flashes green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
   **Use my piano** hides the virtual instrument so you can play a real one with the panels floating
   beside it. With a MIDI keyboard connected, choose **Align note guide** between rounds. Use your
@@ -62,7 +62,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   hand tracking did (every Bluetooth step with the codes the device answered, the first data
   packets, each key press and how it was judged, crashes). **Copy log** puts it on the clipboard,
   **Share log** sends it as a file, and **Keep a copy in Drive or Files** writes it to a file of
-  your choosing and updates it each time you leave the app. It holds the newest 1,500 lines and no
+  your choosing after each round, when you switch to your own piano, and when you leave the app. The file picker lists Google Drive
+  when its provider is available. Settings shows the last successful write or a failure. Virtual
+  rounds include pointer presses received, keys played, tracked hand updates, placement and fingertip
+  presses, including rounds with zero notes. The copy holds the newest 1,500 lines and no
   Bluetooth addresses. If a paired keyboard connects and then never answers, forget it in the
   device's Bluetooth settings and pair it again: that is an out-of-date pairing.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,

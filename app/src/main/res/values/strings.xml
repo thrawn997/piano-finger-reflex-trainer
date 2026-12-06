@@ -303,12 +303,15 @@
   <string name="midi_rescan">Rescan</string>
   <string name="section_diag">Troubleshooting</string>
   <string name="diag_title">Diagnostic log</string>
-  <string name="diag_summary">A record of what the app, the keyboard and the glasses did, for working out a problem. Copy it and paste it into a message, or keep a copy in Google Drive or Files.</string>
+  <string name="diag_summary">Keep a rolling diagnostic log of the newest 1,500 lines. Choose a file in Google Drive or Files once to update it automatically after each round.</string>
   <string name="diag_copy">Copy log</string>
   <string name="diag_share">Share log</string>
   <string name="diag_save">Keep a copy in Drive or Files</string>
   <string name="diag_save_stop">Stop keeping a copy</string>
-  <string name="diag_saving">A copy is saved to %1$s each time you copy the log or leave the app.</string>
+  <string name="diag_saving">Automatic copies to %1$s are on. The file updates after each round, when you switch to your own piano, and when you leave the app.</string>
+  <string name="diag_retry">The last write failed. The log is still on this device. It will retry after a round or when you leave.</string>
+  <string name="diag_updated">Last file update: %1$s</string>
+  <string name="diag_saved_once">Saved once. This location did not grant ongoing access. Choose a file again for automatic updates.</string>
   <string name="diag_file">the file you chose</string>
   <string name="diag_saved">Log saved.</string>
   <string name="diag_save_failed">Couldn\'t save the log there. Try another place, or use Share log.</string>
@@ -329,7 +332,7 @@
   <string name="studio_hands_starting">Starting hand tracking…</string>
   <string name="studio_show_hands">Hold your hands out in front of you, palms down, where the glasses can see them.</string>
   <string name="studio_hold">Keep your hands where you want the keys, in the air or resting on a table. Placing in %1$d…</string>
-  <string name="studio_no_hands">Couldn’t see your hands. Hold them out in front of you, palms down, and try again.</string>
+  <string name="studio_no_hands">Keep one wrist and at least one fingertip in view, palm down, then choose Keys to my hands again.</string>
   <string name="studio_placed">The keys are at your hands. Lift your fingers clear, then tap down to play. Black keys sit higher.</string>
   <string name="studio_reach_failed">Couldn’t move the keys (%1$s). Pointing and pinching still works.</string>
   <string name="guide_align">Align note guide</string>

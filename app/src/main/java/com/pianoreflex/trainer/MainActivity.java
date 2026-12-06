@@ -110,6 +110,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private File historyFile;
   private SharedPreferences prefs;
   private static final String PREF_LOG_COPY = "logCopy", PREF_LOG_COPY_NAME = "logCopyName";
+  private static final String PREF_LOG_UPDATED = "logCopyUpdated";
+  // Keep provider writes ordered across activity recreation, away from the executor that saves practice history.
+  private static final ExecutorService logCopies = Executors.newSingleThreadExecutor();
   private static final int LOG_COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
   private static final int LOG_CLIP_CHARS = 150000;
   private TextView tvDiag, tvFingerCheck;
@@ -640,6 +643,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.setPracticeVisible(id == R.id.nav_practice);
     if (id != R.id.nav_practice && running) stop();
     if (id == R.id.nav_progress) renderProgress();
+    if (id == R.id.nav_settings) showLogCopy();
     return true;
   }
 
@@ -812,6 +816,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void start() {
     running = true;
+    if (studio != null) studio.roundStarted();
     log("round started, " + StatsStore.modeWord(mode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
         + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
     // A recording only shows how well fingers can be told apart if each press says which finger it should have been.
@@ -828,8 +833,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** Ends practice. A round with enough presses to mean something finishes with its summary. */
-  private void stop() {
-    if (running) log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : ""));
+  private void stop() { stop(true); }
+
+  private void stop(boolean saveRoundLog) {
+    if (!running) return;
+    if (studio != null) studio.roundEnded();
+    log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : ""));
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -843,6 +852,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       resetRound();
     }
     styleStartButton();
+    if (saveRoundLog) updateLogCopy();
   }
 
   private void resetRound() {
@@ -1658,7 +1668,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String kept = prefs.getString(PREF_LOG_COPY, null);
     if (kept != null) {
       try { getContentResolver().releasePersistableUriPermission(Uri.parse(kept), LOG_COPY_FLAGS); } catch (RuntimeException ignored) {}
-      prefs.edit().remove(PREF_LOG_COPY).remove(PREF_LOG_COPY_NAME).apply();
+      prefs.edit().remove(PREF_LOG_COPY).remove(PREF_LOG_COPY_NAME).remove(PREF_LOG_UPDATED).apply();
       log("stopped keeping a copy of this record in a file");
       showLogCopy();
       return;
@@ -1669,7 +1679,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void keepLogIn(Uri uri) {
     if (uri == null) return;
     boolean lasting = true;
-    try { getContentResolver().takePersistableUriPermission(uri, LOG_COPY_FLAGS); } catch (RuntimeException e) { lasting = false; }
+    try { getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (RuntimeException e) { lasting = false; }
     String name = null;
     try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
       if (c != null && c.moveToFirst()) name = c.getString(0);
@@ -1677,43 +1687,57 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       // The file still works without a name to show.
     }
     log("this record is being saved to a file of the player's choosing" + (lasting ? ", and kept up to date" : ", once; that place does not allow later updates"));
-    if (lasting) prefs.edit().putString(PREF_LOG_COPY, uri.toString()).putString(PREF_LOG_COPY_NAME, name).apply();
+    if (lasting) prefs.edit().putString(PREF_LOG_COPY, uri.toString()).putString(PREF_LOG_COPY_NAME, name).remove(PREF_LOG_UPDATED).apply();
     showLogCopy();
-    writeLogTo(uri, true);
+    writeLogTo(uri, lasting, true);
   }
 
   /** Brings the saved copy up to date, if the player asked for one. */
-  private void updateLogCopy() {
+  void updateLogCopy() {
     String kept = prefs.getString(PREF_LOG_COPY, null);
-    if (kept != null) writeLogTo(Uri.parse(kept), false);
+    if (kept != null) writeLogTo(Uri.parse(kept), true, false);
   }
 
-  private void writeLogTo(Uri uri, boolean report) {
+  private void writeLogTo(Uri uri, boolean keep, boolean report) {
     final String text = diagnosticText();
-    try {
-      io.execute(() -> {
-        boolean ok = true;
-        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-          out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (Exception e) {
-          ok = false;
-          log("could not write the saved copy of this record, " + e);
-        }
-        final boolean written = ok;
-        if (report) ui.post(() -> snack(getString(written ? R.string.diag_saved : R.string.diag_save_failed)));
+    logCopies.execute(() -> {
+      if (keep && !uri.toString().equals(prefs.getString(PREF_LOG_COPY, null))) return;
+      boolean ok = true;
+      try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+        if (out == null) throw new java.io.IOException("document provider unavailable");
+        out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      } catch (Exception e) {
+        ok = false;
+        log("could not update the saved diagnostic file (" + e.getClass().getSimpleName() + ")");
+      }
+      // The provider has accepted the file. Drive handles its own network sync.
+      if (keep && uri.toString().equals(prefs.getString(PREF_LOG_COPY, null))) {
+        prefs.edit().putLong(PREF_LOG_UPDATED, ok ? System.currentTimeMillis() : -1L).apply();
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (isFinishing() || isDestroyed()) return;
+        showLogCopy();
+        if (report) snack(getString(!written ? R.string.diag_save_failed : keep ? R.string.diag_saved : R.string.diag_saved_once));
       });
-    } catch (java.util.concurrent.RejectedExecutionException ignored) {
-      // The app is closing; the record itself is already on the device.
-    }
+    });
   }
 
   private void showLogCopy() {
     if (btnDiagSave == null) return;
     boolean kept = prefs.getString(PREF_LOG_COPY, null) != null;
     btnDiagSave.setText(kept ? R.string.diag_save_stop : R.string.diag_save);
-    String name = prefs.getString(PREF_LOG_COPY_NAME, null);
-    tvDiag.setText(getString(R.string.diag_saving, name != null && !name.isEmpty() ? name : getString(R.string.diag_file)));
     tvDiag.setVisibility(kept ? View.VISIBLE : View.GONE);
+    if (!kept) return;
+    String name = prefs.getString(PREF_LOG_COPY_NAME, null);
+    String status = getString(R.string.diag_saving, name != null && !name.isEmpty() ? name : getString(R.string.diag_file));
+    long updated = prefs.getLong(PREF_LOG_UPDATED, 0L);
+    if (updated < 0) status += "\n" + getString(R.string.diag_retry);
+    if (updated > 0) {
+      java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+      status += "\n" + getString(R.string.diag_updated, format.format(new Date(updated)));
+    }
+    tvDiag.setText(status);
   }
 
   private void saveCopy() {
@@ -2080,7 +2104,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   @Override protected void onStop() {
-    if (running) stop();
+    if (running) stop(false);
     log("app out of view");
     updateLogCopy();
     audio.stop();

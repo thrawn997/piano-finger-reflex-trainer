@@ -214,6 +214,8 @@ public class StudioKeysTest {
     assertNull(StudioKeys.place(null, null, 1f));
     float[] broken = hand(0f, 0f, 0f, -.15f, 1f);
     broken[7] = Float.NaN;
+    assertNotNull(StudioKeys.place(broken, null, 1f));
+    broken[0] = Float.NaN;
     assertNull(StudioKeys.place(broken, null, 1f));
     float[] at = StudioKeys.place(null, hand(.1f, -.30f, .1f, -.45f, .9f), .66f);
     assertNotNull(at);

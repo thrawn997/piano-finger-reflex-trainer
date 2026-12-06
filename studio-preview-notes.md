@@ -1,10 +1,13 @@
-Download **PianoStudioPreview-4.apk** under **Assets** and open it on your Android XR device. It updates Studio Preview 3 in place and keeps your practice history.
+Download **PianoStudioPreview-5.apk** under **Assets**. It installs over Studio Preview 4 and keeps its practice history and any diagnostic file you already chose.
 
-### Practise while looking at the keys
+### Save diagnostics after each round
 
-1. Connect your MIDI keyboard in **Settings**. Between rounds, choose **Practice → Enter spatial studio → Use my piano → Align note guide**.
-2. Pick a comfortable stretch of keys wherever you sit. With your right index finger, hold the first C near its front edge, skip one C, then hold the next C at the same depth. That gives you **two octaves**, such as C3–C5. Adjacent Cs give you one octave. You can check the alignment by playing a white key between the two amber tips.
-3. Start a round and look down. The note and hand sit just above the middle of your range. Finger mode includes the finger number and name. Both hands mode prompts the other hand after the first press. Runs update one note and finger at a time.
-4. Find the note yourself, or tap the low prompt to reveal amber pointers for that step. After you play, a mint check with gold sparks rises from a correct key. A coral cross appears above a wrong key. These symbols report MIDI pitch. The experimental finger check still reports separately.
+Open **Settings → Troubleshooting → Diagnostic log → Keep a copy in Drive or Files**. In Android’s file picker, select **Google Drive**, choose a folder and save the suggested text file. Drive appears when its document provider is available on the device. You can also choose a local file.
 
-Two octaves give both hands room for every note. In Runs, if you start too close to an edge, the low prompt can ask you to start one octave higher or lower. Notes outside the measured area can still be scored and have no projected symbol. Align again if you move the piano or leave the studio.
+The same file updates after each round, including a round where no keys registered. Switching off the virtual keyboard or leaving the app also updates the file. It holds the latest 1,500 log lines. Settings shows the last file update or a write failure. After a failed write, the app keeps the local log and tries again at the next round end or when you leave. **Stop keeping a copy** turns automatic writes off.
+
+### Try the virtual keyboard
+
+In **Practice → Enter spatial studio**, choose **Use virtual piano** if you previously selected your own piano. Start a round and point at a virtual key and pinch. For direct touch, select **Keys to my hands**, hold one hand palm-down through the countdown, then lift a fingertip and tap a key.
+
+Placement now works with a visible wrist and one non-thumb fingertip on the same hand. Hiding the keyboard during a pinch releases the held key. If a round feels unresponsive, press **Stop**. The log records whether placement succeeded, how many pointer presses arrived, how many played, and whether the app received tracked hands and fingertip presses.
