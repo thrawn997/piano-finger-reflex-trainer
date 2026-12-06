@@ -11,8 +11,22 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 18
-    versionName "2.5.0"
+    versionCode 19
+    versionName "2.5.1"
+  }
+  signingConfigs {
+    debug {
+      // Releases are built by GitHub and must all carry the same signature, or Android refuses to
+      // install one over another. The build names the key file itself; left to look for it, the build
+      // tools search a folder that differs between machines and quietly make a new key when it is empty.
+      def keystore = System.getenv("TRAINER_KEYSTORE")
+      if (keystore) {
+        storeFile file(keystore)
+        storePassword "android"
+        keyAlias "androiddebugkey"
+        keyPassword "android"
+      }
+    }
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17

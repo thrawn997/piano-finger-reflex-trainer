@@ -99,6 +99,12 @@ Pushing to `main` runs `.github/workflows/build-apk.yml`, which builds the APK a
 a GitHub release. Bump `versionCode` and `versionName` in `app/build.gradle`, and the version in
 the workflow, for each release.
 
+Releases are signed with one fixed key, kept in the repository secret `ANDROID_DEBUG_KEYSTORE_B64`
+(a base64-encoded debug keystore), so each version installs over the last. The workflow passes
+the key file to Gradle as `TRAINER_KEYSTORE` and fails if the finished APK does not carry that
+key's signature. A build made anywhere else is signed with that machine's own debug key and will
+not install over a release.
+
 ## Stats file format
 
 One row per key press:
