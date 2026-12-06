@@ -10,7 +10,10 @@ import kotlin.math.atan2
 /** One C captured on the physical keyboard, in perception-space metres. */
 internal data class GuidePoint(val midi: Int, val tip: Vector3)
 
-/** The measured line along the fronts of the white keys. No estimates beyond the two played Cs. */
+/**
+ * The measured line along the fronts of the white keys. Pointers to keys stay between the two played
+ * Cs; a key that has been played is marked a little way past them too, where the line carries on.
+ */
 internal class KeyboardSpan private constructor(private val low: GuidePoint, private val high: GuidePoint) {
   val first = low.midi / 12 * 7
   val last = high.midi / 12 * 7
@@ -20,6 +23,10 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   // Away from the seated pianist, perpendicular to the line between the two Cs.
   private val back = Vector3(across.z / width, 0f, -across.x / width)
   private val tilt = facing(across)
+  private val level = level(across)
+
+  /** How the measured keys compare in size with the full-sized ones the key lights are drawn for. */
+  val keyScale = width / (last - first) / FULL_SIZE_PITCH
 
   private fun keyAt(white: Float) = low.tip + across * ((white - first) / (last - first))
 
@@ -30,13 +37,34 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
 
   val promptPose = Pose(keyAt((first + last) / 2f) + back * .095f + Vector3.Up * .074f, tilt)
 
-  fun strikePose(midi: Int): Pose? {
-    if (midi !in low.midi..high.midi) return null
+  /**
+   * Whether a played key can be marked. The keys carry on in the same line past the two Cs, but any
+   * error in the two fingertips that measured it grows with the distance: so as far again as the Cs
+   * are apart, and no further.
+   */
+  fun reaches(midi: Int): Boolean {
+    val beyond = high.midi - low.midi
+    return midi in 0..127 && midi in low.midi - beyond..high.midi + beyond
+  }
+
+  /** Where a key meets the measured line. A black key lies between its two white neighbours. */
+  private fun onLine(midi: Int): Vector3 {
     val white = StudioKeys.whiteIndex(midi)
-    val at = if (white >= 0) keyAt(white.toFloat())
-      else keyAt(StudioKeys.whiteIndex(midi - 1) + .5f) + back * .060f + Vector3.Up * .012f
+    return keyAt(if (white >= 0) white.toFloat() else StudioKeys.whiteIndex(midi - 1) + .5f)
+  }
+
+  /** Where the symbol for a played key stands: above the key, leant back to face the player. */
+  fun strikePose(midi: Int): Pose? {
+    if (!reaches(midi)) return null
+    val at = if (StudioKeys.whiteIndex(midi) >= 0) onLine(midi) else onLine(midi) + back * .060f + Vector3.Up * .012f
     return Pose(at + Vector3.Up * .029f, tilt)
   }
+
+  /**
+   * Where the light for a played key lies: flat on the measured line, just above the fingertips that
+   * measured it. The models for black keys carry their own step back and up, see [KeyLight].
+   */
+  fun lightPose(midi: Int): Pose? = if (reaches(midi)) Pose(onLine(midi) + Vector3.Up * LIGHT_UP, level) else null
 
   fun needsOtherOctave(white: Int, direction: Int): Boolean {
     val other = white - 7 * direction
@@ -48,6 +76,10 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     /** Leant back to face a seated player looking down, for something that runs left to right along [across]. */
     fun facing(across: Vector3): Quaternion =
       Quaternion.fromEulerAngles(-38f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+
+    /** Lying flat, for something that runs left to right along [across] with its far end away from the player. */
+    fun level(across: Vector3): Quaternion =
+      Quaternion.fromEulerAngles(0f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
 
     /** Where one white key's marker goes before the keyboard has been measured. */
     fun markerAbove(tip: Vector3): Vector3 = tip + Vector3.Up * MARKER_UP
@@ -69,6 +101,10 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     }
 
     private const val MARKER_UP = .018f
+    /** The measuring fingertips are tracked a few millimetres inside the finger, with the key held down. */
+    private const val LIGHT_UP = .005f
+    /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
+    const val FULL_SIZE_PITCH = .0235f
 
     fun measure(low: GuidePoint, high: GuidePoint): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||

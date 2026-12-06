@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,14 @@ class StrikeModelsTest {
       json = JSONObject(String(all.array(), 20, jsonLength))
       bin = ByteBuffer.wrap(all.array(), 20 + jsonLength + 8, all.getInt(20 + jsonLength)).slice().order(ByteOrder.LITTLE_ENDIAN)
     }
+
+    fun shorts(accessor: Int): IntArray {
+      val a = json.getJSONArray("accessors").getJSONObject(accessor)
+      val view = json.getJSONArray("bufferViews").getJSONObject(a.getInt("bufferView"))
+      return IntArray(a.getInt("count")) { bin.getShort(view.getInt("byteOffset") + it * 2).toInt() and 0xFFFF }
+    }
+
+    val binLength get() = bin.limit()
 
     fun floats(accessor: Int): FloatArray {
       val a = json.getJSONArray("accessors").getJSONObject(accessor)
@@ -84,6 +93,115 @@ class StrikeModelsTest {
       assertTrue(kind.asset, symbol.getJSONArray("scale").getDouble(0) > .9)
       val visible = (0 until nodes.length()).count { nodes.getJSONObject(it).optJSONArray("scale")?.getDouble(0)?.let { size -> size > .3 } == true }
       assertTrue(kind.asset, visible >= 4)
+    }
+  }
+
+  private val studio = File("src/main/assets/studio")
+  private val stills = Strike.values().map { it.asset + "_still" }
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset }
+
+  /**
+   * The glasses' renderer refuses a model whose shapes come without a list of the order to join
+   * their corners in. It reports "Invalid index range", the model is left out, and the player sees
+   * nothing at the key. That is how the first effects, written as bare triangles, went missing.
+   */
+  @Test fun everyShapeCarriesItsOwnIndexListBecauseTheGlassesRefuseAModelWithoutOne() {
+    for (name in everyModel) {
+      val model = Model(File(studio, "$name.glb"))
+      val accessors = model.json.getJSONArray("accessors")
+      val views = model.json.getJSONArray("bufferViews")
+      val meshes = model.json.getJSONArray("meshes")
+      val used = mutableSetOf<Int>()
+      for (m in 0 until meshes.length()) {
+        val primitives = meshes.getJSONObject(m).getJSONArray("primitives")
+        for (p in 0 until primitives.length()) {
+          val primitive = primitives.getJSONObject(p)
+          assertTrue("$name mesh $m has no index list", primitive.has("indices"))
+          val indices = accessors.getJSONObject(primitive.getInt("indices"))
+          // The same form as every model the glasses are known to take: 16-bit, in a view of its own marked as an index list.
+          assertEquals(name, 5123, indices.getInt("componentType"))
+          assertEquals(name, "SCALAR", indices.getString("type"))
+          assertEquals(name, 34963, views.getJSONObject(indices.getInt("bufferView")).getInt("target"))
+          assertTrue("$name shares an index list between shapes", used.add(primitive.getInt("indices")))
+          val order = model.shorts(primitive.getInt("indices"))
+          assertTrue(name, order.isNotEmpty() && order.size % 3 == 0)
+          val corners = accessors.getJSONObject(primitive.getJSONObject("attributes").getInt("POSITION")).getInt("count")
+          assertEquals(name, corners, accessors.getJSONObject(primitive.getJSONObject("attributes").getInt("NORMAL")).getInt("count"))
+          assertTrue("$name joins a corner it does not have", order.all { it < corners })
+          // And every corner is used, so nothing in the file is dead weight.
+          assertEquals(name, corners, order.toSet().size)
+        }
+      }
+      for (v in 0 until views.length()) {
+        val view = views.getJSONObject(v)
+        assertEquals(name, 0, view.getInt("byteOffset") % 4)
+        assertTrue(name, view.getInt("byteOffset") + view.getInt("byteLength") <= model.binLength)
+      }
+    }
+  }
+
+  @Test fun eachEffectHasAStillSymbolInThePlainestFormForADeviceThatRefusesTheAnimatedOne() {
+    for (kind in Strike.values()) {
+      val model = Model(File(studio, "${kind.asset}_still.glb"))
+      assertFalse(kind.asset, model.json.has("animations"))
+      val nodes = model.json.getJSONArray("nodes")
+      assertEquals(kind.asset, 1, nodes.length())
+      val node = nodes.getJSONObject(0)
+      // Nothing for the app to undo: the symbol is already where and as big as it rests in the animated effect.
+      assertFalse(kind.asset, node.has("scale") || node.has("rotation") || node.has("translation") || node.has("children"))
+      assertEquals(kind.asset, 1, model.json.getJSONArray("meshes").length())
+      val primitive = model.json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
+      assertEquals(kind.asset, 1, primitive.length())
+      val bounds = model.json.getJSONArray("accessors").getJSONObject(primitive.getJSONObject(0).getJSONObject("attributes").getInt("POSITION"))
+      val wide = bounds.getJSONArray("max").getDouble(0) - bounds.getJSONArray("min").getDouble(0)
+      val tall = bounds.getJSONArray("max").getDouble(1) - bounds.getJSONArray("min").getDouble(1)
+      assertTrue("${kind.asset} $wide by $tall", wide in .008..0.022 && tall in .008..0.022)
+      // The same colour as the animated symbol.
+      val animated = Model(File(studio, "${kind.asset}.glb")).json
+      val symbolMesh = animated.getJSONArray("meshes").getJSONObject(animated.getJSONArray("nodes").getJSONObject(0).getInt("mesh"))
+      val colour = animated.getJSONArray("materials").getJSONObject(symbolMesh.getJSONArray("primitives").getJSONObject(0).getInt("material"))
+      assertEquals(colour.getString("name"), model.json.getJSONArray("materials").getJSONObject(0).getString("name"))
+    }
+  }
+
+  @Test fun theKeyLightsAreTheShapeOfAKeyTopAndLieWhereTheAppExpectsThem() {
+    for (light in KeyLight.values()) {
+      val model = Model(File(studio, "${light.asset}.glb")).json
+      assertFalse(light.asset, model.has("animations"))
+      assertEquals(light.asset, 1, model.getJSONArray("nodes").length())
+      val primitives = model.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
+      // A bright rim and a dimmer middle, so the key shows through.
+      assertEquals(light.asset, 2, primitives.length())
+      val materials = model.getJSONArray("materials")
+      val rim = materials.getJSONObject(primitives.getJSONObject(0).getInt("material")).getJSONArray("emissiveFactor")
+      val middle = materials.getJSONObject(primitives.getJSONObject(1).getInt("material")).getJSONArray("emissiveFactor")
+      for (c in 0..2) assertTrue(light.asset, middle.getDouble(c) <= rim.getDouble(c) * .7)
+      // Red for a wrong note, green for a right one.
+      assertEquals(light.asset, light.wrong, rim.getDouble(0) > rim.getDouble(1))
+      val low = DoubleArray(3) { Double.MAX_VALUE }
+      val high = DoubleArray(3) { -Double.MAX_VALUE }
+      for (p in 0 until primitives.length()) {
+        val bounds = model.getJSONArray("accessors").getJSONObject(primitives.getJSONObject(p).getJSONObject("attributes").getInt("POSITION"))
+        for (c in 0..2) {
+          low[c] = minOf(low[c], bounds.getJSONArray("min").getDouble(c))
+          high[c] = maxOf(high[c], bounds.getJSONArray("max").getDouble(c))
+        }
+      }
+      val black = light == KeyLight.BLACK_OK || light == KeyLight.BLACK_BAD
+      // Centred across the key and narrower than the distance to the next one, so neighbours stay clear.
+      assertEquals(light.asset, 0.0, low[0] + high[0], .00001)
+      assertTrue(light.asset, high[0] - low[0] < (if (black) .6 else .9) * KeyboardSpan.FULL_SIZE_PITCH)
+      assertTrue(light.asset, high[0] - low[0] > (if (black) .35 else .75) * KeyboardSpan.FULL_SIZE_PITCH)
+      // Thin, and long enough to read as the key from where the player sits.
+      assertTrue(light.asset, high[1] - low[1] in .0003..0.002)
+      assertTrue(light.asset, high[2] - low[2] > .06)
+      if (black) {
+        // A black key starts behind the line the keyboard is measured along (-Z is away from the player) and stands higher.
+        assertTrue(light.asset, high[2] < -.015 && low[1] > .008)
+      } else {
+        // A white key's light straddles that line, where the finger lands, and sits on it.
+        assertTrue(light.asset, high[2] > .02 && low[2] < -.04 && low[1] == 0.0)
+      }
     }
   }
 }

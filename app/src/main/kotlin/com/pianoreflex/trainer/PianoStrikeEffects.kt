@@ -29,15 +29,32 @@ enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
 }
 
 /**
- * Blooms the effects above the keys. The models carry their own animation, made by
- * tools/make_strike_effects.py. Where a device will not play it, the whole symbol is moved by hand
- * instead: it lands, lifts and shrinks away, and a wrong note shakes.
+ * What lies on the played key itself: a slab of light the shape of the key top, one model each in
+ * assets/studio. They are drawn for full-sized keys and scaled to the keys that were measured; the
+ * ones for black keys are drawn a step back from the measured line and higher, where a black key is.
+ */
+enum class KeyLight(val asset: String) {
+  WHITE_OK("key_white_ok"), WHITE_BAD("key_white_bad"), BLACK_OK("key_black_ok"), BLACK_BAD("key_black_bad");
+
+  val wrong get() = this == WHITE_BAD || this == BLACK_BAD
+
+  companion object {
+    fun of(black: Boolean, right: Boolean) = if (black) (if (right) BLACK_OK else BLACK_BAD) else if (right) WHITE_OK else WHITE_BAD
+  }
+}
+
+/**
+ * Marks the key that was played: a light on the key itself, and a symbol blooming above it. The
+ * symbols carry their own animation, made by tools/make_strike_effects.py. Where a device will not
+ * play it, or will only take the symbol standing still, the whole symbol is moved by hand instead:
+ * it lands, lifts and shrinks away, and a wrong note shakes.
  */
 @OptIn(ExperimentalGltfAnimationApi::class)
 internal class PianoStrikeEffects(
   private val activity: MainActivity,
   private val session: Session,
   private val models: Map<Strike, GltfModel>,
+  private val lights: Map<KeyLight, GltfModel> = emptyMap(),
   private val create: (GltfModel) -> GltfModelEntity = { GltfModelEntity.create(session, it) },
 ) {
   private class Glyph(val entity: GltfModelEntity, val kind: Strike) {
@@ -45,9 +62,16 @@ internal class PianoStrikeEffects(
     var showing: Job? = null
   }
 
+  private class Slab(val entity: GltfModelEntity, val kind: KeyLight) {
+    var midi = -1
+    var showing: Job? = null
+  }
+
   // Oldest first, so a fast passage takes over the effect that has been up the longest.
   private val glyphs = mutableListOf<Glyph>()
-  private var noted = false
+  private val slabs = mutableListOf<Slab>()
+  // What has been said in the diagnostic log already: each once, so a round does not fill it.
+  private val noted = mutableSetOf<Any>()
   private var preparing: Job? = null
 
   /**
@@ -61,7 +85,13 @@ internal class PianoStrikeEffects(
       delay(PREPARE_AFTER_MS)
       try {
         // One of each first, so every kind of answer is ready early; then the spares for fast passages.
-        for (round in 1..Strike.values().maxOf { it.atOnce }) {
+        for (round in 1..maxOf(LIGHTS_AT_ONCE, Strike.values().maxOf { it.atOnce })) {
+          for (kind in KeyLight.values()) {
+            val model = lights[kind] ?: continue
+            if (slabs.count { it.kind == kind } >= minOf(round, LIGHTS_AT_ONCE)) continue
+            slabs.add(0, Slab(create(model).apply { setEnabled(false) }, kind))
+            delay(PREPARE_GAP_MS)
+          }
           for (kind in Strike.values()) {
             val model = models[kind] ?: continue
             if (glyphs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
@@ -69,7 +99,7 @@ internal class PianoStrikeEffects(
             delay(PREPARE_GAP_MS)
           }
         }
-        DiagLog.log("studio", "strike effects ready ahead of time, ${glyphs.size} in all")
+        DiagLog.log("studio", "strike effects ready ahead of time, ${glyphs.size} symbols and ${slabs.size} key lights")
       } catch (e: CancellationException) {
         throw e
       } catch (e: RuntimeException) {
@@ -79,8 +109,60 @@ internal class PianoStrikeEffects(
     }
   }
 
+  /**
+   * Lights the key itself, at once: steadily for a right note, in a double blink for a wrong one.
+   * @param scale the size of the measured keys beside the full-sized ones the lights are drawn for
+   * @param brief a step on the way to an answer, which the next step follows quickly
+   */
+  fun light(midi: Int, at: Pose, scale: Float, kind: KeyLight, brief: Boolean = false) {
+    val model = lights[kind]
+    if (model == null) {
+      if (noted.add(kind)) DiagLog.log("studio", "no key light to show: ${kind.asset} was left out")
+      return
+    }
+    val scene = session.scene
+    // A key shows one verdict at a time.
+    for (old in slabs) if (old.midi == midi && old.showing?.isActive == true) hide(old)
+    val same = slabs.filter { it.kind == kind }
+    val slab = same.lastOrNull { it.showing?.isActive != true }
+      ?: if (same.size < LIGHTS_AT_ONCE) Slab(create(model), kind) else same.first()
+    slabs.remove(slab)
+    slabs.add(slab)
+    slab.midi = midi
+    slab.showing?.cancel()
+    val entity = slab.entity
+    entity.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
+    entity.setScale(scale)
+    entity.parent = scene.activitySpace
+    // Nothing in it moves, so there is nothing to wait for: it is up in the frame that scored the note.
+    entity.setEnabled(true)
+    if (noted.add(kind)) DiagLog.log("studio", "key light ${kind.asset} shown on note $midi, keys at %.2f of full size".format(scale))
+    slab.showing = activity.lifecycleScope.launch {
+      try {
+        if (kind.wrong) {
+          delay(BLINK_MS)
+          entity.setEnabled(false)
+          delay(BLINK_GAP_MS)
+          entity.setEnabled(true)
+          delay(WRONG_LIGHT_MS - BLINK_MS - BLINK_GAP_MS)
+        } else {
+          delay(if (brief) STEP_LIGHT_MS else RIGHT_LIGHT_MS)
+        }
+        entity.setEnabled(false)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: IllegalStateException) {
+        DiagLog.log("studio", "key light unavailable: $e")
+      }
+    }
+  }
+
   fun show(midi: Int, at: Pose, kind: Strike) {
-    val model = models[kind] ?: return
+    val model = models[kind]
+    if (model == null) {
+      if (noted.add(kind)) DiagLog.log("studio", "no symbol to show: ${kind.asset} was left out")
+      return
+    }
     val scene = session.scene
     if (kind != Strike.MILESTONE) {
       // An older cross and a fresh check on the same key would read as one muddled symbol.
@@ -119,10 +201,9 @@ internal class PianoStrikeEffects(
       DiagLog.log("studio", "strike animation is not offered here: $e")
       null
     }
-    if (!noted) {
-      noted = true
-      DiagLog.log("studio", if (clip != null) "strike effects play their own animation, ${clip.duration.toMillis()} ms for ${kind.asset}"
-        else "strike effects are moved by hand, the models offer no animation here")
+    if (noted.add(kind)) {
+      DiagLog.log("studio", if (clip != null) "${kind.asset} shown on note $midi, playing its own animation of ${clip.duration.toMillis()} ms"
+        else "${kind.asset} shown on note $midi, moved by hand: the model offers no animation here")
     }
     glyph.showing = activity.lifecycleScope.launch {
       try {
@@ -162,8 +243,16 @@ internal class PianoStrikeEffects(
     try { glyph.entity.setEnabled(false) } catch (ignored: IllegalStateException) { }
   }
 
+  private fun hide(slab: Slab) {
+    slab.showing?.cancel()
+    try { slab.entity.setEnabled(false) } catch (ignored: IllegalStateException) { }
+  }
+
   /** Puts away whatever is showing, keeping the effects ready for the next note. */
-  fun hideAll() = glyphs.forEach(::hide)
+  fun hideAll() {
+    glyphs.forEach(::hide)
+    slabs.forEach(::hide)
+  }
 
   fun clear() {
     preparing?.cancel()
@@ -171,7 +260,12 @@ internal class PianoStrikeEffects(
       glyph.showing?.cancel()
       try { glyph.entity.parent = null } catch (ignored: IllegalStateException) { }
     }
+    for (slab in slabs) {
+      slab.showing?.cancel()
+      try { slab.entity.parent = null } catch (ignored: IllegalStateException) { }
+    }
     glyphs.clear()
+    slabs.clear()
   }
 
   internal companion object {
@@ -180,6 +274,15 @@ internal class PianoStrikeEffects(
     /** How long a model that plays its own animation stays out of sight while the device begins it: about two frames. */
     const val SETTLE_MS = 24L
     const val FRAME_MS = 16L
+    /** How long a key stays lit for a right note, for a step on the way to one, and for a wrong note in all. */
+    const val RIGHT_LIGHT_MS = 380L
+    const val STEP_LIGHT_MS = 240L
+    const val WRONG_LIGHT_MS = 560L
+    /** A wrong note's light comes on, goes out for a moment and comes back: the blink of something refused. */
+    const val BLINK_MS = 130L
+    const val BLINK_GAP_MS = 70L
+    /** Lights of one kind up at the same time: the notes of a run follow each other this closely. */
+    const val LIGHTS_AT_ONCE = 3
     const val PREPARE_AFTER_MS = 250L
     const val PREPARE_GAP_MS = 34L
     const val LIFT = .008f

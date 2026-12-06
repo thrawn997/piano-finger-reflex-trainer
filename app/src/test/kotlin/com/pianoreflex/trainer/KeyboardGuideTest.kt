@@ -58,8 +58,48 @@ class KeyboardGuideTest {
     val black = span.strikePose(61)!!.translation
     assertEquals(white.z + .0235f / 2, black.z, .0001f)
     assertTrue(black.x > white.x && black.y > white.y)
-    assertNull(span.strikePose(47))
-    assertNull(span.strikePose(73))
+  }
+
+  @Test fun aPlayedKeyIsMarkedPastTheTwoCsButOnlyAsFarAgainAsTheyAreApart() {
+    // The keys carry on in the same line: a wrong note an octave above the higher C still shows where it was played.
+    assertEquals(low.tip.z - .0235f, span.strikePose(47)!!.translation.z, .0001f)
+    assertEquals(high.tip.z + .0235f * 7, span.strikePose(84)!!.translation.z, .0001f)
+    assertEquals(high.tip.z + .0235f * 14, span.lightPose(96)!!.translation.z, .0001f)
+    assertEquals(low.tip.z - .0235f * 14, span.lightPose(24)!!.translation.z, .0001f)
+    // Further than that the two fingertips are too short a ruler, and a mark on the wrong key would mislead.
+    for (far in listOf(23, 97, 127, 128, -1)) {
+      assertFalse(span.reaches(far))
+      assertNull(span.strikePose(far))
+      assertNull(span.lightPose(far))
+    }
+    val octave = KeyboardSpan.measure(GuidePoint(60, low.tip), GuidePoint(72, low.tip + Vector3(.1645f, 0f, 0f)))!!
+    assertTrue(octave.reaches(48) && octave.reaches(84))
+    assertFalse(octave.reaches(47) || octave.reaches(85))
+    // The pointers to keys still keep between the two Cs.
+    assertTrue(GuideCue.Single(27).keys(span).isEmpty())
+  }
+
+  @Test fun theLightForAPlayedKeyLiesLevelOnTheMeasuredLineAtTheSizeOfTheKeys() {
+    val white = span.lightPose(60)!!
+    assertEquals(.3f, white.translation.x, .0001f)
+    assertEquals(.755f + .005f, white.translation.y, .0001f)
+    assertEquals((low.tip.z + high.tip.z) / 2, white.translation.z, .0001f)
+    // Flat on the keys, running along them, with its far end away from the player (+X at this piano).
+    val up = white.rotation * Vector3.Up
+    val along = white.rotation * Vector3.Right
+    val away = white.rotation * Vector3.Forward
+    assertEquals(1f, up.y, .0001f)
+    assertEquals(1f, along.z, .0001f)
+    assertEquals(1f, away.x, .0001f)
+    // A black key's light is placed between its neighbours; its model carries the step back and up.
+    val black = span.lightPose(61)!!
+    assertEquals(white.translation.z + .0235f / 2, black.translation.z, .0001f)
+    assertEquals(white.translation.x, black.translation.x, .0001f)
+    assertEquals(white.rotation, black.rotation)
+    // Full-sized keys take the lights as drawn; mini keys shrink them to fit.
+    assertEquals(1f, span.keyScale, .001f)
+    val mini = KeyboardSpan.measure(low, GuidePoint(60, low.tip + Vector3(.119f, 0f, 0f)))!!
+    assertEquals(.017f / .0235f, mini.keyScale, .001f)
   }
 
   @Test fun aRunCanMoveInFromEitherEdgeWithoutRevealingAKey() {

@@ -94,8 +94,11 @@ class RealPianoGuideTest {
     assertSame(firstMarker, markers[0])
     val labelPose = panel.getPose()
     fun visibleMarkers() = markers.count { it.isEnabled() }
-    fun strikes() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>()
+    fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>()
       .filter { it !in markers && it.isEnabled() }
+    // The fingertips that lined the guide up were .8 m high: a light lies just above that, a symbol stands well clear.
+    fun strikes() = effects().filter { it.getPose().translation.y > .82f }
+    fun lights() = effects().filter { it.getPose().translation.y < .82f }
     fun press(note: Int) { midi.onNoteOn(note, 90, "Test piano") }
     fun checkPrompt(note: String) {
       val cue = activity.studioKeyboardPrompt()!!
@@ -142,17 +145,32 @@ class RealPianoGuideTest {
     checkPrompt(letters[target.degree].toString())
     assertEquals(0, visibleMarkers())
     expect(R.string.guide_active)
-    press(85) // Outside the aligned span. Never fold a strike onto a different octave.
-    assertTrue(strikes().isEmpty())
+    press(97) // Further past the lined-up Cs than they are apart: the line cannot be trusted there, so nothing is marked.
+    assertTrue(effects().isEmpty())
+    // A wrong key above the higher C is marked where it was played, never folded onto another octave.
+    press(85)
+    assertEquals(.0235f * 21.5f, strikes().single().getPose().translation.x, .0001f)
+    assertEquals(.0235f * 21.5f, lights().single().getPose().translation.x, .0001f)
+    clock.idleFor(Duration.ofMillis(600))
+    assertTrue(effects().isEmpty())
     press(61) // A black key is still a retry and sits behind and between the two white keys.
     val miss = strikes().single()
     assertEquals(.0235f * 7.5f, miss.getPose().translation.x, .0001f)
     assertTrue(miss.getPose().translation.z < -.5f)
+    // The key itself lights up in the same moment, lying level on the line the keyboard was measured along.
+    val lit = lights().single()
+    assertEquals(.0235f * 7.5f, lit.getPose().translation.x, .0001f)
+    assertEquals(.805f, lit.getPose().translation.y, .0001f)
+    assertEquals(-.5f, lit.getPose().translation.z, .0001f)
+    assertEquals(1f, (lit.getPose().rotation * Vector3.Up).y, .0001f)
+    assertEquals(1f, lit.getScale(), .001f)
+    // How it blinks is PianoStrikeEffectsTest's to check: here the card's own shake moves this test's clock along.
     clock.idleFor(Duration.ofMillis(600))
-    assertTrue(strikes().isEmpty())
+    assertTrue(effects().isEmpty())
     assertNull(getField<String?>(label, "last"))
     press(60 + StudioKeys.semitoneOfWhite((target.degree + 1) % 7))
     assertEquals(miss, strikes().single())
+    assertEquals(1, lights().size)
     assertEquals(target, activity.studioGuideCue())
     assertEquals(0, visibleMarkers())
     assertTrue(label.isClickable)
@@ -164,6 +182,9 @@ class RealPianoGuideTest {
     assertEquals(0, visibleMarkers())
     assertEquals(2, strikes().size) // A different glyph from the miss, at the accepted physical pitch.
     assertEquals((7 + target.degree) * .0235f, strikes().single { it !== miss }.getPose().translation.x, .0001f)
+    // The right key is lit as well as the wrong one beside it, each in its own colour.
+    assertEquals(2, lights().size)
+    assertTrue(lights().any { kotlin.math.abs(it.getPose().translation.x - (7 + target.degree) * .0235f) < .0001f })
     // The card keeps the time of the right answer in its corner, and counts it towards the round.
     assertTrue(getField<String?>(label, "last")!!.endsWith(" s"))
     assertEquals(1, getField<Int>(label, "done"))

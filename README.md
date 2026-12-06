@@ -41,9 +41,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       of the hand, and the note, with a bar for the round and your last time. Right hand is blue,
       left is pink.
     - Nothing marks the answer. Tap the card to reveal a key hint for the current step.
-    - Each press is answered above the key you played: a green check with a burst of sparks for a
-      right note, a glint for each step of a run or the first hand of two, a coral cross that
-      shakes for a wrong one, and a gold star for a personal best, a level gained or the daily goal.
+    - Each press is answered at the key you played. The key itself lights up, green for a right
+      note and red, blinking twice, for a wrong one, and a symbol blooms above it: a green check
+      with a burst of sparks for a right note, a glint for each step of a run or the first hand of
+      two, a coral cross that shakes for a wrong one, and a gold star for a personal best, a level
+      gained or the daily goal. Keys outside the two Cs are marked too, as far again past each C
+      as the Cs are apart.
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it.
@@ -135,8 +138,12 @@ gradle :app:lintDebug
 ```
 
 The studio's 3D models are generated, not drawn by hand. `python3 tools/make_strike_effects.py`
-writes the animated effects shown above a played key (plain Python, no other tools needed);
+writes the animated effects shown above a played key, a still copy of each symbol, and the lights
+that lie on the key (plain Python, no other tools needed);
 `blender -b -P tools/make_studio_models.py` rebuilds the virtual piano and the amber pointer.
+Every shape in a model must come with an index list (`indices` in glTF). The renderer on Android
+XR glasses refuses a model without one ("Invalid index range" in the diagnostic log) and the
+effect silently never appears; `StrikeModelsTest` checks the models for this.
 `gradle -PstudioPreview=7 :app:assembleDebug` builds a separately named copy of the app that
 installs beside the released one, for trying something risky on the glasses.
 

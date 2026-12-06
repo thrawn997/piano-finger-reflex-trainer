@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""Builds the animated effects shown above a key of a real piano: a check with a burst of sparks for
-the right note, a small sparkle for a step along the way, a cross that shakes for a wrong note, and
-a ring of stars for a milestone.
+"""Builds what is shown at a key of a real piano when it is played: a check with a burst of sparks
+for the right note, a small sparkle for a step along the way, a cross that shakes for a wrong note,
+a ring of stars for a milestone, and the slabs of light that lie on the key itself.
 
 Run from the repository root with plain Python, no other software:
 
     python3 tools/make_strike_effects.py
 
-Each file is a glTF model whose parts move in a baked animation, played once by the app. Everything
-is drawn in the model's X/Y plane facing +Z, in metres, and the app tilts it towards the player.
+Each effect is a glTF model whose parts move in a baked animation, played once by the app. They are
+drawn in the model's X/Y plane facing +Z, in metres, and the app tilts them towards the player.
 
 The parts can only move, turn and grow, never fade, so a part leaves by shrinking to nothing, and
 every part has gone a tenth of a second before the end: the app hides the model inside that gap. A
 model's resting pose is a frame from the middle of its animation: should a device not play the
 animation, the app still shows a complete symbol and moves it as a whole.
+
+Every shape is written as corners plus the order to join them in (an index list). The glasses'
+renderer refuses a model whose shapes come without one: it reports "Invalid index range" and the
+effect never appears. tools/make_studio_glow.py writes its slabs the same way.
+
+Beside each effect goes <name>_still.glb, the symbol alone with no moving parts, in the plainest
+form a model can take. The app falls back to it should a device refuse the animated one.
 """
 import json
 import math
@@ -165,18 +172,46 @@ def gem(radius):
     return flat([(x, y, z), (y, nx, z), (nx, ny, z), (ny, x, z), (y, x, nz), (nx, y, nz), (ny, nx, nz), (x, ny, nz)])
 
 
+def weld(shape):
+    """Turns a list of triangle corners into each distinct corner once, and the order to join them in."""
+    seen, points, normals, order = {}, [], [], []
+    for p, n in shape:
+        key = tuple(round(c, 7) for c in p) + tuple(round(c, 5) for c in unit(n))
+        if key not in seen:
+            seen[key] = len(points)
+            points.append(key[:3])
+            normals.append(key[3:])
+        order.append(seen[key])
+    # A triangle that has closed up to a line draws nothing.
+    kept = []
+    for i in range(0, len(order), 3):
+        a, b, c = order[i:i + 3]
+        if a != b and b != c and a != c:
+            kept += [a, b, c]
+    return points, normals, kept
+
+
 # ---- glTF writer ----
 
-class Model:
-    def __init__(self, name, duration, rest_at):
-        self.name, self.duration, self.rest_at = name, duration, rest_at
+def save(name, doc, blob, note):
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    blob = bytes(blob) + b"\0" * (-len(blob) % 4)
+    path = os.path.join(OUT, name + ".glb")
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(blob)))
+        f.write(struct.pack("<I4s", len(text), b"JSON") + text)
+        f.write(struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+    print("%-22s %6d bytes, %s" % (name + ".glb", os.path.getsize(path), note))
+
+
+class Glb:
+    """One buffer of numbers and the lists that describe it, shared by every kind of model written here."""
+
+    def __init__(self, name):
+        self.name = name
         self.blob = bytearray()
-        self.views, self.accessors, self.materials, self.meshes, self.nodes = [], [], [], [], []
-        self.channels, self.samplers = [], []
-        # A frame every sixtieth of a second, and a last one at exactly the end.
-        self.frames = int(math.ceil(duration * FPS - 1e-6)) + 1
-        self.times = [min(duration, i / FPS) for i in range(self.frames)]
-        self.time_accessor = self._floats(self.times, "SCALAR", bounds=True)
+        self.views, self.accessors, self.materials, self.meshes = [], [], [], []
         self.colours = {}
 
     def _view(self, data, target=None):
@@ -215,13 +250,36 @@ class Model:
             self.colours[name] = len(self.materials) - 1
         return self.colours[name]
 
+    def _primitive(self, shape, material):
+        points, normals, order = weld(shape)
+        return {"attributes": {"POSITION": self._floats([c for p in points for c in p], "VEC3", bounds=True, target=34962),
+                               "NORMAL": self._floats([c for n in normals for c in n], "VEC3", target=34962)},
+                "indices": self._indices(order), "material": material}
+
+    def _indices(self, order):
+        assert order and len(order) % 3 == 0 and max(order) < 65535
+        self.accessors.append({"bufferView": self._view(struct.pack("<%dH" % len(order), *order), 34963),
+                               "componentType": 5123, "count": len(order), "type": "SCALAR"})
+        return len(self.accessors) - 1
+
+
+class Model(Glb):
+    """An effect: parts that move through one baked animation."""
+
+    def __init__(self, name, duration, rest_at):
+        super().__init__(name)
+        self.duration, self.rest_at = duration, rest_at
+        self.nodes, self.channels, self.samplers = [], [], []
+        # A frame every sixtieth of a second, and a last one at exactly the end.
+        self.frames = int(math.ceil(duration * FPS - 1e-6)) + 1
+        self.times = [min(duration, i / FPS) for i in range(self.frames)]
+        self.time_accessor = self._floats(self.times, "SCALAR", bounds=True)
+        # What each mesh was made from, and where the first part rests: enough to write the symbol on its own.
+        self.shapes, self.symbol = [], None
+
     def mesh(self, name, shape, material):
-        positions = [c for p, _ in shape for c in p]
-        normals = [c for _, n in shape for c in unit(n)]
-        self.meshes.append({"name": name, "primitives": [{
-            "attributes": {"POSITION": self._floats(positions, "VEC3", bounds=True, target=34962),
-                           "NORMAL": self._floats(normals, "VEC3", target=34962)},
-            "material": material}]})
+        self.meshes.append({"name": name, "primitives": [self._primitive(shape, material)]})
+        self.shapes.append((shape, material))
         return len(self.meshes) - 1
 
     def part(self, name, mesh, motion):
@@ -239,6 +297,8 @@ class Model:
         node = {"name": name, "mesh": mesh, "translation": rest[0], "rotation": rest[1], "scale": rest[2]}
         self.nodes.append(node)
         index = len(self.nodes) - 1
+        if self.symbol is None:
+            self.symbol = (mesh, motion(self.rest_at))
         for slot, (path, kind) in enumerate((("translation", "VEC3"), ("rotation", "VEC4"), ("scale", "VEC3"))):
             values = [frame[slot] for frame in frames]
             if all(v == values[0] for v in values):
@@ -259,15 +319,39 @@ class Model:
             "animations": [{"name": "strike", "channels": self.channels, "samplers": self.samplers}],
             "accessors": self.accessors, "bufferViews": self.views,
             "buffers": [{"byteLength": len(self.blob)}]}
-        text = json.dumps(doc, separators=(",", ":")).encode()
-        text += b" " * (-len(text) % 4)
-        blob = bytes(self.blob) + b"\0" * (-len(self.blob) % 4)
-        path = os.path.join(OUT, self.name + ".glb")
-        with open(path, "wb") as f:
-            f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(blob)))
-            f.write(struct.pack("<I4s", len(text), b"JSON") + text)
-            f.write(struct.pack("<I4s", len(blob), b"BIN\0") + blob)
-        print("%-16s %6d bytes, %d parts, %.2f s" % (self.name + ".glb", os.path.getsize(path), len(self.nodes), self.duration))
+        save(self.name, doc, self.blob, "%d parts, %.2f s" % (len(self.nodes), self.duration))
+        self._write_still()
+
+    def _write_still(self):
+        """The symbol alone, where it rests, as one shape on one node with nothing that moves."""
+        mesh, (at, turn, size) = self.symbol
+        shape, material = self.shapes[mesh]
+        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+        def placed(p, n):
+            return ((at[0] + size * (c * p[0] - s * p[1]), at[1] + size * (s * p[0] + c * p[1]), at[2] + size * p[2]),
+                    (c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]))
+        still = Static(self.name + "_still")
+        still.materials.append(self.materials[material])
+        still.mesh(self.meshes[mesh]["name"], [([placed(p, n) for p, n in shape], 0)])
+        still.write("the symbol alone")
+
+
+class Static(Glb):
+    """A model that does not move: one node, one mesh, a primitive for each material."""
+
+    def mesh(self, name, pieces):
+        self.meshes.append({"name": name, "primitives": [self._primitive(shape, material) for shape, material in pieces]})
+
+    def write(self, note):
+        doc = {
+            "asset": {"version": "2.0", "generator": "tools/make_strike_effects.py"},
+            "extensionsUsed": ["KHR_materials_emissive_strength"],
+            "scene": 0, "scenes": [{"name": self.name, "nodes": [0]}],
+            "nodes": [{"name": self.name, "mesh": 0}], "meshes": self.meshes, "materials": self.materials,
+            "accessors": self.accessors, "bufferViews": self.views,
+            "buffers": [{"byteLength": len(self.blob)}]}
+        save(self.name, doc, self.blob, note)
 
 
 # ---- Moving parts shared by the effects ----
@@ -402,8 +486,69 @@ def strike_star():
     m.write()
 
 
+# ---- The lights that lie on the key itself ----
+
+# The keys these are drawn for: full-sized, this far from one white key to the next. The app scales
+# the light to the keys it measured.
+KEY_PITCH = 23.5 * MM
+# How much dimmer the middle of a light is than its rim, so the key still shows through it.
+FILL = .42
+
+
+def outline(wide, front, back, corner, steps=6):
+    """A rounded rectangle seen from above, as (x, z) and the way out from it. Z runs towards the player."""
+    half = wide / 2
+    out = []
+    for quarter, (cx, cz) in enumerate(((half - corner, front - corner), (corner - half, front - corner),
+                                        (corner - half, corner - back), (half - corner, corner - back))):
+        for k in range(steps + 1):
+            ang = math.pi / 2 * (quarter + k / steps)
+            out.append(((cx + corner * math.cos(ang), cz + corner * math.sin(ang)), (math.cos(ang), math.sin(ang))))
+    return out
+
+
+def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tall=.8 * MM):
+    """A slab of light the shape of a key top: a bright rim with a dimmer middle.
+
+    It lies in the X/Z plane with its origin on the line the keyboard was measured along: front is
+    how far it reaches towards the player from there, back how far away from them.
+    """
+    m = Static(name)
+    rim = m.colour(name + " rim", rgb)
+    middle = m.colour(name + " middle", tuple(c * FILL for c in rgb), strength=1.0)
+    outer = outline(wide, front, back, corner)
+    inner = outline(wide - 2 * edge, front - edge, back - edge, corner - edge)
+    up = (0.0, 1.0, 0.0)
+    top, floor = lift + tall, lift
+    band, face = [], []
+    centre = ((0.0, top, (front - back) / 2), up)
+    for k in range(len(outer)):
+        (a, na), (b, nb) = outer[k], outer[(k + 1) % len(outer)]
+        (c, _), (d, _) = inner[k], inner[(k + 1) % len(inner)]
+        a_top, b_top = ((a[0], top, a[1]), up), ((b[0], top, b[1]), up)
+        c_top, d_top = ((c[0], top, c[1]), up), ((d[0], top, d[1]), up)
+        band += [a_top, b_top, d_top, a_top, d_top, c_top]
+        # The wall below the rim, so the slab has some height from the side.
+        wall_a, wall_b = (na[0], 0.0, na[1]), (nb[0], 0.0, nb[1])
+        band += [((a[0], floor, a[1]), wall_a), ((b[0], floor, b[1]), wall_b), ((b[0], top, b[1]), wall_b),
+                 ((a[0], floor, a[1]), wall_a), ((b[0], top, b[1]), wall_b), ((a[0], top, a[1]), wall_a)]
+        face += [centre, c_top, d_top]
+    m.mesh(name, [(band, rim), (face, middle)])
+    m.write("%.1f by %.1f mm" % (wide / MM, (front + back) / MM))
+
+
+def key_lights():
+    # A white key is pressed near its front, which is where the keyboard is measured. A black key
+    # starts a little behind that line and stands higher.
+    for key, shape in (("white", dict(wide=20.5 * MM, front=30 * MM, back=58 * MM, corner=3 * MM)),
+                       ("black", dict(wide=10.5 * MM, front=-24 * MM, back=100 * MM, corner=2.5 * MM, lift=12 * MM))):
+        key_light("key_%s_ok" % key, MINT, **shape)
+        key_light("key_%s_bad" % key, CORAL, **shape)
+
+
 if __name__ == "__main__":
     strike_ok()
     strike_tick()
     strike_miss()
     strike_star()
+    key_lights()

@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 /**
  * Practice on a real MIDI piano, with everything the player needs where they are already looking:
  * down at the keys. A card above the keys carries the hand, finger and note, the result of each
- * press and the steps of lining the guide up; effects bloom above the key that was played; amber
- * pointers mark keys only when asked.
+ * press and the steps of lining the guide up; the key that was played lights up, green or red, with
+ * a symbol blooming above it; amber pointers mark keys only when asked.
  *
  * The guide is lined up by holding two Cs with the right index finger. The alignment is kept while
  * the card is out of sight (another tab, the virtual piano, the home space) and shown again on return.
@@ -32,11 +32,12 @@ internal class RealPianoGuide(
   private val session: Session,
   private val model: GltfModel,
   strikes: Map<Strike, GltfModel>,
+  lights: Map<KeyLight, GltfModel>,
   private val say: (Int) -> Unit,
 ) {
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
-  private val effects = PianoStrikeEffects(activity, session, strikes)
+  private val effects = PianoStrikeEffects(activity, session, strikes, lights)
   private var card: PanelEntity? = null
   private var cardView: KeyboardPromptView? = null
   /** Where the card was last put while following the finger, in the tracker's space. */
@@ -59,6 +60,7 @@ internal class RealPianoGuide(
   private var wrist: Vector3? = null
   private var observedAt = 0L
   private var message = R.string.guide_first
+  private var tooFarNoted = false
 
   init {
     button.setOnClickListener {
@@ -317,6 +319,7 @@ internal class RealPianoGuide(
       }
       try {
         span = measured
+        tooFarNoted = false
         // One reusable pointer per C. This is the greatest number of answers to any single prompt.
         pointer((measured.last - measured.first) / 7)
         cardView()
@@ -409,10 +412,24 @@ internal class RealPianoGuide(
     }
   }
 
+  /** Marks the key that was just played: a light on the key itself and a symbol above it. */
   fun strike(midi: Int, kind: Strike) {
     if (!visible) return
-    val pose = span?.strikePose(midi) ?: return
-    try { effects.show(midi, pose, kind) } catch (e: RuntimeException) {
+    val measured = span ?: return
+    val above = measured.strikePose(midi)
+    val on = measured.lightPose(midi)
+    if (above == null || on == null) {
+      if (!tooFarNoted) DiagLog.log("studio", "note $midi is too far from the two lined-up Cs to be marked")
+      tooFarNoted = true
+      return
+    }
+    try {
+      // The light first: it needs no time to start. A milestone is shown around a check that has lit the key already.
+      if (kind != Strike.MILESTONE) {
+        effects.light(midi, on, measured.keyScale, KeyLight.of(!StudioKeys.isWhite(midi), kind != Strike.WRONG), kind == Strike.STEP)
+      }
+      effects.show(midi, above, kind)
+    } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not show played key: $e")
     }
   }

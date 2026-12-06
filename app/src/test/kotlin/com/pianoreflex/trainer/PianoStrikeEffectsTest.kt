@@ -29,6 +29,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [35])
 class PianoStrikeEffectsTest {
   private val at = Pose(Vector3(.2f, .8f, -.5f), Quaternion.fromEulerAngles(-38f, 0f, 0f))
+  private val onKey = Pose(Vector3(.2f, .775f, -.5f), Quaternion.fromEulerAngles(0f, 20f, 0f))
 
   private class Scene {
     val controller = run {
@@ -39,6 +40,7 @@ class PianoStrikeEffectsTest {
     val clock = shadowOf(Looper.getMainLooper())
     val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
     val models = Strike.values().associateWith { runBlocking { GltfModel.create(session, Paths.get("studio/${it.asset}.glb")) } }
+    val lights by lazy { KeyLight.values().associateWith { runBlocking { GltfModel.create(session, Paths.get("studio/${it.asset}.glb")) } } }
     fun shown() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it.isEnabled() }
     fun pass(ms: Long) = clock.idleFor(Duration.ofMillis(ms))
   }
@@ -226,6 +228,99 @@ class PianoStrikeEffectsTest {
     assertEquals(1, scene.shown().size)
     scene.pass(PianoStrikeEffects.SETTLE_MS + 4)
     assertEquals(2, scene.shown().size)
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aRightNoteLightsItsKeyInTheCallThatScoredItAndTheLightGoesOutByItself() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, emptyMap(), scene.lights)
+    effects.light(60, onKey, .72f, KeyLight.WHITE_OK)
+    // No frame has passed: nothing in a light moves, so there is nothing to wait for.
+    val light = scene.shown().single()
+    assertEquals(onKey, light.getPose())
+    assertEquals(.72f, light.getScale(), 0f)
+    scene.pass(PianoStrikeEffects.RIGHT_LIGHT_MS - 10)
+    assertTrue(light.isEnabled())
+    scene.pass(20)
+    assertFalse(light.isEnabled())
+    // A step of a run goes out sooner and leaves the keys clear for the next one.
+    effects.light(62, onKey, 1f, KeyLight.WHITE_OK, brief = true)
+    assertSame(light, scene.shown().single())
+    assertEquals(1f, light.getScale(), 0f)
+    scene.pass(PianoStrikeEffects.STEP_LIGHT_MS + 10)
+    assertTrue(scene.shown().isEmpty())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aWrongNoteBlinksItsKeyRedTwice() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, emptyMap(), scene.lights)
+    effects.light(61, onKey, 1f, KeyLight.BLACK_BAD)
+    val light = scene.shown().single()
+    scene.pass(PianoStrikeEffects.BLINK_MS - 10)
+    assertTrue(light.isEnabled())
+    scene.pass(20)
+    assertFalse(light.isEnabled())
+    scene.pass(PianoStrikeEffects.BLINK_GAP_MS)
+    assertTrue(light.isEnabled())
+    scene.pass(PianoStrikeEffects.WRONG_LIGHT_MS - PianoStrikeEffects.BLINK_MS - PianoStrikeEffects.BLINK_GAP_MS - 30)
+    assertTrue(light.isEnabled())
+    scene.pass(40)
+    assertFalse(light.isEnabled())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aKeyShowsOneVerdictAtATimeAndAFastPassageReusesItsLights() {
+    val scene = Scene()
+    var made = 0
+    val effects = PianoStrikeEffects(scene.activity, scene.session, emptyMap(), scene.lights) { model ->
+      made++
+      GltfModelEntity.create(scene.session, model)
+    }
+    // Wrong, then right on the same key before the red has gone: the red goes, the green stays.
+    effects.light(60, onKey, 1f, KeyLight.WHITE_BAD)
+    val red = scene.shown().single()
+    scene.pass(40)
+    effects.light(60, onKey, 1f, KeyLight.WHITE_OK)
+    assertFalse(red.isEnabled())
+    assertEquals(1, scene.shown().size)
+    // The red light's blink was called off with it: it does not come back on.
+    scene.pass(PianoStrikeEffects.BLINK_MS + PianoStrikeEffects.BLINK_GAP_MS)
+    assertFalse(red.isEnabled())
+    // More keys at once than there are lights of a kind: the oldest is moved to the newest key.
+    for (key in 62..70 step 2) effects.light(key, onKey, 1f, KeyLight.WHITE_OK)
+    assertEquals(PianoStrikeEffects.LIGHTS_AT_ONCE, scene.shown().size)
+    assertEquals(PianoStrikeEffects.LIGHTS_AT_ONCE + 1, made)
+    effects.hideAll()
+    assertTrue(scene.shown().isEmpty())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun lightsAreBuiltAheadOfTimeWithTheSymbolsAndAModelTheDeviceLeftOutIsSimplyNotShown() {
+    val scene = Scene()
+    var made = 0
+    // This device took everything but the red light for white keys and the cross.
+    val lights = scene.lights - KeyLight.WHITE_BAD
+    val models = scene.models - Strike.WRONG
+    val effects = PianoStrikeEffects(scene.activity, scene.session, models, lights) { model ->
+      made++
+      GltfModelEntity.create(scene.session, model)
+    }
+    effects.prepare()
+    scene.pass(3000)
+    val ready = 3 * PianoStrikeEffects.LIGHTS_AT_ONCE + models.keys.sumOf { it.atOnce }
+    assertEquals(ready, made)
+    assertTrue(scene.shown().isEmpty())
+    effects.light(60, onKey, 1f, KeyLight.WHITE_BAD)
+    effects.show(60, at, Strike.WRONG)
+    assertTrue(scene.shown().isEmpty())
+    // What it did take still shows.
+    effects.light(61, onKey, 1f, KeyLight.BLACK_BAD)
+    effects.light(62, onKey, 1f, KeyLight.WHITE_OK)
+    assertEquals(2, scene.shown().size)
+    assertEquals(ready, made)
+    effects.clear()
+    assertTrue(scene.session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().isEmpty())
     scene.controller.pause().stop().destroy()
   }
 }

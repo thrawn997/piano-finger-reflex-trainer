@@ -81,6 +81,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private val keys = arrayOfNulls<Key>(StudioKeys.KEY_COUNT)
   private val assets = mutableListOf<GltfModel>()
   private var flashModels: Map<String, GltfModel> = emptyMap()
+  /** For the diagnostic log: how many of the models that mark a played key the device accepted. */
+  private var effectsLoaded = ""
   private var standPose = Pose()
 
   private var practiceVisible = false
@@ -372,7 +374,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val ebony = load("ebony$suffix")
         val lettering = extra("letters")
         val marker = extra("guide")
-        val strikes = Strike.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
+        // A device that refuses an animated effect is offered the symbol standing still, which the app then moves itself.
+        val strikes = Strike.values().mapNotNull { kind -> (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it } }.toMap()
+        val lights = KeyLight.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
+        effectsLoaded = "${strikes.size} of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
         flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
@@ -419,7 +424,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
-        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes) { say(it) }
+        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
         step = "showing the keyboard"
         board.parent = stand
         placed = false
@@ -770,6 +775,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     (if (session == null) "not opened" else if (inStudio) "open" else "session open, not in a full space") +
       (if (piano != null) ", keyboard built" + (if (glow) " (bright models)" else " (dark models)") else "") +
       (if (placed) ", keys at the hands" else "") + (if (realPiano) ", own piano" else "") +
+      (if (effectsLoaded.isEmpty()) "" else ", $effectsLoaded") +
       ", session totals: $pointerKeys/${keys.size} pointer keys, $pointerDowns pointer downs, $pinches played, " +
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
