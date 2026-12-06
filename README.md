@@ -44,6 +44,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     - Each press is answered above the key you played: a green check with a burst of sparks for a
       right note, a glint for each step of a run or the first hand of two, a coral cross that
       shakes for a wrong one, and a gold star for a personal best, a level gained or the daily goal.
+      [Watch the four strike effects in a rendered keyboard preview.](docs/xr-strike-feedback.gif)
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it.
@@ -51,8 +52,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about
     1.3 times real key size. Then tap the keys with your fingertips. Placement needs one visible
-    wrist and one visible non-thumb fingertip on that hand. A key dips when played and flashes
-    green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
+    wrist and one visible non-thumb fingertip on that hand. A played key dips and its edges light up. A mint check or coral cross sits behind the letter.
+    Notes from a real MIDI keyboard dip the matching key too.
   - Glasses you see the room through cannot show dark colours, so everything is drawn in light,
     softly glowing colours on black. Every step is written to the diagnostic log under `studio`.
     **Back to Home Space** returns to the window layout. On phones the studio buttons are hidden.
