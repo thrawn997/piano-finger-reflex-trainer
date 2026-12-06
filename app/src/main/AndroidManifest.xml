@@ -11,6 +11,8 @@
       android:usesPermissionFlags="neverForLocation"
       tools:targetApi="s" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- Android XR only: lets the experimental finger recorder follow the hands. Phones ignore it. -->
+  <uses-permission android:name="android.permission.HAND_TRACKING" />
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />

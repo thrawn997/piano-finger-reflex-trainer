@@ -32,11 +32,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.3.3.apk
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.4.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: PianoFingerReflexTrainer-APK-v2.3.3
-          path: PianoFingerReflexTrainer-v2.3.3.apk
+          name: PianoFingerReflexTrainer-APK-v2.4.0
+          path: PianoFingerReflexTrainer-v2.4.0.apk
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create v2.3.3 PianoFingerReflexTrainer-v2.3.3.apk --title "Piano Finger Reflex Trainer v2.3.3 (Direct Bluetooth)" --notes "Bluetooth keyboards are now connected by the app itself instead of through the system Bluetooth MIDI service, which is missing or not working on some devices (seen on Android XR glasses, where the keyboard was found but no notes arrived). Connect Bluetooth in Settings works as before. If the keyboard is off or out of range the app waits and connects when it appears, and reconnects by itself after a drop. Settings now shows Connection details under the buttons, a short account of what each attempt did, so a failure can be read off the screen. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.3.3.apk below to install." || gh release upload v2.3.3 PianoFingerReflexTrainer-v2.3.3.apk --clobber
+        run: gh release create v2.4.0 PianoFingerReflexTrainer-v2.4.0.apk --title "Piano Finger Reflex Trainer v2.4.0 (XR finger recorder)" --notes "Two things, both aimed at Android XR glasses. First, Bluetooth keyboards are now connected by the app itself instead of through the system Bluetooth MIDI service, so no helper app should be needed. If the keyboard is off or out of range the app waits and connects when it appears, and Settings shows Connection details, a short account of what each attempt did. Second, an experimental Finger recorder in Settings. On Android XR glasses it follows both hands and saves where every finger joint was at each key press in a round, next to the hand, finger and key that were asked for. Start it, play some Finger + key rounds, then use Share recording. Nothing is scored from it yet. It is there to measure how reliably fingers can be told apart. On a phone it just says hand tracking is not available. The app is larger (about 13 MB) because it now includes the Android XR libraries. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.4.0.apk below to install." || gh release upload v2.4.0 PianoFingerReflexTrainer-v2.4.0.apk --clobber

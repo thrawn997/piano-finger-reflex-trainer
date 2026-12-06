@@ -30,6 +30,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
+- **Finger recorder (experimental, Android XR glasses and headsets)**: Settings has a recorder that
+  follows both hands with the device's hand tracking and, at every key pressed on a MIDI keyboard
+  during a round, saves where each hand joint was from 0.3 s before to 0.1 s after, together with
+  the hand, finger and key the prompt asked for. Share the recording to see how reliably fingers
+  can be told apart; nothing is scored from it yet. On phones it reports that hand tracking is
+  not available.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
   keys play too (prompts only ever use the white keys).

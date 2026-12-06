@@ -114,6 +114,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   private NativeMidiController midi;
+  /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
+  private HandTracker hands;
+  private TextView tvHands;
+  private com.google.android.material.button.MaterialButton btnHands;
   private TextToSpeech tts;
   private boolean ttsOk = false;
 
@@ -206,6 +210,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   @Override protected void onCreate(Bundle state) {
     EdgeToEdge.enable(this);
     super.onCreate(state);
+    hands = new HandTracker(this, msg -> {
+      if (tvHands != null) tvHands.setText(msg);
+      showHandsButton();
+    });
     if (Ui.hasGoogleSans()) getTheme().applyStyle(R.style.ThemeOverlay_App_GoogleSans, true);
     setContentView(R.layout.activity_main);
 
@@ -266,6 +274,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       @Override public void onNoteOn(int note, int vel, String dev) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
+        if (hands.getRunning() && running && !awaiting) {
+          // What was being asked for when this key went down, so the hand positions can be judged against it.
+          int finger = lettersOnly ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
+          hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote));
+        }
         if (name.contains("#")) { tvFeedback.setText(R.string.feedback_black_key); return; }
         // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
         onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name));
@@ -1454,6 +1467,35 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** Shares the full history as a CSV attachment, so Drive, email and AI apps all receive a real file. */
+  private void showHandsButton() {
+    if (btnHands != null) btnHands.setText(hands.getRunning() ? R.string.hands_stop : R.string.hands_start);
+  }
+
+  /** Shares the finger recording. It is copied first, because only the cache folder is open to other apps. */
+  private void shareHands() {
+    File recording = hands.recording();
+    if (recording == null) { snack(getString(R.string.hands_nothing)); return; }
+    io.execute(() -> {
+      File dir = new File(getCacheDir(), "shared");
+      File f = new File(dir, "piano-reflex-hands-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date()) + ".csv");
+      boolean ok = dir.isDirectory() || dir.mkdirs();
+      if (ok) {
+        try { java.nio.file.Files.copy(recording.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception e) { ok = false; }
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (!written || isFinishing() || isDestroyed()) { if (!written) snack(getString(R.string.data_save_failed)); return; }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+        new ShareCompat.IntentBuilder(this)
+            .setType("text/csv")
+            .setStream(uri)
+            .setSubject(getString(R.string.hands_share_subject))
+            .setChooserTitle(R.string.hands_share)
+            .startChooser();
+      });
+    });
+  }
+
   private void shareFile() {
     if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
     final List<Rep> snapshot = new ArrayList<>(history);
@@ -1495,6 +1537,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.delete_confirm, (d, w) -> {
           history.clear();
+          hands.clear();
           StatsStore.saveAll(historyFile, history);
           updateStats();
           snack(getString(R.string.data_deleted));
@@ -1558,6 +1601,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     });
     midiRow.findViewById(R.id.btnBluetooth).setOnClickListener(v -> connectBluetooth());
     shapeGroup(keyboard);
+
+    LinearLayout handsGroup = findViewById(R.id.groupHands);
+    View handsRow = inf.inflate(R.layout.row_hands, handsGroup, false);
+    handsGroup.addView(handsRow);
+    tvHands = handsRow.findViewById(R.id.tvHands);
+    btnHands = handsRow.findViewById(R.id.btnHands);
+    btnHands.setOnClickListener(v -> {
+      if (hands.getRunning()) hands.stop(); else hands.start();
+      showHandsButton();
+    });
+    handsRow.findViewById(R.id.btnHandsShare).setOnClickListener(v -> shareHands());
+    shapeGroup(handsGroup);
 
     String version = "";
     try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}

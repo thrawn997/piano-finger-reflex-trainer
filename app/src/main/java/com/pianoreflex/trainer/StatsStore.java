@@ -29,6 +29,9 @@ public class StatsStore {
   public static final int MODES = 4;
   private static final String[] MODE_WORD = {"letter", "finger", "both", "run"};
 
+  /** The word a mode is saved under. */
+  static String modeWord(int mode) { return MODE_WORD[mode]; }
+
   public static class Day {
     public final String date;
     public int reps, correct;

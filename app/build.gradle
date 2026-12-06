@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+  id 'com.android.application'
+  id 'org.jetbrains.kotlin.android'
+}
 
 android {
   namespace 'com.pianoreflex.trainer'
@@ -8,8 +11,8 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 13
-    versionName "2.3.3"
+    versionCode 14
+    versionName "2.4.0"
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
@@ -18,11 +21,17 @@ android {
   testOptions { unitTests.includeAndroidResources = true }
 }
 
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
 dependencies {
   // Material 3 Expressive components; brings AppCompat, Activity and Core with it.
   implementation 'com.google.android.material:material:1.14.0'
     // Fold position and posture (tabletop), with the callback adapter for Java.
     implementation 'androidx.window:window:1.5.1'
     implementation 'androidx.window:window-java:1.5.1'
+  // Hand tracking on Android XR glasses and headsets. Kotlin-only, so the one class that uses it is Kotlin.
+  implementation 'androidx.xr.arcore:arcore:1.0.0'
+  implementation 'androidx.xr.runtime:runtime:1.0.0'
+  implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
   testImplementation 'junit:junit:4.13.2'
 }
