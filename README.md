@@ -7,6 +7,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 
 - **Letters only** mode: shows a letter (A to G); play that key on any octave.
 - **Finger + key** mode: shows a hand, a finger number and a key.
+- **Both hands** mode: shows a finger number and a key; play that key in both hands at once, each
+  with that finger. The time runs until the second hand lands, and the app also measures how far
+  apart the two hands landed and says which one led. Needs the on-screen keys (they are
+  multi-touch) or a MIDI keyboard to measure the gap.
+- The modes are meant to be learned in that order. Once every key is at least Getting quick in one
+  mode (in Finger + key, with each hand on its own), the app points you at the next.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
@@ -60,10 +66,13 @@ the workflow, for each release.
 One row per key press:
 
 ```
-time,epoch_ms,mode,hand,finger,note,reaction_ms,correct
-2026-12-05 09:14:02,1796462042000,letter,,0,F,840,1
-2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0
+time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms
+2026-12-05 09:14:02,1796462042000,letter,,0,F,840,1,
+2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,
+2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45
 ```
 
-`mode` is `letter` or `finger`; `reaction_ms` is the time from the prompt appearing to the key
-press; `correct` is 1 or 0.
+`mode` is `letter`, `finger` or `both`; `reaction_ms` is the time from the prompt appearing to the
+key press (in `both`, to the second hand landing); `correct` is 1 or 0; `hands_gap_ms` is how far
+apart the two hands landed in a `both` row, and is empty otherwise. Files saved by earlier
+versions, without the last column, still import.

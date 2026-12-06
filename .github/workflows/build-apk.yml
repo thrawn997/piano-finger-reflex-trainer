@@ -32,11 +32,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.2.1.apk
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.3.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: PianoFingerReflexTrainer-APK-v2.2.1
-          path: PianoFingerReflexTrainer-v2.2.1.apk
+          name: PianoFingerReflexTrainer-APK-v2.3.0
+          path: PianoFingerReflexTrainer-v2.3.0.apk
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create v2.2.1 PianoFingerReflexTrainer-v2.2.1.apk --title "Piano Finger Reflex Trainer v2.2.1 (Multi-touch keyboard)" --notes "The on-screen keyboard is now multi-touch, so several keys can be played at once. Held keys show as pressed, and black keys sound. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.2.1.apk below to install." || gh release upload v2.2.1 PianoFingerReflexTrainer-v2.2.1.apk --clobber
+        run: gh release create v2.3.0 PianoFingerReflexTrainer-v2.3.0.apk --title "Piano Finger Reflex Trainer v2.3.0 (Both hands mode)" --notes "Adds a third practice mode, Both hands. It shows a finger number and a key, and you play that key in both hands at once. It times you to the second hand landing, measures how far apart your hands landed, and tells you which hand led. The app suggests the next mode once every key is getting quick in the current one. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.3.0.apk below to install." || gh release upload v2.3.0 PianoFingerReflexTrainer-v2.3.0.apk --clobber

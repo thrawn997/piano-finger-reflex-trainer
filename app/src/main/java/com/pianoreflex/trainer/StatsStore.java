@@ -23,7 +23,10 @@ import java.util.Set;
 
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
-  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct";
+  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms";
+  /** The three practice modes, in the order they are meant to be learned. */
+  public static final int LETTERS = 0, FINGER = 1, BOTH = 2;
+  private static final String[] MODE_WORD = {"letter", "finger", "both"};
 
   public static class Day {
     public final String date;
@@ -38,9 +41,9 @@ public class StatsStore {
   private static SimpleDateFormat dayKey() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US); }
 
   static String toLine(Rep r, SimpleDateFormat fmt) {
-    return fmt.format(new Date(r.ts)) + "," + r.ts + "," + (r.finger == 0 ? "letter" : "finger") + ","
-        + (r.finger == 0 ? "" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
-        + (r.correct ? 1 : 0);
+    return fmt.format(new Date(r.ts)) + "," + r.ts + "," + MODE_WORD[r.mode()] + ","
+        + (r.finger == 0 ? "" : r.both ? "B" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
+        + (r.correct ? 1 : 0) + "," + (r.gapMs >= 0 ? String.valueOf(r.gapMs) : "");
   }
 
   static Rep parseLine(String line) {
@@ -52,7 +55,11 @@ public class StatsStore {
       String note = p[5].trim().toUpperCase(Locale.US);
       if (ts <= 0 || finger < 0 || finger > 5 || ms < 0 || ms > 3600000) return null;
       if (note.length() != 1 || note.charAt(0) < 'A' || note.charAt(0) > 'G') return null;
-      return new Rep(ts, !"L".equalsIgnoreCase(p[3].trim()), finger, note, ms, "1".equals(p[7].trim()));
+      boolean both = "both".equalsIgnoreCase(p[2].trim()) || "B".equalsIgnoreCase(p[3].trim());
+      int gap = -1;
+      // Files saved before Hands together existed have no ninth column.
+      if (both && p.length > 8 && !p[8].trim().isEmpty()) gap = Math.max(-1, Math.min(60000, Integer.parseInt(p[8].trim())));
+      return new Rep(ts, !"L".equalsIgnoreCase(p[3].trim()), finger, note, ms, "1".equals(p[7].trim()), both, gap);
     } catch (NumberFormatException e) {
       return null;
     }
@@ -75,6 +82,16 @@ public class StatsStore {
     w.write(HEADER); w.write('\n');
     for (Rep r : reps) { w.write(toLine(r, fmt)); w.write('\n'); }
     w.flush();
+  }
+
+  /** True if the file was written with an older column layout and should be rewritten before rows are appended. */
+  public static boolean needsUpgrade(File f) {
+    if (!f.exists() || f.length() == 0) return false;
+    try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+      return !HEADER.equals(br.readLine());
+    } catch (IOException e) {
+      return false;
+    }
   }
 
   public static List<Rep> load(File f) {
@@ -102,7 +119,7 @@ public class StatsStore {
     }
   }
 
-  private static String key(Rep r) { return r.ts + "|" + r.finger + "|" + r.note + "|" + r.ms + "|" + r.correct; }
+  private static String key(Rep r) { return r.ts + "|" + r.finger + "|" + r.note + "|" + r.ms + "|" + r.correct + (r.both ? "|B" : ""); }
 
   /** Adds reps not already present (so re-importing a backup is harmless); returns how many were new. */
   public static int merge(List<Rep> into, List<Rep> incoming) {
@@ -114,10 +131,17 @@ public class StatsStore {
     return added;
   }
 
-  /** Reps of one mode: letters-only reps are stored with finger 0. */
-  public static List<Rep> forMode(List<Rep> all, boolean lettersOnly) {
+  /** Reps of one mode (LETTERS, FINGER or BOTH). */
+  public static List<Rep> forMode(List<Rep> all, int mode) {
     List<Rep> out = new ArrayList<>();
-    for (Rep r : all) if ((r.finger == 0) == lettersOnly) out.add(r);
+    for (Rep r : all) if (r.mode() == mode) out.add(r);
+    return out;
+  }
+
+  /** Finger + key reps played by one hand. */
+  public static List<Rep> forHand(List<Rep> all, boolean rightHand) {
+    List<Rep> out = new ArrayList<>();
+    for (Rep r : all) if (r.mode() == FINGER && r.rightHand == rightHand) out.add(r);
     return out;
   }
 
@@ -139,10 +163,13 @@ public class StatsStore {
   public static String shareText(List<Rep> all, int maxRows) {
     StringBuilder sb = new StringBuilder("Piano Finger Reflex Trainer stats\n");
     sb.append("Reaction time = prompt shown to correct key pressed. Lower is better.\n");
-    for (int m = 0; m < 2; m++) {
-      List<Rep> reps = forMode(all, m == 0);
+    sb.append("In Hands Together mode both hands play the key with the same finger: the time runs until the second hand lands, ");
+    sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode"};
+    for (int m = LETTERS; m <= BOTH; m++) {
+      List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;
-      sb.append('\n').append(m == 0 ? "Letters Only mode" : "Finger + Key mode").append(" - by day\n");
+      sb.append('\n').append(title[m]).append(" - by day\n");
       sb.append("date,presses,accuracy_pct,avg_reaction_ms\n");
       for (Day d : days(reps)) {
         sb.append(d.date).append(',').append(d.reps).append(',').append(d.accuracy()).append(',').append(d.avgMs()).append('\n');

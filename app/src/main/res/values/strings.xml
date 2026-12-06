@@ -8,6 +8,10 @@
 
   <string name="mode_letters">Letters only</string>
   <string name="mode_finger">Finger + key</string>
+  <string name="mode_both">Both hands</string>
+  <string name="mode_letters_short">Letters</string>
+  <string name="mode_finger_short">Finger</string>
+  <string name="mode_both_short">Both</string>
   <string name="mode_label">Practice mode</string>
 
   <string name="start">Start</string>
@@ -16,9 +20,21 @@
   <string name="mark_played">I played it</string>
   <string name="hint_idle_letters">Tap Start, then play the key you see.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
+  <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
+  <string name="hint_next_finger">Every key is getting quick. Try Finger + key next.</string>
+  <string name="hint_next_both">Each hand is getting quick on its own. Try Both hands next.</string>
+  <string name="hint_round_start_both">Play each key with both hands together.</string>
+  <string name="hint_other_hand">Now the other hand, on another %1$s.</string>
   <string name="feedback_correct">%1$s · %2$s</string>
   <string name="feedback_wrong_letters">That was %1$s. Find %2$s.</string>
   <string name="feedback_wrong_finger">That was %1$s. Find %2$s with %3$s finger %4$d.</string>
+  <string name="feedback_wrong_both">That was %1$s. Find %2$s with finger %3$d of both hands.</string>
+  <string name="feedback_left_led">Left hand led by %1$d ms. Land them together.</string>
+  <string name="feedback_right_led">Right hand led by %1$d ms. Land them together.</string>
+  <string name="feedback_together">Hands together, right on your usual pace</string>
+  <string name="feedback_together_faster">Hands together, and %1$s faster than usual</string>
+  <string name="feedback_together_slower">Hands together, but %1$s slower than usual</string>
+  <string name="feedback_together_first">Hands together · %1$s</string>
   <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
   <string name="feedback_black_key">Black keys play, but prompts only use the white keys A to G.</string>
   <string name="tier_fast">Instant</string>
@@ -27,6 +43,7 @@
 
   <string name="hand_right">Right hand</string>
   <string name="hand_left">Left hand</string>
+  <string name="hand_both">Both hands</string>
   <string name="hand_right_word">right</string>
   <string name="hand_left_word">left</string>
   <string name="hand_right_title">Right</string>
@@ -92,6 +109,9 @@
   <string name="summary_fastest">Fastest key</string>
   <string name="summary_work_on">Work on</string>
   <string name="summary_levels">Levelled up</string>
+  <string name="summary_hands">Hands apart</string>
+  <string name="summary_hands_value">%1$d ms · %2$d/%3$d together</string>
+  <string name="summary_next">Ready for</string>
   <string name="summary_key_time">%1$s · %2$s</string>
   <string name="percent">%1$d%%</string>
 
@@ -107,6 +127,10 @@
   <string name="week_faster">%1$s faster vs last week</string>
   <string name="week_slower">%1$s slower vs last week</string>
   <string name="week_level">Level with last week</string>
+  <string name="kpi_gap">Hands apart</string>
+  <string name="gap_ms">%1$d ms</string>
+  <string name="gap_note">Typical gap between your hands. %1$d of your last %2$d landed together.</string>
+  <string name="gap_note_empty">Appears once a few presses have been measured on the on-screen or a MIDI keyboard.</string>
   <string name="streak_note">A missed day is fine</string>
   <string name="today_note_done">Goal reached</string>
   <plurals name="today_note_left">
@@ -166,7 +190,7 @@
   <string name="delete_title">Delete all saved stats?</string>
   <plurals name="delete_body">
     <item quantity="one">This removes your %1$,d saved press. Save a copy first if you want to keep it.</item>
-    <item quantity="other">This removes all %1$,d saved presses from both modes. Save a copy first if you want to keep them.</item>
+    <item quantity="other">This removes all %1$,d saved presses from every mode. Save a copy first if you want to keep them.</item>
   </plurals>
   <string name="delete_confirm">Delete</string>
   <string name="cancel">Cancel</string>
@@ -179,7 +203,7 @@
   <string name="pref_round_summary">How many keys before you get a summary.</string>
   <string name="round_endless_choice">Endless</string>
   <string name="pref_goal">Daily goal</string>
-  <string name="pref_goal_summary">Correct presses to aim for each day, across both modes.</string>
+  <string name="pref_goal_summary">Correct presses to aim for each day, across all modes.</string>
   <string name="pref_hands">Hands</string>
   <string name="pref_hands_summary">Which hand Finger + key mode asks for.</string>
   <string name="hands_both">Both</string>

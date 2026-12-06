@@ -85,6 +85,45 @@ final class Progress {
     return m;
   }
 
+  /** Hands that land within this many milliseconds of each other count as together. */
+  static final int TOGETHER_MS = 60;
+  /** How many recent Hands together presses the typical gap is taken from. */
+  static final int GAP_WINDOW = 20;
+
+  /** True once every one of the seven keys has reached at least the given level in these reps. */
+  static boolean allKeysAt(List<Rep> modeReps, int level) {
+    for (String note : new String[]{"C", "D", "E", "F", "G", "A", "B"}) if (mastery(modeReps, note).level < level) return false;
+    return true;
+  }
+
+  /** Letters only is in hand once every key is at least Getting quick: time to add fingers. */
+  static boolean readyForFinger(List<Rep> all) {
+    return allKeysAt(StatsStore.forMode(all, StatsStore.LETTERS), QUICK);
+  }
+
+  /** Each hand on its own is at least Getting quick on every key: time to put the hands together. */
+  static boolean readyForBoth(List<Rep> all) {
+    return allKeysAt(StatsStore.forHand(all, true), QUICK) && allKeysAt(StatsStore.forHand(all, false), QUICK);
+  }
+
+  /** Middle value of the latest measured gaps between the hands, or -1 while there are fewer than three. */
+  static int typicalGap(List<Rep> bothReps, int window) {
+    List<Integer> gaps = new ArrayList<>();
+    for (int i = bothReps.size() - 1; i >= 0 && gaps.size() < window; i--) {
+      Rep r = bothReps.get(i);
+      if (r.correct && r.gapMs >= 0) gaps.add(r.gapMs);
+    }
+    return median(gaps);
+  }
+
+  static int median(List<Integer> values) {
+    if (values.size() < MIN_SAMPLES) return -1;
+    List<Integer> sorted = new ArrayList<>(values);
+    java.util.Collections.sort(sorted);
+    int n = sorted.size();
+    return n % 2 == 1 ? sorted.get(n / 2) : (sorted.get(n / 2 - 1) + sorted.get(n / 2)) / 2;
+  }
+
   /** Momentum after a press: quick correct presses build it, a wrong key costs two notches, never a full reset. */
   static int momentumAfter(int momentum, boolean correct, boolean quick) {
     if (!correct) return Math.max(0, momentum - 2);

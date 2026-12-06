@@ -41,6 +41,9 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:maxLines="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
           android:text="@string/mode_letters" />
 
       <com.google.android.material.button.MaterialButton
@@ -49,7 +52,21 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:maxLines="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
           android:text="@string/mode_finger" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/statsBoth"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:maxLines="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/mode_both" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <LinearLayout
@@ -72,6 +89,17 @@
       <include android:id="@+id/kpiWeek" layout="@layout/tile_stat" />
       <Space android:layout_width="@dimen/space_sm" android:layout_height="match_parent" />
       <include android:id="@+id/kpiAccuracy" layout="@layout/tile_stat" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/handsCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_sm"
+        android:baselineAligned="false"
+        android:visibility="gone">
+
+      <include android:id="@+id/kpiGap" layout="@layout/tile_stat" />
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView

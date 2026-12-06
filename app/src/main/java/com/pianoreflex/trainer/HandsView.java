@@ -17,7 +17,7 @@ public class HandsView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
   private final int palm, idle, idleText, right, left, onActive;
-  private boolean curRight = true;
+  private boolean curRight = true, both = false;
   private int curFinger = 2;
 
   public HandsView(Context c) { this(c, null); }
@@ -36,7 +36,11 @@ public class HandsView extends View {
     p.setTextAlign(Paint.Align.CENTER);
   }
 
-  public void setActive(boolean rightHand, int finger) { curRight = rightHand; curFinger = finger; invalidate(); }
+  /** @param bothHands highlights the finger on both hands, for Hands together prompts. */
+  public void setActive(boolean rightHand, boolean bothHands, int finger) {
+    curRight = rightHand; both = bothHands; curFinger = finger;
+    invalidate();
+  }
 
   @Override protected void onDraw(Canvas c) {
     float w = getWidth(), h = getHeight();
@@ -47,7 +51,7 @@ public class HandsView extends View {
 
   private void drawHand(Canvas c, float cx, float h, boolean isRight) {
     float s = h / 96f;
-    boolean activeHand = isRight == curRight;
+    boolean activeHand = both || isRight == curRight;
     int accent = isRight ? right : left;
     float palmTop = h - 34 * s;
     p.setColor(palm);

@@ -133,4 +133,62 @@ public class ProgressTest {
     assertEquals(2000, Progress.averageBetween(reps, NOON - 14 * DAY, NOON - 7 * DAY));
     assertEquals(0, Progress.averageBetween(reps, NOON, NOON + DAY));
   }
+
+  private static final String[] KEYS = {"C", "D", "E", "F", "G", "A", "B"};
+
+  /** Three correct presses on every key, as one hand in Finger + key or as Letters only (finger 0). */
+  private static void addAllKeys(List<Rep> reps, boolean right, int finger, int ms) {
+    for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, right, finger, k, ms, true));
+  }
+
+  @Test public void fingerModeIsSuggestedOnceEveryLetterIsQuick() {
+    List<Rep> reps = new ArrayList<>();
+    assertFalse(Progress.readyForFinger(reps));
+    addAllKeys(reps, true, 0, 2600);
+    assertFalse("still Learning", Progress.readyForFinger(reps));
+    addAllKeys(reps, true, 0, 1000);
+    addAllKeys(reps, true, 0, 1000);
+    addAllKeys(reps, true, 0, 1000);
+    assertTrue(Progress.readyForFinger(reps));
+  }
+
+  @Test public void bothHandsNeedsEachHandQuickOnItsOwn() {
+    List<Rep> reps = new ArrayList<>();
+    addAllKeys(reps, true, 2, 1500);
+    assertFalse("left hand not practised yet", Progress.readyForBoth(reps));
+    addAllKeys(reps, false, 2, 2800);
+    assertFalse("left hand still Learning", Progress.readyForBoth(reps));
+    for (int i = 0; i < 4; i++) addAllKeys(reps, false, 4, 1500);
+    assertTrue(Progress.readyForBoth(reps));
+    // Letters only practice says nothing about the hands.
+    List<Rep> letters = new ArrayList<>();
+    addAllKeys(letters, true, 0, 600);
+    assertFalse(Progress.readyForBoth(letters));
+  }
+
+  @Test public void oneSlowKeyHoldsBackTheNextStep() {
+    List<Rep> reps = new ArrayList<>();
+    addAllKeys(reps, true, 0, 900);
+    for (int i = 0; i < 10; i++) reps.add(new Rep(NOON + 500000L + i * 1000L, true, 0, "B", 3000, true));
+    assertFalse(Progress.readyForFinger(reps));
+  }
+
+  @Test public void typicalGapIsTheMedianOfRecentMeasuredPresses() {
+    List<Rep> reps = new ArrayList<>();
+    assertEquals(-1, Progress.typicalGap(reps, 20));
+    int[] gaps = {400, 30, 50, -1, 40, 900};
+    for (int i = 0; i < gaps.length; i++) reps.add(new Rep(NOON + i * 1000L, true, 2, "C", 1200, true, true, gaps[i]));
+    // A wrong key never has a gap worth counting.
+    reps.add(new Rep(NOON + 9000L, true, 2, "C", 1200, false, true, 5));
+    assertEquals(50, Progress.typicalGap(reps, 20));
+    assertEquals("latest four are 900, 40, 50 and 30", 45, Progress.typicalGap(reps, 4));
+  }
+
+  @Test public void medianNeedsThreeValues() {
+    List<Integer> v = new ArrayList<>();
+    v.add(10); v.add(90);
+    assertEquals(-1, Progress.median(v));
+    v.add(20); v.add(40);
+    assertEquals(30, Progress.median(v));
+  }
 }

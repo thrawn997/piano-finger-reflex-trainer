@@ -75,13 +75,63 @@ public class StatsStoreTest {
 
   @Test public void modesAndDaysAreSeparated() {
     List<Rep> history = sample();
-    assertEquals(2, StatsStore.forMode(history, true).size());
-    assertEquals(2, StatsStore.forMode(history, false).size());
+    assertEquals(2, StatsStore.forMode(history, StatsStore.LETTERS).size());
+    assertEquals(2, StatsStore.forMode(history, StatsStore.FINGER).size());
     List<StatsStore.Day> days = StatsStore.days(history);
     assertEquals(2, days.size());
     assertEquals(2, days.get(0).reps);
     assertEquals(50, days.get(0).accuracy());
     assertEquals(900, days.get(0).avgMs());
     assertEquals(1400, days.get(1).avgMs());
+  }
+
+  @Test public void handsTogetherRepsKeepTheirModeAndGap() throws Exception {
+    File f = new File(tmp.getRoot(), "history.csv");
+    assertTrue(StatsStore.append(f, new Rep(T0, true, 3, "C", 1400, true, true, 45)));
+    assertTrue(StatsStore.append(f, new Rep(T0 + 1000, true, 3, "D", 1500, true, true, -1)));
+    assertTrue(StatsStore.append(f, new Rep(T0 + 2000, false, 3, "D", 900, true)));
+    List<Rep> back = StatsStore.load(f);
+    assertEquals(3, back.size());
+    assertTrue(back.get(0).both);
+    assertEquals(45, back.get(0).gapMs);
+    assertEquals(-1, back.get(1).gapMs);
+    assertEquals(StatsStore.BOTH, back.get(0).mode());
+    assertEquals(StatsStore.FINGER, back.get(2).mode());
+    assertEquals(2, StatsStore.forMode(back, StatsStore.BOTH).size());
+    assertEquals(1, StatsStore.forHand(back, false).size());
+    assertEquals(0, StatsStore.forHand(back, true).size());
+  }
+
+  @Test public void aBothHandsRepIsNotMistakenForAOneHandRepOnImport() {
+    List<Rep> history = new ArrayList<>();
+    history.add(new Rep(T0, true, 3, "C", 1400, true));
+    List<Rep> incoming = new ArrayList<>();
+    incoming.add(new Rep(T0, true, 3, "C", 1400, true, true, 30));
+    assertEquals(1, StatsStore.merge(history, incoming));
+  }
+
+  @Test public void filesFromEarlierVersionsStillLoadAndAreFlaggedForUpgrade() throws Exception {
+    File f = new File(tmp.getRoot(), "old.csv");
+    String old = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct\n"
+        + "2026-11-30 12:00:00," + T0 + ",letter,,0,C,900,1\n"
+        + "2026-11-30 12:00:01," + (T0 + 1000) + ",finger,L,4,E,1300,1\n";
+    java.nio.file.Files.write(f.toPath(), old.getBytes(StandardCharsets.UTF_8));
+    assertTrue(StatsStore.needsUpgrade(f));
+    List<Rep> back = StatsStore.load(f);
+    assertEquals(2, back.size());
+    assertFalse(back.get(1).both);
+    assertFalse(back.get(1).rightHand);
+    assertTrue(StatsStore.saveAll(f, back));
+    assertFalse(StatsStore.needsUpgrade(f));
+    assertEquals(2, StatsStore.load(f).size());
+    assertFalse(StatsStore.needsUpgrade(new File(tmp.getRoot(), "missing.csv")));
+  }
+
+  @Test public void shareTextListsHandsTogetherSeparately() {
+    List<Rep> history = sample();
+    history.add(new Rep(T0 + 2 * DAY, true, 2, "G", 1600, true, true, 80));
+    String text = StatsStore.shareText(history, 100);
+    assertTrue(text.contains("Hands Together mode - by day"));
+    assertTrue(text.contains(",both,B,2,G,1600,1,80"));
   }
 }
