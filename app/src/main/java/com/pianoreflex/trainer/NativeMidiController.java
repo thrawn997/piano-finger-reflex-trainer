@@ -32,11 +32,11 @@ public class NativeMidiController {
     final List<MidiOutputPort> ports;
     /** The Bluetooth address when this is a Bluetooth keyboard, so it is never listened to twice. */
     final String address;
-    boolean heard;
+    boolean heard, anyData;
     Opened(String n, MidiDevice d, List<MidiOutputPort> p, String a) { name = n; device = d; ports = p; address = a; }
   }
 
-  private static final int DETAIL_LINES = 8;
+  private static final int DETAIL_LINES = 14;
 
   private final MidiManager midiManager;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -50,7 +50,12 @@ public class NativeMidiController {
 
   private final MidiManager.DeviceCallback callback = new MidiManager.DeviceCallback() {
     @Override public void onDeviceAdded(MidiDeviceInfo d) { connectDevice(d); }
-    @Override public void onDeviceRemoved(MidiDeviceInfo d) { closeDevice(d.getId()); notifyDevices(); }
+    @Override public void onDeviceRemoved(MidiDeviceInfo d) {
+      Opened o = opened.get(d.getId());
+      if (o != null) detail(o.name + ": the system dropped it");
+      closeDevice(d.getId());
+      notifyDevices();
+    }
   };
 
   public NativeMidiController(Context ctx, Listener listener) {
@@ -261,6 +266,12 @@ public class NativeMidiController {
     @Override
     public void onSend(byte[] msg, int offset, int count, long timestamp) {
       int end = offset + count;
+      if (!entry.anyData && count > 0) {
+        entry.anyData = true;
+        StringBuilder hex = new StringBuilder();
+        for (int i = offset; i < Math.min(end, offset + 8); i++) hex.append(String.format(java.util.Locale.US, "%02X ", msg[i]));
+        detail(entry.name + ": first data through the system " + hex.toString().trim());
+      }
       for (int i = offset; i < end; i++) {
         int b = msg[i] & 0xFF;
         if (b >= 0xF8) continue;
