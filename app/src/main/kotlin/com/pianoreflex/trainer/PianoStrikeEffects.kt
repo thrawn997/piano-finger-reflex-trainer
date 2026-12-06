@@ -12,6 +12,7 @@ import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.scene
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,6 +70,8 @@ internal class PianoStrikeEffects(
           }
         }
         DiagLog.log("studio", "strike effects ready ahead of time, ${glyphs.size} in all")
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: RuntimeException) {
         // They are still made as they are needed.
         DiagLog.log("studio", "strike effects could not be made ahead of time: $e")
@@ -98,6 +101,8 @@ internal class PianoStrikeEffects(
     val up = placed(Vector3.Up).translation - base.translation
     val along = placed(at.transformPoint(Vector3.Right) - at.translation).translation - base.translation
     val entity = glyph.entity
+    // Out of sight while it is set up. One taken over from an older note is still showing.
+    entity.setEnabled(false)
     entity.setPose(base)
     entity.setScale(1f)
     entity.parent = scene.activitySpace
@@ -119,13 +124,17 @@ internal class PianoStrikeEffects(
       DiagLog.log("studio", if (clip != null) "strike effects play their own animation, ${clip.duration.toMillis()} ms for ${kind.asset}"
         else "strike effects are moved by hand, the models offer no animation here")
     }
-    entity.setEnabled(true)
     glyph.showing = activity.lifecycleScope.launch {
       try {
         if (clip != null) {
+          // The device takes a moment to begin the animation it was asked for. Shown before that, the
+          // model's resting pose, a complete symbol, would flash up ahead of the bloom.
+          delay(SETTLE_MS)
+          entity.setEnabled(true)
           // Every part has shrunk away by the end; hide it inside that tail, before the device can reset the pose.
-          delay((clip.duration.toMillis().takeIf { it > 0 } ?: kind.millis) - TAIL_MS)
+          delay((clip.duration.toMillis().takeIf { it > 0 } ?: kind.millis) - TAIL_MS - SETTLE_MS)
         } else {
+          entity.setEnabled(true)
           val began = SystemClock.uptimeMillis()
           val length = kind.millis - TAIL_MS
           while (true) {
@@ -139,6 +148,9 @@ internal class PianoStrikeEffects(
           }
         }
         entity.setEnabled(false)
+      } catch (e: CancellationException) {
+        // Replaced by a newer note or put away: not a failure.
+        throw e
       } catch (e: IllegalStateException) {
         DiagLog.log("studio", "strike effect unavailable: $e")
       }
@@ -165,6 +177,8 @@ internal class PianoStrikeEffects(
   internal companion object {
     /** How long before its end an effect is put away. The models are empty for this long at least. */
     const val TAIL_MS = 60L
+    /** How long a model that plays its own animation stays out of sight while the device begins it: about two frames. */
+    const val SETTLE_MS = 24L
     const val FRAME_MS = 16L
     const val PREPARE_AFTER_MS = 250L
     const val PREPARE_GAP_MS = 34L

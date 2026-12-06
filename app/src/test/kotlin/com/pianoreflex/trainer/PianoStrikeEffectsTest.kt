@@ -54,12 +54,18 @@ class PianoStrikeEffectsTest {
       }
     }
     effects.show(60, at, Strike.RIGHT)
-    val glyph = scene.shown().single()
-    val placed = glyph.getPose()
     assertEquals(1, clips.size)
     assertFalse(clips[0].isLooping)
     assertEquals(0f, clips[0].seekStartTimeSeconds, 0f)
-    scene.pass(400)
+    // The model rests as a complete symbol. It stays out of sight for a moment while the device
+    // begins the animation, so that pose never flashes up ahead of the bloom.
+    assertTrue(scene.shown().isEmpty())
+    scene.pass(PianoStrikeEffects.SETTLE_MS - 4)
+    assertTrue(scene.shown().isEmpty())
+    scene.pass(8)
+    val glyph = scene.shown().single()
+    val placed = glyph.getPose()
+    scene.pass(400 - PianoStrikeEffects.SETTLE_MS - 4)
     // Nothing is moved by hand: the animation inside the model does all of it.
     assertEquals(placed, glyph.getPose())
     assertEquals(1f, glyph.getScale(), 0f)
@@ -199,6 +205,27 @@ class PianoStrikeEffectsTest {
     scene.pass(2000)
     // The one made in a hurry counts towards the full set.
     assertEquals(Strike.values().sumOf { it.atOnce }, made)
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun anEffectTakenOverWhileStillShowingDoesNotFlashItsRestingPoseEither() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
+      GltfModelEntity.create(scene.session, model).also { entity ->
+        ReflectionHelpers.callInstanceMethod<FakeGltfEntity>(entity, "getRtGltfEntity\$scenecore").addAnimation(FakeGltfAnimationFeature("strike", 0, .64f))
+      }
+    }
+    // Wrong notes on three keys in quick succession: only two crosses exist, so the third takes over the first.
+    effects.show(60, at, Strike.WRONG)
+    scene.pass(100)
+    effects.show(62, at, Strike.WRONG)
+    scene.pass(100)
+    assertEquals(2, scene.shown().size)
+    effects.show(64, at, Strike.WRONG)
+    // The one taken over goes out of sight at once and comes back with its animation begun.
+    assertEquals(1, scene.shown().size)
+    scene.pass(PianoStrikeEffects.SETTLE_MS + 4)
+    assertEquals(2, scene.shown().size)
     scene.controller.pause().stop().destroy()
   }
 }

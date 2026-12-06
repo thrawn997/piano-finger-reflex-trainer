@@ -70,6 +70,8 @@ class RealPianoGuideTest {
     fun says(id: Int) = assertTrue(label.contentDescription.toString(), label.contentDescription.toString().contains(activity.getString(id)))
     says(R.string.guide_card_first)
     assertFalse(panel.isEnabled())
+    // While lining up a tap on the card would do nothing, so it does not offer one.
+    assertFalse(label.isClickable)
     hold(50, 0f)
     says(R.string.guide_card_not_c)
     hold(48, 0f)
@@ -126,6 +128,10 @@ class RealPianoGuideTest {
     assertEquals(labelPose, panel.getPose())
     assertEquals(2, visibleMarkers())
     assertEquals(activity.getString(R.string.guide_hide), activity.findViewById<Button>(R.id.studioGuide).text.toString())
+    // The studio rewrites its own status line now and then. While the guide is in use, its instruction goes back on top.
+    status.text = activity.getString(R.string.studio_status_real)
+    guide.show(true)
+    expect(R.string.guide_ready)
 
     label.performClick()
     clock.idle()
@@ -232,6 +238,11 @@ class RealPianoGuideTest {
     press(72)
     assertTrue(label.contentDescription.toString().contains(activity.getString(R.string.guide_octave_lower)))
     assertEquals(GuideCue.Note(0, 4, -1), activity.studioGuideCue())
+    // The top C leaves no room for a run upwards. Out of sight, the guide has no say in where a run may start.
+    assertTrue(guide.runNeedsRoom(42, 1))
+    guide.show(false)
+    assertFalse(guide.runNeedsRoom(42, 1))
+    guide.show(true)
     press(60)
     checkPrompt("D")
     assertEquals(GuideCue.Single(36), activity.studioGuideCue())

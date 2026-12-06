@@ -263,8 +263,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
     val hands = if (cue.side == KeyboardPrompt.BOTH && cue.finger > 0) 2 else if (cue.finger > 0) 1 else 0
     val room = if (hands == 0) 176f else if (hands == 1) 94f else 84f
+    // With advice on the lower line the hand's name moves up beside the hint ring, and must stop short of it.
+    val beside = if (hintOffered && cue.detail.isNotEmpty()) minOf(room, W - 21f - 10.5f - 7f - TEXT_X) else room
     ink.letterSpacing = .06f
-    fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, room)
+    fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, beside)
     ink.letterSpacing = 0f
     if (cue.finger > 0) {
       val number = cue.finger.toString()

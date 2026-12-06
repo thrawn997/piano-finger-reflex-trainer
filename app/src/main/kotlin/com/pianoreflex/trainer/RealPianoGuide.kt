@@ -133,6 +133,9 @@ internal class RealPianoGuide(
           updateCue()
         }
       }
+      // Having a listener makes a view clickable. It is only so while a tap would do something.
+      isClickable = false
+      isFocusable = false
     }
     val scene = session.scene
     // Out of sight until there is somewhere to put it: beside the finger, then above the measured keys.
@@ -152,7 +155,11 @@ internal class RealPianoGuide(
   }
 
   fun show(show: Boolean) {
-    if (show == visible) return
+    if (show == visible) {
+      // The studio has just written its own status line; the guide's instruction belongs there while it is in use.
+      if (show && (aligning || span != null)) say(message)
+      return
+    }
     visible = show
     button.visibility = if (show) View.VISIBLE else View.GONE
     if (!show) {
@@ -424,7 +431,8 @@ internal class RealPianoGuide(
   }
 
   fun runNeedsRoom(white: Int, direction: Int): Boolean {
-    if (span?.needsOtherOctave(white, direction) != true) return false
+    // A guide that is out of sight (the virtual piano, another tab) has no say in where a run may start.
+    if (!visible || span?.needsOtherOctave(white, direction) != true) return false
     octaveAdvice = if (direction > 0) R.string.guide_octave_lower else R.string.guide_octave_higher
     return true
   }

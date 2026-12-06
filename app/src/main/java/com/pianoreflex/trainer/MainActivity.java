@@ -747,11 +747,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (voiceOn && ttsOk && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
   }
 
-  /** A short rising chime: one note when the first key is caught, more when the guide is lined up. */
-  void studioChime(int notes) {
+  /** A short rising chime: two notes when the first key is caught (step 1), the full three when the guide is lined up (step 2). */
+  void studioChime(int step) {
     if (!soundOn) return;
     int[] rising = {84, 88, 91};
-    for (int i = 0; i <= notes && i < rising.length; i++) {
+    for (int i = 0; i <= step && i < rising.length; i++) {
       final int pitch = rising[i];
       ui.postDelayed(() -> { if (soundOn) audio.note(pitch); }, i * 90L);
     }
