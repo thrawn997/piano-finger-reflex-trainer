@@ -15,6 +15,31 @@
       android:paddingTop="@dimen/space_sm"
       android:paddingBottom="@dimen/space_md">
 
+    <LinearLayout
+        android:id="@+id/studioActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/studioSpace"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="@string/studio_enter" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/studioInstrument"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:text="@string/studio_real_piano"
+          android:visibility="gone" />
+    </LinearLayout>
+
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/modeGroup"
         android:layout_width="match_parent"

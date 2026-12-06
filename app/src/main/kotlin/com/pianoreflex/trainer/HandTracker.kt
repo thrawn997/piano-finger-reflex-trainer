@@ -137,7 +137,10 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     // Asked for as a plain Context so the suspending form is used, which does its slow work off the main thread.
     log("asking the device for a session")
     val began = SystemClock.uptimeMillis()
-    val created = Session.create(activity as Context)
+    // A non-Activity context requests a perception-only session on glasses without spatial UI.
+    // Spatial headsets share the activity session with the studio.
+    val context: Context = if (activity.packageManager.hasSystemFeature(FEATURE_SPATIAL)) activity else activity.applicationContext
+    val created = Session.create(context, lifecycleOwner = activity)
     log("session answer " + created.javaClass.simpleName + " after " + (SystemClock.uptimeMillis() - began) + " ms")
     if (created is SessionCreateSuccess) return created.session
     fail(created.javaClass.simpleName)
