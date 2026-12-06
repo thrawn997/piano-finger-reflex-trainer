@@ -7,23 +7,41 @@ import java.util.List;
 public class TrainerAudioStore {
   public static class Rep {
     public final long ts;
+    /** StatsStore.LETTERS, FINGER, BOTH or RUNS. */
+    public final int mode;
     public final boolean rightHand, correct;
-    /** True for a Hands together rep, where both hands play the key with the same finger. */
+    /** False for a Letters only rep saved before that mode named a hand. */
+    public final boolean handKnown;
+    /** True for a Both hands rep, where both hands play the key with the same finger. */
     public final boolean both;
-    /** 1-5, or 0 for a Letters Only rep where no finger was prompted. */
+    /** 1-5, or 0 for a Letters Only rep where no finger was prompted. A run starts on finger 1. */
     public final int finger;
-    /** Prompt shown to key pressed; for a Hands together rep, to the second hand landing. */
+    /** Prompt shown to key pressed: to the second hand landing in Both hands, to the first note of a run in Runs. */
     public final int ms;
-    /** Hands together only: time between the two hands landing, or -1 when it wasn't measured. */
+    /** Both hands only: time between the two hands landing, or -1 when it wasn't measured. */
     public final int gapMs;
+    /** Runs only: first note to last note, and how evenly spaced the notes were (0-100); -1 when not measured. */
+    public final int runMs, evenness;
     public final String note;
-    public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) { this(ts, rh, f, n, ms, ok, false, -1); }
-    public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok, boolean both, int gapMs) {
-      this.ts = ts; rightHand = rh; finger = f; note = n; this.ms = ms; correct = ok;
-      this.both = both && f > 0; this.gapMs = this.both ? gapMs : -1;
+
+    public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
+      this(ts, StatsStore.FINGER, rh, f, n, ms, ok, -1, -1, -1, f != 0);
     }
-    /** StatsStore.LETTERS, FINGER or BOTH. */
-    public int mode() { return finger == 0 ? StatsStore.LETTERS : both ? StatsStore.BOTH : StatsStore.FINGER; }
+    public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok, boolean both, int gapMs) {
+      this(ts, both ? StatsStore.BOTH : StatsStore.FINGER, rh, f, n, ms, ok, gapMs, -1, -1, f != 0);
+    }
+    public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok, int gapMs, int runMs, int evenness, boolean handKnown) {
+      // No finger means Letters only, whatever the row claims.
+      this.mode = f == 0 ? StatsStore.LETTERS : mode == StatsStore.LETTERS ? StatsStore.FINGER : mode;
+      this.ts = ts; rightHand = rh; finger = f; note = n; this.ms = ms; correct = ok;
+      both = this.mode == StatsStore.BOTH;
+      this.handKnown = handKnown || f != 0;
+      this.gapMs = both ? gapMs : -1;
+      boolean run = this.mode == StatsStore.RUNS;
+      this.runMs = run ? runMs : -1;
+      this.evenness = run ? evenness : -1;
+    }
+    public int mode() { return mode; }
   }
 
   /** Reads the pre-1.1 history (last 150 reps, no timestamps) so it can be moved into the history file. */

@@ -106,14 +106,49 @@ final class Progress {
     return allKeysAt(StatsStore.forHand(all, true), QUICK) && allKeysAt(StatsStore.forHand(all, false), QUICK);
   }
 
+  /** Both hands is in hand once every key is at least Getting quick there: time for five-finger runs. */
+  static boolean readyForRuns(List<Rep> all) {
+    return allKeysAt(StatsStore.forMode(all, StatsStore.BOTH), QUICK);
+  }
+
   /** Middle value of the latest measured gaps between the hands, or -1 while there are fewer than three. */
-  static int typicalGap(List<Rep> bothReps, int window) {
-    List<Integer> gaps = new ArrayList<>();
-    for (int i = bothReps.size() - 1; i >= 0 && gaps.size() < window; i--) {
-      Rep r = bothReps.get(i);
-      if (r.correct && r.gapMs >= 0) gaps.add(r.gapMs);
+  static int typicalGap(List<Rep> bothReps, int window) { return typical(bothReps, window, r -> r.gapMs); }
+
+  /** Middle value of a measure over the latest correct reps that have it (the measure is -1 when missing). */
+  static int typical(List<Rep> reps, int window, java.util.function.ToIntFunction<Rep> measure) {
+    List<Integer> values = new ArrayList<>();
+    for (int i = reps.size() - 1; i >= 0 && values.size() < window; i--) {
+      Rep r = reps.get(i);
+      int v = r.correct ? measure.applyAsInt(r) : -1;
+      if (v >= 0) values.add(v);
     }
-    return median(gaps);
+    return median(values);
+  }
+
+  /** A run this even or better counts as even. */
+  static final int EVEN_GOOD = 85;
+
+  /**
+   * How evenly spaced the notes of a run were, 0 to 100: 100 minus the spread of the gaps between
+   * notes as a percentage of their average. Steady at any speed scores 100.
+   *
+   * @param times when each note landed, in milliseconds, in order
+   */
+  static int evenness(long[] times) {
+    int n = times.length - 1;
+    if (n < 2) return -1;
+    double mean = (times[n] - times[0]) / (double) n;
+    if (mean <= 0) return 0;
+    double var = 0;
+    for (int i = 0; i < n; i++) { double d = times[i + 1] - times[i] - mean; var += d * d; }
+    return (int) Math.max(0, Math.min(100, Math.round(100 - 100 * Math.sqrt(var / n) / mean)));
+  }
+
+  /** Index of the longest gap between notes: 0 is between the first and second note. */
+  static int longestGap(long[] times) {
+    int at = 0;
+    for (int i = 1; i < times.length - 1; i++) if (times[i + 1] - times[i] > times[at + 1] - times[at]) at = i;
+    return at;
   }
 
   static int median(List<Integer> values) {

@@ -5,14 +5,21 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 
 ## What it does
 
-- **Letters only** mode: shows a letter (A to G); play that key on any octave.
-- **Finger + key** mode: shows a hand, a finger number and a key.
-- **Both hands** mode: shows a finger number and a key; play that key in both hands at once, each
-  with that finger. The time runs until the second hand lands, and the app also measures how far
-  apart the two hands landed and says which one led. Needs the on-screen keys (they are
-  multi-touch) or a MIDI keyboard to measure the gap.
-- The modes are meant to be learned in that order. Once every key is at least Getting quick in one
-  mode (in Finger + key, with each hand on its own), the app points you at the next.
+- Four modes, meant to be learned in order. They follow the five levels of Bill Hilton's
+  "How To Play Piano for Beginners, Lesson 1":
+  - **Letters only** (levels 1 and 2): shows a hand and a letter (A to G); play that key on any
+    octave with that hand.
+  - **Finger + key** (level 3): shows a hand, a finger number and a key.
+  - **Both hands** (level 4): shows a finger number and a key; play that key in both hands at
+    once, each with that finger. The time runs until the second hand lands, and the app measures
+    how far apart the two hands landed and says which one led.
+  - **Runs** (level 5): shows a hand and a starting key. With the thumb on that key, play five
+    neighbouring white keys out and back (fingers 1 2 3 4 5 4 3 2 1; the right hand goes up, the
+    left goes down). The app checks every note, times the run, and scores how evenly spaced the
+    notes were. A wrong note restarts the run.
+- Once every key is at least Getting quick in one mode (in Finger + key, with each hand on its
+  own), the app points you at the next. Nothing is locked.
+- Both hands and Runs need the on-screen keys or a MIDI keyboard to measure hands and evenness.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
@@ -66,13 +73,19 @@ the workflow, for each release.
 One row per key press:
 
 ```
-time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms
-2026-12-05 09:14:02,1796462042000,letter,,0,F,840,1,
-2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,
-2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45
+time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct
+2026-12-05 09:14:02,1796462042000,letter,R,0,F,840,1,,,
+2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,
+2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45,,
+2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91
 ```
 
-`mode` is `letter`, `finger` or `both`; `reaction_ms` is the time from the prompt appearing to the
-key press (in `both`, to the second hand landing); `correct` is 1 or 0; `hands_gap_ms` is how far
-apart the two hands landed in a `both` row, and is empty otherwise. Files saved by earlier
-versions, without the last column, still import.
+- `mode` is `letter`, `finger`, `both` or `run`. `hand` is `R`, `L` or `B`; it is empty for
+  Letters only rows saved before that mode named a hand.
+- `reaction_ms` is the time from the prompt appearing to the key press: in `both`, to the second
+  hand landing; in `run`, to the first note. `correct` is 1 or 0.
+- `hands_gap_ms` is how far apart the two hands landed in a `both` row.
+- `run_ms` is first note to last note of a run, and `evenness_pct` is how evenly spaced its nine
+  notes were (100 minus the spread of the gaps between notes as a percentage of their average).
+- The last three columns are empty where they don't apply. Files saved by earlier versions,
+  without them, still import.

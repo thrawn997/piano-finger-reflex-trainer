@@ -134,4 +134,41 @@ public class StatsStoreTest {
     assertTrue(text.contains("Hands Together mode - by day"));
     assertTrue(text.contains(",both,B,2,G,1600,1,80"));
   }
+
+  @Test public void runsKeepTheirTimeAndEvenness() throws Exception {
+    File f = new File(tmp.getRoot(), "history.csv");
+    assertTrue(StatsStore.append(f, new Rep(T0, StatsStore.RUNS, false, 1, "A", 800, true, -1, 2400, 88, true)));
+    assertTrue(StatsStore.append(f, new Rep(T0 + 1000, StatsStore.RUNS, true, 1, "E", 900, false, -1, -1, -1, true)));
+    List<Rep> back = StatsStore.load(f);
+    assertEquals(2, back.size());
+    Rep r = back.get(0);
+    assertEquals(StatsStore.RUNS, r.mode());
+    assertFalse(r.rightHand);
+    assertEquals(2400, r.runMs);
+    assertEquals(88, r.evenness);
+    assertEquals(-1, r.gapMs);
+    assertEquals(-1, back.get(1).runMs);
+    assertEquals(2, StatsStore.forMode(back, StatsStore.RUNS).size());
+    assertEquals("a run is not a Finger + key rep", 0, StatsStore.forMode(back, StatsStore.FINGER).size());
+    String line = java.nio.file.Files.readAllLines(f.toPath()).get(1);
+    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88"));
+  }
+
+  @Test public void lettersRowsRecordTheHandOnlyWhenOneWasShown() throws Exception {
+    File f = new File(tmp.getRoot(), "history.csv");
+    // Saved by an earlier version: no hand. Saved now: the hand the prompt named.
+    assertTrue(StatsStore.append(f, new Rep(T0, true, 0, "C", 900, true)));
+    assertTrue(StatsStore.append(f, new Rep(T0 + 1000, StatsStore.LETTERS, false, 0, "D", 950, true, -1, -1, -1, true)));
+    List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
+    assertTrue(lines.get(1), lines.get(1).contains(",letter,,0,C,900,1"));
+    assertTrue(lines.get(2), lines.get(2).contains(",letter,L,0,D,950,1"));
+    List<Rep> back = StatsStore.load(f);
+    assertFalse(back.get(0).handKnown);
+    assertTrue(back.get(1).handKnown);
+    assertFalse(back.get(1).rightHand);
+    assertEquals(2, StatsStore.forMode(back, StatsStore.LETTERS).size());
+    // Saving again must not invent a hand for the old row.
+    assertTrue(StatsStore.saveAll(f, back));
+    assertTrue(java.nio.file.Files.readAllLines(f.toPath()).get(1).contains(",letter,,0,C,900,1"));
+  }
 }

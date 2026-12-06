@@ -12,14 +12,18 @@
   <string name="mode_letters_short">Letters</string>
   <string name="mode_finger_short">Finger</string>
   <string name="mode_both_short">Both</string>
+  <string name="mode_runs">Runs</string>
   <string name="mode_label">Practice mode</string>
 
   <string name="start">Start</string>
   <string name="stop">Stop</string>
   <string name="skip">Skip this prompt</string>
   <string name="mark_played">I played it</string>
-  <string name="hint_idle_letters">Tap Start, then play the key you see.</string>
+  <string name="hint_idle_letters">Tap Start, then play the key you see with the hand shown.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
+  <string name="hint_idle_runs">Tap Start. Thumb on the key shown, then five keys out and back.</string>
+  <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
+  <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
   <string name="hint_next_finger">Every key is getting quick. Try Finger + key next.</string>
   <string name="hint_next_both">Each hand is getting quick on its own. Try Both hands next.</string>
@@ -35,6 +39,10 @@
   <string name="feedback_together_faster">Hands together, and %1$s faster than usual</string>
   <string name="feedback_together_slower">Hands together, but %1$s slower than usual</string>
   <string name="feedback_together_first">Hands together · %1$s</string>
+  <string name="feedback_run_wrong">That was %1$s, not %2$s. Start the run again from %3$s.</string>
+  <string name="feedback_run_no_room">Not enough keys that way. Start from the other %1$s.</string>
+  <string name="feedback_run_even">Even run · %1$d%%</string>
+  <string name="feedback_run_uneven">%1$d%% even. Longest gap was between fingers %2$d and %3$d.</string>
   <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
   <string name="feedback_black_key">Black keys play, but prompts only use the white keys A to G.</string>
   <string name="tier_fast">Instant</string>
@@ -44,6 +52,8 @@
   <string name="hand_right">Right hand</string>
   <string name="hand_left">Left hand</string>
   <string name="hand_both">Both hands</string>
+  <string name="run_right">Right hand · up</string>
+  <string name="run_left">Left hand · down</string>
   <string name="hand_right_word">right</string>
   <string name="hand_left_word">left</string>
   <string name="hand_right_title">Right</string>
@@ -98,6 +108,10 @@
     <item quantity="one">average over %1$d press</item>
     <item quantity="other">average over %1$d presses</item>
   </plurals>
+  <plurals name="round_count_runs">
+    <item quantity="one">to find the first key, over %1$d run</item>
+    <item quantity="other">to find the first key, over %1$d runs</item>
+  </plurals>
   <string name="round_first">First round in this mode. Next time you\'ll see how you compare.</string>
   <string name="round_faster">%1$s faster than your last round</string>
   <string name="round_slower">%1$s slower than your last round</string>
@@ -112,13 +126,17 @@
   <string name="summary_hands">Hands apart</string>
   <string name="summary_hands_value">%1$d ms · %2$d/%3$d together</string>
   <string name="summary_next">Ready for</string>
+  <string name="summary_even">Evenness</string>
+  <string name="summary_run_time">Run time</string>
   <string name="summary_key_time">%1$s · %2$s</string>
   <string name="percent">%1$d%%</string>
 
   <string name="keyboard_on_screen">On-screen keys</string>
   <string name="keyboard_connected">%1$s connected</string>
   <string name="piano_description">Piano keyboard, two octaves</string>
-  <string name="prompt_description_letters">Play %1$s</string>
+  <string name="prompt_description_letters">%1$s, play %2$s</string>
+  <string name="prompt_description_run_up">%1$s, thumb on %2$s, five keys up and back</string>
+  <string name="prompt_description_run_down">%1$s, thumb on %2$s, five keys down and back</string>
   <string name="prompt_description_finger">%1$s, finger %2$d, play %3$s</string>
 
   <string name="progress_title">Progress</string>
@@ -131,6 +149,9 @@
   <string name="gap_ms">%1$d ms</string>
   <string name="gap_note">Typical gap between your hands. %1$d of your last %2$d landed together.</string>
   <string name="gap_note_empty">Appears once a few presses have been measured on the on-screen or a MIDI keyboard.</string>
+  <string name="kpi_even">Evenness</string>
+  <string name="even_note">How evenly spaced the notes of your last runs were. A run takes you about %1$s.</string>
+  <string name="even_note_empty">Appears once a few runs have been played on the on-screen or a MIDI keyboard.</string>
   <string name="streak_note">A missed day is fine</string>
   <string name="today_note_done">Goal reached</string>
   <plurals name="today_note_left">
@@ -205,7 +226,7 @@
   <string name="pref_goal">Daily goal</string>
   <string name="pref_goal_summary">Correct presses to aim for each day, across all modes.</string>
   <string name="pref_hands">Hands</string>
-  <string name="pref_hands_summary">Which hand Finger + key mode asks for.</string>
+  <string name="pref_hands_summary">Which hand the one-hand modes ask for.</string>
   <string name="hands_both">Both</string>
   <string name="pref_weak">Focus on slow keys</string>
   <string name="pref_weak_summary">Asks more often for the keys you find slowest.</string>

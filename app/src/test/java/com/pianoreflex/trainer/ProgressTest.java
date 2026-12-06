@@ -191,4 +191,41 @@ public class ProgressTest {
     v.add(20); v.add(40);
     assertEquals(30, Progress.median(v));
   }
+
+  @Test public void aSteadyRunIsFullyEvenAtAnySpeed() {
+    assertEquals(100, Progress.evenness(new long[]{0, 300, 600, 900, 1200, 1500, 1800, 2100, 2400}));
+    assertEquals(100, Progress.evenness(new long[]{5000, 5080, 5160, 5240, 5320}));
+  }
+
+  @Test public void aHesitationLowersEvennessAndIsLocated() {
+    // Steady 250 ms steps with a 750 ms pause before the fifth note (finger 4 to 5).
+    long[] t = {0, 250, 500, 750, 1500, 1750, 2000, 2250, 2500};
+    int even = Progress.evenness(t);
+    assertTrue("was " + even, even > 30 && even < Progress.EVEN_GOOD);
+    assertEquals(3, Progress.longestGap(t));
+    // Small wobbles still count as even.
+    assertTrue(Progress.evenness(new long[]{0, 240, 500, 745, 1010, 1250, 1490, 1760, 2000}) >= Progress.EVEN_GOOD);
+  }
+
+  @Test public void evennessNeverLeavesItsRange() {
+    assertEquals(0, Progress.evenness(new long[]{0, 10, 20, 30, 5000}));
+    assertEquals(0, Progress.evenness(new long[]{7, 7, 7}));
+    assertEquals(-1, Progress.evenness(new long[]{0, 100}));
+  }
+
+  @Test public void runsAreSuggestedOnceBothHandsIsQuickOnEveryKey() {
+    List<Rep> reps = new ArrayList<>();
+    for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, k, 1500, true));
+    assertFalse("one-hand practice does not count", Progress.readyForRuns(reps));
+    for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, k, 1500, true, true, 40));
+    assertTrue(Progress.readyForRuns(reps));
+  }
+
+  @Test public void typicalRunMeasuresIgnoreRunsThatWereNotTimed() {
+    List<Rep> reps = new ArrayList<>();
+    int[] even = {90, -1, 70, 80};
+    for (int i = 0; i < even.length; i++) reps.add(new Rep(NOON + i * 1000L, StatsStore.RUNS, true, 1, "C", 900, true, -1, even[i] < 0 ? -1 : 2000 + i * 100, even[i], true));
+    assertEquals(80, Progress.typical(reps, 20, r -> r.evenness));
+    assertEquals(2200, Progress.typical(reps, 20, r -> r.runMs));
+  }
 }

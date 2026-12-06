@@ -23,10 +23,11 @@ import java.util.Set;
 
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
-  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms";
-  /** The three practice modes, in the order they are meant to be learned. */
-  public static final int LETTERS = 0, FINGER = 1, BOTH = 2;
-  private static final String[] MODE_WORD = {"letter", "finger", "both"};
+  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct";
+  /** The practice modes, in the order they are meant to be learned. */
+  public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3;
+  public static final int MODES = 4;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run"};
 
   public static class Day {
     public final String date;
@@ -42,8 +43,17 @@ public class StatsStore {
 
   static String toLine(Rep r, SimpleDateFormat fmt) {
     return fmt.format(new Date(r.ts)) + "," + r.ts + "," + MODE_WORD[r.mode()] + ","
-        + (r.finger == 0 ? "" : r.both ? "B" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
-        + (r.correct ? 1 : 0) + "," + (r.gapMs >= 0 ? String.valueOf(r.gapMs) : "");
+        + (!r.handKnown ? "" : r.both ? "B" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
+        + (r.correct ? 1 : 0) + "," + optional(r.gapMs) + "," + optional(r.runMs) + "," + optional(r.evenness);
+  }
+
+  private static String optional(int v) { return v >= 0 ? String.valueOf(v) : ""; }
+
+  /** An optional trailing column: -1 if the row is too short (an older file), the cell is empty, or it isn't a number. */
+  private static int column(String[] p, int i, int max) {
+    if (p.length <= i || p[i].trim().isEmpty()) return -1;
+    try { return Math.max(-1, Math.min(max, Integer.parseInt(p[i].trim()))); }
+    catch (NumberFormatException e) { return -1; }
   }
 
   static Rep parseLine(String line) {
@@ -55,11 +65,10 @@ public class StatsStore {
       String note = p[5].trim().toUpperCase(Locale.US);
       if (ts <= 0 || finger < 0 || finger > 5 || ms < 0 || ms > 3600000) return null;
       if (note.length() != 1 || note.charAt(0) < 'A' || note.charAt(0) > 'G') return null;
-      boolean both = "both".equalsIgnoreCase(p[2].trim()) || "B".equalsIgnoreCase(p[3].trim());
-      int gap = -1;
-      // Files saved before Hands together existed have no ninth column.
-      if (both && p.length > 8 && !p[8].trim().isEmpty()) gap = Math.max(-1, Math.min(60000, Integer.parseInt(p[8].trim())));
-      return new Rep(ts, !"L".equalsIgnoreCase(p[3].trim()), finger, note, ms, "1".equals(p[7].trim()), both, gap);
+      String word = p[2].trim(), hand = p[3].trim();
+      int mode = "run".equalsIgnoreCase(word) ? RUNS : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH : FINGER;
+      return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
+          column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty());
     } catch (NumberFormatException e) {
       return null;
     }
@@ -119,7 +128,7 @@ public class StatsStore {
     }
   }
 
-  private static String key(Rep r) { return r.ts + "|" + r.finger + "|" + r.note + "|" + r.ms + "|" + r.correct + (r.both ? "|B" : ""); }
+  private static String key(Rep r) { return r.ts + "|" + r.finger + "|" + r.note + "|" + r.ms + "|" + r.correct + "|" + r.mode; }
 
   /** Adds reps not already present (so re-importing a backup is harmless); returns how many were new. */
   public static int merge(List<Rep> into, List<Rep> incoming) {
@@ -131,7 +140,7 @@ public class StatsStore {
     return added;
   }
 
-  /** Reps of one mode (LETTERS, FINGER or BOTH). */
+  /** Reps of one mode (LETTERS, FINGER, BOTH or RUNS). */
   public static List<Rep> forMode(List<Rep> all, int mode) {
     List<Rep> out = new ArrayList<>();
     for (Rep r : all) if (r.mode() == mode) out.add(r);
@@ -165,8 +174,10 @@ public class StatsStore {
     sb.append("Reaction time = prompt shown to correct key pressed. Lower is better.\n");
     sb.append("In Hands Together mode both hands play the key with the same finger: the time runs until the second hand lands, ");
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode"};
-    for (int m = LETTERS; m <= BOTH; m++) {
+    sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
+    sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode"};
+    for (int m = LETTERS; m < MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;
       sb.append('\n').append(title[m]).append(" - by day\n");

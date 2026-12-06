@@ -67,6 +67,17 @@
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_both" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/statsRuns"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:maxLines="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/mode_runs" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <LinearLayout
