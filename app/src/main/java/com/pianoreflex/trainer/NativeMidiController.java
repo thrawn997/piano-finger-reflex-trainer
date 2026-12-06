@@ -22,20 +22,31 @@ public class NativeMidiController {
   public interface Listener {
     void onDevicesChanged(List<String> names);
     void onNoteOn(int midiNote, int velocity, String deviceName);
+    /** A short running account of what the connections are doing, newest line last. */
+    void onDetails(String lines);
   }
 
   private static class Opened {
     final String name;
     final MidiDevice device;
     final List<MidiOutputPort> ports;
-    Opened(String n, MidiDevice d, List<MidiOutputPort> p) { name = n; device = d; ports = p; }
+    /** The Bluetooth address when this is a Bluetooth keyboard, so it is never listened to twice. */
+    final String address;
+    boolean heard;
+    Opened(String n, MidiDevice d, List<MidiOutputPort> p, String a) { name = n; device = d; ports = p; address = a; }
   }
+
+  private static final int DETAIL_LINES = 8;
 
   private final MidiManager midiManager;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final Listener listener;
   private final Map<Integer, Opened> opened = new ConcurrentHashMap<>();
-  private boolean closed = false;
+  /** Bluetooth keyboards the app is connected to itself, by address. */
+  private final Map<String, BleMidiLink> links = new ConcurrentHashMap<>();
+  private final List<String> details = new ArrayList<>();
+  private final Context context;
+  private boolean closed = false, heardDirect = false;
 
   private final MidiManager.DeviceCallback callback = new MidiManager.DeviceCallback() {
     @Override public void onDeviceAdded(MidiDeviceInfo d) { connectDevice(d); }
@@ -43,14 +54,25 @@ public class NativeMidiController {
   };
 
   public NativeMidiController(Context ctx, Listener listener) {
-    this.midiManager = ctx.getApplicationContext().getSystemService(MidiManager.class);
+    this.context = ctx.getApplicationContext();
+    this.midiManager = context.getSystemService(MidiManager.class);
     this.listener = listener;
+  }
+
+  /** Adds a line to the account shown in Settings. Safe from any thread. */
+  private void detail(String line) {
+    mainHandler.post(() -> {
+      String stamped = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + "  " + line;
+      details.add(stamped);
+      while (details.size() > DETAIL_LINES) details.remove(0);
+      if (!closed) listener.onDetails(String.join("\n", details));
+    });
   }
 
   @SuppressWarnings("deprecation")
   public void start() {
-    if (midiManager == null) return;
     closed = false;
+    if (midiManager == null) { detail("This device has no system MIDI service. Bluetooth keyboards still work; USB ones can't."); return; }
     if (Build.VERSION.SDK_INT >= 33) {
       midiManager.registerDeviceCallback(MidiManager.TRANSPORT_MIDI_BYTE_STREAM, mainHandler::post, callback);
     } else {
@@ -68,6 +90,7 @@ public class NativeMidiController {
     for (MidiDeviceInfo info : infos) {
       if (info.getOutputPortCount() > 0 && !opened.containsKey(info.getId())) connectDevice(info);
     }
+    detail("System lists " + infos.length + (infos.length == 1 ? " MIDI device" : " MIDI devices"));
     notifyDevices();
   }
 
@@ -81,16 +104,74 @@ public class NativeMidiController {
   }
 
   /**
-   * Connects to a Bluetooth MIDI keyboard directly, so no helper app is needed. The caller must hold the
-   * Bluetooth permission. {@code done} hears whether it worked; a keyboard that is switched off may never answer.
+   * Connects to a Bluetooth MIDI keyboard, so no helper app is needed. The app first talks to the
+   * keyboard itself; if that fails it asks the system's Bluetooth MIDI service instead. The caller must
+   * hold the Bluetooth permission. {@code done} hears whether either way worked.
    */
-  public void openBluetooth(BluetoothDevice bluetooth, Consumer<Boolean> done) {
-    if (midiManager == null) { done.accept(false); return; }
+  public void openBluetooth(BluetoothDevice bluetooth, String name, Consumer<Boolean> done) {
+    String address = bluetooth.getAddress();
+    BleMidiLink old = links.get(address);
+    if (old != null && old.ready()) { done.accept(true); return; }
+    // Only one keyboard is waited for at a time: picking another drops any that never answered.
+    for (BleMidiLink l : new ArrayList<>(links.values())) if (!l.ready()) { l.close(); links.remove(l.device.getAddress(), l); }
+    detail(name + ": connecting");
+    link(bluetooth, name, false, done);
+  }
+
+  private void link(BluetoothDevice bluetooth, String name, boolean whenInRange, Consumer<Boolean> done) {
+    String address = bluetooth.getAddress();
+    BleMidiLink link = new BleMidiLink(context, bluetooth, name, new BleMidiLink.Events() {
+      @Override public void onReady(BleMidiLink l) {
+        detail(name + ": connected, waiting for notes");
+        notifyDevices();
+        if (done != null) done.accept(true);
+      }
+      @Override public void onFailed(BleMidiLink l, String why, boolean reached) {
+        links.remove(address, l);
+        if (reached) {
+          detail(name + ": " + why + ". Asking the system instead");
+          openThroughSystem(bluetooth, name, done);
+        } else {
+          // Off, out of range, or held by another phone or tablet. Keep an ear out for it.
+          detail(name + ": " + why + ". Waiting for it to appear");
+          if (done != null) done.accept(false);
+          if (!closed) link(bluetooth, name, true, null);
+        }
+      }
+      @Override public void onLost(BleMidiLink l) {
+        links.remove(address, l);
+        detail(name + ": connection lost. It will come back when the keyboard does");
+        notifyDevices();
+        if (!closed) link(bluetooth, name, true, null);
+      }
+      @Override public void onNoteOn(BleMidiLink l, int note, int velocity) {
+        if (!heardDirect) { heardDirect = true; detail(name + ": notes are arriving"); }
+        if (!closed) listener.onNoteOn(note, velocity, name);
+      }
+      @Override public void onDetail(String line) { detail(line); }
+    });
+    links.put(address, link);
+    link.connect(whenInRange);
+  }
+
+  /** The system's own Bluetooth MIDI service: the fallback, since not every device has a working one. */
+  private void openThroughSystem(BluetoothDevice bluetooth, String name, Consumer<Boolean> done) {
+    Consumer<Boolean> report = ok -> {
+      detail(name + (ok ? ": the system opened it" : ": the system could not open it either"));
+      if (done != null) done.accept(ok);
+    };
+    if (midiManager == null) { report.accept(false); return; }
     try {
-      midiManager.openBluetoothDevice(bluetooth, device -> done.accept(adopt(device)), mainHandler);
+      midiManager.openBluetoothDevice(bluetooth, device -> report.accept(adopt(device)), mainHandler);
     } catch (RuntimeException e) {
-      done.accept(false);
+      report.accept(false);
     }
+  }
+
+  /** True while the app holds its own working connection to the Bluetooth keyboard at this address. */
+  private boolean linked(String address) {
+    BleMidiLink link = address == null ? null : links.get(address);
+    return link != null && link.ready();
   }
 
   /** Starts listening to an opened device. Returns false if there was nothing to listen to. */
@@ -103,18 +184,31 @@ public class NativeMidiController {
       return !closed;
     }
     List<MidiOutputPort> ports = new ArrayList<>();
-    Opened entry = new Opened(label(info), device, ports);
+    Opened entry = new Opened(label(info), device, ports, address(info));
     for (int i = 0; i < info.getOutputPortCount(); i++) {
       MidiOutputPort port = device.openOutputPort(i);
       if (port != null) { port.connect(new StreamParser(entry)); ports.add(port); }
     }
     if (ports.isEmpty()) {
       try { device.close(); } catch (Exception ignored) {}
+      detail(entry.name + ": opened, but it has nothing to listen to");
       return false;
     }
     opened.put(info.getId(), entry);
+    detail(entry.name + ": listening through the system");
     notifyDevices();
     return true;
+  }
+
+  /** The Bluetooth address of a system MIDI device, or null for USB and anything unreadable. */
+  private static String address(MidiDeviceInfo info) {
+    if (info.getType() != MidiDeviceInfo.TYPE_BLUETOOTH || info.getProperties() == null) return null;
+    try {
+      BluetoothDevice b = info.getProperties().getParcelable(MidiDeviceInfo.PROPERTY_BLUETOOTH_DEVICE);
+      return b == null ? null : b.getAddress();
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   private static String label(MidiDeviceInfo info) {
@@ -143,7 +237,9 @@ public class NativeMidiController {
   /** A device counts as connected from the moment it is opened until the system reports it gone. */
   private void notifyDevices() {
     List<String> names = new ArrayList<>();
-    for (Opened o : opened.values()) names.add(o.name);
+    // A keyboard reached both ways is one keyboard: the app's own connection is the one that counts.
+    for (Opened o : opened.values()) if (!linked(o.address)) names.add(o.name);
+    for (BleMidiLink l : links.values()) if (l.ready()) names.add(l.name + " (Bluetooth)");
     Collections.sort(names);
     mainHandler.post(() -> { if (!closed) listener.onDevicesChanged(names); });
   }
@@ -152,6 +248,8 @@ public class NativeMidiController {
     closed = true;
     if (midiManager != null) { try { midiManager.unregisterDeviceCallback(callback); } catch (Exception ignored) {} }
     for (Integer id : new ArrayList<>(opened.keySet())) closeDevice(id);
+    for (BleMidiLink l : new ArrayList<>(links.values())) l.close();
+    links.clear();
   }
 
   private class StreamParser extends MidiReceiver {
@@ -181,7 +279,11 @@ public class NativeMidiController {
             idx = 0;
             if ((status & 0xF0) == 0x90 && b > 0) {
               final int note = d1, vel = b;
-              mainHandler.post(() -> listener.onNoteOn(note, vel, entry.name));
+              mainHandler.post(() -> {
+                if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }
+                // The same press also arrives over the app's own connection; count it once.
+                if (!linked(entry.address)) listener.onNoteOn(note, vel, entry.name);
+              });
             }
           }
         }

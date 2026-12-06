@@ -44,4 +44,15 @@
         android:layout_height="wrap_content"
         android:text="@string/midi_rescan" />
   </LinearLayout>
+
+  <TextView
+      android:id="@+id/tvMidiLog"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="@dimen/space_sm"
+      android:fontFeatureSettings="tnum"
+      android:textAppearance="?attr/textAppearanceBodySmall"
+      android:textColor="?attr/colorOnSurfaceVariant"
+      android:textIsSelectable="true"
+      android:visibility="gone" />
 </LinearLayout>

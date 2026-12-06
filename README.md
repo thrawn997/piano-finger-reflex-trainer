@@ -25,8 +25,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - Both hands and Runs need the on-screen keys or a MIDI keyboard to measure hands and evenness.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys. A Bluetooth keyboard is
   connected from Settings (Connect Bluetooth): the app asks for the Nearby devices permission,
-  lists the MIDI keyboards it finds, and reconnects to the last one on later launches. No helper
-  app is needed, though a keyboard connected through one is picked up as well.
+  lists the MIDI keyboards it finds, and reconnects to the last one on later launches or when the
+  keyboard is switched back on. The app talks to the keyboard itself, so it needs neither a helper
+  app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
+  though a keyboard connected through either is picked up as well. Connection details under the
+  buttons say what each attempt did.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
   keys play too (prompts only ever use the white keys).

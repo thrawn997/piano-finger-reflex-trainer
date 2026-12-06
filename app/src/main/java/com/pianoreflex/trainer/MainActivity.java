@@ -155,7 +155,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private int tight;
   private Insets bars = Insets.NONE;
   private MaterialButtonToggleGroup modeGroup, statsModeGroup;
-  private TextView tvHand, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi;
+  private TextView tvHand, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog;
   private View fingerCol, promptArrow;
   private PromptBadgeView badge;
   private HandsView handsView;
@@ -259,6 +259,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
         tvKeyboard.setText(none ? getString(R.string.keyboard_on_screen) : getString(R.string.keyboard_connected, joined));
         tvKeyboard.setTextColor(none ? colorOnSurfaceVariant : colorPrimary);
+      }
+      @Override public void onDetails(String lines) {
+        tvMidiLog.setText(getString(R.string.midi_details, lines));
+        tvMidiLog.setVisibility(View.VISIBLE);
       }
       @Override public void onNoteOn(int note, int vel, String dev) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
@@ -1391,14 +1395,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     BluetoothMidi.pick(this, (device, name) -> {
       prefs.edit().putString("bluetoothKeyboard", device.getAddress()).apply();
       snack(getString(R.string.bt_connecting, name));
-      midi.openBluetooth(device, ok -> snack(getString(ok ? R.string.bt_connected : R.string.bt_failed, name)));
+      midi.openBluetooth(device, plainName(device, name), ok -> snack(getString(ok ? R.string.bt_connected : R.string.bt_failed, name)));
     });
   }
 
   /** Quietly tries the Bluetooth keyboard used last time, so it only has to be chosen once. */
   private void reconnectBluetooth() {
     android.bluetooth.BluetoothDevice last = BluetoothMidi.remembered(this, prefs.getString("bluetoothKeyboard", null));
-    if (last != null && midi != null) midi.openBluetooth(last, ok -> {});
+    if (last != null && midi != null) midi.openBluetooth(last, plainName(last, null), ok -> {});
+  }
+
+  /** The keyboard's own name, without anything the picker added to it. */
+  @android.annotation.SuppressLint("MissingPermission")
+  private String plainName(android.bluetooth.BluetoothDevice device, String shown) {
+    String name = null;
+    try { name = device.getName(); } catch (SecurityException ignored) {}
+    return name != null && !name.isEmpty() ? name : shown != null ? shown : getString(R.string.bt_keyboard);
   }
 
   private void snack(String msg) { Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show(); }
@@ -1538,6 +1550,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     View midiRow = inf.inflate(R.layout.row_midi, keyboard, false);
     keyboard.addView(midiRow);
     tvMidi = midiRow.findViewById(R.id.tvMidi);
+    tvMidiLog = midiRow.findViewById(R.id.tvMidiLog);
     midiRow.findViewById(R.id.btnRescan).setOnClickListener(v -> {
       if (midi == null) return;
       midi.rescan();

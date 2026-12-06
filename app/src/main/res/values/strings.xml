@@ -264,13 +264,15 @@
   <string name="bt_hint">Switch the keyboard on and put it in Bluetooth mode. Tap it when it appears.</string>
   <string name="bt_none_found">None found. Check the keyboard is on and in Bluetooth mode, and not connected to another phone or tablet.</string>
   <string name="bt_scan_failed">Couldn\'t search for keyboards. Check that Bluetooth is on and try again.</string>
-  <string name="bt_already_connected">%1$s (already connected to this phone)</string>
+  <string name="bt_already_connected">%1$s (already connected to this device)</string>
+  <string name="bt_keyboard">Bluetooth keyboard</string>
   <string name="bt_off">Turn on Bluetooth, then try again.</string>
   <string name="bt_denied">Allow Nearby devices for this app in the phone\'s Settings to connect a Bluetooth keyboard.</string>
   <string name="bt_denied_location">Allow Location for this app in the phone\'s Settings so it can search for a Bluetooth keyboard.</string>
   <string name="bt_connecting">Connecting to %1$s…</string>
   <string name="bt_connected">%1$s connected.</string>
-  <string name="bt_failed">Couldn\'t connect to %1$s. Check it is on and in Bluetooth mode.</string>
+  <string name="bt_failed">Couldn\'t connect to %1$s. Check it is on, in Bluetooth mode, and not connected to another phone or tablet. Settings shows the details.</string>
+  <string name="midi_details">Connection details\n%1$s</string>
   <string name="midi_rescan">Rescan</string>
   <string name="version_line">Version %1$s</string>
 </resources>
