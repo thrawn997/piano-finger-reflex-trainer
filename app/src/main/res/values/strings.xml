@@ -318,5 +318,18 @@
   <string name="studio_leave">Back to Home Space</string>
   <string name="studio_real_piano">Use my piano</string>
   <string name="studio_virtual_piano">Use virtual piano</string>
-  <string name="studio_unavailable">The spatial studio couldn’t open. You can keep practicing here.</string>
+  <string name="studio_unavailable">The spatial studio couldn’t open (%1$s). You can keep practicing here, and the log in Settings has the details.</string>
+  <string name="studio_reach">Keys to my hands</string>
+  <string name="studio_reach_back">Keys back to the prompt</string>
+  <string name="studio_status_opening">Asking the device for a 3D space…</string>
+  <string name="studio_status_loading">Building the piano…</string>
+  <string name="studio_status_ready">Point at a key and pinch to play it. Or choose Keys to my hands and tap them with your fingertips.</string>
+  <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it.</string>
+  <string name="studio_no_space">This device didn’t open a 3D space for the app, so the studio can’t start. The log in Settings shows what it answered.</string>
+  <string name="studio_hands_starting">Starting hand tracking…</string>
+  <string name="studio_show_hands">Hold your hands out in front of you, palms down, where the glasses can see them.</string>
+  <string name="studio_hold">Keep your hands where you want the keys, in the air or resting on a table. Placing in %1$d…</string>
+  <string name="studio_no_hands">Couldn’t see your hands. Hold them out in front of you, palms down, and try again.</string>
+  <string name="studio_placed">The keys are at your hands. Lift your fingers clear, then tap down to play. Black keys sit higher.</string>
+  <string name="studio_reach_failed">Couldn’t move the keys (%1$s). Pointing and pinching still works.</string>
 </resources>

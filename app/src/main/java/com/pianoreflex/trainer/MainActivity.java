@@ -233,6 +233,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     hands = new HandTracker(this, msg -> {
       if (tvHands != null) tvHands.setText(msg);
       showHandsButton();
+      if (studio != null) studio.onHandsStatus(msg, hands.getRunning());
     });
     if (Ui.hasGoogleSans()) getTheme().applyStyle(R.style.ThemeOverlay_App_GoogleSans, true);
     setContentView(R.layout.activity_main);
@@ -273,6 +274,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       studio = new SpatialStudio(this);
       studio.setLabelsVisible(showLabels);
       studio.connect();
+      hands.setHandListener(studio::onHand);
     }
     setUpProgress();
     setUpSettings();
@@ -300,6 +302,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       @Override public void onNoteOn(int note, int vel, String dev) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
+        if (studio != null) studio.mirror(note);
         if (hands.getRunning() && running && !awaiting) {
           // What was being asked for when this key went down, so the hand positions can be judged against it.
           int finger = lettersOnly ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
@@ -671,6 +674,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     });
   }
 
+  /** Lights a key on the screen keyboard and, in the studio, on the one in the room. */
+  private void flashKeys(String note, int keyIndex, int keyId, boolean ok) {
+    piano.flash(note, keyIndex, ok);
+    if (studio == null) return;
+    // A real keyboard's keys are numbered from far below the two octaves shown; fold them onto those.
+    studio.flash(keyIndex >= 0 ? keyIndex : keyId >= 1000 ? Math.floorMod(keyId - 1035, 14) : idxOf(note), ok);
+  }
+
+  boolean handsRunning() { return hands.getRunning(); }
+
+  /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */
+  void startStudioHands() {
+    hands.start();
+    showHandsButton();
+  }
+
   void playStudioKey(int semitone, int whiteIndex) {
     if (currentPage != R.id.nav_practice || !studioActive) return;
     if (whiteIndex < 0) playBlackKey(semitone);
@@ -975,7 +994,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!running) {
       log(from + " key " + note + ", no round running");
       if (synth && soundOn) audio.note(pitch);
-      piano.flash(note, keyIndex, true);
+      flashKeys(note, keyIndex, keyId, true);
       if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
       return;
     }
@@ -993,7 +1012,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (firstKey == NO_KEY || keyId == firstKey) {
         // One hand is down. The prompt is answered when the other hand plays the same letter on another key.
         if (synth && soundOn) audio.note(pitch);
-        piano.flash(note, keyIndex, true);
+        flashKeys(note, keyIndex, keyId, true);
         if (firstKey == NO_KEY) {
           firstKey = keyId; firstAt = pressedAt;
           ui.postDelayed(otherHandHint, 900L);
@@ -1011,7 +1030,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         if (synth && soundOn) audio.note(pitch);
-        piano.flash(note, keyIndex, true);
+        flashKeys(note, keyIndex, keyId, true);
         say(getString(R.string.feedback_run_no_room, curNote), false);
         return;
       }
@@ -1024,7 +1043,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         runTimes[runStep++] = pressedAt;
         if (runStep < RUN_OFFSET.length) {
           if (synth && soundOn) audio.note(pitch);
-          piano.flash(note, keyIndex, true);
+          flashKeys(note, keyIndex, keyId, true);
           showRunProgress();
           return;
         }
@@ -1046,7 +1065,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (!ok) audio.miss(48 + semi);
       else if (synth) audio.note(pitch);
     }
-    piano.flash(note, keyIndex, ok);
+    flashKeys(note, keyIndex, keyId, ok);
 
     // Where this key stood before the press, so the feedback can say how the press compares.
     List<Rep> before = StatsStore.forMode(history, mode());
@@ -1533,6 +1552,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .append(running ? "running" : "not running").append(", finger recorder ").append(hands.getRunning() ? "on" : "off");
     File recording = hands.recording();
     if (recording != null) sb.append(", recording ").append(recording.length() / 1024).append(" KB");
+    if (studio != null) sb.append("\nSpatial studio: ").append(studio.summary());
     sb.append("\n---- oldest first, newest last ----\n");
     DiagLog record = DiagLog.shared();
     if (record != null) sb.append(record.text());

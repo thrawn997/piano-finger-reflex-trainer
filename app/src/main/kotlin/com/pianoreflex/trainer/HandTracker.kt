@@ -51,6 +51,13 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private var everLeft = false
   private var everRight = false
 
+  /** Given every update of either hand as it arrives, on the main thread: all joints as x, y, z, NaN where unseen. */
+  fun interface HandListener {
+    fun onHand(right: Boolean, tracked: Boolean, xyz: FloatArray)
+  }
+
+  var handListener: HandListener? = null
+
   private val permission =
     activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       log("permission to follow hands " + if (granted) "given" else "refused")
@@ -137,10 +144,11 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     // Asked for as a plain Context so the suspending form is used, which does its slow work off the main thread.
     log("asking the device for a session")
     val began = SystemClock.uptimeMillis()
-    // A non-Activity context requests a perception-only session on glasses without spatial UI.
-    // Spatial headsets share the activity session with the studio.
-    val context: Context = if (activity.packageManager.hasSystemFeature(FEATURE_SPATIAL)) activity else activity.applicationContext
-    val created = Session.create(context, lifecycleOwner = activity)
+    // On a spatial device this is the call that has been seen to work on real glasses, and it gives
+    // the same session the studio uses. Elsewhere a non-Activity context asks for hand tracking alone.
+    val created =
+      if (activity.packageManager.hasSystemFeature(FEATURE_SPATIAL)) Session.create(activity as Context)
+      else Session.create(activity.applicationContext, lifecycleOwner = activity)
     log("session answer " + created.javaClass.simpleName + " after " + (SystemClock.uptimeMillis() - began) + " ms")
     if (created is SessionCreateSuccess) return created.session
     fail(created.javaClass.simpleName)
@@ -180,6 +188,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       }
     }
     val now = SystemClock.uptimeMillis()
+    handListener?.onHand(right, tracked, xyz)
     samples.addLast(Sample(now, right, tracked, xyz))
     while (samples.isNotEmpty() && samples.first.at < now - KEEP_MS) samples.removeFirst()
   }
@@ -269,7 +278,9 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val JUDGE_MS = FingerJudge.TO_MS + 30L
     private const val MAX_BYTES = 6L * 1024 * 1024
     private val JOINTS = HandJointType.values()
-    private val TIPS = intArrayOf(
+    /** Where the wrist and the five fingertips, thumb first, sit among the joints a listener is given. */
+    val WRIST = JOINTS.indexOf(HandJointType.WRIST)
+    val TIPS = intArrayOf(
       JOINTS.indexOf(HandJointType.THUMB_TIP), JOINTS.indexOf(HandJointType.INDEX_TIP), JOINTS.indexOf(HandJointType.MIDDLE_TIP),
       JOINTS.indexOf(HandJointType.RING_TIP), JOINTS.indexOf(HandJointType.LITTLE_TIP),
     )

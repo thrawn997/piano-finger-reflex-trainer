@@ -30,11 +30,17 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
-- **Spatial studio (Android XR)**. In Practice, choose **Enter spatial studio**. The prompt stays on
-  a music stand, with a movable stats panel beside it. Point and pinch or use a controller to play
-  the two-octave virtual piano. Grab the instrument to reposition it. **Use my piano** clears the
-  instrument and acoustic panels and requests passthrough so you can see a physical MIDI keyboard.
-  **Back to Home Space** returns to the window layout.
+- **Spatial studio (experimental, Android XR)**. In Practice, choose **Enter spatial studio**. The
+  prompt stays on its panel with a movable stats panel beside it, and a two-octave piano appears in
+  the room. Play it by pointing at a key and pinching, or choose **Keys to my hands**: hold your
+  hands where you want the keyboard, in the air or resting on a table, and after a count of three it
+  is placed under them, flat, at about 1.3 times real key size. Then tap the keys with your
+  fingertips (this uses the same hand tracking as the finger check). A key dips when played and
+  flashes green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
+  **Use my piano** hides the virtual instrument so you can play a real one with the panels floating
+  beside it. On glasses you see the room through, where dark colours are invisible, the piano is
+  drawn in lighter, softly glowing colours. Every step is written to the diagnostic log under
+  `studio`. **Back to Home Space** returns to the window layout.
 - **Finger check (experimental, Android XR glasses and headsets)**: start it in Settings and the
   app follows both hands with the device's hand tracking. After each correct key on a MIDI keyboard
   it says which finger pressed it and whether that was the finger (and hand) the prompt asked for,

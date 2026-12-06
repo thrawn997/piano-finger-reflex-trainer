@@ -3,6 +3,10 @@ plugins {
   id 'org.jetbrains.kotlin.android'
 }
 
+// A studio preview is a separate app that installs beside the released one, so trying it puts
+// nothing at risk: gradle -PstudioPreview=2 :app:assembleDebug
+def studioPreview = project.findProperty("studioPreview")
+
 android {
   namespace 'com.pianoreflex.trainer'
   compileSdk 36
@@ -13,6 +17,15 @@ android {
     targetSdk 36
     versionCode 19
     versionName "2.5.1"
+    manifestPlaceholders = [appLabel: "@string/app_name"]
+    if (studioPreview) {
+      applicationIdSuffix ".studio"
+      versionCode 19000 + studioPreview.toInteger()
+      versionNameSuffix "-studio" + studioPreview
+      manifestPlaceholders = [appLabel: "Piano Studio preview " + studioPreview]
+      // The 3D engine is a large library for each kind of processor; glasses and phones need only these two.
+      ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+    }
   }
   signingConfigs {
     debug {

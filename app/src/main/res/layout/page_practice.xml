@@ -19,9 +19,19 @@
         android:id="@+id/studioActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
+
+      <HorizontalScrollView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:scrollbars="none">
+
+      <LinearLayout
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal">
 
       <com.google.android.material.button.MaterialButton
           android:id="@+id/studioSpace"
@@ -37,6 +47,29 @@
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
           android:text="@string/studio_real_piano"
+          android:visibility="gone" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/studioReach"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:text="@string/studio_reach"
+          android:visibility="gone" />
+      </LinearLayout>
+      </HorizontalScrollView>
+
+      <TextView
+          android:id="@+id/studioStatus"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp"
+          android:layout_marginBottom="8dp"
+          android:gravity="center"
+          android:textAppearance="?attr/textAppearanceBodyMedium"
+          android:textColor="?attr/colorOnSurfaceVariant"
+          android:accessibilityLiveRegion="polite"
           android:visibility="gone" />
     </LinearLayout>
 
