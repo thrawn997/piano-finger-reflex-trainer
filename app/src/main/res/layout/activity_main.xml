@@ -4,22 +4,43 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:baselineAligned="false"
+    android:orientation="horizontal">
 
-  <FrameLayout
-      android:id="@+id/pages"
-      android:layout_width="match_parent"
-      android:layout_height="0dp"
-      android:layout_weight="1">
+  <!-- Shown instead of the bottom bar when the window is 600dp wide or more (unfolded, tablet, landscape). -->
+  <com.google.android.material.navigationrail.NavigationRailView
+      android:id="@+id/rail"
+      android:layout_width="wrap_content"
+      android:layout_height="match_parent"
+      android:background="@android:color/transparent"
+      android:visibility="gone"
+      app:elevation="0dp"
+      app:menu="@menu/nav"
+      app:menuGravity="center"
+      app:paddingBottomSystemWindowInsets="false"
+      app:paddingTopSystemWindowInsets="false" />
 
-    <include layout="@layout/page_practice" />
-    <include layout="@layout/page_progress" />
-    <include layout="@layout/page_settings" />
-  </FrameLayout>
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_weight="1"
+      android:orientation="vertical">
 
-  <com.google.android.material.bottomnavigation.BottomNavigationView
-      android:id="@+id/nav"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      app:menu="@menu/nav" />
+    <FrameLayout
+        android:id="@+id/pages"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+      <include layout="@layout/page_practice" />
+      <include layout="@layout/page_progress" />
+      <include layout="@layout/page_settings" />
+    </FrameLayout>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:menu="@menu/nav" />
+  </LinearLayout>
 </LinearLayout>

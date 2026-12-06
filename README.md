@@ -28,6 +28,16 @@ Material 3 Expressive, using the Material Components library. Colours follow the
 (Material You) in light and dark, text uses Google Sans on Pixel phones, and the layout draws
 edge to edge with a bottom navigation bar.
 
+The layout follows the window, not the device, so folding, unfolding, rotating and split-screen
+all re-fit it without restarting:
+
+- **600dp wide or more** (an unfolded foldable, a tablet, a phone on its side): navigation moves
+  to a side rail.
+- **Wide and tall** (unfolded): Practice shows the prompt and the stats side by side above a
+  full-width keyboard, with the gap between the panes on the centre line where the crease is.
+- **Short phone windows** (a foldable's cover screen, small phones): the prompt tightens in two
+  steps so Start, Stop and the keys stay on screen without scrolling.
+
 ## Building
 
 Requires JDK 17+, Gradle 8.13+ and the Android SDK (platform 36).

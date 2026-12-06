@@ -2,6 +2,8 @@
 <resources>
   <!-- 4dp grid. Screen margin follows the Material compact-window margin. -->
   <dimen name="screen_margin">16dp</dimen>
+  <!-- Material margin for medium and expanded windows (600dp and wider). -->
+  <dimen name="screen_margin_wide">24dp</dimen>
   <dimen name="content_max_width">640dp</dimen>
   <dimen name="space_xs">4dp</dimen>
   <dimen name="space_sm">8dp</dimen>

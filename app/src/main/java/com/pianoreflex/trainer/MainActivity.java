@@ -39,6 +39,7 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.navigationrail.NavigationRailView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -102,8 +103,20 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private TextToSpeech tts;
   private boolean ttsOk = false;
 
-  private View pages, pagePractice, pageProgress, pageSettings;
+  private View root, pages, pagePractice, pageProgress, pageSettings;
   private BottomNavigationView nav;
+  private NavigationRailView rail;
+  private int currentPage;
+  private boolean navSyncing;
+
+  // Adaptive layout: which arrangement the Practice screen is in right now (see adapt()).
+  private LinearLayout practiceContent, tileStrip, buttonRow, wideTop, wideSide;
+  private View heroCard, pianoCard;
+  private final java.util.Map<View, ViewGroup.LayoutParams> compactParams = new java.util.HashMap<>();
+  private boolean wideNav, twoPane, arranged;
+  /** How much the phone layout has been tightened to fit a short window: 0 not at all, 2 the most. */
+  private int tight;
+  private Insets bars = Insets.NONE;
   private MaterialButtonToggleGroup modeGroup, statsModeGroup;
   private TextView tvHand, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi;
   private View fingerCol, promptArrow;
@@ -211,6 +224,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void bindViews() {
+    root = findViewById(R.id.root);
+    rail = findViewById(R.id.rail);
+    practiceContent = findViewById(R.id.practiceContent);
+    tileStrip = findViewById(R.id.tileStrip);
+    buttonRow = findViewById(R.id.buttonRow);
+    heroCard = findViewById(R.id.heroCard);
+    pianoCard = findViewById(R.id.pianoCard);
     pages = findViewById(R.id.pages);
     pagePractice = findViewById(R.id.pagePractice);
     pageProgress = findViewById(R.id.pageProgress);
@@ -264,46 +284,182 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return t.findViewById(R.id.tileValue);
   }
 
-  /** Draws behind the system bars, keeps content clear of them, and centres it on wide screens. */
+  /** Draws behind the system bars and keeps content clear of them; re-fits the layout when the window changes size. */
   private void setUpInsets() {
-    ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (v, wi) -> {
-      Insets in = wi.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-      pages.setPadding(in.left, in.top, in.right, 0);
+    ViewCompat.setOnApplyWindowInsetsListener(root, (v, wi) -> {
+      bars = wi.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+      applyInsets();
       return wi;
     });
-    final int margin = getResources().getDimensionPixelSize(R.dimen.screen_margin);
-    final int maxWidth = getResources().getDimensionPixelSize(R.dimen.content_max_width);
-    pages.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-      if (r - l == or - ol) return;
-      int inner = r - l - v.getPaddingLeft() - v.getPaddingRight();
-      int side = Math.max(margin, (inner - maxWidth) / 2);
-      v.post(() -> {
-        for (View page : new View[]{pagePractice, pageProgress, pageSettings}) {
-          View content = ((ViewGroup) page).getChildAt(0);
-          content.setPadding(side, content.getPaddingTop(), side, content.getPaddingBottom());
-        }
-      });
-    });
+    for (int i = 0; i < practiceContent.getChildCount(); i++) remember(practiceContent.getChildAt(i));
+    for (int i = 0; i < tileStrip.getChildCount(); i++) remember(tileStrip.getChildAt(i));
+    wideTop = new LinearLayout(this);
+    wideTop.setBaselineAligned(false);
+    wideSide = new LinearLayout(this);
+    wideSide.setOrientation(LinearLayout.VERTICAL);
+
+    // First guess from the configuration so the first frame is already right, then follow the real size:
+    // folding, unfolding, rotating and split-screen all arrive here without restarting the activity.
+    float d = getResources().getDisplayMetrics().density;
+    android.content.res.Configuration cfg = getResources().getConfiguration();
+    adapt(Math.round(cfg.screenWidthDp * d), Math.round((cfg.screenHeightDp - (cfg.screenWidthDp >= WIDE_DP ? 0 : 64)) * d));
+    View.OnLayoutChangeListener onResize = (v, l, t, r, b, ol, ot, or, ob) -> {
+      if (r - l == or - ol && b - t == ob - ot) return;
+      v.post(() -> adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom()));
+    };
+    root.addOnLayoutChangeListener(onResize);
+    pages.addOnLayoutChangeListener(onResize);
+  }
+
+  private void remember(View v) { compactParams.put(v, v.getLayoutParams()); }
+
+  private void applyInsets() {
+    // With the rail showing there is no bottom bar to sit on the gesture area, so the pages keep clear of it themselves.
+    pages.setPadding(wideNav ? 0 : bars.left, bars.top, bars.right, wideNav ? bars.bottom : 0);
+    rail.setPadding(bars.left, bars.top, 0, bars.bottom);
+  }
+
+  private static final int WIDE_DP = 600;
+
+  /**
+   * Fits the app to the window it has been given.
+   * <ul>
+   *   <li>600dp wide or more (an unfolded foldable, a tablet, a phone on its side): navigation moves to a side rail.</li>
+   *   <li>Wide and tall enough (unfolded): Practice becomes two panes over a full-width keyboard, with the
+   *       gap between the panes on the middle of the window, where a foldable's crease is.</li>
+   *   <li>A short, narrow window (a foldable's cover screen, small phones): the prompt tightens up so
+   *       the buttons stay on screen.</li>
+   * </ul>
+   */
+  private void adapt(int windowWidth, int pageHeight) {
+    if (windowWidth <= 0 || pageHeight <= 0) return;
+    float d = getResources().getDisplayMetrics().density;
+    boolean wide = windowWidth >= WIDE_DP * d;
+    boolean two = wide && pageHeight >= 560 * d;
+    // The Finger + key prompt needs about 790dp of page at full size, 727dp tightened once, 664dp twice.
+    int squeeze = two || pageHeight >= 790 * d ? 0 : pageHeight >= 727 * d ? 1 : 2;
+    if (wide != wideNav || !arranged) {
+      wideNav = wide;
+      rail.setVisibility(wide ? View.VISIBLE : View.GONE);
+      nav.setVisibility(wide ? View.GONE : View.VISIBLE);
+      applyInsets();
+    }
+    if (two != twoPane || squeeze != tight || !arranged) {
+      twoPane = two; tight = squeeze;
+      arrangePractice();
+    }
+    arranged = true;
+
+    // Side margins: Practice uses the whole width when it has two panes; reading pages stay a comfortable column.
+    int margin = getResources().getDimensionPixelSize(wide ? R.dimen.screen_margin_wide : R.dimen.screen_margin);
+    int maxWidth = getResources().getDimensionPixelSize(R.dimen.content_max_width);
+    int inner = windowWidth - (wide ? rail.getWidth() : 0) - pages.getPaddingLeft() - pages.getPaddingRight();
+    int column = Math.max(margin, (inner - maxWidth) / 2);
+    for (View page : new View[]{pagePractice, pageProgress, pageSettings}) {
+      View content = ((ViewGroup) page).getChildAt(0);
+      int side = page == pagePractice && twoPane ? margin : column;
+      if (content.getPaddingLeft() != side || content.getPaddingRight() != side) {
+        content.setPadding(side, content.getPaddingTop(), side, content.getPaddingBottom());
+      }
+    }
+    if (twoPane) splitAtCentre(windowWidth, margin);
+  }
+
+  /** Moves the Practice blocks between the single phone column and the two-pane unfolded layout. */
+  private void arrangePractice() {
+    View[] blocks = {modeGroup, heroCard, pianoCard, tileStrip, buttonRow, wideTop, wideSide};
+    for (View v : blocks) if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+    int gap = Math.round(Ui.dp(this, 12));
+    if (twoPane) {
+      wideSide.addView(modeGroup, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+      LinearLayout.LayoutParams strip = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+      strip.topMargin = gap;
+      wideSide.addView(tileStrip, strip);
+      LinearLayout.LayoutParams buttons = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      buttons.topMargin = gap;
+      wideSide.addView(buttonRow, buttons);
+      wideTop.addView(heroCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+      LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+      side.setMarginStart(gap);
+      wideTop.addView(wideSide, side);
+      practiceContent.addView(wideTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+      LinearLayout.LayoutParams keys = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      keys.topMargin = gap;
+      practiceContent.addView(pianoCard, keys);
+    } else {
+      for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) practiceContent.addView(v, compactParams.get(v));
+    }
+
+    // The three tiles sit in a row on a phone and stack to fill the side pane when unfolded.
+    tileStrip.setOrientation(twoPane ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+    for (int i = 0; i < tileStrip.getChildCount(); i++) {
+      View c = tileStrip.getChildAt(i);
+      if (!twoPane) c.setLayoutParams(compactParams.get(c));
+      else if (c instanceof android.widget.Space) c.setLayoutParams(new LinearLayout.LayoutParams(1, Math.round(Ui.dp(this, 8))));
+      else c.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    // Sizes: big keys when there is room, a tighter prompt when the window is short.
+    float pageDp = pages.getHeight() == 0 ? 0 : (pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom()) / getResources().getDisplayMetrics().density;
+    float keysDp = twoPane ? Math.max(128f, Math.min(190f, pageDp * 0.25f)) : new float[]{112f, 92f, 76f}[tight];
+    setHeight(piano, keysDp);
+    setHeight(handsView, new float[]{80f, 64f, 54f}[tight]);
+    tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, new float[]{72f, 56f, 48f}[tight]);
+    // On the shortest screens the caption above the keys goes too; Settings still shows the keyboard status.
+    tvKeyboard.setVisibility(tight == 2 ? View.GONE : View.VISIBLE);
+    ((ViewGroup.MarginLayoutParams) buttonRow.getLayoutParams()).topMargin = twoPane ? gap : Math.round(Ui.dp(this, tight > 0 ? 8 : 16));
+    applyMode();
+  }
+
+  private void setHeight(View v, float dp) {
+    ViewGroup.LayoutParams lp = v.getLayoutParams();
+    lp.height = Math.round(Ui.dp(this, dp));
+    v.setLayoutParams(lp);
+  }
+
+  /** Puts the gap between the two panes on the centre line of the window, clear of a foldable's crease. */
+  private void splitAtCentre(int windowWidth, int margin) {
+    int gap = Math.round(Ui.dp(this, 12));
+    float left = windowWidth / 2f - rail.getWidth() - pages.getPaddingLeft() - margin - gap / 2f;
+    float right = windowWidth / 2f - pages.getPaddingRight() - margin - gap / 2f;
+    if (left < Ui.dp(this, 280) || right < Ui.dp(this, 280)) { left = 1; right = 1; }
+    LinearLayout.LayoutParams a = (LinearLayout.LayoutParams) heroCard.getLayoutParams();
+    LinearLayout.LayoutParams b = (LinearLayout.LayoutParams) wideSide.getLayoutParams();
+    if (a.weight != left || b.weight != right) {
+      a.weight = left; b.weight = right;
+      heroCard.setLayoutParams(a); wideSide.setLayoutParams(b);
+    }
   }
 
   private void setUpNavigation(int startPage) {
     getOnBackPressedDispatcher().addCallback(this, backToPractice);
-    nav.setOnItemSelectedListener(item -> {
-      int id = item.getItemId();
-      pagePractice.setVisibility(id == R.id.nav_practice ? View.VISIBLE : View.GONE);
-      pageProgress.setVisibility(id == R.id.nav_progress ? View.VISIBLE : View.GONE);
-      pageSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
-      backToPractice.setEnabled(id != R.id.nav_practice);
-      if (id != R.id.nav_practice && running) stop();
-      if (id == R.id.nav_progress) renderProgress();
-      return true;
-    });
+    nav.setOnItemSelectedListener(item -> onNav(item.getItemId(), rail));
+    rail.setOnItemSelectedListener(item -> onNav(item.getItemId(), nav));
     nav.setSelectedItemId(startPage);
+    if (currentPage == 0) onNav(startPage, rail);
+  }
+
+  /** The bottom bar and the rail are two views of one choice: whichever was tapped, the other follows. */
+  private boolean onNav(int id, com.google.android.material.navigation.NavigationBarView other) {
+    if (!navSyncing) {
+      navSyncing = true;
+      other.setSelectedItemId(id);
+      navSyncing = false;
+    }
+    if (id == currentPage) return true;
+    currentPage = id;
+    pagePractice.setVisibility(id == R.id.nav_practice ? View.VISIBLE : View.GONE);
+    pageProgress.setVisibility(id == R.id.nav_progress ? View.VISIBLE : View.GONE);
+    pageSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
+    backToPractice.setEnabled(id != R.id.nav_practice);
+    if (id != R.id.nav_practice && running) stop();
+    if (id == R.id.nav_progress) renderProgress();
+    return true;
   }
 
   @Override protected void onSaveInstanceState(Bundle out) {
     super.onSaveInstanceState(out);
-    out.putInt(STATE_PAGE, nav.getSelectedItemId());
+    out.putInt(STATE_PAGE, currentPage);
   }
 
   // ---------------------------------------------------------------- Practice
@@ -350,7 +506,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     fingerCol.setVisibility(vis);
     promptArrow.setVisibility(vis);
     handsView.setVisibility(vis);
-    int size = Math.round(Ui.dp(this, lettersOnly ? 176 : 120));
+    // The key badge is big when it is alone, smaller beside a finger number, and smaller again when space is short.
+    float[] alone = {176f, 150f, 132f}, paired = {120f, 104f, 96f};
+    int size = Math.round(Ui.dp(this, lettersOnly ? alone[tight] : twoPane ? 108f : paired[tight]));
     ViewGroup.LayoutParams lp = badge.getLayoutParams();
     lp.width = size; lp.height = size;
     badge.setLayoutParams(lp);
