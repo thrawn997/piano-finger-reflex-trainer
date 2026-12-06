@@ -1411,6 +1411,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** Writes the whole history out again, in turn behind any presses still being saved. */
   private void saveAllStats() {
+    // A retry that comes back after the app has closed has nowhere to go; the next start reads what was saved.
+    if (statsWriter.isShutdown()) return;
     final List<Rep> snapshot = new ArrayList<>(history);
     final File file = historyFile;
     statsWriter.execute(() -> StatsStore.saveAll(file, snapshot));
