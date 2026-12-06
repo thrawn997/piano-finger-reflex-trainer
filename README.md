@@ -60,12 +60,15 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   reports that hand tracking is not available.
 - **Diagnostic log**: Settings, Troubleshooting keeps a record of what the app, the keyboard and the
   hand tracking did (every Bluetooth step with the codes the device answered, the first data
-  packets, each key press and how it was judged, crashes). **Copy log** puts it on the clipboard,
-  **Share log** sends it as a file, and **Keep a copy in Drive or Files** writes it to a file of
+  packets, each key press and how it was judged, crashes). **Copy events** puts recent events on the clipboard,
+  **Share full log** sends a text file with those events, all saved practice results and available
+  hand-joint recordings. **Keep a copy in Drive or Files** writes the same report to a file of
   your choosing after each round, when you switch to your own piano, and when you leave the app. The file picker lists Google Drive
   when its provider is available. Settings shows the last successful write or a failure. Virtual
   rounds include pointer presses received, keys played, tracked hand updates, placement and fingertip
-  presses, including rounds with zero notes. The copy holds the newest 1,500 lines and no
+  presses, including rounds with zero notes. The event section holds the newest 1,500 lines, followed
+  by labeled `history.csv` and `hands.csv` sections. Finger check records joint positions around MIDI
+  presses while active. Each report includes the hand samples still on the device. The log contains no
   Bluetooth addresses. If a paired keyboard connects and then never answers, forget it in the
   device's Bluetooth settings and pair it again: that is an out-of-date pairing.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,

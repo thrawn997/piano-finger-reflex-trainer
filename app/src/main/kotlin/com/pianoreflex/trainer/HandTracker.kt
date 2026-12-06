@@ -20,12 +20,15 @@ import java.io.File
 import java.io.FileWriter
 import java.util.ArrayDeque
 import java.util.Locale
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 
 /**
  * Experimental, for Android XR glasses and headsets. Follows both hands and, at every key press on a
@@ -39,7 +42,9 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
 
   private val samples = ArrayDeque<Sample>()
   private val file = File(activity.filesDir, FILE_NAME)
-  private val io = Executors.newSingleThreadExecutor()
+  // Accessed on the main thread. Each job collects the short window after a MIDI press.
+  private val pendingPresses = mutableSetOf<Job>()
+  private var recordingGeneration = 0
   private var session: Session? = null
   private var job: Job? = null
   private var updatesLeft = 0
@@ -70,6 +75,16 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   /** The saved recording, or null if there is nothing in it yet. */
   fun recording(): File? = if (file.length() > 0) file else null
 
+  /** Capture the presses in flight now. Call the returned reader on an export worker. */
+  fun recordingForExport(): Callable<ByteArray> {
+    val pending = pendingPresses.toList()
+    return Callable {
+      runBlocking { pending.joinAll() }
+      // Appends, rotation, deletion and snapshot reads share one queue across activity recreation.
+      io.submit<ByteArray> { if (file.exists()) file.readBytes() else byteArrayOf() }.get()
+    }
+  }
+
   private fun log(line: String) = DiagLog.log("hands", line)
 
   fun start() {
@@ -91,7 +106,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     log("stopped, $saved presses saved")
     job?.cancel()
     job = null
-    samples.clear()
+    if (pendingPresses.isEmpty()) samples.clear()
     // Leave the session itself alone (the activity owns its lifetime) but stop it following the hands.
     try {
       session?.let { it.configure(Config.Builder(it.config).setHandTracking(HandTrackingMode.DISABLED).build()) }
@@ -101,6 +116,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   fun clear() {
+    recordingGeneration++
     io.execute { file.delete() }
     saved = 0
   }
@@ -187,6 +203,11 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
         xyz[i * 3 + 2] = at.z
       }
     }
+    acceptFrame(right, tracked, xyz)
+  }
+
+  /** Accept a decoded XR frame, on the main thread. Missing joint coordinates are NaN. */
+  internal fun acceptFrame(right: Boolean, tracked: Boolean, xyz: FloatArray) {
     val now = SystemClock.uptimeMillis()
     handListener?.onHand(right, tracked, xyz)
     samples.addLast(Sample(now, right, tracked, xyz))
@@ -219,54 +240,62 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     if (!running) return
     val at = SystemClock.uptimeMillis()
     val wallClock = System.currentTimeMillis()
-    activity.lifecycleScope.launch {
-      // The glasses report the finger going down a little after the keyboard reports the note.
-      delay(JUDGE_MS)
-      val verdict = FingerJudge.judge(
-        samples.filter { it.tracked }.map { s -> FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] }) }
-      )
-      log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
-        (if (finger > 0) " finger $finger" else "") + "), " +
-        if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
-          if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm, if (verdict.sure) "sure" else "not sure"))
-      judged?.accept(verdict)
-      delay(AFTER_MS + 40 - JUDGE_MS)
-      val prefix = "$wallClock,$mode,$hand,$finger,$key,$midiNote,${if (correct) 1 else 0}"
-      val rows = StringBuilder()
-      for (s in samples) {
-        if (s.at < at - BEFORE_MS || s.at > at + AFTER_MS) continue
-        rows.append(prefix).append(',').append(s.at - at).append(',').append(if (s.right) 'R' else 'L')
-          .append(',').append(if (s.tracked) 1 else 0)
-        for (v in s.xyz) {
-          rows.append(',')
-          if (!v.isNaN()) rows.append(String.format(Locale.US, "%.4f", v))
-        }
-        rows.append('\n')
-      }
-      if (rows.isEmpty()) {
-        log("press of $key (note $midiNote) not saved, no hand positions around it")
-        return@launch
-      }
-      saved++
-      log("press of $key (note $midiNote, finger $finger, " + (if (correct) "right key" else "wrong key") + ") saved with " +
-        rows.count { it == '\n' } + " hand positions")
-      io.execute {
-        try {
-          // The newest presses are the ones worth having; an over-long recording starts again.
-          if (file.length() > MAX_BYTES) file.delete()
-          val fresh = file.length() == 0L
-          FileWriter(file, true).use {
-            if (fresh) it.write(header())
-            it.write(rows.toString())
+    val generation = recordingGeneration
+    val prefix = "$wallClock,$mode,$hand,$finger,$key,$midiNote,${if (correct) 1 else 0}"
+    val capture = activity.lifecycleScope.launch {
+      try {
+        // The glasses report the finger going down a little after the keyboard reports the note.
+        delay(JUDGE_MS)
+        val verdict = FingerJudge.judge(
+          samples.filter { it.tracked }.map { s -> FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] }) }
+        )
+        log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
+          (if (finger > 0) " finger $finger" else "") + "), " +
+          if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
+            if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm, if (verdict.sure) "sure" else "not sure"))
+        judged?.accept(verdict)
+        delay(AFTER_MS + 40 - JUDGE_MS)
+      } finally {
+        // Destruction can shorten the last window. Keep the samples that actually arrived.
+        if (generation == recordingGeneration) {
+          val window = samples.filter { it.at in (at - BEFORE_MS)..(at + AFTER_MS) }
+          if (window.isEmpty()) log("press of $key (note $midiNote) not saved, no hand positions around it")
+          else io.execute {
+            try {
+              appendRecording(at, prefix, window)
+              log("press of $key (note $midiNote, finger $finger) saved with ${window.size} hand positions")
+              activity.runOnUiThread { if (generation == recordingGeneration) saved++ }
+            } catch (e: java.io.IOException) {
+              log("could not save hand recording (${e.javaClass.simpleName})")
+            }
           }
-        } catch (ignored: Exception) {
-          // A full disk loses this press; the next one tries again.
         }
+      }
+    }
+    pendingPresses.add(capture)
+    capture.invokeOnCompletion {
+      pendingPresses.remove(capture)
+      if (pendingPresses.isEmpty() && !running) samples.clear()
+    }
+  }
+
+  private fun appendRecording(at: Long, prefix: String, window: List<Sample>) {
+    val fresh = file.length() == 0L || file.length() > MAX_BYTES
+    FileWriter(file, !fresh).buffered().use { writer ->
+      if (fresh) writer.write(header())
+      for (sample in window) {
+        writer.write("$prefix,${sample.at - at},${if (sample.right) "R" else "L"},${if (sample.tracked) 1 else 0}")
+        for (v in sample.xyz) {
+          writer.write(",")
+          if (!v.isNaN()) writer.write(String.format(Locale.US, "%.4f", v))
+        }
+        writer.newLine()
       }
     }
   }
 
   companion object {
+    private val io = Executors.newSingleThreadExecutor()
     const val PERMISSION = "android.permission.HAND_TRACKING"
     const val FILE_NAME = "hands.csv"
     private const val FEATURE_OPENXR = "android.software.xr.api.openxr"

@@ -1588,7 +1588,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** The record with a description of this device on top, which is what makes it readable away from the device. */
-  private String diagnosticText() {
+  private String diagnosticHeader() {
     android.content.pm.PackageManager pm = getPackageManager();
     StringBuilder sb = new StringBuilder("Piano Finger Reflex Trainer diagnostic log\n");
     sb.append("Written ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
@@ -1606,21 +1606,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .append(", a keyboard remembered ").append(yes(prefs.getString("bluetoothKeyboard", null) != null)).append('\n');
     sb.append("MIDI: system service ").append(yes(pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI)))
         .append(", ").append(tvMidi == null ? "" : tvMidi.getText()).append('\n');
+    if (tvMidiLog != null && tvMidiLog.length() > 0) sb.append(tvMidiLog.getText()).append('\n');
     sb.append("Practice: ").append(StatsStore.modeWord(mode())).append(", ").append(history.size()).append(" presses saved, round ")
         .append(running ? "running" : "not running").append(", finger recorder ").append(hands.getRunning() ? "on" : "off");
     File recording = hands.recording();
-    if (recording != null) sb.append(", recording ").append(recording.length() / 1024).append(" KB");
+    if (recording != null) sb.append(", recording at checkpoint ").append(recording.length() / 1024).append(" KB");
     if (studio != null) sb.append("\nSpatial studio: ").append(studio.summary());
     sb.append("\n---- oldest first, newest last ----\n");
-    DiagLog record = DiagLog.shared();
-    if (record != null) sb.append(record.text());
     return sb.toString();
+  }
+
+  private DiagnosticReport diagnosticReport() {
+    return new DiagnosticReport(diagnosticHeader(), DiagLog.shared(), new ArrayList<>(history), hands.recordingForExport());
   }
 
   private static String yes(boolean b) { return b ? "yes" : "no"; }
 
   private void copyLog() {
-    String text = diagnosticText();
+    DiagLog record = DiagLog.shared();
+    String text = diagnosticHeader() + (record == null ? "" : record.text());
     // The clipboard has a size limit. The newest part is the part that matters.
     if (text.length() > LOG_CLIP_CHARS) text = text.substring(0, text.indexOf("----")) + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
     ClipboardManager cm = getSystemService(ClipboardManager.class);
@@ -1635,22 +1639,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     updateLogCopy();
   }
 
-  private String logName() {
-    return "piano-reflex-log-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date()) + ".txt";
-  }
-
   private void shareLog() {
-    final String text = diagnosticText();
+    DiagnosticReport report = diagnosticReport();
     io.execute(() -> {
-      File dir = new File(getCacheDir(), "shared");
-      File f = new File(dir, logName());
-      boolean ok = dir.isDirectory() || dir.mkdirs();
-      if (ok) {
-        try (FileOutputStream out = new FileOutputStream(f)) { out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { ok = false; }
+      final File f;
+      try {
+        File dir = new File(getCacheDir(), "shared");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("share directory unavailable");
+        String date = new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date());
+        f = File.createTempFile("piano-reflex-log-" + date + "-", ".txt", dir);
+        try {
+          report.writeTo(() -> new FileOutputStream(f));
+        } catch (Exception e) {
+          f.delete();
+          throw e;
+        }
+      } catch (Exception e) {
+        ui.post(() -> { if (!isFinishing() && !isDestroyed()) snack(getString(R.string.data_save_failed)); });
+        return;
       }
-      final boolean written = ok;
       ui.post(() -> {
-        if (!written || isFinishing() || isDestroyed()) { if (!written) snack(getString(R.string.data_save_failed)); return; }
+        if (isFinishing() || isDestroyed()) return;
         Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
         new ShareCompat.IntentBuilder(this)
             .setType("text/plain")
@@ -1699,13 +1708,20 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void writeLogTo(Uri uri, boolean keep, boolean report) {
-    final String text = diagnosticText();
+    DiagnosticReport snapshot = diagnosticReport();
     logCopies.execute(() -> {
       if (keep && !uri.toString().equals(prefs.getString(PREF_LOG_COPY, null))) return;
       boolean ok = true;
-      try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-        if (out == null) throw new java.io.IOException("document provider unavailable");
-        out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      try {
+        snapshot.writeTo(() -> {
+          // The player may have stopped automatic copies while the final hand samples were arriving.
+          if (keep && !uri.toString().equals(prefs.getString(PREF_LOG_COPY, null))) {
+            throw new java.util.concurrent.CancellationException();
+          }
+          return getContentResolver().openOutputStream(uri, "wt");
+        });
+      } catch (java.util.concurrent.CancellationException e) {
+        return;
       } catch (Exception e) {
         ok = false;
         log("could not update the saved diagnostic file (" + e.getClass().getSimpleName() + ")");
@@ -1887,6 +1903,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           history.clear();
           hands.clear();
           StatsStore.saveAll(historyFile, history);
+          updateLogCopy();
           updateStats();
           snack(getString(R.string.data_deleted));
         })

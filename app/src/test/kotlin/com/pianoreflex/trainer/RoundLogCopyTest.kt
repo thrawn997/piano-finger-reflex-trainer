@@ -52,6 +52,8 @@ class RoundLogCopyTest {
     shadowOf(controller.get()).receiveResult(picker, Activity.RESULT_OK, Intent().setData(uri))
     finishWrites()
     assertEquals(1, copies.size)
+    assertTrue(copies.single().contains("---- hands.csv ----\n" + HandTracker.header() + "---- end hands.csv ----"))
+    assertTrue(copies.single().contains("---- history.csv ----\n" + StatsStore.HEADER + "\n---- end history.csv ----"))
     assertTrue(resolver.persistedUriPermissions.single().isWritePermission)
 
     round()

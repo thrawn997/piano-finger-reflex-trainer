@@ -3,11 +3,11 @@
 name: Build studio preview
 on:
   push:
-    tags: ["studio-preview-5"]
+    tags: ["studio-preview-6"]
 permissions:
   contents: write
 env:
-  PREVIEW: "5"
+  PREVIEW: "6"
 jobs:
   build-preview:
     runs-on: ubuntu-latest
@@ -52,4 +52,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "PianoStudioPreview-$PREVIEW.apk" --verify-tag --prerelease --latest=false --title "Piano Studio preview $PREVIEW (virtual keys and automatic round logs)" --notes-file studio-preview-notes.md
+          gh release create "$GITHUB_REF_NAME" "PianoStudioPreview-$PREVIEW.apk" --verify-tag --prerelease --latest=false --title "Piano Studio preview $PREVIEW (recordings in the diagnostic log)" --notes-file studio-preview-notes.md
