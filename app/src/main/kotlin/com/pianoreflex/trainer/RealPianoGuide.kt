@@ -5,25 +5,36 @@ import android.view.View
 import android.widget.Button
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.Session
+import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
+import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Optional note markers for a physical MIDI keyboard, calibrated in the current XR session. */
+/** Places the current instruction, requested hints and played notes on a calibrated MIDI keyboard. */
 internal class RealPianoGuide(
   private val activity: MainActivity,
   private val session: Session,
   private val model: GltfModel,
+  correct: GltfModel?,
+  miss: GltfModel?,
   private val say: (Int) -> Unit,
 ) {
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
+  private val effects = PianoStrikeEffects(activity, session, correct, miss)
+  private var promptPanel: PanelEntity? = null
+  private var promptView: KeyboardPromptView? = null
+  private var previousPrompt: KeyboardPrompt? = null
+  private var previousRoundCue: GuideCue? = null
+  private var hint = false
+  private var octaveAdvice: Int? = null
   private var visible = false
   private var aligning = false
   private var low: GuidePoint? = null
@@ -103,6 +114,7 @@ internal class RealPianoGuide(
   fun acceptMidi(midi: Int): Boolean {
     if (!aligning) {
       val measured = span ?: return false
+      octaveAdvice = null
       val white = StudioKeys.whiteIndex(midi)
       if (!activity.studioRoundRunning() && white in measured.first..measured.last) {
         audition = GuideCue.Single(white)
@@ -124,6 +136,10 @@ internal class RealPianoGuide(
     }
     if (midi % 12 != 0 || low?.let { midi <= it.midi } == true) {
       setMessage(if (low == null) R.string.guide_first else R.string.guide_second)
+      return true
+    }
+    if (low?.let { midi - it.midi > 24 } == true) {
+      setMessage(R.string.guide_too_wide)
       return true
     }
     val hold = IndexHold(SystemClock.uptimeMillis())
@@ -157,6 +173,20 @@ internal class RealPianoGuide(
         repeat((measured.last - measured.first) / 7 + 1) {
           markers.add(GltfModelEntity.create(session, model).apply { setEnabled(false); parent = scene.activitySpace })
         }
+        val label = KeyboardPromptView(activity).apply {
+          setOnClickListener {
+            if (activity.studioKeyboardPrompt() != null) {
+              hint = true
+              updateCue()
+            }
+          }
+        }
+        promptView = label
+        val pose = scene.perceptionSpace.transformPoseTo(measured.promptPose, scene.activitySpace)
+        promptPanel = PanelEntity.create(session, label, FloatSize2d(.136f, .0435f), "Piano hand and note", pose)
+        promptPanel?.cornerRadius = .007f
+        promptPanel?.setEnabled(false)
+        promptPanel?.parent = scene.activitySpace
         aligning = false
         timeout?.cancel()
         updateButton()
@@ -179,10 +209,29 @@ internal class RealPianoGuide(
     }
     val measured = span ?: return
     val roundCue = activity.studioGuideCue()
-    val cue = if (roundCue == GuideCue.Endpoints) audition ?: roundCue else roundCue
-    if (cue == lastCue) return
+    val prompt = activity.studioKeyboardPrompt()
+    if (prompt != previousPrompt || roundCue != previousRoundCue) {
+      hint = false
+      octaveAdvice = null
+    }
     try {
+      if (prompt != null) promptView?.display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it)) } ?: prompt)
       val scene = session.scene
+      if (prompt != null) promptPanel?.setPose(scene.perceptionSpace.transformPoseTo(measured.promptPose, scene.activitySpace))
+      promptView?.offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
+      // Leave the previous instruction steady during the brief pause before the next card.
+      if (roundCue == GuideCue.Endpoints && previousRoundCue != roundCue) effects.clear()
+      promptPanel?.setEnabled(roundCue != GuideCue.Endpoints)
+      previousPrompt = prompt
+      previousRoundCue = roundCue
+      val cue = when {
+        roundCue == GuideCue.Endpoints -> audition ?: roundCue
+        hint -> roundCue
+        else -> GuideCue.Clear
+      }
+      val status = if (roundCue == GuideCue.Endpoints) R.string.guide_ready else R.string.guide_active
+      if (message != status) setMessage(status)
+      if (cue == lastCue) return
       val targets = cue.keys(measured)
       markers.forEachIndexed { index, marker ->
         val white = targets.getOrNull(index)
@@ -192,12 +241,23 @@ internal class RealPianoGuide(
         }
         marker.setEnabled(white != null)
       }
-      val status = if (roundCue == GuideCue.Endpoints) R.string.guide_ready else R.string.guide_active
-      if (message != status) setMessage(status)
       lastCue = cue
     } catch (e: RuntimeException) {
       failed(e)
     }
+  }
+
+  fun strike(midi: Int, ok: Boolean) {
+    val pose = span?.strikePose(midi) ?: return
+    try { effects.show(midi, pose, ok) } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not show played key: $e")
+    }
+  }
+
+  fun runNeedsRoom(white: Int, direction: Int): Boolean {
+    if (span?.needsOtherOctave(white, direction) != true) return false
+    octaveAdvice = if (direction > 0) R.string.guide_octave_lower else R.string.guide_octave_higher
+    return true
   }
 
   private fun failed(e: RuntimeException) {
@@ -224,6 +284,14 @@ internal class RealPianoGuide(
       }
     }
     markers.clear()
+    effects.clear()
+    try { promptPanel?.parent = null } catch (_: IllegalStateException) { }
+    promptPanel = null
+    promptView = null
+    previousPrompt = null
+    previousRoundCue = null
+    hint = false
+    octaveAdvice = null
     updateButton()
   }
 }

@@ -1,8 +1,11 @@
 package com.pianoreflex.trainer
 
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.atan2
 
 /** One C captured on the physical keyboard, in perception-space metres. */
 internal data class GuidePoint(val midi: Int, val tip: Vector3)
@@ -12,15 +15,38 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   val first = low.midi / 12 * 7
   val last = high.midi / 12 * 7
 
+  private val across = high.tip - low.tip
+  private val width = hypot(across.x, across.z)
+  // Away from the seated pianist, perpendicular to the line between the two Cs.
+  private val back = Vector3(across.z / width, 0f, -across.x / width)
+  private val tilt = Quaternion.fromEulerAngles(-38f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+
+  private fun keyAt(white: Float) = low.tip + across * ((white - first) / (last - first))
+
   fun markerAt(white: Int): Vector3 {
     require(white in first..last)
-    val fraction = (white - first).toFloat() / (last - first)
-    return low.tip + (high.tip - low.tip) * fraction + Vector3(0f, .018f, 0f)
+    return keyAt(white.toFloat()) + Vector3.Up * .018f
+  }
+
+  val promptPose = Pose(keyAt((first + last) / 2f) + back * .095f + Vector3.Up * .070f, tilt)
+
+  fun strikePose(midi: Int): Pose? {
+    if (midi !in low.midi..high.midi) return null
+    val white = StudioKeys.whiteIndex(midi)
+    val at = if (white >= 0) keyAt(white.toFloat())
+      else keyAt(StudioKeys.whiteIndex(midi - 1) + .5f) + back * .060f + Vector3.Up * .012f
+    return Pose(at + Vector3.Up * .029f, tilt)
+  }
+
+  fun needsOtherOctave(white: Int, direction: Int): Boolean {
+    val other = white - 7 * direction
+    return white in first..last && white + 4 * direction !in first..last &&
+      other in first..last && other + 4 * direction in first..last
   }
 
   companion object {
     fun measure(low: GuidePoint, high: GuidePoint): KeyboardSpan? {
-      if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi <= low.midi ||
+      if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||
           low.midi % 12 != 0 || high.midi % 12 != 0) return null
       val delta = high.tip - low.tip
       val steps = (high.midi - low.midi) / 12 * 7

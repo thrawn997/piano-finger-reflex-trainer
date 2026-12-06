@@ -25,6 +25,33 @@ class KeyboardGuideTest {
     assertNotNull(KeyboardSpan.measure(low, GuidePoint(60, low.tip + Vector3(.119f, 0f, 0f))))
   }
 
+  @Test fun limitIsTwoOctavesEvenWhenTheLongerDistanceIsAccurate() {
+    assertNull(KeyboardSpan.measure(low, GuidePoint(84, low.tip + Vector3(.4935f, 0f, 0f))))
+  }
+
+  @Test fun lowPromptAndStrikeLocationsFollowThePianoWhenItTurns() {
+    val label = span.promptPose
+    assertEquals(.395f, label.translation.x, .0001f) // Behind the keys at this piano's orientation.
+    assertEquals(.825f, label.translation.y, .0001f)
+    assertEquals((low.tip.z + high.tip.z) / 2, label.translation.z, .0001f)
+    val normal = label.rotation * Vector3.Backward
+    assertTrue(normal.y > .5f && normal.x < -.7f)
+    val white = span.strikePose(60)!!.translation
+    val black = span.strikePose(61)!!.translation
+    assertEquals(white.z + .0235f / 2, black.z, .0001f)
+    assertTrue(black.x > white.x && black.y > white.y)
+    assertNull(span.strikePose(47))
+    assertNull(span.strikePose(73))
+  }
+
+  @Test fun aRunCanMoveInFromEitherEdgeWithoutRevealingAKey() {
+    assertTrue(span.needsOtherOctave(span.last, 1))
+    assertTrue(span.needsOtherOctave(span.first, -1))
+    assertFalse(span.needsOtherOctave(35, 1))
+    assertFalse(span.needsOtherOctave(35, -1))
+    assertFalse(span.needsOtherOctave(43, 1))
+  }
+
   @Test fun invalidCalibrationCannotCreateAGuide() {
     for (bad in listOf(
       GuidePoint(72, low.tip), GuidePoint(73, high.tip), GuidePoint(36, high.tip),

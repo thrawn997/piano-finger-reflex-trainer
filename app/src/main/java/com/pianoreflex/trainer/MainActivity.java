@@ -316,7 +316,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote),
               runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger));
         }
-        if (name.contains("#")) { tvFeedback.setText(R.string.feedback_black_key); return; }
+        if (name.contains("#")) {
+          if (studio != null && running && !awaiting) studio.showGuideStrike(note, false);
+          tvFeedback.setText(R.string.feedback_black_key);
+          return;
+        }
         // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
         onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name));
       }
@@ -682,6 +686,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void flashKeys(String note, int keyIndex, int keyId, boolean ok) {
     piano.flash(note, keyIndex, ok);
     if (studio == null) return;
+    if (running && !awaiting && keyId >= 1000 && !(bothHands && keyId == firstKey)) {
+      studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), ok);
+    }
     // A real keyboard's keys are numbered from far below the two octaves shown; fold them onto those.
     studio.flash(keyIndex >= 0 ? keyIndex : keyId >= 1000 ? Math.floorMod(keyId - 1035, 14) : idxOf(note), ok);
   }
@@ -699,6 +706,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     int played = bothHands && firstKey >= 1000 ? firstKey - 1000 : -1;
     return new GuideCue.Note(idxOf(curNote), runs ? 4 * direction : 0, played);
+  }
+
+  KeyboardPrompt studioKeyboardPrompt() {
+    if (!running || awaiting) return null;
+    String note = runs ? WHITE[Math.floorMod(idxOf(curNote) + (curRight ? 1 : -1) * RUN_OFFSET[runStep], 7)] : curNote;
+    String hand = getString(bothHands ? (firstKey == NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
+        : runs && runStep == 0 ? (curRight ? R.string.run_right : R.string.run_left)
+        : curRight ? R.string.hand_right : R.string.hand_left);
+    int finger = runs ? RUN_FINGER[runStep] : curFinger;
+    String detail = lettersOnly ? "" : getString(R.string.guide_finger, finger, getResources().getStringArray(R.array.finger_names)[finger - 1]);
+    return new KeyboardPrompt(note, hand, detail);
   }
 
   boolean handsRunning() { return hands.getRunning(); }
@@ -1053,6 +1071,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String runExpected = null;
     if (runs && keyId >= 0) {
       int dir = curRight ? 1 : -1;
+      if (runStep == 0 && ok && keyId >= 1000 && studio != null && studio.guideRunNeedsRoom(keyId - 1000, dir)) {
+        say(getString(R.string.feedback_run_no_room, curNote), false);
+        return;
+      }
       if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         if (synth && soundOn) audio.note(pitch);
