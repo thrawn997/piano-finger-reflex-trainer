@@ -76,7 +76,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it, and a guide you removed stays away, the next time you
-      open the app too, until you choose **Align note guide** and line it up by hand.
+      open the app too, until you choose **Align note guide**. From there, line it up by hand, or
+      choose **Cancel alignment** to have it line itself up from your playing again.
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about

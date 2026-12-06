@@ -544,6 +544,39 @@ class RealPianoGuideTest {
     }
   }
 
+  @Test fun aRemovedGuideComesBackOnceAGuideIsAskedForAgain() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62)) play(note)
+      expect(R.string.guide_found)
+      click(R.id.studioGuide)
+      expect(R.string.guide_removed)
+      assertTrue(activity.studioGuideDismissed())
+      assertNull(card)
+
+      // Asked for again, then not lined up by hand after all: the keys found from the playing will do.
+      click(R.id.studioGuide)
+      expect(R.string.guide_first)
+      assertFalse(activity.studioGuideDismissed())
+      click(R.id.studioGuide)
+      expect(R.string.guide_found)
+      assertNotNull(card)
+      assertNull(hands.keyLine)
+      assertEquals(activity.getString(R.string.guide_hide), button.text.toString())
+
+      // The same when lining up by hand is begun and then left alone until it gives up.
+      click(R.id.studioGuide)
+      expect(R.string.guide_removed)
+      click(R.id.studioGuide)
+      expect(R.string.guide_first)
+      clock.idleFor(Duration.ofSeconds(46))
+      expect(R.string.guide_found)
+      assertNotNull(card)
+      controller.pause().stop().destroy()
+    }
+  }
+
   @Test fun aGuideThePlayerRemovedStaysAwayAndTwoCsHeldByHandStandUnlessTheKeysPlainlyMove() {
     onGlasses()
     with(Played()) {

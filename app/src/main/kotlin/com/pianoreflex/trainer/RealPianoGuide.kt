@@ -58,7 +58,7 @@ internal class RealPianoGuide(
   private var learnt: KeyboardLearner.Line? = null
   /** The white key the card floats above on a guide that lined itself up, kept so that it does not wander as the line settles. */
   private var cardWhite: Float? = null
-  /** The player took the guide away. It does not come back by itself, this time or the next, until it is lined up by hand. */
+  /** The player took the guide away. It does not come back by itself, this time or the next, until the player asks for a guide again. */
   private var dismissed = activity.studioGuideDismissed()
     set(value) {
       if (field != value) activity.studioGuideDismissed(value)
@@ -78,7 +78,12 @@ internal class RealPianoGuide(
   init {
     button.setOnClickListener {
       when {
-        aligning -> { clear(); say(activity.studioStatusReal()) }
+        aligning -> {
+          clear()
+          say(activity.studioStatusReal())
+          // Not lined up by hand after all: the keys found from the playing will do, where there are any.
+          keysChanged()
+        }
         span != null -> {
           clear()
           // Taken away on purpose: it is not for the playing to bring it back.
@@ -90,6 +95,8 @@ internal class RealPianoGuide(
         !activity.studioMidiConnected() -> say(R.string.guide_connect)
         else -> {
           aligning = true
+          // A guide is wanted again, whichever way it comes to be lined up.
+          dismissed = false
           tip = null
           wrist = null
           step(R.string.guide_first, firstStep())
@@ -109,6 +116,7 @@ internal class RealPianoGuide(
       delay(45_000)
       clear()
       say(R.string.guide_timeout)
+      keysChanged()
     }
   }
 

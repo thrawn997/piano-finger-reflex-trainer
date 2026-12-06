@@ -404,6 +404,6 @@
   <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, remove the guide and align it by hand.</string>
   <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
-  <string name="guide_removed">Note guide removed. It stays away until you choose Align note guide.</string>
+  <string name="guide_removed">Note guide removed. It stays away until you choose Align note guide; cancel that to have it line itself up again.</string>
   <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
 </resources>
