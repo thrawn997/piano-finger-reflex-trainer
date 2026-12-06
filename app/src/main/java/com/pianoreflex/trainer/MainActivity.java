@@ -551,7 +551,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     piano.setShowLabels(showLabels);
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) { onInput(note, piano.consumeLastTouched(), true); }
-      @Override public void onBlackKey() { tvFeedback.setText(R.string.feedback_black_key); }
+      @Override public void onBlackKey(int semitone) {
+        // Black keys play like any other key; they are just never the answer.
+        if (soundOn) audio.note(60 + semitone);
+        if (!showingSummary) tvFeedback.setText(R.string.feedback_black_key);
+      }
     });
     SpringForce bouncy = new SpringForce(1f).setDampingRatio(0.45f).setStiffness(380f);
     badgeScaleX = new SpringAnimation(badge, DynamicAnimation.SCALE_X).setSpring(bouncy);
@@ -774,7 +778,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
       return;
     }
-    if (awaiting) return;
+    if (awaiting) {
+      // The prompt is already answered; a second finger of a chord still sounds, it just isn't scored.
+      if (synth && soundOn) audio.note(pitch);
+      return;
+    }
     int el = (int) Math.max(80L, SystemClock.elapsedRealtime() - startMs);
     boolean ok = note.equals(curNote);
     // Sound first: everything below (stats, saving, redrawing) would otherwise delay it.

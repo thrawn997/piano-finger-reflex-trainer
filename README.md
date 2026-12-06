@@ -9,7 +9,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - **Finger + key** mode: shows a hand, a finger number and a key.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
-  so notes start at once and ring out to silence.
+  so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
+  keys play too (prompts only ever use the white keys).
 - **Rounds**: practice runs in rounds (20 keys by default) that end with a summary comparing you
   with your last round and your 7-day average.
 - **Feedback against yourself**: each press is compared with your usual time for that key, with a

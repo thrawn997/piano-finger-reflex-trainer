@@ -20,7 +20,7 @@
   <string name="feedback_wrong_letters">That was %1$s. Find %2$s.</string>
   <string name="feedback_wrong_finger">That was %1$s. Find %2$s with %3$s finger %4$d.</string>
   <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
-  <string name="feedback_black_key">Black keys are landmarks. Prompts use the white keys A to G.</string>
+  <string name="feedback_black_key">Black keys play, but prompts only use the white keys A to G.</string>
   <string name="tier_fast">Instant</string>
   <string name="tier_ok">Getting quick</string>
   <string name="tier_slow">Still hunting</string>
