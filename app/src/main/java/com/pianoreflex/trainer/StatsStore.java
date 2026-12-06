@@ -154,6 +154,13 @@ public class StatsStore {
     return out;
   }
 
+  /** Letters only reps played by one hand. Older rows that never said which hand count for both. */
+  public static List<Rep> lettersForHand(List<Rep> all, boolean rightHand) {
+    List<Rep> out = new ArrayList<>();
+    for (Rep r : all) if (r.mode() == LETTERS && (!r.handKnown || r.rightHand == rightHand)) out.add(r);
+    return out;
+  }
+
   /** Per-day totals in chronological order (expects reps sorted by time). */
   public static List<Day> days(List<Rep> reps) {
     List<Day> out = new ArrayList<>();

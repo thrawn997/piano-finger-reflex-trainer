@@ -197,7 +197,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (!awaiting) {
         int el = (int) Math.max(0L, SystemClock.elapsedRealtime() - startMs);
         tvTimer.setText(Ui.seconds(el));
-        tvTimer.setTextColor(Ui.tierColor(MainActivity.this, el));
+        tvTimer.setTextColor(Ui.tierColor(MainActivity.this, Progress.paced(el, mode())));
       }
       ui.postDelayed(this, 40L);
     }
@@ -971,7 +971,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int todayBefore = Progress.correctOn(history, Progress.dayKey(System.currentTimeMillis()));
     record(ok, el, gap, runMs, even);
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
-    momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline));
+    momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
     int key = idxOf(curNote);
     buzz(ok);
 
@@ -994,7 +994,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     roundDone++; roundSum += el; roundKeySum[key] += el; roundKeyCount[key]++;
     // After a run the clock shows how long the nine notes took; everywhere else, the reaction time.
     tvTimer.setText(Ui.seconds(runMs >= 0 ? runMs : el));
-    tvTimer.setTextColor(runMs >= 0 ? Ui.attr(this, com.google.android.material.R.attr.colorOnSurface) : Ui.tierColor(this, el));
+    tvTimer.setTextColor(runMs >= 0 ? Ui.attr(this, com.google.android.material.R.attr.colorOnSurface) : Ui.tierColor(this, Progress.paced(el, mode())));
 
     String[] levels = getResources().getStringArray(R.array.level_names);
     boolean celebrate = false;
@@ -1025,7 +1025,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     } else if (gap >= 0) {
       say(getString(R.string.feedback_together_first, Ui.seconds(el)), true);
     } else if (baseline == 0) {
-      say(getString(R.string.feedback_correct, getString(Ui.tierLabel(el)), Ui.seconds(el)), el < Ui.FAST_MS);
+      int judged = Progress.paced(el, mode());
+      say(getString(R.string.feedback_correct, getString(Ui.tierLabel(judged)), Ui.seconds(el)), judged < Ui.FAST_MS);
     } else if (baseline - el >= 100) {
       say(getString(R.string.feedback_faster, Ui.seconds(baseline - el), curNote), true);
     } else if (el - baseline >= 100) {
@@ -1061,7 +1062,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (roundDone >= Math.min(10, roundLength == 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
 
     ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
-    ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, avg));
+    ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mode())));
     ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(runs ? R.plurals.round_count_runs : R.plurals.round_count, roundDone, roundDone));
     TextView verdict = findViewById(R.id.tvSummaryVerdict);
     boolean improved = last > 0 && last - avg >= 50;
@@ -1234,7 +1235,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     bg.setCornerRadius(Ui.dp(this, 14));
     bg.setColor(avgMs == 0
         ? Ui.attr(this, com.google.android.material.R.attr.colorSurfaceContainer)
-        : ContextCompat.getColor(this, Ui.tierContainer(avgMs)));
+        : ContextCompat.getColor(this, Ui.tierContainer(Progress.paced(avgMs, statsMode))));
     cell.setBackground(bg);
     ((TextView) cell.findViewById(R.id.cellValue)).setText(avgMs == 0 ? getString(R.string.dash) : Ui.secondsShort(avgMs));
   }
@@ -1247,7 +1248,29 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (pageProgress.getVisibility() == View.VISIBLE) renderProgress();
   }
 
+  /** The lesson's five levels, measured across every mode, so the card reads the same whichever tab is open. */
+  private void renderLesson() {
+    LinearLayout rows = findViewById(R.id.lessonRows);
+    rows.removeAllViews();
+    String[] names = getResources().getStringArray(R.array.lesson_names);
+    Progress.Step[] steps = Progress.lesson(history);
+    for (int i = 0; i < steps.length; i++) {
+      Progress.Step s = steps[i];
+      String value = !s.started ? getString(R.string.lesson_not_started)
+          : s.mastered() ? getString(R.string.lesson_mastered)
+          : getResources().getQuantityString(i == 4 ? R.plurals.lesson_runs : R.plurals.lesson_keys, s.total, s.done, s.total);
+      View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
+      ((TextView) row.findViewById(R.id.summaryLabel)).setText(names[i]);
+      TextView v = row.findViewById(R.id.summaryValue);
+      v.setText(value);
+      v.setTextColor(!s.started ? colorOnSurfaceVariant : s.mastered() ? ContextCompat.getColor(this, R.color.tier_fast)
+          : Ui.attr(this, com.google.android.material.R.attr.colorOnSurface));
+      rows.addView(row);
+    }
+  }
+
   private void renderProgress() {
+    renderLesson();
     List<Rep> mine = StatsStore.forMode(history, statsMode);
     List<Rep> latest = mine.subList(Math.max(0, mine.size() - RECENT), mine.size());
     List<Integer> ms = new ArrayList<>();
@@ -1265,7 +1288,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
     }
     kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : getString(R.string.percent, ms.size() * 100 / latest.size()));
-    trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())));
+    trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())), statsMode);
 
     String[] levels = getResources().getStringArray(R.array.level_names);
     for (int i = 0; i < 7; i++) {
@@ -1325,7 +1348,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         : getResources().getQuantityString(R.plurals.days_summary, days.size(), mine.size(), days.size()));
     List<Integer> dayAvg = new ArrayList<>();
     for (int i = Math.max(0, days.size() - 30); i < days.size(); i++) if (days.get(i).correct > 0) dayAvg.add(days.get(i).avgMs());
-    trendDays.setValues(dayAvg);
+    trendDays.setValues(dayAvg, statsMode);
 
     dayRows.removeAllViews();
     LayoutInflater inf = getLayoutInflater();
@@ -1336,7 +1359,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       ((TextView) row.findViewById(R.id.dayDetail)).setText(getResources().getQuantityString(R.plurals.day_row_detail, d.reps, d.reps, d.accuracy()));
       TextView avg = row.findViewById(R.id.dayAvg);
       if (d.correct == 0) { avg.setText(R.string.dash); avg.setTextColor(colorOnSurfaceVariant); }
-      else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(this, d.avgMs())); }
+      else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(this, Progress.paced(d.avgMs(), statsMode))); }
       dayRows.addView(row);
     }
   }

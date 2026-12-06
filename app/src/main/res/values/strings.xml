@@ -25,8 +25,8 @@
   <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
   <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
-  <string name="hint_next_finger">Every key is getting quick. Try Finger + key next.</string>
-  <string name="hint_next_both">Each hand is getting quick on its own. Try Both hands next.</string>
+  <string name="hint_next_finger">Every key is instant with each hand. Try Finger + key next.</string>
+  <string name="hint_next_both">Each hand is instant on its own. Try Both hands next.</string>
   <string name="hint_round_start_both">Play each key with both hands together.</string>
   <string name="hint_other_hand">Now the other hand, on another %1$s.</string>
   <string name="feedback_correct">%1$s · %2$s</string>
@@ -158,6 +158,25 @@
     <item quantity="one">%1$d press to go</item>
     <item quantity="other">%1$d presses to go</item>
   </plurals>
+  <string name="lesson_title">Lesson levels</string>
+  <string name="lesson_body">A key counts once it is Instant, meaning played without stopping to search. Level 3 counts each hand separately.</string>
+  <string-array name="lesson_names">
+    <item>1 · Right-hand notes</item>
+    <item>2 · Left-hand notes</item>
+    <item>3 · Finger and note</item>
+    <item>4 · Both hands</item>
+    <item>5 · Five-finger runs</item>
+  </string-array>
+  <plurals name="lesson_keys">
+    <item quantity="one">%1$d of %2$d key</item>
+    <item quantity="other">%1$d of %2$d keys</item>
+  </plurals>
+  <plurals name="lesson_runs">
+    <item quantity="one">%1$d of %2$d hand even</item>
+    <item quantity="other">%1$d of %2$d hands even</item>
+  </plurals>
+  <string name="lesson_not_started">Not started</string>
+  <string name="lesson_mastered">Mastered</string>
   <string name="mastery_title">Key mastery</string>
   <string name="mastery_body">Each ring fills as your recent presses on that key get faster, and drains if they slow down.</string>
   <string name="mastery_detail">Usually %1$s · best %2$s</string>

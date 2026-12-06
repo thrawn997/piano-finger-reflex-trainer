@@ -20,6 +20,7 @@ public class TrendView extends View {
   private String emptyText = "";
   private final DashPathEffect dash;
   private final float[] thresholds = {Ui.FAST_MS / 1000f, Ui.SLOW_MS / 1000f};
+  private int mode = StatsStore.LETTERS;
   private float[] xs = new float[0], ys = new float[0];
 
   public TrendView(Context c) { this(c, null); }
@@ -35,8 +36,13 @@ public class TrendView extends View {
 
   public void setEmptyText(String s) { emptyText = s; invalidate(); }
 
-  public void setValues(List<Integer> ms) {
+  /** The mode sets where the two guide lines sit and how each point is coloured. */
+  public void setValues(List<Integer> ms, int mode) {
     values = ms;
+    this.mode = mode;
+    float slower = Progress.fingerPaced(mode) ? 1.5f : 1f;
+    thresholds[0] = Ui.FAST_MS * slower / 1000f;
+    thresholds[1] = Ui.SLOW_MS * slower / 1000f;
     xs = new float[ms.size()];
     ys = new float[ms.size()];
     StringBuilder sb = new StringBuilder();
@@ -50,7 +56,7 @@ public class TrendView extends View {
     float w = getWidth(), h = getHeight();
     float padL = Ui.dp(ctx, 38), padR = Ui.dp(ctx, 8), padT = Ui.dp(ctx, 10), padB = Ui.dp(ctx, 10);
     float plotH = h - padT - padB, plotW = w - padL - padR;
-    float maxS = 3.2f;
+    float maxS = thresholds[1] + 0.7f;
     for (int ms : values) maxS = Math.max(maxS, ms / 1000f + 0.3f);
 
     p.setTextSize(Ui.sp(ctx, 11));
@@ -104,7 +110,7 @@ public class TrendView extends View {
       float r = Ui.dp(ctx, lastPoint ? 6 : 4);
       p.setColor(surface);
       c.drawCircle(xs[i], ys[i], r + Ui.dp(ctx, 1.5f), p);
-      p.setColor(Ui.tierColor(ctx, values.get(i)));
+      p.setColor(Ui.tierColor(ctx, Progress.paced(values.get(i), mode)));
       c.drawCircle(xs[i], ys[i], r, p);
     }
   }

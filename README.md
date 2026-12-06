@@ -17,8 +17,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     neighbouring white keys out and back (fingers 1 2 3 4 5 4 3 2 1; the right hand goes up, the
     left goes down). The app checks every note, times the run, and scores how evenly spaced the
     notes were. A wrong note restarts the run.
-- Once every key is at least Getting quick in one mode (in Finger + key, with each hand on its
-  own), the app points you at the next. Nothing is locked.
+- A level of the lesson counts as mastered once every key in it is Instant, which is the lesson's
+  "play it without stopping to search". Letters only and Finger + key are judged one hand at a
+  time. When a mode is mastered the app points you at the next. Nothing is locked.
+- **Lesson levels** on the Progress screen shows where you stand on each of the five levels
+  (keys mastered out of seven per hand, and for runs, how many hands play them evenly).
 - Both hands and Runs need the on-screen keys or a MIDI keyboard to measure hands and evenness.
 - Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys. A Bluetooth keyboard is
   connected from Settings (Connect Bluetooth): the app asks for the Nearby devices permission,
@@ -32,7 +35,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - **Feedback against yourself**: each press is compared with your usual time for that key, with a
   small celebration for a personal best or a level up.
 - **Key mastery**: every key has a level (Learning, Getting quick, Instant, Reflex) and a ring
-  that fills or drains with your latest presses.
+  that fills or drains with your latest presses. In Letters only and Runs, Instant means a typical
+  time of 1.2 s or less (Getting quick 2.0 s, Reflex 0.8 s). Finger + key and Both hands also name
+  a finger, so they are given half as long again (Instant 1.8 s, Getting quick 3.0 s, Reflex 1.2 s),
+  and the timer colours and chart guide lines move with them.
 - **Daily goal, day streak and momentum**: a press target for the day, a streak that forgives one
   missed day, and a meter that builds on quick correct presses and only dips on a miss.
 - **Progress** screen: recent reaction times, key mastery, speed per finger, and a day-by-day history.

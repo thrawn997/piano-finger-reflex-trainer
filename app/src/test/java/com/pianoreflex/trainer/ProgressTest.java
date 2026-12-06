@@ -85,10 +85,13 @@ public class ProgressTest {
   }
 
   @Test public void quickMeansAtLeastYourUsual() {
-    assertTrue(Progress.isQuick(1050, 1000));
-    assertFalse(Progress.isQuick(1200, 1000));
-    assertTrue(Progress.isQuick(1100, 0));
-    assertFalse(Progress.isQuick(1300, 0));
+    assertTrue(Progress.isQuick(1050, 1000, StatsStore.LETTERS));
+    assertFalse(Progress.isQuick(1200, 1000, StatsStore.LETTERS));
+    assertTrue(Progress.isQuick(1100, 0, StatsStore.LETTERS));
+    assertFalse(Progress.isQuick(1300, 0, StatsStore.LETTERS));
+    // With a finger to find as well, the first presses on a key get half as long again.
+    assertTrue(Progress.isQuick(1700, 0, StatsStore.FINGER));
+    assertFalse(Progress.isQuick(1900, 0, StatsStore.FINGER));
   }
 
   @Test public void streakCountsPracticeDaysAndForgivesOneGap() {
@@ -141,23 +144,50 @@ public class ProgressTest {
     for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, right, finger, k, ms, true));
   }
 
-  @Test public void fingerModeIsSuggestedOnceEveryLetterIsQuick() {
+  /** Three correct Letters only presses on every key with the hand recorded, as the app saves them now. */
+  private static void addLetters(List<Rep> reps, boolean right, int ms) {
+    for (String k : KEYS) for (int i = 0; i < 3; i++) {
+      reps.add(new Rep(NOON + reps.size() * 1000L, StatsStore.LETTERS, right, 0, k, ms, true, -1, -1, -1, true));
+    }
+  }
+
+  @Test public void fingerModeIsSuggestedOnceEveryLetterIsInstantInEachHand() {
     List<Rep> reps = new ArrayList<>();
     assertFalse(Progress.readyForFinger(reps));
-    addAllKeys(reps, true, 0, 2600);
-    assertFalse("still Learning", Progress.readyForFinger(reps));
-    addAllKeys(reps, true, 0, 1000);
-    addAllKeys(reps, true, 0, 1000);
-    addAllKeys(reps, true, 0, 1000);
+    addLetters(reps, true, 1000);
+    assertFalse("left hand not practised yet", Progress.readyForFinger(reps));
+    addLetters(reps, false, 1500);
+    assertFalse("left hand only Getting quick", Progress.readyForFinger(reps));
+    for (int i = 0; i < 4; i++) addLetters(reps, false, 1000);
     assertTrue(Progress.readyForFinger(reps));
   }
 
-  @Test public void bothHandsNeedsEachHandQuickOnItsOwn() {
+  @Test public void gettingQuickIsNotYetReadyToMoveOn() {
+    // A first session: every key found in about a second and a half, which still means looking for it.
+    List<Rep> reps = new ArrayList<>();
+    for (int i = 0; i < 4; i++) { addLetters(reps, true, 1500); addLetters(reps, false, 1400); }
+    assertEquals(Progress.QUICK, Progress.mastery(StatsStore.forMode(reps, StatsStore.LETTERS), "F").level);
+    assertFalse(Progress.readyForFinger(reps));
+  }
+
+  @Test public void lettersSavedBeforeTheHandWasRecordedCountForBothHands() {
+    List<Rep> reps = new ArrayList<>();
+    addAllKeys(reps, true, 0, 1000);
+    assertFalse(reps.get(0).handKnown);
+    assertTrue(Progress.readyForFinger(reps));
+    // Once the hand is known, a slow left hand holds the step back on its own.
+    for (int i = 0; i < 4; i++) addLetters(reps, false, 1900);
+    assertFalse(Progress.readyForFinger(reps));
+    assertEquals(7, Progress.lesson(reps)[0].done);
+    assertEquals(0, Progress.lesson(reps)[1].done);
+  }
+
+  @Test public void bothHandsNeedsEachHandInstantOnItsOwn() {
     List<Rep> reps = new ArrayList<>();
     addAllKeys(reps, true, 2, 1500);
     assertFalse("left hand not practised yet", Progress.readyForBoth(reps));
     addAllKeys(reps, false, 2, 2800);
-    assertFalse("left hand still Learning", Progress.readyForBoth(reps));
+    assertFalse("left hand only Getting quick", Progress.readyForBoth(reps));
     for (int i = 0; i < 4; i++) addAllKeys(reps, false, 4, 1500);
     assertTrue(Progress.readyForBoth(reps));
     // Letters only practice says nothing about the hands.
@@ -169,8 +199,66 @@ public class ProgressTest {
   @Test public void oneSlowKeyHoldsBackTheNextStep() {
     List<Rep> reps = new ArrayList<>();
     addAllKeys(reps, true, 0, 900);
-    for (int i = 0; i < 10; i++) reps.add(new Rep(NOON + 500000L + i * 1000L, true, 0, "B", 3000, true));
+    for (int i = 0; i < 10; i++) reps.add(new Rep(NOON + 500000L + i * 1000L, true, 0, "B", 1500, true));
     assertFalse(Progress.readyForFinger(reps));
+  }
+
+  @Test public void aNamedFingerIsGivenHalfAsLongAgain() {
+    List<Rep> letters = new ArrayList<>(), finger = new ArrayList<>(), both = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      letters.add(new Rep(NOON + i, true, 0, "F", 1600, true));
+      finger.add(new Rep(NOON + i, true, 3, "F", 1600, true));
+      both.add(new Rep(NOON + i, true, 3, "F", 2500, true, true, 30));
+    }
+    assertEquals(Progress.QUICK, Progress.mastery(letters, "F").level);
+    assertEquals(Progress.INSTANT, Progress.mastery(finger, "F").level);
+    assertEquals(400, Progress.mastery(finger, "F").toNextMs);
+    assertEquals(Progress.QUICK, Progress.mastery(both, "F").level);
+    assertEquals(700, Progress.mastery(both, "F").toNextMs);
+    assertEquals(1000, Progress.paced(1500, StatsStore.FINGER));
+    assertEquals(1500, Progress.paced(1500, StatsStore.RUNS));
+  }
+
+  @Test public void aLongHesitationCountsForMoreWhereMoreTimeIsAllowed() {
+    List<Rep> letters = new ArrayList<>(), finger = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      letters.add(new Rep(NOON + i, true, 0, "G", 9000, true));
+      finger.add(new Rep(NOON + i, true, 5, "G", 9000, true));
+    }
+    assertEquals(4000, Progress.mastery(letters, "G").typicalMs);
+    assertEquals(6000, Progress.mastery(finger, "G").typicalMs);
+    assertEquals(4000, Progress.baseline(letters, "G"));
+    assertEquals(6000, Progress.baseline(finger, "G"));
+  }
+
+  @Test public void theLessonIsMeasuredLevelByLevel() {
+    List<Rep> reps = new ArrayList<>();
+    Progress.Step[] s = Progress.lesson(reps);
+    assertEquals(Progress.LESSON_LEVELS, s.length);
+    for (Progress.Step step : s) { assertFalse(step.started); assertFalse(step.mastered()); }
+
+    addLetters(reps, true, 1000);                                   // level 1 done
+    for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, StatsStore.LETTERS, false, 0, "C", 1100, true, -1, -1, -1, true));
+    addAllKeys(reps, true, 2, 1700);                                // level 3: right hand done, left untouched
+    for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, "D", 1700, true, true, 30));
+    s = Progress.lesson(reps);
+    assertTrue(s[0].mastered());
+    assertEquals(1, s[1].done);
+    assertEquals(7, s[1].total);
+    assertEquals(7, s[2].done);
+    assertEquals(14, s[2].total);
+    assertEquals(1, s[3].done);
+    assertFalse(s[4].started);
+
+    // Level 5 is about evenness, one hand at a time.
+    for (int i = 0; i < 3; i++) {
+      reps.add(new Rep(NOON + reps.size() * 1000L, StatsStore.RUNS, true, 1, "C", 900, true, -1, 2400, 92, true));
+      reps.add(new Rep(NOON + reps.size() * 1000L, StatsStore.RUNS, false, 1, "C", 900, true, -1, 3400, 70, true));
+    }
+    s = Progress.lesson(reps);
+    assertTrue(s[4].started);
+    assertEquals(1, s[4].done);
+    assertEquals(2, s[4].total);
   }
 
   @Test public void typicalGapIsTheMedianOfRecentMeasuredPresses() {
@@ -213,7 +301,7 @@ public class ProgressTest {
     assertEquals(-1, Progress.evenness(new long[]{0, 100}));
   }
 
-  @Test public void runsAreSuggestedOnceBothHandsIsQuickOnEveryKey() {
+  @Test public void runsAreSuggestedOnceBothHandsIsInstantOnEveryKey() {
     List<Rep> reps = new ArrayList<>();
     for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, k, 1500, true));
     assertFalse("one-hand practice does not count", Progress.readyForRuns(reps));
