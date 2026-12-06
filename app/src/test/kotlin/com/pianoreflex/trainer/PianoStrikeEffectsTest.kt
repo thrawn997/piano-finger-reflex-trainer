@@ -154,4 +154,51 @@ class PianoStrikeEffectsTest {
     assertEquals(0f, PianoStrikeEffects.shake(500), 0f)
     assertTrue((50L..410L step 4).maxOf { kotlin.math.abs(PianoStrikeEffects.shake(it)) } in .002f..(.0033f))
   }
+
+  @Test fun theEffectsAreBuiltAheadOfTimeSoTheFirstNoteOfARoundDoesNotWaitForThem() {
+    val scene = Scene()
+    var made = 0
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
+      made++
+      GltfModelEntity.create(scene.session, model)
+    }
+    effects.prepare()
+    // Not in the frame that asked for them.
+    assertEquals(0, made)
+    scene.pass(300)
+    // One of each kind comes first, so any answer is ready early.
+    assertTrue(made in 1..Strike.values().size)
+    effects.prepare() // Asking again while they are being made changes nothing.
+    scene.pass(1000)
+    assertEquals(Strike.values().sumOf { it.atOnce }, made)
+    assertTrue(scene.shown().isEmpty())
+
+    // Playing now makes nothing new, even with every effect of a kind up at once.
+    // Each kind on keys of its own: a new answer on a key replaces the one already there.
+    for (kind in Strike.values()) repeat(kind.atOnce + 1) { effects.show(40 + kind.ordinal * 10 + it, at, kind) }
+    assertEquals(Strike.values().sumOf { it.atOnce }, made)
+    assertEquals(Strike.values().sumOf { it.atOnce }, scene.shown().size)
+    effects.prepare()
+    scene.pass(1500)
+    assertEquals(Strike.values().sumOf { it.atOnce }, made)
+    assertTrue(scene.shown().isEmpty())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aNoteBeforeTheEffectsAreReadyStillGetsItsOwn() {
+    val scene = Scene()
+    var made = 0
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
+      made++
+      GltfModelEntity.create(scene.session, model)
+    }
+    effects.prepare()
+    effects.show(60, at, Strike.RIGHT)
+    assertEquals(1, made)
+    assertEquals(1, scene.shown().size)
+    scene.pass(2000)
+    // The one made in a hurry counts towards the full set.
+    assertEquals(Strike.values().sumOf { it.atOnce }, made)
+    scene.controller.pause().stop().destroy()
+  }
 }

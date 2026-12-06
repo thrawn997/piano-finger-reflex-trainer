@@ -79,6 +79,13 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   presses while active. Each report includes the hand samples still on the device. The log contains no
   Bluetooth addresses. If a paired keyboard connects and then never answers, forget it in the
   device's Bluetooth settings and pair it again: that is an out-of-date pairing.
+- **Timing**: a key press is time-stamped the moment it reaches the device (on the Bluetooth or
+  MIDI thread, or from the touch screen's own event time), not when the app gets round to handling
+  it, and it is handed to the app ahead of any redraw that is waiting for the next frame. For a
+  Bluetooth keyboard, notes that arrive in the same radio packet are spaced by the keyboard's own
+  millisecond clock, so the gap between two hands and the evenness of a run are not rounded to the
+  radio's 11 to 15 ms slots. Results are saved on a background thread, and the diagnostic log
+  notes how long each press waited before it was handled.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
   keys play too (prompts only ever use the white keys).

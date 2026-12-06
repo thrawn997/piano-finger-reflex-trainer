@@ -18,6 +18,37 @@ public class BleMidiTest {
 
   private static final int HEADER = 0x80, TIME = 0x85;
 
+  /** The notes in a packet as "note@reading" pairs, then the reading of the packet's last message. */
+  private static String timed(int... bytes) {
+    byte[] packet = new byte[bytes.length];
+    for (int i = 0; i < bytes.length; i++) packet[i] = (byte) bytes[i];
+    List<String> out = new ArrayList<>();
+    int last = BleMidi.parseTimed(packet, packet.length, (note, velocity, stamp) -> out.add(note + "@" + stamp));
+    out.add("last " + last);
+    return String.join(" ", out);
+  }
+
+  @Test public void eachNoteCarriesTheKeyboardsClockReading() {
+    assertEquals("upper bits from the header, lower from the message", "60@133 last 133", timed(0x81, 0x85, 0x90, 60, 100));
+    assertEquals("two notes 7 ms apart, then a release 2 ms later", "60@5 64@12 last 14",
+        timed(HEADER, 0x85, 0x90, 60, 100, 0x8C, 0x90, 64, 90, 0x8E, 0x80, 60, 0));
+    assertEquals("running status without a timestamp shares the last reading", "60@5 64@5 last 5", timed(HEADER, 0x85, 0x90, 60, 100, 64, 90));
+    assertEquals("lower bits going backwards mean the upper part moved on", "60@126 64@130 last 130",
+        timed(HEADER, 0xFE, 0x90, 60, 100, 0x82, 0x90, 64, 90));
+    assertEquals("a clock tick in the middle keeps the note's own reading", "60@5 last 9", timed(HEADER, 0x85, 0x90, 60, 0x89, 0xF8, 100));
+    assertEquals("nothing to read", "last -1", timed(HEADER));
+  }
+
+  @Test public void howLongBeforeTheEndOfItsPacketANoteWasPlayed() {
+    assertEquals(7, BleMidi.earlier(5, 12));
+    assertEquals(0, BleMidi.earlier(12, 12));
+    assertEquals("the clock counts to 8192 and starts again", 6, BleMidi.earlier(8190, 4));
+    assertEquals("too far apart to have shared a radio slot", 0, BleMidi.earlier(5, 5 + BleMidi.MAX_SPREAD_MS + 1));
+    assertEquals("a later reading than the last message makes no sense", 0, BleMidi.earlier(12, 5));
+    assertEquals("no reading", 0, BleMidi.earlier(-1, 12));
+    assertEquals(0, BleMidi.earlier(5, -1));
+  }
+
   @Test public void oneNoteOn() {
     assertEquals("60/100", notes(HEADER, TIME, 0x90, 60, 100));
     assertEquals("any channel counts", "72/1", notes(HEADER, TIME, 0x93, 72, 1));

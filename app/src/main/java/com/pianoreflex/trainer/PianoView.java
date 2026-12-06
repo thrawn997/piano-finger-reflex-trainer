@@ -106,9 +106,14 @@ public class PianoView extends View {
     }
   }
 
+  private long touchedAt;
+
   private boolean isHeld(int key) { return held.indexOfValue(key) >= 0; }
 
   @Override public boolean onTouchEvent(MotionEvent e) {
+    // The screen noticed the finger a little before the app was told. Touch times run on a clock that stops in sleep.
+    long ago = Math.max(0L, Math.min(250L, android.os.SystemClock.uptimeMillis() - e.getEventTime()));
+    touchedAt = android.os.SystemClock.elapsedRealtime() - ago;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         // Fingers on the keys are playing, not scrolling: stop the page taking the gesture over part way through.
@@ -132,6 +137,8 @@ public class PianoView extends View {
       default:
         break;
     }
+    // A click that does not come from a touch (an accessibility service) happens when it is handled.
+    touchedAt = 0;
     return true;
   }
 
@@ -155,6 +162,9 @@ public class PianoView extends View {
     invalidate();
     performClick();
   }
+
+  /** When the screen felt the latest touch, on the {@link android.os.SystemClock#elapsedRealtime} clock. */
+  public long touchedAt() { return touchedAt > 0 ? touchedAt : android.os.SystemClock.elapsedRealtime(); }
 
   @Override public boolean performClick() {
     super.performClick();

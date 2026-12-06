@@ -72,6 +72,8 @@ internal class RealPianoGuide(
           wrist = null
           step(R.string.guide_first, firstStep())
           updateButton()
+          // Lining up takes a few seconds; the effects for the round that follows are built meanwhile.
+          effects.prepare()
           if (!activity.handsRunning()) activity.startStudioHands()
           restartTimeout()
         }
@@ -160,6 +162,7 @@ internal class RealPianoGuide(
       lastCue = null
       say(message)
       updateCue()
+      effects.prepare()
     }
   }
 
@@ -452,7 +455,8 @@ internal class RealPianoGuide(
       }
     }
     markers.clear()
-    effects.clear()
+    // The effects are the same for any alignment, so they are kept for the next one.
+    effects.hideAll()
     try { card?.parent = null } catch (_: IllegalStateException) { }
     card = null
     cardView = null
@@ -461,6 +465,12 @@ internal class RealPianoGuide(
     hint = false
     octaveAdvice = null
     updateButton()
+  }
+
+  /** Lets go of everything, when the studio itself is closing. */
+  fun close() {
+    clear()
+    effects.clear()
   }
 
   private companion object {

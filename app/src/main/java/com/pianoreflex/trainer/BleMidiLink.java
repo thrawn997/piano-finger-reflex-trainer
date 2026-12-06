@@ -12,6 +12,8 @@ import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import androidx.core.os.HandlerCompat;
 import java.util.UUID;
 
 /**
@@ -40,7 +42,8 @@ final class BleMidiLink {
     void onFailed(BleMidiLink link, String why, boolean reached);
     /** A working connection dropped. */
     void onLost(BleMidiLink link);
-    void onNoteOn(BleMidiLink link, int note, int velocity);
+    /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
+    void onNoteOn(BleMidiLink link, int note, int velocity, long at);
     void onDetail(String line);
   }
 
@@ -49,6 +52,11 @@ final class BleMidiLink {
   private final Context context;
   private final Events events;
   private final Handler main = new Handler(Looper.getMainLooper());
+  /**
+   * Key presses go to the main thread through here. While a redraw is waiting for the next frame the
+   * ordinary queue is held back, which would keep a press waiting up to a whole frame; these are not held.
+   */
+  private final Handler urgent = HandlerCompat.createAsync(Looper.getMainLooper());
   private BluetoothGatt gatt;
   private volatile boolean ready, closed;
   private boolean waitingToReturn, reached, up, discovered, firstData, watchingBond;
@@ -398,6 +406,8 @@ final class BleMidiLink {
 
   private void packet(BluetoothGattCharacteristic c, byte[] value) {
     if (closed || value == null) return;
+    // Taken here, on the Bluetooth thread, so the time of a press does not include any wait for the main thread.
+    final long at = SystemClock.elapsedRealtime();
     if (!MIDI_IO.equals(c.getUuid())) {
       if (strays++ < LOGGED_PACKETS) log("data from somewhere else (" + brief(c.getUuid()) + ") " + hex(value, 12));
       return;
@@ -409,10 +419,15 @@ final class BleMidiLink {
       main.post(() -> { if (!closed) events.onDetail(name + ": first data " + hex.toString().trim()); });
     }
     int before = notes;
-    BleMidi.parse(value, value.length, (note, velocity) -> {
+    java.util.ArrayList<int[]> heard = new java.util.ArrayList<>(2);
+    int last = BleMidi.parseTimed(value, value.length, (note, velocity, stamp) -> heard.add(new int[]{note, velocity, stamp}));
+    for (int[] one : heard) {
       notes++;
-      main.post(() -> { if (!closed) events.onNoteOn(this, note, velocity); });
-    });
+      final int note = one[0], velocity = one[1];
+      // Notes that waited for the same radio slot arrive together. The keyboard's clock says how far apart they were played.
+      final long played = at - BleMidi.earlier(one[2], last);
+      urgent.post(() -> { if (!closed) events.onNoteOn(this, note, velocity, played); });
+    }
     // The first packets are kept whole. After that only the ones with a key press in them, so a
     // keyboard that sends a steady stream of timing data can't push everything else out of the record.
     packets++;

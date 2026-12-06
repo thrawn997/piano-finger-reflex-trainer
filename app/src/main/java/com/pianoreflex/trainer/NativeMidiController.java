@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +22,11 @@ import java.util.function.Consumer;
 public class NativeMidiController {
   public interface Listener {
     void onDevicesChanged(List<String> names);
-    void onNoteOn(int midiNote, int velocity, String deviceName);
+    /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
+    void onNoteOn(int midiNote, int velocity, String deviceName, long at);
+    default void onNoteOn(int midiNote, int velocity, String deviceName) {
+      onNoteOn(midiNote, velocity, deviceName, SystemClock.elapsedRealtime());
+    }
     /** A short running account of what the connections are doing, newest line last. */
     void onDetails(String lines);
   }
@@ -43,6 +48,8 @@ public class NativeMidiController {
 
   private final MidiManager midiManager;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
+  /** Key presses are not held back while a redraw waits for the next frame, as the ordinary queue is. */
+  private final Handler urgent = androidx.core.os.HandlerCompat.createAsync(Looper.getMainLooper());
   private final Listener listener;
   private final Map<Integer, Opened> opened = new ConcurrentHashMap<>();
   /** Bluetooth keyboards the app is connected to itself, by address. */
@@ -160,10 +167,10 @@ public class NativeMidiController {
         notifyDevices();
         if (!closed) link(bluetooth, name, true, null);
       }
-      @Override public void onNoteOn(BleMidiLink l, int note, int velocity) {
+      @Override public void onNoteOn(BleMidiLink l, int note, int velocity, long at) {
         if (!heardDirect) { heardDirect = true; detail(name + ": notes are arriving"); }
         DiagLog.log("midi", name + ": note " + note + " at strength " + velocity + (closed ? ", ignored, the app is closing" : ""));
-        if (!closed) listener.onNoteOn(note, velocity, name);
+        if (!closed) listener.onNoteOn(note, velocity, name, at);
       }
       @Override public void onDetail(String line) { detail(line); }
     });
@@ -283,6 +290,8 @@ public class NativeMidiController {
 
     @Override
     public void onSend(byte[] msg, int offset, int count, long timestamp) {
+      // Taken on the thread the data arrives on, so the time of a press does not include any wait for the main thread.
+      final long at = SystemClock.elapsedRealtime();
       int end = offset + count;
       if (count > 0 && entry.chunks++ < LOGGED_CHUNKS) {
         StringBuilder hex = new StringBuilder();
@@ -313,13 +322,13 @@ public class NativeMidiController {
             idx = 0;
             if ((status & 0xF0) == 0x90 && b > 0) {
               final int note = d1, vel = b;
-              mainHandler.post(() -> {
+              urgent.post(() -> {
                 if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }
                 // The same press also arrives over the app's own connection; count it once.
                 boolean twice = linked(entry.address);
                 DiagLog.log("midi", entry.name + ": note " + note + " at strength " + vel + " through the system"
                     + (twice ? ", not counted, it also came directly" : ""));
-                if (!twice) listener.onNoteOn(note, vel, entry.name);
+                if (!twice) listener.onNoteOn(note, vel, entry.name, at);
               });
             }
           }

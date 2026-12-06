@@ -125,6 +125,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private final Random rng = new Random();
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService io = Executors.newSingleThreadExecutor();
+  /** Practice results are written to their file here, one after another in the order they happened. */
+  private final ExecutorService statsWriter = Executors.newSingleThreadExecutor();
   private NativeMidiController midi;
   /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
   private HandTracker hands;
@@ -306,7 +308,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         tvMidiLog.setText(getString(R.string.midi_details, lines));
         tvMidiLog.setVisibility(View.VISIBLE);
       }
-      @Override public void onNoteOn(int note, int vel, String dev) {
+      @Override public void onNoteOn(int note, int vel, String dev, long at) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
           if (studio.captureGuideNote(note)) return;
@@ -330,7 +332,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           return;
         }
         // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
-        onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name));
+        onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name), at);
       }
     });
     midi.start();
@@ -674,7 +676,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) {
         int key = piano.consumeLastTouched();
-        onInput(note, key, true, key);
+        onInput(note, key, true, key, piano.touchedAt());
       }
       @Override public void onBlackKey(int semitone) {
         playBlackKey(semitone);
@@ -1071,11 +1073,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    *     neighbours differ by one; -1 for the "I played it" button.
    */
   private void onInput(String note, int keyIndex, boolean synth, int keyId) {
-    handlePracticeInput(note, keyIndex, synth, keyId);
+    onInput(note, keyIndex, synth, keyId, SystemClock.elapsedRealtime());
+  }
+
+  /** @param at when the key was pressed as nearly as the device can say, on the {@link SystemClock#elapsedRealtime} clock. */
+  private void onInput(String note, int keyIndex, boolean synth, int keyId, long at) {
+    handlePracticeInput(note, keyIndex, synth, keyId, at);
     if (studio != null) studio.updateCue();
   }
 
-  private void handlePracticeInput(String note, int keyIndex, boolean synth, int keyId) {
+  private void handlePracticeInput(String note, int keyIndex, boolean synth, int keyId, long at) {
     int semi = SEMI[idxOf(note)];
     // The right-hand half of the on-screen keyboard sounds an octave higher, like the real thing.
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
@@ -1093,7 +1100,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (synth && soundOn) audio.note(pitch);
       return;
     }
-    long pressedAt = SystemClock.elapsedRealtime();
+    // The press is timed from when it reached the device, not from when the main thread got round to it.
+    long handledAt = SystemClock.elapsedRealtime();
+    long pressedAt = Math.min(at, handledAt);
     boolean ok = note.equals(curNote);
     int gap = -1;
     boolean leftLed = false;
@@ -1152,13 +1161,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int el = (int) Math.max(80L, pressedAt - startMs);
     log(from + " key " + note + ", asked for " + curNote + (lettersOnly ? "" : " with finger " + curFinger)
         + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
-        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : ""));
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
+        + ", handled " + (handledAt - Math.min(at, handledAt)) + " ms after it arrived");
     // Sound first: everything below (stats, saving, redrawing) would otherwise delay it.
     if (soundOn) {
       if (!ok) audio.miss(48 + semi);
       else if (synth) audio.note(pitch);
     }
     flashKeys(note, keyIndex, keyId, ok);
+    // The card at the keys answers in the same frame as the effect; the stats below can follow.
+    if (studio != null) studio.guideAnswered(ok, ok ? Ui.seconds(runMs >= 0 ? runMs : el) : null, ok && runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
 
     // Where this key stood before the press, so the feedback can say how the press compares.
     List<Rep> before = StatsStore.forMode(history, mode());
@@ -1181,7 +1193,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger), false);
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
       updateRoundHeader();
-      if (studio != null) studio.guideAnswered(false, null, false);
       return;
     }
 
@@ -1234,10 +1245,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     pop(celebrate ? 1.3f : 1.14f);
     if (celebrate) celebrate();
     updateRoundHeader();
-    if (studio != null) {
-      studio.guideAnswered(true, Ui.seconds(runMs >= 0 ? runMs : el), runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
-      if (celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
-    }
+    if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
 
     final boolean roundOver = roundLength > 0 && roundDone >= roundLength;
     ui.postDelayed(() -> {
@@ -1393,8 +1401,28 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void record(boolean ok, int el, int gap, int runMs, int even) {
     Rep r = new Rep(System.currentTimeMillis(), mode(), curRight, lettersOnly ? 0 : curFinger, curNote, el, ok, gap, runMs, even, true);
     history.add(r);
-    if (!StatsStore.append(historyFile, r)) StatsStore.saveAll(historyFile, history);
+    // Saved off the main thread: a slow moment on the storage must not hold up the next note or the next frame.
+    final File file = historyFile;
+    statsWriter.execute(() -> {
+      if (!StatsStore.append(file, r)) ui.post(this::saveAllStats);
+    });
     updateStats();
+  }
+
+  /** Writes the whole history out again, in turn behind any presses still being saved. */
+  private void saveAllStats() {
+    final List<Rep> snapshot = new ArrayList<>(history);
+    final File file = historyFile;
+    statsWriter.execute(() -> StatsStore.saveAll(file, snapshot));
+  }
+
+  /** Waits a moment for presses still being saved, so leaving the app cannot lose the last one. */
+  private void flushStats() {
+    try {
+      statsWriter.submit(() -> { }).get(800, java.util.concurrent.TimeUnit.MILLISECONDS);
+    } catch (Exception e) {
+      log("stats still being saved when the app left view: " + e);
+    }
   }
 
   // ---------------------------------------------------------------- Progress
@@ -1827,7 +1855,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (got == null) { snack(getString(R.string.data_read_failed)); return; }
         if (got.isEmpty()) { snack(getString(R.string.data_import_empty)); return; }
         int added = StatsStore.merge(history, got);
-        if (added > 0) StatsStore.saveAll(historyFile, history);
+        if (added > 0) saveAllStats();
         updateStats();
         snack(getResources().getQuantityString(R.plurals.data_imported, added, added, got.size() - added));
       });
@@ -1942,7 +1970,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .setPositiveButton(R.string.delete_confirm, (d, w) -> {
           history.clear();
           hands.clear();
-          StatsStore.saveAll(historyFile, history);
+          saveAllStats();
           updateLogCopy();
           updateStats();
           snack(getString(R.string.data_deleted));
@@ -2162,6 +2190,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   @Override protected void onStop() {
     if (running) stop(false);
+    flushStats();
     log("app out of view");
     updateLogCopy();
     audio.stop();
@@ -2178,6 +2207,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (midi != null) midi.close();
     if (tts != null) { tts.stop(); tts.shutdown(); }
     io.shutdown();
+    statsWriter.shutdown();
     super.onDestroy();
   }
 

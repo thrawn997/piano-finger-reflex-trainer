@@ -783,7 +783,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     } catch (t: Throwable) {
       log("could not detach the studio: $t")
     }
-    guide?.clear()
+    guide?.close()
     guide?.show(false)
     guide = null
     statsPanel = null

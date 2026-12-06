@@ -47,6 +47,34 @@ internal class PianoStrikeEffects(
   // Oldest first, so a fast passage takes over the effect that has been up the longest.
   private val glyphs = mutableListOf<Glyph>()
   private var noted = false
+  private var preparing: Job? = null
+
+  /**
+   * Builds the effects ahead of time, a little apart. Building one takes long enough to be felt, and
+   * left to the first right note of a round it would land on the very moment the answer should appear.
+   */
+  fun prepare() {
+    if (preparing?.isActive == true) return
+    preparing = activity.lifecycleScope.launch {
+      // Whatever asked for this (the alignment card appearing, say) is drawn first.
+      delay(PREPARE_AFTER_MS)
+      try {
+        // One of each first, so every kind of answer is ready early; then the spares for fast passages.
+        for (round in 1..Strike.values().maxOf { it.atOnce }) {
+          for (kind in Strike.values()) {
+            val model = models[kind] ?: continue
+            if (glyphs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
+            glyphs.add(0, Glyph(create(model).apply { setEnabled(false) }, kind))
+            delay(PREPARE_GAP_MS)
+          }
+        }
+        DiagLog.log("studio", "strike effects ready ahead of time, ${glyphs.size} in all")
+      } catch (e: RuntimeException) {
+        // They are still made as they are needed.
+        DiagLog.log("studio", "strike effects could not be made ahead of time: $e")
+      }
+    }
+  }
 
   fun show(midi: Int, at: Pose, kind: Strike) {
     val model = models[kind] ?: return
@@ -56,7 +84,8 @@ internal class PianoStrikeEffects(
       for (old in glyphs) if (old.midi == midi && old.kind != Strike.MILESTONE && old.showing?.isActive == true) hide(old)
     }
     val same = glyphs.filter { it.kind == kind }
-    val glyph = same.firstOrNull { it.showing?.isActive != true }
+    // Of the idle ones, the one shown most recently: the device has drawn it before, so it comes up at once.
+    val glyph = same.lastOrNull { it.showing?.isActive != true }
       ?: if (same.size < kind.atOnce) Glyph(create(model), kind) else same.first()
     glyphs.remove(glyph)
     glyphs.add(glyph)
@@ -125,6 +154,7 @@ internal class PianoStrikeEffects(
   fun hideAll() = glyphs.forEach(::hide)
 
   fun clear() {
+    preparing?.cancel()
     for (glyph in glyphs) {
       glyph.showing?.cancel()
       try { glyph.entity.parent = null } catch (ignored: IllegalStateException) { }
@@ -136,6 +166,8 @@ internal class PianoStrikeEffects(
     /** How long before its end an effect is put away. The models are empty for this long at least. */
     const val TAIL_MS = 60L
     const val FRAME_MS = 16L
+    const val PREPARE_AFTER_MS = 250L
+    const val PREPARE_GAP_MS = 34L
     const val LIFT = .008f
 
     fun easeOut(x: Float): Float {
