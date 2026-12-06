@@ -166,6 +166,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private final ActivityResultLauncher<String> saveLauncher =
       registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), this::writeCopyTo);
+  private final ActivityResultLauncher<String[]> bluetoothPermission =
+      registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), granted -> {
+        if (BluetoothMidi.granted(this)) connectBluetooth();
+        else snack(getString(Build.VERSION.SDK_INT >= 31 ? R.string.bt_denied : R.string.bt_denied_location));
+      });
   private final ActivityResultLauncher<String[]> importLauncher =
       registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::importFrom);
 
@@ -246,6 +251,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
     });
     midi.start();
+    reconnectBluetooth();
     if (voiceOn) ensureTts();
   }
 
@@ -1300,6 +1306,24 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return "piano-reflex-stats-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".csv";
   }
 
+  /** Asks for the Bluetooth permission if needed, then lists nearby MIDI keyboards to choose from. */
+  private void connectBluetooth() {
+    if (midi == null) return;
+    if (!BluetoothMidi.granted(this)) { bluetoothPermission.launch(BluetoothMidi.permissions()); return; }
+    if (!BluetoothMidi.on(this)) { snack(getString(R.string.bt_off)); return; }
+    BluetoothMidi.pick(this, (device, name) -> {
+      prefs.edit().putString("bluetoothKeyboard", device.getAddress()).apply();
+      snack(getString(R.string.bt_connecting, name));
+      midi.openBluetooth(device, ok -> snack(getString(ok ? R.string.bt_connected : R.string.bt_failed, name)));
+    });
+  }
+
+  /** Quietly tries the Bluetooth keyboard used last time, so it only has to be chosen once. */
+  private void reconnectBluetooth() {
+    android.bluetooth.BluetoothDevice last = BluetoothMidi.remembered(this, prefs.getString("bluetoothKeyboard", null));
+    if (last != null && midi != null) midi.openBluetooth(last, ok -> {});
+  }
+
   private void snack(String msg) { Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show(); }
 
   private void saveCopy() {
@@ -1437,7 +1461,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     View midiRow = inf.inflate(R.layout.row_midi, keyboard, false);
     keyboard.addView(midiRow);
     tvMidi = midiRow.findViewById(R.id.tvMidi);
-    midiRow.findViewById(R.id.btnRescan).setOnClickListener(v -> { if (midi != null) midi.rescan(); });
+    midiRow.findViewById(R.id.btnRescan).setOnClickListener(v -> {
+      if (midi == null) return;
+      midi.rescan();
+      reconnectBluetooth();
+    });
+    midiRow.findViewById(R.id.btnBluetooth).setOnClickListener(v -> connectBluetooth());
     shapeGroup(keyboard);
 
     String version = "";

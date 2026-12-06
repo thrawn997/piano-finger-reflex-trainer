@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer;
 
+import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
@@ -10,12 +11,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 public class NativeMidiController {
   public interface Listener {
@@ -25,37 +26,20 @@ public class NativeMidiController {
 
   private static class Opened {
     final String name;
-    final int type;
     final MidiDevice device;
     final List<MidiOutputPort> ports;
-    volatile long lastRxMs = 0L;
-    Opened(String n, int t, MidiDevice d, List<MidiOutputPort> p) {
-      name = n; type = t; device = d; ports = p;
-    }
-    boolean isTrulyActive(long nowMs) {
-      if (type == MidiDeviceInfo.TYPE_USB) return true;
-      return lastRxMs > 0L && (nowMs - lastRxMs) <= 2500L;
-    }
+    Opened(String n, MidiDevice d, List<MidiOutputPort> p) { name = n; device = d; ports = p; }
   }
 
   private final MidiManager midiManager;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final Listener listener;
   private final Map<Integer, Opened> opened = new ConcurrentHashMap<>();
-  private List<String> lastReported = null;
   private boolean closed = false;
-
-  private final Runnable watchdog = new Runnable() {
-    @Override public void run() {
-      if (closed) return;
-      notifyDevices(false);
-      mainHandler.postDelayed(this, 1500L);
-    }
-  };
 
   private final MidiManager.DeviceCallback callback = new MidiManager.DeviceCallback() {
     @Override public void onDeviceAdded(MidiDeviceInfo d) { connectDevice(d); }
-    @Override public void onDeviceRemoved(MidiDeviceInfo d) { closeDevice(d.getId()); notifyDevices(true); }
+    @Override public void onDeviceRemoved(MidiDeviceInfo d) { closeDevice(d.getId()); notifyDevices(); }
   };
 
   public NativeMidiController(Context ctx, Listener listener) {
@@ -73,8 +57,6 @@ public class NativeMidiController {
       midiManager.registerDeviceCallback(callback, mainHandler);
     }
     rescan();
-    mainHandler.removeCallbacks(watchdog);
-    mainHandler.postDelayed(watchdog, 1500L);
   }
 
   @SuppressWarnings("deprecation")
@@ -86,33 +68,69 @@ public class NativeMidiController {
     for (MidiDeviceInfo info : infos) {
       if (info.getOutputPortCount() > 0 && !opened.containsKey(info.getId())) connectDevice(info);
     }
-    notifyDevices(true);
+    notifyDevices();
   }
 
   private void connectDevice(MidiDeviceInfo info) {
     if (midiManager == null || info.getOutputPortCount() <= 0 || opened.containsKey(info.getId())) return;
-    Bundle p = info.getProperties();
-    String label = p != null ? p.getString(MidiDeviceInfo.PROPERTY_NAME) : null;
-    if (label == null && p != null) label = p.getString(MidiDeviceInfo.PROPERTY_PRODUCT);
-    final String baseName = (label != null && !label.isEmpty()) ? label : "MIDI Keyboard";
-    final int devType = info.getType();
-    final String tag = (devType == MidiDeviceInfo.TYPE_USB) ? baseName + " (USB-C)" : baseName + " (BLE)";
+    try {
+      midiManager.openDevice(info, device -> adopt(device), mainHandler);
+    } catch (RuntimeException ignored) {
+      // The device went away between being listed and being opened.
+    }
+  }
 
-    midiManager.openDevice(info, device -> {
-      if (device == null || closed) return;
-      List<MidiOutputPort> ports = new ArrayList<>();
-      Opened entry = new Opened(tag, devType, device, ports);
-      for (int i = 0; i < info.getOutputPortCount(); i++) {
-        MidiOutputPort port = device.openOutputPort(i);
-        if (port != null) { port.connect(new StreamParser(entry)); ports.add(port); }
+  /**
+   * Connects to a Bluetooth MIDI keyboard directly, so no helper app is needed. The caller must hold the
+   * Bluetooth permission. {@code done} hears whether it worked; a keyboard that is switched off may never answer.
+   */
+  public void openBluetooth(BluetoothDevice bluetooth, Consumer<Boolean> done) {
+    if (midiManager == null) { done.accept(false); return; }
+    try {
+      midiManager.openBluetoothDevice(bluetooth, device -> done.accept(adopt(device)), mainHandler);
+    } catch (RuntimeException e) {
+      done.accept(false);
+    }
+  }
+
+  /** Starts listening to an opened device. Returns false if there was nothing to listen to. */
+  private boolean adopt(MidiDevice device) {
+    if (device == null) return false;
+    MidiDeviceInfo info = device.getInfo();
+    // Already listening: the system announced this device while it was being opened another way.
+    if (closed || opened.containsKey(info.getId())) {
+      try { device.close(); } catch (Exception ignored) {}
+      return !closed;
+    }
+    List<MidiOutputPort> ports = new ArrayList<>();
+    Opened entry = new Opened(label(info), device, ports);
+    for (int i = 0; i < info.getOutputPortCount(); i++) {
+      MidiOutputPort port = device.openOutputPort(i);
+      if (port != null) { port.connect(new StreamParser(entry)); ports.add(port); }
+    }
+    if (ports.isEmpty()) {
+      try { device.close(); } catch (Exception ignored) {}
+      return false;
+    }
+    opened.put(info.getId(), entry);
+    notifyDevices();
+    return true;
+  }
+
+  private static String label(MidiDeviceInfo info) {
+    Bundle p = info.getProperties();
+    String name = p != null ? p.getString(MidiDeviceInfo.PROPERTY_NAME) : null;
+    if ((name == null || name.isEmpty()) && p != null) name = p.getString(MidiDeviceInfo.PROPERTY_PRODUCT);
+    if ((name == null || name.isEmpty()) && p != null && info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH) {
+      try {
+        BluetoothDevice b = p.getParcelable(MidiDeviceInfo.PROPERTY_BLUETOOTH_DEVICE);
+        if (b != null) name = b.getName();
+      } catch (SecurityException ignored) {
+        // No Bluetooth permission: the generic name will do.
       }
-      if (!ports.isEmpty()) {
-        opened.put(info.getId(), entry);
-        notifyDevices(true);
-      } else {
-        try { device.close(); } catch (Exception ignored) {}
-      }
-    }, mainHandler);
+    }
+    if (name == null || name.isEmpty()) name = "MIDI keyboard";
+    return name + (info.getType() == MidiDeviceInfo.TYPE_USB ? " (USB)" : info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH ? " (Bluetooth)" : "");
   }
 
   private void closeDevice(int id) {
@@ -122,21 +140,16 @@ public class NativeMidiController {
     try { o.device.close(); } catch (Exception ignored) {}
   }
 
-  private void notifyDevices(boolean force) {
-    long now = SystemClock.elapsedRealtime();
+  /** A device counts as connected from the moment it is opened until the system reports it gone. */
+  private void notifyDevices() {
     List<String> names = new ArrayList<>();
-    for (Opened o : opened.values()) {
-      if (o.isTrulyActive(now)) names.add(o.name);
-    }
+    for (Opened o : opened.values()) names.add(o.name);
     Collections.sort(names);
-    if (!force && names.equals(lastReported)) return;
-    lastReported = new ArrayList<>(names);
-    mainHandler.post(() -> listener.onDevicesChanged(names));
+    mainHandler.post(() -> { if (!closed) listener.onDevicesChanged(names); });
   }
 
   public void close() {
     closed = true;
-    mainHandler.removeCallbacks(watchdog);
     if (midiManager != null) { try { midiManager.unregisterDeviceCallback(callback); } catch (Exception ignored) {} }
     for (Integer id : new ArrayList<>(opened.keySet())) closeDevice(id);
   }
@@ -149,12 +162,6 @@ public class NativeMidiController {
 
     @Override
     public void onSend(byte[] msg, int offset, int count, long timestamp) {
-      if (count > 0) {
-        long now = SystemClock.elapsedRealtime();
-        boolean wasIdle = (entry.type != MidiDeviceInfo.TYPE_USB) && (entry.lastRxMs == 0L || (now - entry.lastRxMs) > 2500L);
-        entry.lastRxMs = now;
-        if (wasIdle) notifyDevices(false);
-      }
       int end = offset + count;
       for (int i = offset; i < end; i++) {
         int b = msg[i] & 0xFF;

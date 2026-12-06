@@ -3,6 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
   <uses-feature android:name="android.hardware.midi" android:required="false" />
   <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+  <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+  <!-- Bluetooth MIDI keyboards. Android 12 and later ask for Nearby devices; earlier versions need location to scan. -->
+  <uses-permission
+      android:name="android.permission.BLUETOOTH_SCAN"
+      android:usesPermissionFlags="neverForLocation"
+      tools:targetApi="s" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
 
   <queries>
     <intent>

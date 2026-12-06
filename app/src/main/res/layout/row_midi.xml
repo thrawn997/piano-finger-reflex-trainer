@@ -2,38 +2,46 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
     android:minHeight="72dp"
+    android:orientation="vertical"
     android:paddingHorizontal="20dp"
     android:paddingVertical="12dp">
 
+  <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="@string/pref_midi"
+      android:textAppearance="?attr/textAppearanceBodyLarge"
+      android:textColor="?attr/colorOnSurface" />
+
+  <TextView
+      android:id="@+id/tvMidi"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="@string/midi_none"
+      android:textAppearance="?attr/textAppearanceBodyMedium"
+      android:textColor="?attr/colorOnSurfaceVariant" />
+
   <LinearLayout
-      android:layout_width="0dp"
+      android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginEnd="@dimen/space_md"
-      android:layout_weight="1"
-      android:orientation="vertical">
+      android:layout_marginTop="@dimen/space_sm"
+      android:gravity="center_vertical">
 
-    <TextView
-        android:layout_width="match_parent"
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnBluetooth"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:text="@string/pref_midi"
-        android:textAppearance="?attr/textAppearanceBodyLarge"
-        android:textColor="?attr/colorOnSurface" />
+        android:layout_marginEnd="@dimen/space_sm"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="@string/midi_bluetooth" />
 
-    <TextView
-        android:id="@+id/tvMidi"
-        android:layout_width="match_parent"
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnRescan"
+        style="?attr/materialButtonTonalStyle"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/midi_none"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?attr/colorOnSurfaceVariant" />
+        android:text="@string/midi_rescan" />
   </LinearLayout>
-
-  <com.google.android.material.button.MaterialButton
-      android:id="@+id/btnRescan"
-      style="?attr/materialButtonTonalStyle"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:text="@string/midi_rescan" />
 </LinearLayout>

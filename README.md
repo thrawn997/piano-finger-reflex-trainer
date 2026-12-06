@@ -20,7 +20,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - Once every key is at least Getting quick in one mode (in Finger + key, with each hand on its
   own), the app points you at the next. Nothing is locked.
 - Both hands and Runs need the on-screen keys or a MIDI keyboard to measure hands and evenness.
-- Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys.
+- Works with a USB-C or Bluetooth MIDI keyboard, or the on-screen keys. A Bluetooth keyboard is
+  connected from Settings (Connect Bluetooth): the app asks for the Nearby devices permission,
+  lists the MIDI keyboards it finds, and reconnects to the last one on later launches. No helper
+  app is needed, though a keyboard connected through one is picked up as well.
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
   keys play too (prompts only ever use the white keys).
