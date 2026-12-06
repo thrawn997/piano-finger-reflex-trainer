@@ -42,7 +42,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private val io = Executors.newSingleThreadExecutor()
   private var session: Session? = null
   private var job: Job? = null
-  private var updates = 0
+  private var updatesLeft = 0
+  private var updatesRight = 0
   private var leftTracked = false
   private var rightTracked = false
   private var saved = 0
@@ -99,7 +100,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
 
   private fun begin() {
     onStatus.accept(activity.getString(R.string.hands_starting))
-    updates = 0
+    updatesLeft = 0
+    updatesRight = 0
     job =
       activity.lifecycleScope.launch {
         try {
@@ -163,7 +165,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       log((if (right) "right" else "left") + " hand first seen, " + state.handJoints.size + " joints" +
         (wrist?.let { String.format(Locale.US, ", wrist at %.2f %.2f %.2f m", it.x, it.y, it.z) } ?: ""))
     }
-    updates++
+    if (right) updatesRight++ else updatesLeft++
     val xyz = FloatArray(JOINTS.size * 3) { Float.NaN }
     if (tracked) {
       val joints = state.handJoints
@@ -181,15 +183,17 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
 
   private fun report() {
     val seen = { tracked: Boolean -> activity.getString(if (tracked) R.string.hands_seen else R.string.hands_unseen) }
-    // Both hands report separately, so halve the count to get updates per hand.
-    onStatus.accept(activity.getString(R.string.hands_status, seen(leftTracked), seen(rightTracked), updates / 2, saved))
+    // Each hand reports separately, and one that has not been seen yet does not report at all.
+    val updates = maxOf(updatesLeft, updatesRight)
+    onStatus.accept(activity.getString(R.string.hands_status, seen(leftTracked), seen(rightTracked), updates, saved))
     // Every second for the first few, then every half minute: enough to see it settle without filling the record.
     if (seconds < 5 || seconds % 30 == 0) {
       log("left " + (if (leftTracked) "seen" else "not seen") + ", right " + (if (rightTracked) "seen" else "not seen") +
-        ", " + updates / 2 + " updates a second, " + saved + " presses saved")
+        ", updates a second left " + updatesLeft + " right " + updatesRight + ", " + saved + " presses saved")
     }
     seconds++
-    updates = 0
+    updatesLeft = 0
+    updatesRight = 0
   }
 
   /**
