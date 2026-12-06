@@ -112,7 +112,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private static final String PREF_LOG_COPY = "logCopy", PREF_LOG_COPY_NAME = "logCopyName";
   private static final int LOG_COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
   private static final int LOG_CLIP_CHARS = 150000;
-  private TextView tvDiag;
+  private TextView tvDiag, tvFingerCheck;
+  private boolean handsResumed;
   private MaterialButton btnDiagSave;
   private String keyboardsLogged;
 
@@ -295,7 +296,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (hands.getRunning() && running && !awaiting) {
           // What was being asked for when this key went down, so the hand positions can be judged against it.
           int finger = lettersOnly ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
-          hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote));
+          // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
+          final boolean checkHand = !bothHands, askedRight = curRight;
+          final int askedFinger = lettersOnly ? 0 : curFinger;
+          hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote),
+              runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger));
         }
         if (name.contains("#")) { tvFeedback.setText(R.string.feedback_black_key); return; }
         // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
@@ -327,6 +332,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFinNum = findViewById(R.id.tvFinNum);
     tvFinName = findViewById(R.id.tvFinName);
     tvFeedback = findViewById(R.id.tvFeedback);
+    tvFingerCheck = findViewById(R.id.tvFingerCheck);
     tvKeyboard = findViewById(R.id.tvKeyboard);
     fingerCol = findViewById(R.id.fingerCol);
     promptArrow = findViewById(R.id.promptArrow);
@@ -1651,6 +1657,42 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Shares the full history as a CSV attachment, so Drive, email and AI apps all receive a real file. */
   private void showHandsButton() {
     if (btnHands != null) btnHands.setText(hands.getRunning() ? R.string.hands_stop : R.string.hands_start);
+    if (tvFingerCheck == null) return;
+    boolean on = hands.getRunning();
+    if (on && tvFingerCheck.getVisibility() != View.VISIBLE) {
+      tvFingerCheck.setText(R.string.finger_check_ready);
+      tvFingerCheck.setTextColor(colorOnSurfaceVariant);
+    }
+    tvFingerCheck.setVisibility(on ? View.VISIBLE : View.GONE);
+  }
+
+  /** Says which finger the glasses saw press the key, against the one the prompt asked for. Stats are not changed by it. */
+  private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger) {
+    if (tvFingerCheck == null || !hands.getRunning()) return;
+    String msg;
+    boolean good = false, bad = false;
+    if (v == null) {
+      msg = getString(R.string.finger_check_unseen);
+    } else if (!v.sure) {
+      msg = getString(R.string.finger_check_unsure);
+    } else {
+      String hand = getString(v.right ? R.string.hand_right_word : R.string.hand_left_word);
+      if (checkHand && v.right != askedRight) {
+        msg = getString(R.string.finger_check_wrong_hand, hand, v.finger);
+        bad = true;
+      } else if (askedFinger > 0 && v.finger != askedFinger) {
+        msg = getString(R.string.finger_check_wrong, v.finger, askedFinger);
+        bad = true;
+      } else if (askedFinger > 0) {
+        msg = getString(R.string.finger_check_right, v.finger);
+        good = true;
+      } else {
+        msg = getString(R.string.finger_check_seen, hand, v.finger);
+      }
+    }
+    tvFingerCheck.setText(msg);
+    tvFingerCheck.setTextColor(good ? ContextCompat.getColor(this, R.color.tier_fast) : bad ? ContextCompat.getColor(this, R.color.tier_slow) : colorOnSurfaceVariant);
+    log("finger check shown: " + msg);
   }
 
   /** Shares the finger recording. It is copied first, because only the cache folder is open to other apps. */
@@ -1790,7 +1832,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvHands = handsRow.findViewById(R.id.tvHands);
     btnHands = handsRow.findViewById(R.id.btnHands);
     btnHands.setOnClickListener(v -> {
-      if (hands.getRunning()) hands.stop(); else hands.start();
+      boolean start = !hands.getRunning();
+      if (start) hands.start(); else hands.stop();
+      // Remembered, so the check comes back on by itself the next time the app is opened.
+      save("handsOn", start);
       showHandsButton();
     });
     handsRow.findViewById(R.id.btnHandsShare).setOnClickListener(v -> shareHands());
@@ -1914,6 +1959,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   @Override protected void onStart() {
     super.onStart();
     log("app in view");
+    if (!handsResumed) {
+      handsResumed = true;
+      if (prefs.getBoolean("handsOn", false) && ContextCompat.checkSelfPermission(this, HandTracker.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        log("finger check was on last time, starting it again");
+        hands.start();
+        showHandsButton();
+      }
+    }
     // Open the audio stream before the first key press, so even that one sounds without delay.
     if (soundOn) audio.start(this);
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));

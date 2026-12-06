@@ -32,11 +32,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.4.3.apk
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.5.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: PianoFingerReflexTrainer-APK-v2.4.3
-          path: PianoFingerReflexTrainer-v2.4.3.apk
+          name: PianoFingerReflexTrainer-APK-v2.5.0
+          path: PianoFingerReflexTrainer-v2.5.0.apk
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create v2.4.3 PianoFingerReflexTrainer-v2.4.3.apk --title "Piano Finger Reflex Trainer v2.4.3 (Recorder reminder)" --notes "When the Finger recorder is on and a Letters round starts, the app now says so, because a Letters round does not ask for a finger and the recording then cannot show whether the right finger was used. Switch to Finger + key (or Both hands, or Runs) for recordings. Everything else is as in v2.4.2, which added the diagnostic log under Settings, Troubleshooting (Copy log, Share log, Keep a copy in Drive or Files), the hint for an out-of-date Bluetooth pairing, and the longer recording window after each key press. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.4.3.apk below to install." || gh release upload v2.4.3 PianoFingerReflexTrainer-v2.4.3.apk --clobber
+        run: gh release create v2.5.0 PianoFingerReflexTrainer-v2.5.0.apk --title "Piano Finger Reflex Trainer v2.5.0 (Finger check)" --notes "Adds a live finger check for Android XR glasses. With it started in Settings, the app follows your hands and, after each correct key on a MIDI keyboard, says which finger pressed it and whether that was the finger and hand the prompt asked for, on a line under the feedback. When two fingers moved nearly alike it says it could not tell rather than guess. On a round recorded on XREAL glasses it named the asked finger in 18 of 19 presses and was right every time it claimed to be sure. It is experimental and does not change your stats, and Runs are not checked yet. The check comes back on by itself the next time the app opens, each press is still saved for sharing, and the recording now keeps only its newest 6 MB. The hand tracking status line now shows the true update rate. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.5.0.apk below to install." || gh release upload v2.5.0 PianoFingerReflexTrainer-v2.5.0.apk --clobber

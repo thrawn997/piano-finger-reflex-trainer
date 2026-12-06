@@ -30,12 +30,16 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
-- **Finger recorder (experimental, Android XR glasses and headsets)**: Settings has a recorder that
-  follows both hands with the device's hand tracking and, at every key pressed on a MIDI keyboard
-  during a round, saves where each hand joint was from 0.3 s before to 0.5 s after, together with
-  the hand, finger and key the prompt asked for. Share the recording to see how reliably fingers
-  can be told apart; nothing is scored from it yet. On phones it reports that hand tracking is
-  not available.
+- **Finger check (experimental, Android XR glasses and headsets)**: start it in Settings and the
+  app follows both hands with the device's hand tracking. After each correct key on a MIDI keyboard
+  it says which finger pressed it and whether that was the finger (and hand) the prompt asked for,
+  or that it could not tell. The finger that plays is the fingertip that drops most against the
+  other four on its hand, in the 0.35 s around the note; on the recorded round it is tested
+  against, that named the asked finger in 18 of 19 presses and was never wrong when it claimed to
+  be sure. It does not change stats, and Runs are not checked yet. Every press is also saved, with
+  each hand joint from 0.3 s before to 0.5 s after and what the prompt asked for, so the check can
+  be measured and improved from a shared recording (the newest 6 MB are kept). On phones it
+  reports that hand tracking is not available.
 - **Diagnostic log**: Settings, Troubleshooting keeps a record of what the app, the keyboard and the
   hand tracking did (every Bluetooth step with the codes the device answered, the first data
   packets, each key press and how it was judged, crashes). **Copy log** puts it on the clipboard,

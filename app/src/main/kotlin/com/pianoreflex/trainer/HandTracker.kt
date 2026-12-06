@@ -29,8 +29,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Experimental, for Android XR glasses and headsets. Follows both hands and, at every key press on a
- * MIDI keyboard, saves where each hand joint was just before and after. The prompt says which finger
- * was asked for, so the saved file shows how well fingers can be told apart from hand tracking alone.
+ * MIDI keyboard, works out which finger pressed it. It also saves where each hand joint was just
+ * before and after, with the finger the prompt asked for, so the working-out can be checked and improved.
  *
  * Must be created in onCreate, before the activity starts, because it registers a permission request.
  */
@@ -200,12 +200,25 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
    * Notes a key press. A moment later, once the hand has finished the movement, every hand position
    * from just before the press to half a second after it (the glasses report the movement late) is added to the recording.
    */
-  fun press(mode: String, hand: String, finger: Int, key: String, midiNote: Int, correct: Boolean) {
+  fun press(
+    mode: String, hand: String, finger: Int, key: String, midiNote: Int, correct: Boolean,
+    judged: Consumer<FingerJudge.Verdict?>?,
+  ) {
     if (!running) return
     val at = SystemClock.uptimeMillis()
     val wallClock = System.currentTimeMillis()
     activity.lifecycleScope.launch {
-      delay(AFTER_MS + 40)
+      // The glasses report the finger going down a little after the keyboard reports the note.
+      delay(JUDGE_MS)
+      val verdict = FingerJudge.judge(
+        samples.filter { it.tracked }.map { s -> FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] }) }
+      )
+      log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
+        (if (finger > 0) " finger $finger" else "") + "), " +
+        if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
+          if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm, if (verdict.sure) "sure" else "not sure"))
+      judged?.accept(verdict)
+      delay(AFTER_MS + 40 - JUDGE_MS)
       val prefix = "$wallClock,$mode,$hand,$finger,$key,$midiNote,${if (correct) 1 else 0}"
       val rows = StringBuilder()
       for (s in samples) {
@@ -227,6 +240,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
         rows.count { it == '\n' } + " hand positions")
       io.execute {
         try {
+          // The newest presses are the ones worth having; an over-long recording starts again.
+          if (file.length() > MAX_BYTES) file.delete()
           val fresh = file.length() == 0L
           FileWriter(file, true).use {
             if (fresh) it.write(header())
@@ -248,7 +263,13 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val KEEP_MS = 2000L
     private const val BEFORE_MS = 300L
     private const val AFTER_MS = 500L
+    private const val JUDGE_MS = FingerJudge.TO_MS + 30L
+    private const val MAX_BYTES = 6L * 1024 * 1024
     private val JOINTS = HandJointType.values()
+    private val TIPS = intArrayOf(
+      JOINTS.indexOf(HandJointType.THUMB_TIP), JOINTS.indexOf(HandJointType.INDEX_TIP), JOINTS.indexOf(HandJointType.MIDDLE_TIP),
+      JOINTS.indexOf(HandJointType.RING_TIP), JOINTS.indexOf(HandJointType.LITTLE_TIP),
+    )
 
     /** Column names: the press, then one hand at one moment, with every joint in metres. */
     fun header(): String {
