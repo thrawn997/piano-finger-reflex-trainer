@@ -176,8 +176,15 @@ class StrikeModelsTest {
       val rim = materials.getJSONObject(primitives.getJSONObject(0).getInt("material")).getJSONArray("emissiveFactor")
       val middle = materials.getJSONObject(primitives.getJSONObject(1).getInt("material")).getJSONArray("emissiveFactor")
       for (c in 0..2) assertTrue(light.asset, middle.getDouble(c) <= rim.getDouble(c) * .7)
-      // Red for a wrong note, green for a right one.
-      assertEquals(light.asset, light.wrong, rim.getDouble(0) > rim.getDouble(1))
+      // Red for a wrong note, green for a right one, and amber between the two for the right note with the wrong hand.
+      val red = rim.getDouble(0)
+      val green = rim.getDouble(1)
+      if (light == KeyLight.WHITE_HAND) {
+        assertTrue(light.asset, green in red * .5..red * .75 && rim.getDouble(2) < red * .2)
+      } else {
+        assertEquals(light.asset, light.wrong, red > green)
+        if (light.wrong) assertTrue(light.asset, green < red * .4)
+      }
       val low = DoubleArray(3) { Double.MAX_VALUE }
       val high = DoubleArray(3) { -Double.MAX_VALUE }
       for (p in 0 until primitives.length()) {

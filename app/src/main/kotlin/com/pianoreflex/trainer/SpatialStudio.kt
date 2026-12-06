@@ -553,6 +553,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** A scored press on a real piano, for the card above its keys. */
   fun guideAnswered(right: Boolean, time: String?, quick: Boolean) { guide?.answered(right, time, quick) }
 
+  /** The right key was played with the hand that was not asked for. */
+  fun guideWrongHand(midi: Int, askedRight: Boolean) { guide?.wrongHand(midi, askedRight) }
+
   fun guideRunNeedsRoom(white: Int, direction: Int) = guide?.runNeedsRoom(white, direction) == true
 
   fun updateCue() { guide?.updateCue() }

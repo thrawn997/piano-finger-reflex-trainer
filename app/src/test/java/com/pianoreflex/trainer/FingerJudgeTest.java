@@ -90,6 +90,78 @@ public class FingerJudgeTest {
     assertNull(FingerJudge.judge(few));
   }
 
+  /** Puts each hand somewhere along the keyboard: how far its thumb is from the played key, the other fingers a key further each. */
+  private static List<Sample> placed(List<Sample> all, float leftThumb, float rightThumb) {
+    List<Sample> out = new ArrayList<>();
+    for (Sample s : all) {
+      float[] keys = new float[5];
+      for (int f = 0; f < 5; f++) keys[f] = s.right ? rightThumb + f : leftThumb - f;
+      out.add(new Sample(s.dtMs, s.right, s.tipY, keys));
+    }
+    return out;
+  }
+
+  @Test public void theHandOverTheKeyPlayedItWhateverTheOtherHandDid() {
+    List<Sample> all = still();
+    press(all, true, 2, 4f, 60);
+    // The left hand drops a finger much further, an octave away, on its way somewhere else.
+    press(all, false, 3, 20f, 60);
+    Verdict v = FingerJudge.judge(placed(all, -8f, -1f));
+    assertTrue(v.right);
+    assertTrue(v.placed);
+    assertTrue(v.handSure);
+    assertEquals(2, v.finger);
+    assertTrue(v.sure);
+    assertEquals(0f, v.rightKeys, .01f);
+    assertEquals(8f, v.leftKeys, .01f);
+  }
+
+  @Test public void theHandIsKnownEvenWhenItsFingerIsNot() {
+    List<Sample> all = still();
+    press(all, false, 4, 8f, 60);
+    press(all, false, 5, 7f, 60);
+    Verdict v = FingerJudge.judge(placed(all, 4f, 12f));
+    assertFalse(v.right);
+    assertFalse(v.sure);
+    assertTrue(v.handSure);
+  }
+
+  @Test public void handsSideBySideAreToldApartByTheFingerThatFell() {
+    List<Sample> all = still();
+    press(all, true, 1, 10f, 60);
+    // Thumbs on neighbouring keys: the place cannot say which hand, the fall can.
+    Verdict v = FingerJudge.judge(placed(all, -1f, 0f));
+    assertFalse(v.placed);
+    assertTrue(v.right);
+    assertTrue(v.sure);
+    assertTrue(v.handSure);
+  }
+
+  @Test public void aFingerFallingFarFromTheKeyDidNotPlayIt() {
+    List<Sample> all = still();
+    // Neither hand is anywhere near the key that sounded, so nobody is blamed for it.
+    press(all, false, 2, 12f, 60);
+    Verdict v = FingerJudge.judge(placed(all, -9f, 6f));
+    assertFalse(v.placed);
+    assertFalse(v.sure);
+    assertFalse(v.handSure);
+  }
+
+  @Test public void oneHandOutOfViewLeavesTheOtherToBeRightOnTheKey() {
+    List<Sample> all = still();
+    press(all, false, 1, 9f, 60);
+    List<Sample> leftOnly = new ArrayList<>();
+    for (Sample s : all) if (!s.right) leftOnly.add(s);
+    // A thumb a key away could be resting beside the unseen hand that played; then only the fall speaks.
+    Verdict beside = FingerJudge.judge(placed(leftOnly, -1f, 0f));
+    assertFalse(beside.placed);
+    assertTrue(Float.isNaN(beside.rightKeys));
+    assertTrue(beside.handSure);
+    Verdict on = FingerJudge.judge(placed(leftOnly, -.3f, 0f));
+    assertTrue(on.placed);
+    assertFalse(on.right);
+  }
+
   /** A real round played on XR glasses, with the finger the prompt asked for at every press. */
   @Test public void aRecordedRoundIsReadCorrectly() throws Exception {
     Map<Integer, List<Sample>> presses = new TreeMap<>();

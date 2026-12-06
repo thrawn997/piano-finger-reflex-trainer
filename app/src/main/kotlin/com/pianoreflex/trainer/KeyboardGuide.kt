@@ -66,6 +66,15 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
    */
   fun lightPose(midi: Int): Pose? = if (reaches(midi)) Pose(onLine(midi) + Vector3.Up * LIGHT_UP, level) else null
 
+  /**
+   * How far along the keyboard a point is from a key, in white keys, to the right being positive.
+   * The point is in the tracker's space, as the two Cs were; its height and depth are left out.
+   */
+  fun keysFrom(midi: Int, x: Float, z: Float): Float {
+    val key = onLine(midi)
+    return ((x - key.x) * across.x + (z - key.z) * across.z) / width / (width / (last - first))
+  }
+
   fun needsOtherOctave(white: Int, direction: Int): Boolean {
     val other = white - 7 * direction
     return white in first..last && white + 4 * direction !in first..last &&

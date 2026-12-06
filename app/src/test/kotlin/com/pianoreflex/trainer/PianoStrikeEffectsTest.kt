@@ -270,6 +270,40 @@ class PianoStrikeEffectsTest {
     scene.controller.pause().stop().destroy()
   }
 
+  @Test fun theWrongHandTakesOverTheKeyInAmberWithTheHandThatWasAskedForAndOutlastsTheGreenItReplaces() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models, scene.lights)
+    effects.light(60, onKey, 1f, KeyLight.WHITE_OK)
+    effects.show(60, at, Strike.RIGHT)
+    // The glasses see which hand it was a third of a second after the note.
+    scene.pass(335)
+    val answered = scene.shown()
+    assertEquals(2, answered.size)
+    effects.light(60, onKey, 1f, KeyLight.WHITE_HAND)
+    effects.show(60, at, Strike.HAND_LEFT)
+    // The green and its check make way: the key says one thing at a time.
+    assertTrue(answered.none { it.isEnabled() })
+    val told = scene.shown()
+    assertEquals(2, told.size)
+    val amber = told.single { it.getPose().translation.y < .78f }
+    val hand = told.single { it !== amber }
+    assertEquals(onKey.translation, amber.getPose().translation)
+    assertTrue(PianoStrikeEffects.HAND_LIGHT_MS > PianoStrikeEffects.RIGHT_LIGHT_MS + 300)
+    scene.pass(PianoStrikeEffects.HAND_LIGHT_MS - 20)
+    // Steady, not the double blink of a wrong note.
+    assertTrue(amber.isEnabled())
+    assertTrue(hand.isEnabled())
+    scene.pass(40)
+    assertFalse(amber.isEnabled())
+    scene.pass(Strike.HAND_LEFT.millis - PianoStrikeEffects.HAND_LIGHT_MS)
+    assertTrue(scene.shown().isEmpty())
+    // One answer at a time is judged for its hand, so one amber light is all that is ever made.
+    assertEquals(1, KeyLight.WHITE_HAND.atOnce)
+    assertEquals(1, Strike.HAND_LEFT.atOnce)
+    assertEquals(1, Strike.HAND_RIGHT.atOnce)
+    scene.controller.pause().stop().destroy()
+  }
+
   @Test fun aKeyShowsOneVerdictAtATimeAndAFastPassageReusesItsLights() {
     val scene = Scene()
     var made = 0
@@ -308,7 +342,7 @@ class PianoStrikeEffectsTest {
     }
     effects.prepare()
     scene.pass(3000)
-    val ready = 3 * PianoStrikeEffects.LIGHTS_AT_ONCE + models.keys.sumOf { it.atOnce }
+    val ready = lights.keys.sumOf { it.atOnce } + models.keys.sumOf { it.atOnce }
     assertEquals(ready, made)
     assertTrue(scene.shown().isEmpty())
     effects.light(60, onKey, 1f, KeyLight.WHITE_BAD)

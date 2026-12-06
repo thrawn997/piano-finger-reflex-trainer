@@ -57,11 +57,20 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private var everRight = false
 
   /** Given every update of either hand as it arrives, on the main thread: all joints as x, y, z, NaN where unseen. */
+  /** Where the keys of a lined-up piano are, in the same space as the hand joints. */
+  fun interface KeyLine {
+    /** How far along the keyboard a point is from a key, in white keys. */
+    fun keysFrom(midi: Int, x: Float, z: Float): Float
+  }
+
   fun interface HandListener {
     fun onHand(right: Boolean, tracked: Boolean, xyz: FloatArray)
   }
 
   var handListener: HandListener? = null
+
+  /** Set while a real piano's keys are lined up, so the hand over a played key can be named by where it is. */
+  var keyLine: KeyLine? = null
 
   private val permission =
     activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -242,17 +251,22 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     val wallClock = System.currentTimeMillis()
     val generation = recordingGeneration
     val prefix = "$wallClock,$mode,$hand,$finger,$key,$midiNote,${if (correct) 1 else 0}"
+    val line = keyLine
     val capture = activity.lifecycleScope.launch {
       try {
         // The glasses report the finger going down a little after the keyboard reports the note.
         delay(JUDGE_MS)
         val verdict = FingerJudge.judge(
-          samples.filter { it.tracked }.map { s -> FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] }) }
+          samples.filter { it.tracked }.map { s ->
+            FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] },
+              line?.let { keys -> FloatArray(5) { keys.keysFrom(midiNote, s.xyz[TIPS[it] * 3], s.xyz[TIPS[it] * 3 + 2]) } })
+          }
         )
         log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
           (if (finger > 0) " finger $finger" else "") + "), " +
           if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
-            if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm, if (verdict.sure) "sure" else "not sure"))
+            if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm, if (verdict.sure) "sure" else "not sure") +
+            atKey(verdict, line != null))
         judged?.accept(verdict)
         delay(AFTER_MS + 40 - JUDGE_MS)
       } finally {
@@ -277,6 +291,14 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       pendingPresses.remove(capture)
       if (pendingPresses.isEmpty() && !running) samples.clear()
     }
+  }
+
+  /** For the log: how far each hand was from the key, and what named the hand. */
+  private fun atKey(verdict: FingerJudge.Verdict, linedUp: Boolean): String {
+    if (!linedUp) return "; keys not lined up, hand by the finger that fell"
+    fun off(keys: Float) = if (keys.isNaN()) "not seen" else String.format(Locale.US, "%.1f keys off", keys)
+    return "; at the key: left " + off(verdict.leftKeys) + ", right " + off(verdict.rightKeys) + ", hand " +
+      (if (verdict.placed) "by where it was" else if (verdict.handSure) "by the finger that fell" else "not sure")
   }
 
   private fun appendRecording(at: Long, prefix: String, window: List<Sample>) {

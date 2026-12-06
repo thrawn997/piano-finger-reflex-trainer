@@ -98,6 +98,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Current round
   private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
+  /** Right notes of this round that the finger check saw played with the other hand. */
+  private int roundWrongHand = 0;
+  /** How starting the voice went, for the log; null until the device has answered. */
+  private String ttsStatus;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
   private String[] roundLine;
   private long roundSum = 0L;
@@ -321,7 +325,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           final boolean checkHand = !bothHands, askedRight = curRight;
           final int askedFinger = lettersOnly ? 0 : curFinger;
           hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote),
-              runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger));
+              runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger, note));
         }
         if (name.contains("#")) {
           if (studio != null && running && !awaiting) {
@@ -759,6 +763,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   boolean handsRunning() { return hands.getRunning(); }
 
+  /** Where the keys of the real piano are while its guide is lined up, or null once it no longer is. */
+  void studioKeyLine(HandTracker.KeyLine line) {
+    hands.setKeyLine(line);
+    log(line == null ? "hands are no longer checked against the lined-up keys" : "the hand over a played key can now be told from the lined-up keys");
+  }
+
   /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */
   void startStudioHands() {
     hands.start();
@@ -873,7 +883,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void stop(boolean saveRoundLog) {
     if (!running) return;
     if (studio != null) studio.roundEnded();
-    log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : ""));
+    log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : "")
+        + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : ""));
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -893,7 +904,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void resetRound() {
-    roundDone = 0; roundMisses = 0; roundSum = 0L;
+    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0;
     java.util.Arrays.fill(roundKeySum, 0);
     java.util.Arrays.fill(roundKeyCount, 0);
     java.util.Arrays.fill(roundKeyMiss, 0);
@@ -1289,6 +1300,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(weekAvgAtStart), Ui.seconds(Math.abs(d))));
     }
     summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
+    if (roundWrongHand > 0) {
+      summaryRow(rows, 85, R.string.summary_wrong_hand, getResources().getQuantityString(R.plurals.summary_wrong_hand_value, roundWrongHand, roundWrongHand));
+    }
     int fastest = -1, slowest = -1;
     for (int i = 0; i < 7; i++) {
       if (roundKeyCount[i] == 0) continue;
@@ -1867,6 +1881,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Shares the full history as a CSV attachment, so Drive, email and AI apps all receive a real file. */
   private void showHandsButton() {
     if (btnHands != null) btnHands.setText(hands.getRunning() ? R.string.hands_stop : R.string.hands_start);
+    // A wrong hand is said aloud, whether or not prompts are read out.
+    if (hands.getRunning() && soundOn) ensureTts();
     if (tvFingerCheck == null) return;
     boolean on = hands.getRunning();
     if (on && tvFingerCheck.getVisibility() != View.VISIBLE) {
@@ -1876,20 +1892,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setVisibility(on ? View.VISIBLE : View.GONE);
   }
 
-  /** Says which finger the glasses saw press the key, against the one the prompt asked for. Stats are not changed by it. */
-  private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger) {
+  /**
+   * Says which hand and finger the glasses saw press the key, against what the prompt asked for. The
+   * right key with the wrong hand is also marked at the key and said aloud. Stats are not changed by it.
+   */
+  private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger, int note) {
     if (tvFingerCheck == null || !hands.getRunning()) return;
     String msg;
-    boolean good = false, bad = false;
+    boolean good = false, bad = false, wrongHand = false;
     if (v == null) {
       msg = getString(R.string.finger_check_unseen);
-    } else if (!v.sure) {
+    } else if (!v.handSure) {
       msg = getString(R.string.finger_check_unsure);
     } else {
       String hand = getString(v.right ? R.string.hand_right_word : R.string.hand_left_word);
       if (checkHand && v.right != askedRight) {
-        msg = getString(R.string.finger_check_wrong_hand, hand, v.finger);
+        msg = v.sure ? getString(R.string.finger_check_wrong_hand, hand, v.finger) : getString(R.string.finger_check_wrong_hand_only, hand);
         bad = true;
+        wrongHand = true;
+      } else if (!v.sure) {
+        // The hand over the key is known even when two of its fingers went down together.
+        msg = getString(R.string.finger_check_hand_only, hand);
       } else if (askedFinger > 0 && v.finger != askedFinger) {
         msg = getString(R.string.finger_check_wrong, v.finger, askedFinger);
         bad = true;
@@ -1903,6 +1926,31 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setText(msg);
     tvFingerCheck.setTextColor(good ? ContextCompat.getColor(this, R.color.tier_fast) : bad ? ContextCompat.getColor(this, R.color.tier_slow) : colorOnSurfaceVariant);
     log("finger check shown: " + msg);
+    if (wrongHand) wrongHand(note, askedRight);
+  }
+
+  /**
+   * The right key, played with the hand that was not asked for. It is seen a third of a second after
+   * the note, so the answer stands as it was scored; the player is told at the key and by ear.
+   */
+  private void wrongHand(int note, boolean askedRight) {
+    if (running) roundWrongHand++;
+    if (studio != null) studio.guideWrongHand(note, askedRight);
+    if (!soundOn) {
+      log("wrong hand on note " + note + ", not sounded, key sounds are off");
+      return;
+    }
+    if (ttsOk && tts != null) {
+      tts.speak(getString(R.string.voice_wrong_hand), TextToSpeech.QUEUE_FLUSH, null, "hand");
+      // That cut off the next prompt if it was being read out; it follows on.
+      if (voiceOn && running && !awaiting) speak(TextToSpeech.QUEUE_ADD);
+      log("wrong hand on note " + note + ", said aloud");
+    } else {
+      // No voice on this device: two falling notes instead, unlike anything else the app plays.
+      audio.note(79);
+      ui.postDelayed(() -> { if (soundOn) audio.note(73); }, 120L);
+      log("wrong hand on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
+    }
   }
 
   /** Shares the finger recording. It is copied first, because only the cache folder is open to other apps. */
@@ -2152,12 +2200,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (tts == null) tts = new TextToSpeech(getApplicationContext(), this);
   }
 
-  private void speak() {
+  private void speak() { speak(TextToSpeech.QUEUE_FLUSH); }
+
+  private void speak(int queue) {
     if (!voiceOn || !ttsOk || tts == null) return;
     String text = runs ? badge.getContentDescription().toString()
         : lettersOnly ? getString(curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + curNote
         : getString(bothHands ? R.string.hand_both : curRight ? R.string.hand_right_title : R.string.hand_left_title) + " " + curFinger + ", " + curNote;
-    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "prompt");
+    tts.speak(text, queue, null, "prompt");
   }
 
   @Override public void onInit(int status) {
@@ -2166,6 +2216,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       tts.setSpeechRate(1.1f);
       ttsOk = true;
     }
+    ttsStatus = status == TextToSpeech.SUCCESS ? "ready" : "the device has no voice to offer, code " + status;
+    log("voice: " + ttsStatus);
   }
 
   @Override protected void onStart() {

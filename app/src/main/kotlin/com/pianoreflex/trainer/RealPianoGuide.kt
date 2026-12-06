@@ -320,6 +320,8 @@ internal class RealPianoGuide(
       try {
         span = measured
         tooFarNoted = false
+        // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
+        activity.studioKeyLine { note, x, z -> measured.keysFrom(note, x, z) }
         // One reusable pointer per C. This is the greatest number of answers to any single prompt.
         pointer((measured.last - measured.first) / 7)
         cardView()
@@ -329,7 +331,9 @@ internal class RealPianoGuide(
         timeout?.cancel()
         updateButton()
         setMessage(R.string.guide_ready)
-        DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and $midi")
+        DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and $midi, at " +
+          "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
+            first.tip.x, first.tip.y, first.tip.z, played.tip.x, played.tip.y, played.tip.z, measured.keyScale))
         activity.studioChime(2)
         activity.studioSpeak(activity.getString(R.string.guide_card_ready))
         updateCue()
@@ -434,6 +438,26 @@ internal class RealPianoGuide(
     }
   }
 
+  /**
+   * The right key, played with the hand that was not asked for. The glasses see that a third of a
+   * second after the note, so this takes over from the green that answered it: the key turns amber,
+   * the hand that was asked for waves above it, and the card says so. The card may be showing the
+   * next prompt by then, which can ask for either hand, so its words are about the note just played.
+   */
+  fun wrongHand(midi: Int, askedRight: Boolean) {
+    val measured = span ?: return
+    if (!visible) return
+    cardView?.wrongHand(activity.getString(R.string.guide_card_wrong_hand))
+    val above = measured.strikePose(midi) ?: return
+    val on = measured.lightPose(midi) ?: return
+    try {
+      if (StudioKeys.isWhite(midi)) effects.light(midi, on, measured.keyScale, KeyLight.WHITE_HAND)
+      effects.show(midi, above, if (askedRight) Strike.HAND_RIGHT else Strike.HAND_LEFT)
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not show the wrong hand: $e")
+    }
+  }
+
   /** The card's own answer to a scored press: the time of a right one, a shake of the head for a wrong one. */
   fun answered(right: Boolean, time: String?, quick: Boolean) {
     if (span == null || !visible) return
@@ -467,6 +491,7 @@ internal class RealPianoGuide(
     restoreEndpoints?.cancel()
     audition = null
     low = null
+    if (span != null) activity.studioKeyLine(null)
     span = null
     tip = null
     wrist = null

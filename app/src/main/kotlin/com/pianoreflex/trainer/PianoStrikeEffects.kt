@@ -24,6 +24,9 @@ enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
   /** The prompt answered. */
   RIGHT("strike_ok", 780, 3),
   WRONG("strike_miss", 640, 2),
+  /** The right key played with the hand that was not asked for: the hand that was, waving. */
+  HAND_LEFT("strike_hand_left", 900, 1),
+  HAND_RIGHT("strike_hand_right", 900, 1),
   /** A milestone, shown around the check: a level gained, a personal best, the daily goal. */
   MILESTONE("strike_star", 1040, 2),
 }
@@ -34,9 +37,13 @@ enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
  * ones for black keys are drawn a step back from the measured line and higher, where a black key is.
  */
 enum class KeyLight(val asset: String) {
-  WHITE_OK("key_white_ok"), WHITE_BAD("key_white_bad"), BLACK_OK("key_black_ok"), BLACK_BAD("key_black_bad");
+  WHITE_OK("key_white_ok"), WHITE_BAD("key_white_bad"), BLACK_OK("key_black_ok"), BLACK_BAD("key_black_bad"),
+  /** The right key with the wrong hand, in amber. A black key is never the right one, so there is no such light for it. */
+  WHITE_HAND("key_white_hand");
 
   val wrong get() = this == WHITE_BAD || this == BLACK_BAD
+  /** How many of this light can be up together: one answer at a time is judged for its hand. */
+  val atOnce get() = if (this == WHITE_HAND) 1 else PianoStrikeEffects.LIGHTS_AT_ONCE
 
   companion object {
     fun of(black: Boolean, right: Boolean) = if (black) (if (right) BLACK_OK else BLACK_BAD) else if (right) WHITE_OK else WHITE_BAD
@@ -88,7 +95,7 @@ internal class PianoStrikeEffects(
         for (round in 1..maxOf(LIGHTS_AT_ONCE, Strike.values().maxOf { it.atOnce })) {
           for (kind in KeyLight.values()) {
             val model = lights[kind] ?: continue
-            if (slabs.count { it.kind == kind } >= minOf(round, LIGHTS_AT_ONCE)) continue
+            if (slabs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
             slabs.add(0, Slab(create(model).apply { setEnabled(false) }, kind))
             delay(PREPARE_GAP_MS)
           }
@@ -110,7 +117,8 @@ internal class PianoStrikeEffects(
   }
 
   /**
-   * Lights the key itself, at once: steadily for a right note, in a double blink for a wrong one.
+   * Lights the key itself, at once: steadily for a right note, in a double blink for a wrong one,
+   * and steadily for longer in amber when the note was right but the hand was not.
    * @param scale the size of the measured keys beside the full-sized ones the lights are drawn for
    * @param brief a step on the way to an answer, which the next step follows quickly
    */
@@ -125,7 +133,7 @@ internal class PianoStrikeEffects(
     for (old in slabs) if (old.midi == midi && old.showing?.isActive == true) hide(old)
     val same = slabs.filter { it.kind == kind }
     val slab = same.lastOrNull { it.showing?.isActive != true }
-      ?: if (same.size < LIGHTS_AT_ONCE) Slab(create(model), kind) else same.first()
+      ?: if (same.size < kind.atOnce) Slab(create(model), kind) else same.first()
     slabs.remove(slab)
     slabs.add(slab)
     slab.midi = midi
@@ -146,7 +154,7 @@ internal class PianoStrikeEffects(
           entity.setEnabled(true)
           delay(WRONG_LIGHT_MS - BLINK_MS - BLINK_GAP_MS)
         } else {
-          delay(if (brief) STEP_LIGHT_MS else RIGHT_LIGHT_MS)
+          delay(if (kind == KeyLight.WHITE_HAND) HAND_LIGHT_MS else if (brief) STEP_LIGHT_MS else RIGHT_LIGHT_MS)
         }
         entity.setEnabled(false)
       } catch (e: CancellationException) {
@@ -278,6 +286,8 @@ internal class PianoStrikeEffects(
     const val RIGHT_LIGHT_MS = 380L
     const val STEP_LIGHT_MS = 240L
     const val WRONG_LIGHT_MS = 560L
+    /** The amber of a wrong hand takes over from the green of the right note, and stays long enough to be told from it. */
+    const val HAND_LIGHT_MS = 760L
     /** A wrong note's light comes on, goes out for a moment and comes back: the blink of something refused. */
     const val BLINK_MS = 130L
     const val BLINK_GAP_MS = 70L

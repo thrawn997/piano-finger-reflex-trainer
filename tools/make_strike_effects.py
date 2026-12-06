@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds what is shown at a key of a real piano when it is played: a check with a burst of sparks
 for the right note, a small sparkle for a step along the way, a cross that shakes for a wrong note,
-a ring of stars for a milestone, and the slabs of light that lie on the key itself.
+a waving hand for the right note played with the wrong hand, a ring of stars for a milestone, and
+the slabs of light that lie on the key itself.
 
 Run from the repository root with plain Python, no other software:
 
@@ -39,6 +40,8 @@ GOLD = (1.0, .82, .28)
 CREAM = (1.0, .95, .78)
 CORAL = (1.0, .24, .17)
 EMBER = (1.0, .45, .30)
+# Right note, wrong hand: neither the green of a right answer nor the red of a wrong note.
+AMBER = (1.0, .54, .07)
 
 
 # ---- Easing ----
@@ -469,6 +472,37 @@ def strike_miss():
     m.write()
 
 
+def strike_hand(right):
+    """The right note with the wrong hand: the hand that was asked for, as its owner sees it, waving."""
+    name = "strike_hand_right" if right else "strike_hand_left"
+    # It wags a little over four times a second once it has landed, and rests upright, half-way through
+    # the first wag, while the ripple is still out around it.
+    begins, wags = .16, 4.3
+    m = Model(name, .90, begins + .5 / wags)
+    amber, cream = m.colour("Amber hand", AMBER), m.colour("Cream spark", CREAM)
+    # Drawn as a left hand seen from above with the fingers pointing away: little finger on the left,
+    # thumb out to the right. The right hand is the same with left and right changed over.
+    side = -1 if right else 1
+
+    def stroke(a, b, radius, size=.92 * MM):
+        return capsule((side * a[0] * size, a[1] * size), (side * b[0] * size, b[1] * size), radius * size)
+    shape = stroke((-4.3, -5.2), (4.3, -5.2), 4.3)
+    for x, tip in ((-6.3, 5.0), (-2.1, 8.6), (2.1, 10.0), (6.3, 8.2)):
+        shape += stroke((x, -1.0), (x, tip), 1.5)
+    shape += stroke((7.0, -6.5), (12.2, -1.2), 1.6)
+    hand = m.mesh("hand", shape, amber)
+
+    def wave(t):
+        size = pop(t, 0, .09, .18, 1.2) * (1 - in_cubic(span(t, .64, .78)))
+        since = t - begins
+        turn = 0.0 if since < 0 or since > .46 else 13 * math.sin(2 * math.pi * wags * since) * (1 - since / .46)
+        return (0.0, 5 * MM * out_cubic(span(t, 0, .5)), 0.0), turn, size
+    m.part("hand", hand, wave)
+    ring(m, "ripple", amber, 10, 0.0, .42, 6 * MM, 19 * MM, bead=.8 * MM, turn=18)
+    twinkles(m, cream, [(side * 16, 11, .12), (side * -15, 9, .22)], life=.26, outer=3.0 * MM)
+    m.write()
+
+
 def strike_star():
     """A milestone: a level gained, a personal best, the daily goal. Shown around the check."""
     m = Model("strike_star", 1.04, .34)
@@ -544,11 +578,16 @@ def key_lights():
                        ("black", dict(wide=10.5 * MM, front=-24 * MM, back=100 * MM, corner=2.5 * MM, lift=12 * MM))):
         key_light("key_%s_ok" % key, MINT, **shape)
         key_light("key_%s_bad" % key, CORAL, **shape)
+        # A black key is never the right note, so only a white one can be right but for the hand.
+        if key == "white":
+            key_light("key_white_hand", AMBER, **shape)
 
 
 if __name__ == "__main__":
     strike_ok()
     strike_tick()
     strike_miss()
+    strike_hand(right=False)
+    strike_hand(right=True)
     strike_star()
     key_lights()

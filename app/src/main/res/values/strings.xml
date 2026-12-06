@@ -246,13 +246,15 @@
   <string name="finger_check_right">Finger check: finger %1$d, as asked.</string>
   <string name="finger_check_wrong">Finger check: that looked like finger %1$d, not %2$d.</string>
   <string name="finger_check_wrong_hand">Finger check: that looked like the %1$s hand (finger %2$d).</string>
+  <string name="finger_check_wrong_hand_only">Finger check: that looked like the %1$s hand.</string>
+  <string name="finger_check_hand_only">Finger check: %1$s hand, couldn\'t tell which finger.</string>
   <string name="finger_check_seen">Finger check: %1$s hand, finger %2$d.</string>
   <string name="finger_check_unsure">Finger check: couldn\'t tell that time.</string>
   <string name="finger_check_unseen">Finger check: hands not in view.</string>
   <string name="hands_start">Start</string>
   <string name="hands_stop">Stop</string>
   <string name="hands_share">Share recording</string>
-  <string name="hands_need_fingers">Finger check is on, but Letters rounds don\'t ask for a finger. Switch to Finger + key to have your fingers checked.</string>
+  <string name="hands_need_fingers">Finger check is on. Letters rounds don\'t ask for a finger, so only the hand is checked. Switch to Finger + key to have your fingers checked too.</string>
   <string name="hands_idle">Not running.</string>
   <string name="hands_starting">Starting hand tracking…</string>
   <string name="hands_stopped">Stopped. Presses saved this time: %1$d.</string>
@@ -373,6 +375,13 @@
   <string name="guide_card_ready">Lined up</string>
   <string name="guide_card_ready_detail">Check the amber tips.\nTap here to start a round</string>
   <string name="guide_card_summary">%1$s average</string>
+  <string name="guide_card_wrong_hand">Last note: wrong hand</string>
+  <string name="voice_wrong_hand">Wrong hand</string>
+  <string name="summary_wrong_hand">Wrong hand</string>
+  <plurals name="summary_wrong_hand_value">
+    <item quantity="one">%1$d right note played with the other hand</item>
+    <item quantity="other">%1$d right notes played with the other hand</item>
+  </plurals>
   <plurals name="guide_card_again">
     <item quantity="one">%1$d note.\nTap here to go again</item>
     <item quantity="other">%1$d notes.\nTap here to go again</item>

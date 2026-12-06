@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
@@ -69,6 +70,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var of = 0
   private var last: String? = null
   private var lastColor = TEXT
+  /** A word about the answer just given, shown along the bottom until [cautionUntil]. */
+  private var caution: String? = null
+  private var cautionUntil = 0L
+  private val cautionOver = Runnable { caution = null; invalidate() }
 
   // Movement: the badge lands when the prompt changes, the border flashes with a result, a miss shakes.
   private var landed = 1f
@@ -157,6 +162,22 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     shake()
   }
 
+  /**
+   * The right note with the hand that was not asked for. It is seen a moment after the note, when the
+   * next prompt may already be up, so the word goes along the bottom and leaves the prompt alone.
+   */
+  fun wrongHand(text: String) {
+    caution = text
+    cautionUntil = SystemClock.uptimeMillis() + CAUTION_MS
+    removeCallbacks(cautionOver)
+    postDelayed(cautionOver, CAUTION_MS)
+    announceForAccessibility(text)
+    flash(AMBER)
+  }
+
+  /** What the card says about the last answer's hand just now, if anything. */
+  val cautionShown get() = caution?.takeIf { SystemClock.uptimeMillis() < cautionUntil }
+
   /** Fills a ring around the badge over [millis] while a key is being held; 0 clears it. */
   fun hold(millis: Long) {
     holder?.cancel()
@@ -192,6 +213,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(cautionOver)
     for (a in listOf(lander, flasher, shaker, holder)) a?.cancel()
     super.onDetachedFromWindow()
   }
@@ -218,7 +240,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         if (cue != null) prompt(this, cue, accent) else notice(this, note!!, accent)
       }
       if (hintOffered) corner(this, accent)
-      if (cue != null) footer(this)
+      // While it lasts, the word about the wrong hand takes the place of the progress bar and the last time.
+      if (!cautionBand(this) && cue != null) footer(this)
     }
   }
 
@@ -339,6 +362,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     text(c, "?", W - 21f, 21f, 15f, accent, bold, Paint.Align.CENTER, middle = true)
   }
 
+  /** A word about the hand that played, in a band of amber along the bottom. False when there is nothing to say. */
+  private fun cautionBand(c: Canvas): Boolean {
+    val word = cautionShown ?: return false
+    ink.style = Paint.Style.FILL
+    ink.color = AMBER
+    c.drawRoundRect(14f, 84.5f, W - 14f, 102.5f, 9f, 9f, ink)
+    ink.letterSpacing = .05f
+    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, CARD, bold, W - 44f, Paint.Align.CENTER)
+    ink.letterSpacing = 0f
+    return true
+  }
+
   /** Along the bottom: how far through the round, and the last time. */
   private fun footer(c: Canvas) {
     val time = last
@@ -391,11 +426,14 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   }
 
   /** One line, made smaller if it would run past [room]. */
-  private fun fitted(c: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int, face: Typeface, room: Float) {
+  private fun fitted(
+    c: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int, face: Typeface, room: Float,
+    align: Paint.Align = Paint.Align.LEFT,
+  ) {
     ink.typeface = face
     ink.textSize = size
     val wide = ink.measureText(value)
-    text(c, value, x, baseline, if (wide > room && wide > 0f) size * room / wide else size, color, face, Paint.Align.LEFT)
+    text(c, value, x, baseline, if (wide > room && wide > 0f) size * room / wide else size, color, face, align)
   }
 
   /** Up to two lines: as written where the text has a line break, else broken at the space that leaves them most even. */
@@ -422,6 +460,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   internal companion object {
     const val W = 300f
+    /** How long the word about a wrong hand stays: long enough to be read in a glance away from the next prompt. */
+    const val CAUTION_MS = 2200L
     const val H = 108f
     private const val BADGE_X = 52f
     private const val BADGE_Y = 47f

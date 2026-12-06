@@ -47,6 +47,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       two, a coral cross that shakes for a wrong one, and a gold star for a personal best, a level
       gained or the daily goal. Keys outside the two Cs are marked too, as far again past each C
       as the Cs are apart.
+    - With the finger check on, the right note played with the wrong hand is told apart from a
+      wrong note. About a third of a second after the note the key turns amber, the hand that was
+      asked for waves above it, the card says "Last note: wrong hand" along its bottom edge, and
+      the app says "wrong hand" aloud (two falling notes on a device with no voice; nothing with
+      key sounds off). The answer still counts as right and stats are unchanged; the round summary
+      counts the right notes played with the other hand.
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it.
@@ -65,7 +71,14 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   or that it could not tell. The finger that plays is the fingertip that drops most against the
   other four on its hand, in the 0.35 s around the note; on the recorded round it is tested
   against, that named the asked finger in 18 of 19 presses and was never wrong when it claimed to
-  be sure. It does not change stats, and Runs are not checked yet. Every press is also saved, with
+  be sure. The hand is a separate question. Once the note guide is lined up on a real piano, the
+  hand that played is the one with a fingertip over the key: within a key and a half of it along
+  the keyboard, with the other hand at least two keys further off. A hand on its way somewhere
+  else can drop further than the finger that plays, so the place decides the hand and the fall
+  only picks the finger of that hand. On a second recorded round, with some notes played with the
+  other hand on purpose, that named the hand at all 24 presses, where the fall alone was sure of
+  16 and named the wrong hand once. So the hand is reported even when the finger is unclear, and
+  in Letters rounds too. It does not change stats, and Runs are not checked yet. Every press is also saved, with
   each hand joint from 0.3 s before to 0.5 s after and what the prompt asked for, so the check can
   be measured and improved from a shared recording (the newest 6 MB are kept). On phones it
   reports that hand tracking is not available.
@@ -138,8 +151,8 @@ gradle :app:lintDebug
 ```
 
 The studio's 3D models are generated, not drawn by hand. `python3 tools/make_strike_effects.py`
-writes the animated effects shown above a played key, a still copy of each symbol, and the lights
-that lie on the key (plain Python, no other tools needed);
+writes the animated effects shown above a played key (the wrong-hand ones among them), a still
+copy of each symbol, and the lights that lie on the key (plain Python, no other tools needed);
 `blender -b -P tools/make_studio_models.py` rebuilds the virtual piano and the amber pointer.
 Every shape in a model must come with an index list (`indices` in glTF). The renderer on Android
 XR glasses refuses a model without one ("Invalid index range" in the diagnostic log) and the

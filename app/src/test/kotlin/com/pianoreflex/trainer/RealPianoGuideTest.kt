@@ -2,6 +2,7 @@ package com.pianoreflex.trainer
 
 import android.content.Context
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.TextView
 import androidx.xr.arcore.HandJointType
@@ -21,6 +22,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
 
@@ -282,6 +285,113 @@ class RealPianoGuideTest {
     expect(R.string.studio_status_real)
     click(R.id.studioGuide)
     expect(R.string.guide_first)
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun theRightNoteWithTheOtherHandIsSeenAThirdOfASecondLaterAndToldAtTheKeyOnTheCardAndAloud() {
+    shadowOf(RuntimeEnvironment.getApplication().packageManager)
+      .setSystemFeature("android.software.xr.api.spatial", true)
+    // Animations take their frames from the test's clock here, so a wait is as long as it says:
+    // what happens a third of a second after a note is the whole point of this test.
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+
+    /** One hand: its index fingertip at [index], the other fingers a key apart from it, the index [drop] metres down. */
+    fun hand(right: Boolean, index: Float, drop: Float = 0f): FloatArray {
+      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+      for (finger in 0..4) {
+        val i = HandTracker.TIPS[finger] * 3
+        joints[i] = index + (finger - 1) * .0235f * (if (right) 1 else -1)
+        joints[i + 1] = .8f - (if (finger == 1) drop else 0f)
+        joints[i + 2] = -.5f
+      }
+      return joints
+    }
+    // Line the guide up on two Cs, two octaves apart, with the right index finger.
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    click(R.id.studioGuide)
+    assertNull(hands.keyLine)
+    for ((note, x) in listOf(48 to 0f, 72 to .329f)) {
+      midi.onNoteOn(note, 90, "Test piano")
+      hands.handListener!!.onHand(true, true, hand(true, x))
+      clock.idleFor(Duration.ofMillis(500))
+    }
+    assertEquals(activity.getString(R.string.guide_ready), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+    // From now on the tracker knows where each key lies, in the space it follows the hands in.
+    val line = hands.keyLine!!
+    assertEquals(0f, line.keysFrom(48, 0f, -.5f), .001f)
+    assertEquals(-14f, line.keysFrom(72, 0f, -.5f), .001f)
+
+    val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+    val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+    val label = getField<KeyboardPromptView>(guide, "cardView")
+    val markers = getField<List<GltfModelEntity>>(guide, "markers").toList()
+    fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it !in markers && it.isEnabled() }
+    fun strikes() = effects().filter { it.getPose().translation.y > .82f }
+    fun lights() = effects().filter { it.getPose().translation.y < .82f }
+
+    // The finger check is on, and the device has a voice.
+    setField(hands, "job", kotlinx.coroutines.Job())
+    callInstanceMethod<Unit>(activity, "ensureTts")
+    activity.onInit(TextToSpeech.SUCCESS)
+    val voice = shadowOf(getField<TextToSpeech>(activity, "tts"))
+    val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
+
+    /** Plays the higher C with the right index finger, the left hand resting two octaves below, and waits for the hand to be judged. */
+    fun playHighCWithTheRightHand(askedRight: Boolean) {
+      setField(activity, "curRight", askedRight)
+      setField(activity, "curNote", "C")
+      guide.updateCue()
+      fun frame(drop: Float) {
+        hands.acceptFrame(false, true, hand(false, 0f))
+        hands.acceptFrame(true, true, hand(true, .329f, drop))
+        clock.idleFor(Duration.ofMillis(22))
+      }
+      repeat(5) { frame(0f) }
+      midi.onNoteOn(72, 90, "Test piano")
+      // The finger is seen going down a little after the keyboard reports the note.
+      for (step in 0..16) frame(.012f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+    }
+
+    label.performClick()
+    clock.idle()
+    assertTrue(activity.studioRoundRunning())
+    playHighCWithTheRightHand(askedRight = false)
+    assertEquals(activity.getString(R.string.finger_check_wrong_hand, activity.getString(R.string.hand_right_word), 2), said.text.toString())
+    // At the key: one light and at least the hand above it, where the green and the check were a moment ago.
+    val amber = lights().single()
+    assertEquals(.329f, amber.getPose().translation.x, .0001f)
+    assertTrue(strikes().any { kotlin.math.abs(it.getPose().translation.x - .329f) < .0001f })
+    // On the card, along the bottom, without disturbing the prompt; and aloud.
+    assertEquals(activity.getString(R.string.guide_card_wrong_hand), label.cautionShown)
+    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
+    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+    // The answer stands as it was scored: right.
+    assertEquals(1, activity.studioRoundDone())
+    clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
+    assertNull(label.cautionShown)
+    assertTrue(lights().isEmpty())
+
+    // The same key with the hand that was asked for is simply right.
+    playHighCWithTheRightHand(askedRight = true)
+    assertEquals(2, activity.studioRoundDone())
+    assertNull(label.cautionShown)
+    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+    assertFalse(said.text.toString(), said.text.toString().contains(activity.getString(R.string.hand_left_word)))
+    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
+
+    // Putting the guide away stops the hands being checked against keys that are no longer lined up.
+    click(R.id.btnStart)
+    click(R.id.studioGuide)
+    assertNull(hands.keyLine)
     controller.pause().stop().destroy()
   }
 }

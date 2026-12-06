@@ -118,6 +118,16 @@ class KeyboardGuideTest {
     )) assertNull(KeyboardSpan.measure(low, bad))
   }
 
+  @Test fun aPointIsMeasuredAlongTheKeyboardInWhiteKeysFromTheKeyThatWasPlayed() {
+    // On the first C itself, then one key and three keys to its right; height and depth make no difference.
+    assertEquals(0f, span.keysFrom(48, low.tip.x, low.tip.z), .001f)
+    assertEquals(-1f, span.keysFrom(50, low.tip.x, low.tip.z), .001f)
+    assertEquals(3f, span.keysFrom(48, low.tip.x + .2f, low.tip.z + .0235f * 3), .001f)
+    // A black key lies half-way between its white neighbours, and the line carries on past the two Cs.
+    assertEquals(-.5f, span.keysFrom(49, low.tip.x, low.tip.z), .001f)
+    assertEquals(14f + 7f, span.keysFrom(36, high.tip.x, high.tip.z), .001f)
+  }
+
   @Test fun bothHandsOnlySeeKeysTheyCanStillPlay() {
     assertEquals(listOf(30, 37), GuideCue.Note(2, 0, -1).keys(span))
     assertEquals(listOf(37), GuideCue.Note(2, 0, 30).keys(span))
