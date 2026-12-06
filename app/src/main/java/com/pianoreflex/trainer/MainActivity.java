@@ -122,7 +122,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // The device's fold, if the window spans one: where it is (window coordinates) and how it is bent.
   private android.graphics.Rect fold;
   private boolean foldHorizontal, foldHalfOpen;
-  private int tabletopHero, tabletopKeys;
+  private int tabletopUpper, tabletopKeys;
   private WindowInfoTrackerCallbackAdapter windowInfo;
   private final androidx.core.util.Consumer<WindowLayoutInfo> onWindowLayout = this::onWindowLayout;
   /** How much the phone layout has been tightened to fit a short window: 0 not at all, 2 the most. */
@@ -302,6 +302,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       applyInsets();
       return wi;
     });
+    buttonRow.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (r - l != or - ol) v.post(this::styleStartButton);
+    });
     for (int i = 0; i < practiceContent.getChildCount(); i++) remember(practiceContent.getChildAt(i));
     for (int i = 0; i < tileStrip.getChildCount(); i++) remember(tileStrip.getChildAt(i));
     wideTop = new LinearLayout(this);
@@ -386,7 +389,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     View[] blocks = {modeGroup, heroCard, pianoCard, tileStrip, buttonRow, wideTop, wideSide};
     for (View v : blocks) if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
     int gap = Math.round(Ui.dp(this, 12));
-    if (twoPane) {
+    if (twoPane || tabletop) {
+      // Unfolded: prompt beside the controls, keyboard underneath. Half folded and standing like a laptop it is
+      // the same picture pinned to the hinge: both panes on the upright half, and the flat half is all keyboard.
       wideSide.addView(modeGroup, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       LinearLayout.LayoutParams strip = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
       strip.topMargin = gap;
@@ -394,33 +399,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       LinearLayout.LayoutParams buttons = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       buttons.topMargin = gap;
       wideSide.addView(buttonRow, buttons);
-      wideTop.addView(heroCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-      LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+      // The prompt needs the room more than the controls do when the panes are not being lined up with a fold.
+      wideTop.addView(heroCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, tabletop ? 5f : 1f));
+      LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, tabletop ? 4f : 1f);
       side.setMarginStart(gap);
       wideTop.addView(wideSide, side);
-      practiceContent.addView(wideTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+      practiceContent.addView(wideTop, tabletop
+          ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabletopUpper)
+          : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
       LinearLayout.LayoutParams keys = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       keys.topMargin = gap;
       practiceContent.addView(pianoCard, keys);
-    } else if (tabletop) {
-      // Half folded and standing like a laptop: the prompt on the upright half, everything you touch on the flat half.
-      practiceContent.addView(heroCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabletopHero));
-      View[] lower = {modeGroup, tileStrip, pianoCard, buttonRow};
-      for (int i = 0; i < lower.length; i++) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (i > 0) lp.topMargin = gap;
-        wideSide.addView(lower[i], lp);
-      }
-      practiceContent.addView(wideSide, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     } else {
       for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) practiceContent.addView(v, compactParams.get(v));
     }
 
     // The three tiles sit in a row on a phone and stack to fill the side pane when unfolded.
-    tileStrip.setOrientation(twoPane ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+    boolean panes = twoPane || tabletop;
+    tileStrip.setOrientation(panes ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
     for (int i = 0; i < tileStrip.getChildCount(); i++) {
       View c = tileStrip.getChildAt(i);
-      if (!twoPane) c.setLayoutParams(compactParams.get(c));
+      if (!panes) c.setLayoutParams(compactParams.get(c));
       else if (c instanceof android.widget.Space) c.setLayoutParams(new LinearLayout.LayoutParams(1, Math.round(Ui.dp(this, 8))));
       else c.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
@@ -429,13 +428,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     float pageDp = pages.getHeight() == 0 ? 0 : (pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom()) / getResources().getDisplayMetrics().density;
     float keysDp = twoPane ? Math.max(128f, Math.min(190f, pageDp * 0.25f)) : new float[]{112f, 92f, 76f}[tight];
     setHeight(piano, keysDp);
-    setHeight(handsView, bigPrompt(true) ? 84f : new float[]{80f, 64f, 54f}[tight]);
-    tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, bigPrompt(true) ? 84f : new float[]{72f, 56f, 48f}[tight]);
+    setHeight(handsView, new float[]{80f, 64f, 54f}[tight]);
+    tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, new float[]{72f, 56f, 48f}[tight]);
+    // Side by side the prompt pane is narrower than a phone, so the finger column gives up its spare width to the key badge.
+    fingerCol.setMinimumWidth(Math.round(Ui.dp(this, panes ? 72 : 96)));
     // On the shortest screens the caption above the keys goes too; Settings still shows the keyboard status.
     tvKeyboard.setVisibility(tight == 2 || tabletop ? View.GONE : View.VISIBLE);
-    ((ViewGroup.MarginLayoutParams) buttonRow.getLayoutParams()).topMargin = twoPane || tabletop ? gap : Math.round(Ui.dp(this, tight > 0 ? 8 : 16));
-    // Half folded, the middle of the rail is the hinge: keep its buttons on the flat half.
-    rail.setMenuGravity(tabletop ? android.view.Gravity.BOTTOM : android.view.Gravity.CENTER);
+    ((ViewGroup.MarginLayoutParams) buttonRow.getLayoutParams()).topMargin = panes ? gap : Math.round(Ui.dp(this, tight > 0 ? 8 : 16));
+    // Half folded, the middle of the rail is the hinge: its buttons go up onto the upright half with the other controls.
+    rail.setMenuGravity(tabletop ? android.view.Gravity.TOP : android.view.Gravity.CENTER);
     if (tabletop) placeAtFold();
     applyMode();
   }
@@ -460,7 +461,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /**
    * Tabletop posture: half open with the hinge running across, so one half stands up and one lies flat.
-   * Works out how tall the prompt can be above the hinge and the keys below it; false if either half is too small.
+   * Works out how much room there is above the hinge for the prompt and controls, and below it for the keys;
+   * false if the window is too small to split that way, in which case the ordinary layout is used.
    */
   private boolean measureTabletop() {
     if (fold == null || !foldHalfOpen || !foldHorizontal || pages.getHeight() == 0) return false;
@@ -471,27 +473,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int top = at[1] + pages.getPaddingTop() + practiceContent.getPaddingTop();
     int bottom = at[1] + pages.getHeight() - pages.getPaddingBottom() - practiceContent.getPaddingBottom();
     int upper = fold.top - edge - top, lower = bottom - fold.bottom - edge;
-    // Below the hinge: mode switch, stat tiles, buttons and the gaps between them take about 250dp; the keys get the rest.
-    int keys = lower - Math.round(250 * d);
-    if (upper < 230 * d || keys < 72 * d) return false;
-    tabletopHero = upper;
-    tabletopKeys = Math.min(keys, Math.round(230 * d));
+    // The keyboard card has 12dp of padding above and below the keys.
+    int keys = lower - Math.round(24 * d);
+    if (upper < 350 * d || keys < 110 * d || pages.getWidth() < 520 * d) return false;
+    tabletopUpper = upper;
+    tabletopKeys = keys;
     return true;
   }
 
-  /**
-   * In tabletop the prompt is read from further away, so it is drawn larger when the upright half has room.
-   * A finger number, its name and the hand diagram need more height than a letter on its own.
-   */
-  private boolean bigPrompt(boolean withFinger) { return tabletop && tabletopHero >= Ui.dp(this, withFinger ? 400 : 370); }
-
-  /** Sizes the prompt to end just above the hinge and starts the controls just below it. */
+  /** Ends the upper panes just above the hinge and starts the keyboard just below it, filling the flat half. */
   private void placeAtFold() {
-    ViewGroup.LayoutParams hero = heroCard.getLayoutParams();
-    if (hero.height != tabletopHero) { hero.height = tabletopHero; heroCard.setLayoutParams(hero); }
-    ViewGroup.MarginLayoutParams side = (ViewGroup.MarginLayoutParams) wideSide.getLayoutParams();
+    ViewGroup.LayoutParams upper = wideTop.getLayoutParams();
+    if (upper.height != tabletopUpper) { upper.height = tabletopUpper; wideTop.setLayoutParams(upper); }
+    ViewGroup.MarginLayoutParams card = (ViewGroup.MarginLayoutParams) pianoCard.getLayoutParams();
     int across = fold.height() + Math.round(Ui.dp(this, 16));
-    if (side.topMargin != across) { side.topMargin = across; wideSide.setLayoutParams(side); }
+    if (card.topMargin != across) { card.topMargin = across; pianoCard.setLayoutParams(card); }
     ViewGroup.LayoutParams keys = piano.getLayoutParams();
     if (keys.height != tabletopKeys) { keys.height = tabletopKeys; piano.setLayoutParams(keys); }
   }
@@ -588,7 +584,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     handsView.setVisibility(vis);
     // The key badge is big when it is alone, smaller beside a finger number, and smaller again when space is short.
     float[] alone = {176f, 150f, 132f}, paired = {120f, 104f, 96f};
-    int size = Math.round(Ui.dp(this, bigPrompt(!lettersOnly) ? (lettersOnly ? 210f : 140f) : lettersOnly ? alone[tight] : twoPane ? 108f : paired[tight]));
+    int size = Math.round(Ui.dp(this, lettersOnly ? alone[tight] : twoPane || tabletop ? 108f : paired[tight]));
     ViewGroup.LayoutParams lp = badge.getLayoutParams();
     lp.width = size; lp.height = size;
     badge.setLayoutParams(lp);
@@ -638,7 +634,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void styleStartButton() {
-    btnStart.setText(running ? R.string.stop : (showingSummary ? R.string.go_again : R.string.start));
+    int label = running ? R.string.stop : (showingSummary ? R.string.go_again : R.string.start);
+    // In a narrow pane there isn't room for "Go again" beside the two round buttons, so the icon speaks for itself.
+    boolean iconOnly = buttonRow.getWidth() > 0 && buttonRow.getWidth() < Ui.dp(this, 310);
+    btnStart.setText(iconOnly ? "" : getString(label));
+    btnStart.setContentDescription(getString(label));
+    btnStart.setIconPadding(iconOnly ? 0 : Math.round(Ui.dp(this, 8)));
     btnStart.setIconResource(running ? R.drawable.ic_stop : R.drawable.ic_play);
     int bg = running ? Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer) : colorPrimary;
     int fg = running ? Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer) : colorOnPrimary;
