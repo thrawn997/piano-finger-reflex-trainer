@@ -131,6 +131,23 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // The device's fold, if the window spans one: where it is (window coordinates) and how it is bent.
   private android.graphics.Rect fold;
   private boolean foldHorizontal, foldHalfOpen;
+  /**
+   * The system only reports "half opened" once the phone is folded a long way. The hinge sensor lets the
+   * tabletop layout start with a gentler bend: it turns on at HINGE_BENT degrees and off again at HINGE_FLAT
+   * (180 is fully open), with the gap between the two stopping it flickering at the edge.
+   */
+  private static final float HINGE_BENT = 160f, HINGE_FLAT = 168f, HINGE_SHUT = 20f;
+  private boolean hingeBent;
+  private final android.hardware.SensorEventListener hingeListener = new android.hardware.SensorEventListener() {
+    @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+      float angle = e.values[0];
+      boolean bent = hingeBent ? angle < HINGE_FLAT && angle > HINGE_SHUT : angle <= HINGE_BENT && angle > HINGE_SHUT;
+      if (bent == hingeBent) return;
+      hingeBent = bent;
+      if (pages.getHeight() > 0) adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom());
+    }
+    @Override public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+  };
   private int tabletopUpper, tabletopKeys;
   private WindowInfoTrackerCallbackAdapter windowInfo;
   private final androidx.core.util.Consumer<WindowLayoutInfo> onWindowLayout = this::onWindowLayout;
@@ -491,7 +508,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    * false if the window is too small to split that way, in which case the ordinary layout is used.
    */
   private boolean measureTabletop() {
-    if (fold == null || !foldHalfOpen || !foldHorizontal || pages.getHeight() == 0) return false;
+    if (fold == null || !(foldHalfOpen || hingeBent) || !foldHorizontal || pages.getHeight() == 0) return false;
     int[] at = new int[2];
     pages.getLocationInWindow(at);
     float d = getResources().getDisplayMetrics().density;
@@ -1616,12 +1633,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (soundOn) audio.start(this);
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
     windowInfo.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), onWindowLayout);
+    if (Build.VERSION.SDK_INT >= 30) {
+      android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);
+      android.hardware.Sensor hinge = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE);
+      if (hinge != null) sensors.registerListener(hingeListener, hinge, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+    }
   }
 
   @Override protected void onStop() {
     if (running) stop();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
+    android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);
+    if (sensors != null) sensors.unregisterListener(hingeListener);
+    // The angle isn't reported again until it changes, so don't carry an old reading into the next start.
+    hingeBent = false;
     super.onStop();
   }
 

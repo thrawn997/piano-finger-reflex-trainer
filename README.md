@@ -55,7 +55,9 @@ all re-fit it without restarting:
 - **Short phone windows** (a foldable's cover screen, small phones): the prompt tightens in two
   steps so Start, Stop and the keys stay on screen without scrolling.
 - **Half folded, standing like a laptop** (tabletop): the prompt, mode switch, stats and buttons
-  go on the upright half, and the flat half below the hinge is all keyboard.
+  go on the upright half, and the flat half below the hinge is all keyboard. Where the phone
+  has a hinge angle sensor this starts at a gentle bend (160 degrees or less, 180 being flat),
+  earlier than the system's own "half opened" state.
 
 ## Building
 
