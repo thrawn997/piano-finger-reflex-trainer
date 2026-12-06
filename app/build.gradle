@@ -62,4 +62,6 @@ dependencies {
   implementation 'androidx.xr.scenecore:scenecore:1.0.0'
   implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
   testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.16.1'
+  testImplementation 'androidx.xr.scenecore:scenecore-testing:1.0.0'
 }

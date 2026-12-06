@@ -41,11 +41,14 @@ public final class StudioKeys {
   }
 
   private final int[] held = new int[10];
-  private final boolean[] armed = new boolean[10];
+  private final int[] armedKey = new int[10];
   private final int[] holders = new int[KEY_COUNT];
   private float scale = 1f;
 
-  public StudioKeys() { java.util.Arrays.fill(held, -1); }
+  public StudioKeys() {
+    java.util.Arrays.fill(held, -1);
+    java.util.Arrays.fill(armedKey, -1);
+  }
 
   /** How much bigger than drawn the board is shown. Touch distances stay the same real size. */
   public void setScale(float scale) { this.scale = scale > 0 ? scale : 1f; }
@@ -113,7 +116,7 @@ public final class StudioKeys {
       if (Float.isNaN(x) || Float.isNaN(y) || Float.isNaN(z)) {
         // An unseen finger lets go, and has to be seen above the keys again before it plays.
         let(tip, listener);
-        armed[tip] = false;
+        armedKey[tip] = -1;
         continue;
       }
       int now = held[tip];
@@ -122,22 +125,25 @@ public final class StudioKeys {
         if (!within(now, x, z, slack)) {
           // Slid off sideways: no glissando, the finger has to lift before it plays again.
           let(tip, listener);
-          armed[tip] = false;
+          armedKey[tip] = -1;
         } else if (depth < -release) {
           let(tip, listener);
-          armed[tip] = true;
+          armedKey[tip] = keyAt(x, z);
         } else if (depth > deep) {
           let(tip, listener);
-          armed[tip] = false;
+          armedKey[tip] = -1;
         }
         continue;
       }
       int under = keyAt(x, z);
       float depth = (under < 0 ? WHITE_TOP : keyTop(under)) * scale - y;
-      if (depth < -arm) {
-        armed[tip] = true;
-      } else if (armed[tip] && under >= 0 && depth > press && depth < deep) {
-        armed[tip] = false;
+      // The lift belongs to the surface beneath the finger. Sliding sideways from a white
+      // key onto a higher black one, or coming up through the board, is not a tap.
+      if (under < 0 || under != armedKey[tip] || depth >= deep) armedKey[tip] = -1;
+      if (under >= 0 && depth < -arm) {
+        armedKey[tip] = under;
+      } else if (under >= 0 && armedKey[tip] == under && depth > press && depth < deep) {
+        armedKey[tip] = -1;
         held[tip] = under;
         if (holders[under]++ == 0) listener.onKeyDown(under, right, f + 1);
       }
@@ -155,7 +161,7 @@ public final class StudioKeys {
   public void releaseAll(Listener listener) {
     for (int tip = 0; tip < held.length; tip++) {
       let(tip, listener);
-      armed[tip] = false;
+      armedKey[tip] = -1;
     }
   }
 

@@ -124,7 +124,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
   private HandTracker hands;
   private SpatialStudio studio;
-  private boolean studioActive;
+  private boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
   private TextToSpeech tts;
@@ -290,6 +290,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     midi = new NativeMidiController(this, new NativeMidiController.Listener() {
       @Override public void onDevicesChanged(List<String> names) {
         boolean none = names.isEmpty();
+        studioMidiConnected = !none;
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -302,7 +303,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       @Override public void onNoteOn(int note, int vel, String dev) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
-        if (studio != null) studio.mirror(note);
+        if (studio != null) {
+          if (studio.captureGuideNote(note)) return;
+          studio.mirror(note);
+        }
         if (hands.getRunning() && running && !awaiting) {
           // What was being asked for when this key went down, so the hand positions can be judged against it.
           int finger = lettersOnly ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
@@ -506,7 +510,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       practiceContent.addView(pianoCard, keys);
     } else {
       for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) {
-        if (studioActive && v == tileStrip) {
+        if (studioActive && v == tileStrip && studio.hasStatsPanel()) {
           studio.getStatsHost().addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         } else {
           practiceContent.addView(v, compactParams.get(v));
@@ -516,7 +520,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
     // The three tiles sit in a row on a phone and stack to fill the side pane when unfolded.
     boolean panes = twoPane || tabletop;
-    boolean stackTiles = panes || studioActive;
+    boolean stackTiles = panes || (studioActive && studio.hasStatsPanel());
     tileStrip.setOrientation(stackTiles ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
     for (int i = 0; i < tileStrip.getChildCount(); i++) {
       View c = tileStrip.getChildAt(i);
@@ -682,6 +686,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     studio.flash(keyIndex >= 0 ? keyIndex : keyId >= 1000 ? Math.floorMod(keyId - 1035, 14) : idxOf(note), ok);
   }
 
+  boolean studioRoundRunning() { return running; }
+  boolean studioMidiConnected() { return studioMidiConnected; }
+
+  GuideCue studioGuideCue() {
+    if (!running) return GuideCue.Endpoints.INSTANCE;
+    if (awaiting) return GuideCue.Clear.INSTANCE;
+    int direction = curRight ? 1 : -1;
+    if (runs && runStep > 0) {
+      if (runFirstKey < 1000) return GuideCue.Clear.INSTANCE;
+      return new GuideCue.Single(runFirstKey - 1000 + direction * RUN_OFFSET[runStep]);
+    }
+    int played = bothHands && firstKey >= 1000 ? firstKey - 1000 : -1;
+    return new GuideCue.Note(idxOf(curNote), runs ? 4 * direction : 0, played);
+  }
+
   boolean handsRunning() { return hands.getRunning(); }
 
   /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */
@@ -839,6 +858,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnStart.setIconTint(ColorStateList.valueOf(fg));
     btnPlayed.setEnabled(running);
     btnSkip.setEnabled(running);
+    if (studio != null) studio.updateCue();
   }
 
   private void showIdleTimer() {
@@ -979,6 +999,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFinNum.setTextColor(accent);
     tvFinName.setText(getResources().getStringArray(R.array.finger_names)[curFinger - 1]);
     handsView.setActive(curRight, bothHands, curFinger);
+    if (studio != null) studio.updateCue();
   }
 
   /**
@@ -987,6 +1008,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    *     neighbours differ by one; -1 for the "I played it" button.
    */
   private void onInput(String note, int keyIndex, boolean synth, int keyId) {
+    handlePracticeInput(note, keyIndex, synth, keyId);
+    if (studio != null) studio.updateCue();
+  }
+
+  private void handlePracticeInput(String note, int keyIndex, boolean synth, int keyId) {
     int semi = SEMI[idxOf(note)];
     // The right-hand half of the on-screen keyboard sounds an octave higher, like the real thing.
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);

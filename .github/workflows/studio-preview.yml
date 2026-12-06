@@ -1,18 +1,13 @@
 # Builds the spatial studio preview: a separate app that installs beside the released one.
-# It runs only for pushes to the branch the studio is being worked on, never for main.
+# Publish the exact tagged commit after the preview has passed its checks.
 name: Build studio preview
 on:
   push:
-    branches: ["claude/single-finger-stats-persistence-tcn0hh"]
-    paths:
-      - "app/**"
-      - "studio-preview-notes.md"
-      - ".github/workflows/studio-preview.yml"
-  workflow_dispatch:
+    tags: ["studio-preview-3"]
 permissions:
   contents: write
 env:
-  PREVIEW: "2"
+  PREVIEW: "3"
 jobs:
   build-preview:
     runs-on: ubuntu-latest
@@ -39,7 +34,7 @@ jobs:
           gradle-version: "8.14.3"
       - name: Test and build
         run: |
-          gradle -PstudioPreview="$PREVIEW" :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+          gradle -PstudioPreview="$PREVIEW" :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "PianoStudioPreview-$PREVIEW.apk"
       - name: Check the APK carries the persistent signature
         run: |
@@ -57,7 +52,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="studio-preview-$PREVIEW"
-          # A rebuilt preview replaces the earlier one, tag included, so the tag always names the code in the APK.
-          gh release delete "$tag" --cleanup-tag --yes || true
-          gh release create "$tag" "PianoStudioPreview-$PREVIEW.apk" --target "$GITHUB_SHA" --prerelease --latest=false --title "Piano Studio preview $PREVIEW (see-through colours, fingertip keys)" --notes-file studio-preview-notes.md
+          gh release create "$GITHUB_REF_NAME" "PianoStudioPreview-$PREVIEW.apk" --verify-tag --prerelease --latest=false --title "Piano Studio preview $PREVIEW (guides for your physical piano)" --notes-file studio-preview-notes.md

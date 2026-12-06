@@ -101,6 +101,30 @@ public class StudioKeysTest {
     assertEquals(Arrays.asList("down 5 R2", "up 5"), events);
   }
 
+  @Test public void brushingSidewaysAgainstARaisedBlackKeyIsSilent() {
+    StudioKeys keys = new StudioKeys();
+    float between = StudioKeys.keyX(1);
+    float y = StudioKeys.WHITE_TOP + .009f;
+    keys.hand(false, true, index(between, y, .05f), listener);
+    keys.hand(false, true, index(between, y, -.03f), listener);
+    assertTrue(events.isEmpty());
+    keys.hand(false, true, index(between, StudioKeys.BLACK_TOP + .01f, -.03f), listener);
+    keys.hand(false, true, index(between, y, -.03f), listener);
+    assertEquals(Arrays.asList("down 1 L2"), events);
+  }
+
+  @Test public void enteringFromUnderneathOrOffTheEdgeRequiresAnotherLift() {
+    StudioKeys keys = new StudioKeys();
+    float x = StudioKeys.whiteX(0);
+    keys.hand(true, true, index(x, HOVER, .05f), listener);
+    keys.hand(true, true, index(x, -.10f, .05f), listener);
+    keys.hand(true, true, index(x, DOWN, .05f), listener);
+    keys.hand(true, true, index(x, HOVER, .05f), listener);
+    keys.hand(true, true, index(x, HOVER, .15f), listener);
+    keys.hand(true, true, index(x, DOWN, .05f), listener);
+    assertTrue(events.isEmpty());
+  }
+
   @Test public void blackKeysPlayFromHigherUp() {
     StudioKeys keys = new StudioKeys();
     float x = StudioKeys.keyX(1);

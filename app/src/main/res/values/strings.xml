@@ -332,4 +332,20 @@
   <string name="studio_no_hands">Couldn’t see your hands. Hold them out in front of you, palms down, and try again.</string>
   <string name="studio_placed">The keys are at your hands. Lift your fingers clear, then tap down to play. Black keys sit higher.</string>
   <string name="studio_reach_failed">Couldn’t move the keys (%1$s). Pointing and pinching still works.</string>
+  <string name="guide_align">Align note guide</string>
+  <string name="guide_cancel">Cancel alignment</string>
+  <string name="guide_hide">Remove note guide</string>
+  <string name="guide_connect">Connect a MIDI keyboard in Settings, then choose Align note guide.</string>
+  <string name="guide_between_rounds">Stop the round to align the guide with your piano.</string>
+  <string name="guide_first">With your right index finger, play and hold a low C near the front centre of the key.</string>
+  <string name="guide_second">Now play and hold a higher C with the same finger at the same depth. Two octaves gives both hands room.</string>
+  <string name="guide_hold">Keep holding the key…</string>
+  <string name="guide_retry_first">Keep your right index finger in view. Play the lower C again and hold it still.</string>
+  <string name="guide_retry_second">Keep your right index finger in view. Play the higher C again and hold it still.</string>
+  <string name="guide_spacing">The key spacing looks off. Play the higher C again at the same depth, or cancel to measure both Cs again.</string>
+  <string name="guide_ready">Check the two amber tips above your Cs. Play a white key to check its position, or start a round for note cues.</string>
+  <string name="guide_active">Amber tips show where to play within the aligned keys.</string>
+  <string name="guide_tracking_unavailable">The guide needs right-hand tracking. Check the hand-tracking permission in Settings, then try again.</string>
+  <string name="guide_timeout">Alignment timed out. Check the MIDI connection and hand tracking, then try again.</string>
+  <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
 </resources>

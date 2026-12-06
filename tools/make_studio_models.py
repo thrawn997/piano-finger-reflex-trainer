@@ -93,3 +93,13 @@ for x, y, angle in ((0, 2.55, 0), (-1.68, 2.1, 30), (1.68, 2.1, -30)):
         baffle(u, -.056, -.84 + height/2, (.031, .047, height), oak if i % 3 else wood, .009)
     baffle(0, -.053, .885, (1.53, .009, .012), light, .004)
 finish("alcove")
+
+# A small luminous pointer above a real key. Its tip sits at the entity origin.
+amber = material("Guide amber", (1.0, .52, .035), glow=1.1)
+bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0, radius2=.0065, depth=.013,
+                                location=(0, 0, .0065))
+bpy.context.object.data.materials.append(amber)
+bpy.ops.mesh.primitive_torus_add(major_segments=32, minor_segments=6, major_radius=.0065,
+                                 minor_radius=.001, location=(0, 0, .016))
+bpy.context.object.data.materials.append(ivory)
+finish("guide")

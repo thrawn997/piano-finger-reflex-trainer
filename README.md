@@ -38,7 +38,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   fingertips (this uses the same hand tracking as the finger check). A key dips when played and
   flashes green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
   **Use my piano** hides the virtual instrument so you can play a real one with the panels floating
-  beside it. On glasses you see the room through, where dark colours are invisible, the piano is
+  beside it. With a MIDI keyboard connected, choose **Align note guide** between rounds. Use your
+  right index finger to play and hold a low C and then a higher C at the same depth near the fronts
+  of the keys. Amber pointers mark the measured range. Try a white key to check the alignment,
+  then start a round to see cues over the physical keys. **Remove note guide** clears the alignment.
+  On glasses you see the room through, where dark colours are invisible, the piano is
   drawn in lighter, softly glowing colours. Every step is written to the diagnostic log under
   `studio`. **Back to Home Space** returns to the window layout.
 - **Finger check (experimental, Android XR glasses and headsets)**: start it in Settings and the

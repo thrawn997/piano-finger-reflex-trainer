@@ -73,6 +73,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private var session: Session? = null
   private var statsPanel: PanelEntity? = null
+  private var guide: RealPianoGuide? = null
   private var piano: GltfModelEntity? = null
   private var alcove: GltfModelEntity? = null
   private var letters: GltfModelEntity? = null
@@ -288,6 +289,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // Anything said while outside the studio is a reason it did not open, and stays.
       say(null)
     }
+    guide?.show(practicing && realPiano)
     activity.setStudioLayout(practicing)
 
     // A headset that shows the room through cameras can hide it behind the studio, or show it for a
@@ -356,6 +358,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val ivory = load("ivory$suffix")
         val ebony = load("ebony$suffix")
         val lettering = extra("letters")
+        val marker = extra("guide")
         flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
@@ -387,7 +390,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
               Vector3(x + StudioKeys.BLACK_DX, StudioKeys.BLACK_DY, StudioKeys.BLACK_DZ), semitone + 1)
           }
         }
-        if (lettering != null) {
+        if (lettering != null) attempt("adding the key labels") {
           letters = GltfModelEntity.create(current, lettering, parent = board)
           letters?.setEnabled(labelsVisible)
         }
@@ -402,6 +405,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
+        if (marker != null) guide = RealPianoGuide(activity, current, marker) { say(it) }
         step = "showing the keyboard"
         board.parent = stand
         placed = false
@@ -509,6 +513,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
   }
 
+  fun hasStatsPanel() = statsPanel != null
+
+  fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
+
+  fun updateCue() { guide?.updateCue() }
+
   /** Dips the matching virtual key when a real keyboard plays a note, so the two can be compared. */
   fun mirror(midiNote: Int) {
     if (!inStudio || realPiano || !practiceVisible) return
@@ -527,6 +537,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun onHandsStatus(message: String, running: Boolean) {
     if (running) return
     handsMessage = message
+    guide?.trackingStopped(message)
     // Tracking stopped with fingers on the keys: nothing will say they lifted, so let go now.
     inView.fill(false)
     touch.releaseAll(touched)
@@ -546,9 +557,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     // A hand held perfectly still sends nothing new, so being in view is what counts, not how lately.
     inView[side] = tracked
+    if (right) guide?.hand(tracked, xyz)
     val board = piano ?: return
     val current = session ?: return
-    if (!inStudio || !practiceVisible || realPiano || closed) return
+    if (!inStudio || !practiceVisible || realPiano || closed || !placed || placing?.isActive == true) return
     try {
       if (now - mapAt > MAP_MS) {
         // Where the tracker's origin and one metre along its x axis fall in the board's own frame
@@ -566,7 +578,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
             else String.format(Locale.US, "keyboard found among the hands, shown at %.2f of drawn size in the real room", 1f / mapScale))
         }
       }
-      if (mapScale == 0f) return
+      if (mapScale == 0f) { touch.releaseAll(touched); return }
       if (tracked) {
         for (f in 0 until 5) {
           val i = HandTracker.TIPS[f] * 3
@@ -594,6 +606,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       }
     } catch (t: Throwable) {
       mapScale = 0f
+      touch.releaseAll(touched)
       if (heightNotes < 20) {
         heightNotes++
         log("could not place the hands against the keyboard: $t")
@@ -717,6 +730,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     } catch (t: Throwable) {
       log("could not detach the studio: $t")
     }
+    guide?.show(false)
+    guide = null
     statsPanel = null
     piano = null
     alcove = null
@@ -732,6 +747,17 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       }
     }
     assets.clear()
+  }
+
+  override fun onStop(owner: LifecycleOwner) {
+    placing?.cancel()
+    inView.fill(false)
+    guide?.show(false)
+    touch.releaseAll(touched)
+  }
+
+  override fun onStart(owner: LifecycleOwner) {
+    if (inStudio) refresh()
   }
 
   override fun onDestroy(owner: LifecycleOwner) {
