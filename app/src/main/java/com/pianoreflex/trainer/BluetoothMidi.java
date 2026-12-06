@@ -107,9 +107,11 @@ final class BluetoothMidi {
         if (d == null || devices.contains(d)) return;
         devices.add(d);
         names.add(nameOf(d, result));
+        DiagLog.log("scan", "found " + nameOf(d, result) + ", signal " + result.getRssi());
         rows.notifyDataSetChanged();
       }
       @Override public void onScanFailed(int errorCode) {
+        DiagLog.log("scan", "the search failed, code " + errorCode);
         busy.setVisibility(View.GONE);
         hint.setText(R.string.bt_scan_failed);
       }
@@ -129,6 +131,7 @@ final class BluetoothMidi {
     list.setOnItemClickListener((parent, view, position, id) -> {
       BluetoothDevice chosen = devices.get(position);
       String name = names.get(position);
+      DiagLog.log("scan", "chose " + name);
       dialog.dismiss();
       picked.onPicked(chosen, name);
     });
@@ -140,19 +143,23 @@ final class BluetoothMidi {
         if (devices.contains(d)) continue;
         devices.add(d);
         names.add(activity.getString(R.string.bt_already_connected, nameOf(d, null)));
+        DiagLog.log("scan", "already connected to this device, " + nameOf(d, null));
       }
-    } catch (RuntimeException ignored) {
+    } catch (RuntimeException e) {
       // Not available on this phone; the scan below still runs.
+      DiagLog.log("scan", "could not list current connections, " + e);
     }
 
     dialog.show();
-    if (scanner == null) { stop.run(); hint.setText(R.string.bt_scan_failed); return; }
+    if (scanner == null) { DiagLog.log("scan", "this device has no way to search"); stop.run(); hint.setText(R.string.bt_scan_failed); return; }
     try {
+      DiagLog.log("scan", "searching for Bluetooth MIDI keyboards");
       ScanFilter midiOnly = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(MIDI_SERVICE)).build();
       ScanSettings fast = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
       scanner.startScan(Collections.singletonList(midiOnly), fast, found);
       ui.postDelayed(stop, SCAN_MS);
     } catch (RuntimeException e) {
+      DiagLog.log("scan", "the search threw " + e);
       stop.run();
       hint.setText(R.string.bt_scan_failed);
     }

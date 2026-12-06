@@ -293,5 +293,17 @@
   <string name="bt_failed">Couldn\'t connect to %1$s. Check it is on, in Bluetooth mode, and not connected to another phone or tablet. Settings shows the details.</string>
   <string name="midi_details">Connection details\n%1$s</string>
   <string name="midi_rescan">Rescan</string>
+  <string name="section_diag">Troubleshooting</string>
+  <string name="diag_title">Diagnostic log</string>
+  <string name="diag_summary">A record of what the app, the keyboard and the glasses did, for working out a problem. Copy it and paste it into a message, or keep a copy in Google Drive or Files.</string>
+  <string name="diag_copy">Copy log</string>
+  <string name="diag_share">Share log</string>
+  <string name="diag_save">Keep a copy in Drive or Files</string>
+  <string name="diag_save_stop">Stop keeping a copy</string>
+  <string name="diag_saving">A copy is saved to %1$s each time you copy the log or leave the app.</string>
+  <string name="diag_file">the file you chose</string>
+  <string name="diag_saved">Log saved.</string>
+  <string name="diag_save_failed">Couldn\'t save the log there. Try another place, or use Share log.</string>
+  <string name="diag_copy_failed">Couldn\'t copy the log. Use Share log instead.</string>
   <string name="version_line">Version %1$s</string>
 </resources>

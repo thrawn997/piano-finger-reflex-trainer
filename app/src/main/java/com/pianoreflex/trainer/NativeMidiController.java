@@ -33,10 +33,13 @@ public class NativeMidiController {
     /** The Bluetooth address when this is a Bluetooth keyboard, so it is never listened to twice. */
     final String address;
     boolean heard, anyData;
+    /** How many deliveries of data have been written to the diagnostic record. */
+    int chunks;
     Opened(String n, MidiDevice d, List<MidiOutputPort> p, String a) { name = n; device = d; ports = p; address = a; }
   }
 
   private static final int DETAIL_LINES = 14;
+  private static final int LOGGED_CHUNKS = 12;
 
   private final MidiManager midiManager;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -66,6 +69,7 @@ public class NativeMidiController {
 
   /** Adds a line to the account shown in Settings. Safe from any thread. */
   private void detail(String line) {
+    DiagLog.log("midi", line);
     mainHandler.post(() -> {
       String stamped = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + "  " + line;
       details.add(stamped);
@@ -93,6 +97,8 @@ public class NativeMidiController {
         ? midiManager.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).toArray(new MidiDeviceInfo[0])
         : midiManager.getDevices();
     for (MidiDeviceInfo info : infos) {
+      DiagLog.log("midi", "system device " + label(info) + ", type " + info.getType() + ", sends on " + info.getOutputPortCount()
+          + " ports, receives on " + info.getInputPortCount() + (opened.containsKey(info.getId()) ? ", already open" : ""));
       if (info.getOutputPortCount() > 0 && !opened.containsKey(info.getId())) connectDevice(info);
     }
     detail("System lists " + infos.length + (infos.length == 1 ? " MIDI device" : " MIDI devices"));
@@ -102,9 +108,13 @@ public class NativeMidiController {
   private void connectDevice(MidiDeviceInfo info) {
     if (midiManager == null || info.getOutputPortCount() <= 0 || opened.containsKey(info.getId())) return;
     try {
-      midiManager.openDevice(info, device -> adopt(device), mainHandler);
-    } catch (RuntimeException ignored) {
+      midiManager.openDevice(info, device -> {
+        if (device == null) DiagLog.log("midi", label(info) + ": the system could not open it");
+        adopt(device);
+      }, mainHandler);
+    } catch (RuntimeException e) {
       // The device went away between being listed and being opened.
+      DiagLog.log("midi", label(info) + ": opening threw " + e);
     }
   }
 
@@ -135,6 +145,7 @@ public class NativeMidiController {
         links.remove(address, l);
         if (reached) {
           detail(name + ": " + why + ". Asking the system instead");
+          if (l.stalePairing()) detail(name + ": if no notes arrive, its pairing is probably out of date. In Bluetooth settings forget the keyboard, pair it again, then connect here");
           openThroughSystem(bluetooth, name, done);
         } else {
           // Off, out of range, or held by another phone or tablet. Keep an ear out for it.
@@ -151,6 +162,7 @@ public class NativeMidiController {
       }
       @Override public void onNoteOn(BleMidiLink l, int note, int velocity) {
         if (!heardDirect) { heardDirect = true; detail(name + ": notes are arriving"); }
+        DiagLog.log("midi", name + ": note " + note + " at strength " + velocity + (closed ? ", ignored, the app is closing" : ""));
         if (!closed) listener.onNoteOn(note, velocity, name);
       }
       @Override public void onDetail(String line) { detail(line); }
@@ -165,10 +177,14 @@ public class NativeMidiController {
       detail(name + (ok ? ": the system opened it" : ": the system could not open it either"));
       if (done != null) done.accept(ok);
     };
-    if (midiManager == null) { report.accept(false); return; }
+    if (midiManager == null) { DiagLog.log("midi", "no system MIDI service to ask"); report.accept(false); return; }
     try {
-      midiManager.openBluetoothDevice(bluetooth, device -> report.accept(adopt(device)), mainHandler);
+      midiManager.openBluetoothDevice(bluetooth, device -> {
+        DiagLog.log("midi", name + ": the system answered with " + (device == null ? "nothing" : "a device"));
+        report.accept(adopt(device));
+      }, mainHandler);
     } catch (RuntimeException e) {
+      DiagLog.log("midi", name + ": asking the system threw " + e);
       report.accept(false);
     }
   }
@@ -194,6 +210,8 @@ public class NativeMidiController {
       MidiOutputPort port = device.openOutputPort(i);
       if (port != null) { port.connect(new StreamParser(entry)); ports.add(port); }
     }
+    DiagLog.log("midi", entry.name + ": type " + info.getType() + ", opened " + ports.size() + " of " + info.getOutputPortCount()
+        + " sending ports" + (entry.address != null ? ", a Bluetooth keyboard" : ""));
     if (ports.isEmpty()) {
       try { device.close(); } catch (Exception ignored) {}
       detail(entry.name + ": opened, but it has nothing to listen to");
@@ -266,6 +284,11 @@ public class NativeMidiController {
     @Override
     public void onSend(byte[] msg, int offset, int count, long timestamp) {
       int end = offset + count;
+      if (count > 0 && entry.chunks++ < LOGGED_CHUNKS) {
+        StringBuilder hex = new StringBuilder();
+        for (int i = offset; i < Math.min(end, offset + 16); i++) hex.append(String.format(java.util.Locale.US, "%02X ", msg[i]));
+        DiagLog.log("midi", entry.name + ": through the system, " + hex + "(" + count + " bytes)");
+      }
       if (!entry.anyData && count > 0) {
         entry.anyData = true;
         StringBuilder hex = new StringBuilder();
@@ -293,7 +316,10 @@ public class NativeMidiController {
               mainHandler.post(() -> {
                 if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }
                 // The same press also arrives over the app's own connection; count it once.
-                if (!linked(entry.address)) listener.onNoteOn(note, vel, entry.name);
+                boolean twice = linked(entry.address);
+                DiagLog.log("midi", entry.name + ": note " + note + " at strength " + vel + " through the system"
+                    + (twice ? ", not counted, it also came directly" : ""));
+                if (!twice) listener.onNoteOn(note, vel, entry.name);
               });
             }
           }

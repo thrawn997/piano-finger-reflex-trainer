@@ -28,6 +28,7 @@ final class BleMidiLink {
   /** A keyboard that was paired before needs a moment to switch encryption on before it will answer. */
   private static final long SETTLE_MS = 600L, NUDGE_MS = 8000L;
   private static final int CONNECT_TRIES = 3, SUBSCRIBE_TRIES = 3;
+  private static final int LOGGED_PACKETS = 12;
 
   /** All called on the main thread. */
   interface Events {
@@ -53,6 +54,9 @@ final class BleMidiLink {
   private boolean waitingToReturn, reached, up, discovered, firstData, watchingBond;
   private int connectTries, subscribeTries;
   private String step = "connecting";
+  private boolean stalePairing;
+  /** Counted on the Bluetooth thread, only for the diagnostic record. */
+  private volatile int packets, notes, strays;
 
   BleMidiLink(Context context, BluetoothDevice device, String name, Events events) {
     this.context = context.getApplicationContext();
@@ -63,13 +67,53 @@ final class BleMidiLink {
 
   boolean ready() { return ready; }
 
-  private final Runnable timeout = () -> fail("no answer while " + step);
+  /** The fine detail, for the diagnostic record only. */
+  private void log(String line) { DiagLog.log("ble", name + ": " + line); }
+
+  private static String hex(byte[] value, int most) {
+    if (value == null) return "nothing";
+    StringBuilder hex = new StringBuilder();
+    for (int i = 0; i < Math.min(value.length, most); i++) hex.append(String.format(java.util.Locale.US, "%02X ", value[i]));
+    if (value.length > most) hex.append("… ");
+    return hex.append('(').append(value.length).append(" bytes)").toString();
+  }
+
+  /** The last eight digits are the same for every standard service, so the first eight say which it is. */
+  private static String brief(UUID id) {
+    String s = id.toString();
+    return s.endsWith("-0000-1000-8000-00805f9b34fb") ? s.substring(4, 8) : s.substring(0, 8);
+  }
+
+  private String kind() {
+    try {
+      int t = device.getType();
+      return t == BluetoothDevice.DEVICE_TYPE_LE ? "low energy" : t == BluetoothDevice.DEVICE_TYPE_DUAL ? "dual" : t == BluetoothDevice.DEVICE_TYPE_CLASSIC ? "classic" : "unknown type";
+    } catch (RuntimeException e) {
+      return "type unreadable";
+    }
+  }
+
+  private final Runnable timeout = () -> {
+    log("gave up waiting while " + step + " (link " + (up ? "up" : "down") + ", " + bondWord() + ")");
+    stalePairing = up && !discovered && bonded();
+    fail("no answer while " + step);
+  };
 
   /** Restarts the clock for the step that has just begun. Pairing may need the player to accept a request. */
   private void allow(String doing, long ms) {
     step = doing;
     main.removeCallbacks(timeout);
     if (!waitingToReturn || reached) main.postDelayed(timeout, pairing() ? PAIRING_MS : ms);
+  }
+
+  /**
+   * True once a paired keyboard has connected and then never answered. That is what an out-of-date
+   * pairing looks like: one side has forgotten the other, so nothing gets through until it is paired afresh.
+   */
+  boolean stalePairing() { return stalePairing; }
+
+  private boolean bonded() {
+    try { return device.getBondState() == BluetoothDevice.BOND_BONDED; } catch (RuntimeException e) { return false; }
   }
 
   private boolean pairing() {
@@ -92,6 +136,7 @@ final class BleMidiLink {
       if (closed || d == null || !d.equals(device)) return;
       int now = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
       int before = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE);
+      log("pairing state " + before + " -> " + now + ", reason " + intent.getIntExtra("android.bluetooth.device.extra.REASON", -1));
       if (now == BluetoothDevice.BOND_BONDING) {
         events.onDetail(name + ": pairing. If a pairing request appears, accept it");
         allow("pairing", PAIRING_MS);
@@ -132,8 +177,10 @@ final class BleMidiLink {
     waitingToReturn = whenInRange;
     try {
       if (gatt != null) gatt.close();
+      log("connecting, attempt " + (connectTries + 1) + (whenInRange ? ", waiting for it to appear" : "") + " (" + kind() + ", " + bondWord() + ")");
       gatt = device.connectGatt(context, whenInRange, callback, BluetoothDevice.TRANSPORT_LE);
     } catch (RuntimeException e) {
+      log("connecting threw " + e);
       gatt = null;
     }
     if (gatt == null) { fail("Bluetooth refused the connection"); return; }
@@ -144,8 +191,11 @@ final class BleMidiLink {
   private void discover(BluetoothGatt g) {
     if (closed || g != gatt || discovered || !up) return;
     try {
-      if (!g.discoverServices()) { fail("could not read its services"); return; }
+      boolean asked = g.discoverServices();
+      log("asked for its services, accepted " + asked);
+      if (!asked) { fail("could not read its services"); return; }
     } catch (RuntimeException e) {
+      log("asking for its services threw " + e);
       fail("could not read its services");
       return;
     }
@@ -153,7 +203,7 @@ final class BleMidiLink {
     main.postDelayed(() -> {
       if (closed || g != gatt || discovered || !up) return;
       events.onDetail(name + ": still reading its services (" + bondWord() + "), asking again");
-      try { g.discoverServices(); } catch (RuntimeException ignored) {}
+      try { log("asked for its services again, accepted " + g.discoverServices()); } catch (RuntimeException e) { log("asking again threw " + e); }
     }, NUDGE_MS);
   }
 
@@ -164,6 +214,7 @@ final class BleMidiLink {
   }
 
   void close() {
+    if (!closed) log("closing (" + step + ", " + packets + " packets, " + notes + " key presses heard)");
     closed = true;
     ready = false;
     watchBond(false);
@@ -174,6 +225,7 @@ final class BleMidiLink {
 
   private void fail(String why) {
     if (closed) return;
+    log("failed, " + why);
     boolean wasReady = ready;
     close();
     if (wasReady) events.onLost(this); else events.onFailed(this, why, reached);
@@ -181,6 +233,7 @@ final class BleMidiLink {
 
   private final BluetoothGattCallback callback = new BluetoothGattCallback() {
     @Override public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
+      log("link state " + newState + " (2 is connected, 0 is not), code " + status);
       main.post(() -> {
         if (closed || g != gatt) return;
         if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
@@ -210,7 +263,9 @@ final class BleMidiLink {
 
     @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
       main.post(() -> {
-        if (closed || g != gatt || ready) return;
+        if (closed || g != gatt) return;
+        describe(g, status);
+        if (ready) return;
         BluetoothGattService service = status == BluetoothGatt.GATT_SUCCESS ? g.getService(BluetoothMidi.MIDI_SERVICE) : null;
         BluetoothGattCharacteristic io = service == null ? null : service.getCharacteristic(MIDI_IO);
         if (io == null) { fail(status == BluetoothGatt.GATT_SUCCESS ? "it has no MIDI service" : "services unreadable (code " + status + ")"); return; }
@@ -223,6 +278,7 @@ final class BleMidiLink {
     }
 
     @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+      log("answer to the request to send notes, code " + status + " (0 is yes)");
       main.post(() -> {
         if (closed || g != gatt || !CLIENT_CONFIG.equals(d.getUuid())) return;
         if (status == BluetoothGatt.GATT_SUCCESS) { becomeReady(g, d.getCharacteristic()); return; }
@@ -238,6 +294,24 @@ final class BleMidiLink {
       });
     }
 
+    @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value, int status) {
+      log("first read answered, code " + status + ", " + hex(value, 12));
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+      // Android 13 and later answer through the form above instead.
+      if (Build.VERSION.SDK_INT < 33) log("first read answered, code " + status + ", " + hex(c.getValue(), 12));
+    }
+
+    @Override public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
+      log("packet size now " + mtu + ", code " + status);
+    }
+
+    @Override public void onServiceChanged(BluetoothGatt g) {
+      log("the keyboard says its services changed");
+    }
+
     // Android 13 and later call the three-argument form; earlier versions the two-argument one.
     @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
       packet(c, value);
@@ -249,22 +323,48 @@ final class BleMidiLink {
     }
   };
 
+  /** Writes down everything the keyboard offers, which is what shows why MIDI could not be found or used. */
+  private void describe(BluetoothGatt g, int status) {
+    try {
+      StringBuilder all = new StringBuilder();
+      for (BluetoothGattService s : g.getServices()) all.append(brief(s.getUuid())).append(' ');
+      log("services read, code " + status + ", " + g.getServices().size() + " of them, " + all.toString().trim());
+      BluetoothGattService midi = g.getService(BluetoothMidi.MIDI_SERVICE);
+      if (midi == null) { log("no MIDI service among them"); return; }
+      for (BluetoothGattCharacteristic c : midi.getCharacteristics()) {
+        StringBuilder switches = new StringBuilder();
+        for (BluetoothGattDescriptor d : c.getDescriptors()) switches.append(brief(d.getUuid())).append(' ');
+        // Properties are a set of flags: 0x10 means it can send notes unasked, 0x02 read, 0x04 and 0x08 write.
+        log("MIDI part " + brief(c.getUuid()) + ", properties 0x" + Integer.toHexString(c.getProperties())
+            + ", permissions 0x" + Integer.toHexString(c.getPermissions()) + ", switches " + switches.toString().trim());
+      }
+    } catch (RuntimeException e) {
+      log("could not list its services, " + e);
+    }
+  }
+
   @SuppressWarnings("deprecation")
   private void subscribe(BluetoothGatt g, BluetoothGattCharacteristic io) {
     try {
-      g.setCharacteristicNotification(io, true);
+      boolean listening = g.setCharacteristicNotification(io, true);
       BluetoothGattDescriptor config = io.getDescriptor(CLIENT_CONFIG);
       // A keyboard without the switch sends notes anyway.
-      if (config == null) { becomeReady(g, io); return; }
+      if (config == null) { log("listening " + listening + ", and it has no switch to turn on"); becomeReady(g, io); return; }
       boolean sent;
+      String answer;
       if (Build.VERSION.SDK_INT >= 33) {
-        sent = g.writeDescriptor(config, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == android.bluetooth.BluetoothStatusCodes.SUCCESS;
+        int code = g.writeDescriptor(config, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        sent = code == android.bluetooth.BluetoothStatusCodes.SUCCESS;
+        answer = "code " + code;
       } else {
         config.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
         sent = g.writeDescriptor(config);
+        answer = String.valueOf(sent);
       }
+      log("listening " + listening + ", request to send notes made, " + answer + " (attempt " + (subscribeTries + 1) + ")");
       if (!sent) again(g, io, "busy");
     } catch (RuntimeException e) {
+      log("request to send notes threw " + e);
       again(g, io, e.getClass().getSimpleName());
     }
   }
@@ -286,21 +386,38 @@ final class BleMidiLink {
     step = "connected";
     try {
       // The Bluetooth MIDI rules ask for one read after connecting; some keyboards wait for it.
-      g.readCharacteristic(io);
+      boolean read = g.readCharacteristic(io);
       // Shorter gaps between radio slots, so a key press is heard sooner. Asked for last, once the setting up is done.
-      g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
-    } catch (RuntimeException ignored) {}
+      boolean faster = g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+      log("ready. First read asked for " + read + ", faster link asked for " + faster);
+    } catch (RuntimeException e) {
+      log("ready, but the first read threw " + e);
+    }
     events.onReady(this);
   }
 
   private void packet(BluetoothGattCharacteristic c, byte[] value) {
-    if (closed || value == null || !MIDI_IO.equals(c.getUuid())) return;
+    if (closed || value == null) return;
+    if (!MIDI_IO.equals(c.getUuid())) {
+      if (strays++ < LOGGED_PACKETS) log("data from somewhere else (" + brief(c.getUuid()) + ") " + hex(value, 12));
+      return;
+    }
     if (!firstData) {
       firstData = true;
       StringBuilder hex = new StringBuilder();
       for (int i = 0; i < Math.min(value.length, 8); i++) hex.append(String.format(java.util.Locale.US, "%02X ", value[i]));
       main.post(() -> { if (!closed) events.onDetail(name + ": first data " + hex.toString().trim()); });
     }
-    BleMidi.parse(value, value.length, (note, velocity) -> main.post(() -> { if (!closed) events.onNoteOn(this, note, velocity); }));
+    int before = notes;
+    BleMidi.parse(value, value.length, (note, velocity) -> {
+      notes++;
+      main.post(() -> { if (!closed) events.onNoteOn(this, note, velocity); });
+    });
+    // The first packets are kept whole. After that only the ones with a key press in them, so a
+    // keyboard that sends a steady stream of timing data can't push everything else out of the record.
+    packets++;
+    if (packets <= LOGGED_PACKETS) log("packet " + packets + ", " + hex(value, 20) + ", key presses in it " + (notes - before));
+    else if (notes > before) log("packet " + packets + " with a key press, " + hex(value, 12));
+    else if (packets % 500 == 0) log(packets + " packets so far, " + notes + " key presses");
   }
 }

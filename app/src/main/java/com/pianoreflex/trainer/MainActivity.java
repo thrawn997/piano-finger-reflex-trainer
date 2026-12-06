@@ -109,6 +109,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private int statsMode;
   private File historyFile;
   private SharedPreferences prefs;
+  private static final String PREF_LOG_COPY = "logCopy", PREF_LOG_COPY_NAME = "logCopyName";
+  private static final int LOG_COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+  private static final int LOG_CLIP_CHARS = 150000;
+  private TextView tvDiag;
+  private MaterialButton btnDiagSave;
+  private String keyboardsLogged;
 
   private final Random rng = new Random();
   private final Handler ui = new Handler(Looper.getMainLooper());
@@ -187,8 +193,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private final ActivityResultLauncher<String> saveLauncher =
       registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), this::writeCopyTo);
+  private final ActivityResultLauncher<String> logLauncher =
+      registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), this::keepLogIn);
   private final ActivityResultLauncher<String[]> bluetoothPermission =
       registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), granted -> {
+        log("Bluetooth permission " + (BluetoothMidi.granted(this) ? "given" : "refused"));
         if (BluetoothMidi.granted(this)) connectBluetooth();
         else snack(getString(Build.VERSION.SDK_INT >= 31 ? R.string.bt_denied : R.string.bt_denied_location));
       });
@@ -210,6 +219,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   @Override protected void onCreate(Bundle state) {
     EdgeToEdge.enable(this);
     super.onCreate(state);
+    if (DiagLog.shared() == null) {
+      // One record for the whole app, begun before anything that might be worth reading about later.
+      DiagLog.use(new DiagLog(new File(getFilesDir(), "diagnostics.txt"), DiagLog.MAX_LINES));
+      DiagLog.catchCrashes();
+      log("==== app started, version " + versionText() + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " ====");
+    } else {
+      log("screen rebuilt");
+    }
     hands = new HandTracker(this, msg -> {
       if (tvHands != null) tvHands.setText(msg);
       showHandsButton();
@@ -264,6 +281,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onDevicesChanged(List<String> names) {
         boolean none = names.isEmpty();
         String joined = String.join(", ", names);
+        if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
         tvKeyboard.setText(none ? getString(R.string.keyboard_on_screen) : getString(R.string.keyboard_connected, joined));
         tvKeyboard.setTextColor(none ? colorOnSurfaceVariant : colorPrimary);
@@ -700,6 +718,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void start() {
     running = true;
+    log("round started, " + StatsStore.modeWord(mode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
+        + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     resetRound();
     weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, mode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
@@ -713,6 +733,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** Ends practice. A round with enough presses to mean something finishes with its summary. */
   private void stop() {
+    if (running) log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : ""));
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -910,7 +931,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int semi = SEMI[idxOf(note)];
     // The right-hand half of the on-screen keyboard sounds an octave higher, like the real thing.
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
+    String from = keyId >= 1000 ? "keyboard" : "screen";
     if (!running) {
+      log(from + " key " + note + ", no round running");
       if (synth && soundOn) audio.note(pitch);
       piano.flash(note, keyIndex, true);
       if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
@@ -918,6 +941,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     if (awaiting) {
       // The prompt is already answered; a second finger of a chord still sounds, it just isn't scored.
+      log(from + " key " + note + ", not scored, the prompt was already answered");
       if (synth && soundOn) audio.note(pitch);
       return;
     }
@@ -974,6 +998,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       runStep = 0;
     }
     int el = (int) Math.max(80L, pressedAt - startMs);
+    log(from + " key " + note + ", asked for " + curNote + (lettersOnly ? "" : " with finger " + curFinger)
+        + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : ""));
     // Sound first: everything below (stats, saving, redrawing) would otherwise delay it.
     if (soundOn) {
       if (!ok) audio.miss(48 + semi);
@@ -1408,13 +1435,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     BluetoothMidi.pick(this, (device, name) -> {
       prefs.edit().putString("bluetoothKeyboard", device.getAddress()).apply();
       snack(getString(R.string.bt_connecting, name));
-      midi.openBluetooth(device, plainName(device, name), ok -> snack(getString(ok ? R.string.bt_connected : R.string.bt_failed, name)));
+      midi.openBluetooth(device, plainName(device, name), ok -> {
+        log("connecting to " + name + (ok ? " worked" : " did not work"));
+        snack(getString(ok ? R.string.bt_connected : R.string.bt_failed, name));
+      });
     });
   }
 
   /** Quietly tries the Bluetooth keyboard used last time, so it only has to be chosen once. */
   private void reconnectBluetooth() {
     android.bluetooth.BluetoothDevice last = BluetoothMidi.remembered(this, prefs.getString("bluetoothKeyboard", null));
+    log(last == null ? "no Bluetooth keyboard to go back to (none chosen yet, Bluetooth off, or no permission)" : "going back to the Bluetooth keyboard used last time");
     if (last != null && midi != null) midi.openBluetooth(last, plainName(last, null), ok -> {});
   }
 
@@ -1427,6 +1458,155 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void snack(String msg) { Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show(); }
+
+  private static void log(String line) { DiagLog.log("app", line); }
+
+  private String versionText() {
+    try {
+      android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+      return info.versionName + " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info) + ")";
+    } catch (Exception e) {
+      return "unknown";
+    }
+  }
+
+  /** The record with a description of this device on top, which is what makes it readable away from the device. */
+  private String diagnosticText() {
+    android.content.pm.PackageManager pm = getPackageManager();
+    StringBuilder sb = new StringBuilder("Piano Finger Reflex Trainer diagnostic log\n");
+    sb.append("Written ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
+    sb.append("App ").append(versionText()).append('\n');
+    sb.append("Device ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" (").append(Build.DEVICE)
+        .append("), Android ").append(Build.VERSION.RELEASE).append(", API ").append(Build.VERSION.SDK_INT).append('\n');
+    sb.append("XR: OpenXR ").append(yes(pm.hasSystemFeature("android.software.xr.api.openxr")))
+        .append(", spatial ").append(yes(pm.hasSystemFeature("android.software.xr.api.spatial")))
+        .append(", hand tracking ").append(yes(pm.hasSystemFeature("android.hardware.xr.input.hand_tracking")))
+        .append(", permission to follow hands ").append(yes(ContextCompat.checkSelfPermission(this, HandTracker.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED))
+        .append('\n');
+    sb.append("Bluetooth: low energy ").append(yes(pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE)))
+        .append(", switched on ").append(yes(BluetoothMidi.on(this)))
+        .append(", permission ").append(yes(BluetoothMidi.granted(this)))
+        .append(", a keyboard remembered ").append(yes(prefs.getString("bluetoothKeyboard", null) != null)).append('\n');
+    sb.append("MIDI: system service ").append(yes(pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI)))
+        .append(", ").append(tvMidi == null ? "" : tvMidi.getText()).append('\n');
+    sb.append("Practice: ").append(StatsStore.modeWord(mode())).append(", ").append(history.size()).append(" presses saved, round ")
+        .append(running ? "running" : "not running").append(", finger recorder ").append(hands.getRunning() ? "on" : "off");
+    File recording = hands.recording();
+    if (recording != null) sb.append(", recording ").append(recording.length() / 1024).append(" KB");
+    sb.append("\n---- oldest first, newest last ----\n");
+    DiagLog record = DiagLog.shared();
+    if (record != null) sb.append(record.text());
+    return sb.toString();
+  }
+
+  private static String yes(boolean b) { return b ? "yes" : "no"; }
+
+  private void copyLog() {
+    String text = diagnosticText();
+    // The clipboard has a size limit. The newest part is the part that matters.
+    if (text.length() > LOG_CLIP_CHARS) text = text.substring(0, text.indexOf("----")) + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
+    ClipboardManager cm = getSystemService(ClipboardManager.class);
+    if (cm == null) return;
+    try {
+      cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.diag_title), text));
+      // Android 13 and later show their own confirmation when something is copied.
+      if (Build.VERSION.SDK_INT < 33) snack(getString(R.string.data_copied));
+    } catch (RuntimeException e) {
+      snack(getString(R.string.diag_copy_failed));
+    }
+    updateLogCopy();
+  }
+
+  private String logName() {
+    return "piano-reflex-log-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date()) + ".txt";
+  }
+
+  private void shareLog() {
+    final String text = diagnosticText();
+    io.execute(() -> {
+      File dir = new File(getCacheDir(), "shared");
+      File f = new File(dir, logName());
+      boolean ok = dir.isDirectory() || dir.mkdirs();
+      if (ok) {
+        try (FileOutputStream out = new FileOutputStream(f)) { out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { ok = false; }
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (!written || isFinishing() || isDestroyed()) { if (!written) snack(getString(R.string.data_save_failed)); return; }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+        new ShareCompat.IntentBuilder(this)
+            .setType("text/plain")
+            .setStream(uri)
+            .setSubject(getString(R.string.diag_title))
+            .setChooserTitle(R.string.diag_share)
+            .startChooser();
+      });
+    });
+    updateLogCopy();
+  }
+
+  /** The first tap chooses a file, in Google Drive or anywhere else; after that the app keeps that file up to date. */
+  private void saveLog() {
+    String kept = prefs.getString(PREF_LOG_COPY, null);
+    if (kept != null) {
+      try { getContentResolver().releasePersistableUriPermission(Uri.parse(kept), LOG_COPY_FLAGS); } catch (RuntimeException ignored) {}
+      prefs.edit().remove(PREF_LOG_COPY).remove(PREF_LOG_COPY_NAME).apply();
+      log("stopped keeping a copy of this record in a file");
+      showLogCopy();
+      return;
+    }
+    try { logLauncher.launch("piano-reflex-log.txt"); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
+  }
+
+  private void keepLogIn(Uri uri) {
+    if (uri == null) return;
+    boolean lasting = true;
+    try { getContentResolver().takePersistableUriPermission(uri, LOG_COPY_FLAGS); } catch (RuntimeException e) { lasting = false; }
+    String name = null;
+    try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) name = c.getString(0);
+    } catch (RuntimeException ignored) {
+      // The file still works without a name to show.
+    }
+    log("this record is being saved to a file of the player's choosing" + (lasting ? ", and kept up to date" : ", once; that place does not allow later updates"));
+    if (lasting) prefs.edit().putString(PREF_LOG_COPY, uri.toString()).putString(PREF_LOG_COPY_NAME, name).apply();
+    showLogCopy();
+    writeLogTo(uri, true);
+  }
+
+  /** Brings the saved copy up to date, if the player asked for one. */
+  private void updateLogCopy() {
+    String kept = prefs.getString(PREF_LOG_COPY, null);
+    if (kept != null) writeLogTo(Uri.parse(kept), false);
+  }
+
+  private void writeLogTo(Uri uri, boolean report) {
+    final String text = diagnosticText();
+    try {
+      io.execute(() -> {
+        boolean ok = true;
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+          out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+          ok = false;
+          log("could not write the saved copy of this record, " + e);
+        }
+        final boolean written = ok;
+        if (report) ui.post(() -> snack(getString(written ? R.string.diag_saved : R.string.diag_save_failed)));
+      });
+    } catch (java.util.concurrent.RejectedExecutionException ignored) {
+      // The app is closing; the record itself is already on the device.
+    }
+  }
+
+  private void showLogCopy() {
+    if (btnDiagSave == null) return;
+    boolean kept = prefs.getString(PREF_LOG_COPY, null) != null;
+    btnDiagSave.setText(kept ? R.string.diag_save_stop : R.string.diag_save);
+    String name = prefs.getString(PREF_LOG_COPY_NAME, null);
+    tvDiag.setText(getString(R.string.diag_saving, name != null && !name.isEmpty() ? name : getString(R.string.diag_file)));
+    tvDiag.setVisibility(kept ? View.VISIBLE : View.GONE);
+  }
 
   private void saveCopy() {
     if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
@@ -1614,6 +1794,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     handsRow.findViewById(R.id.btnHandsShare).setOnClickListener(v -> shareHands());
     shapeGroup(handsGroup);
 
+    LinearLayout diagGroup = findViewById(R.id.groupDiag);
+    View diagRow = inf.inflate(R.layout.row_diag, diagGroup, false);
+    diagGroup.addView(diagRow);
+    tvDiag = diagRow.findViewById(R.id.tvDiag);
+    btnDiagSave = diagRow.findViewById(R.id.btnDiagSave);
+    btnDiagSave.setOnClickListener(v -> saveLog());
+    diagRow.findViewById(R.id.btnDiagCopy).setOnClickListener(v -> copyLog());
+    diagRow.findViewById(R.id.btnDiagShare).setOnClickListener(v -> shareLog());
+    showLogCopy();
+    shapeGroup(diagGroup);
+
     String version = "";
     try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
     ((TextView) findViewById(R.id.tvVersion)).setText(getString(R.string.version_line, version));
@@ -1720,6 +1911,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   @Override protected void onStart() {
     super.onStart();
+    log("app in view");
     // Open the audio stream before the first key press, so even that one sounds without delay.
     if (soundOn) audio.start(this);
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
@@ -1733,6 +1925,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   @Override protected void onStop() {
     if (running) stop();
+    log("app out of view");
+    updateLogCopy();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

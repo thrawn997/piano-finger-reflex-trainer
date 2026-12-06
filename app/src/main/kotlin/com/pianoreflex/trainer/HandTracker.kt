@@ -46,9 +46,13 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private var leftTracked = false
   private var rightTracked = false
   private var saved = 0
+  private var seconds = 0
+  private var everLeft = false
+  private var everRight = false
 
   private val permission =
     activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      log("permission to follow hands " + if (granted) "given" else "refused")
       if (granted) begin() else onStatus.accept(activity.getString(R.string.hands_denied))
     }
 
@@ -58,13 +62,17 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   /** The saved recording, or null if there is nothing in it yet. */
   fun recording(): File? = if (file.length() > 0) file else null
 
+  private fun log(line: String) = DiagLog.log("hands", line)
+
   fun start() {
     if (running) return
     if (ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+      log("start asked for, permission already given")
       begin()
       return
     }
     try {
+      log("start asked for, asking for permission")
       permission.launch(PERMISSION)
     } catch (e: RuntimeException) {
       fail(e.javaClass.simpleName)
@@ -72,6 +80,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   fun stop() {
+    log("stopped, $saved presses saved")
     job?.cancel()
     job = null
     samples.clear()
@@ -98,10 +107,14 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
           session = current
           val configured =
             current.configure(Config.Builder(current.config).setHandTracking(HandTrackingMode.BOTH).build())
+          log("asked to follow both hands, answer " + configured.javaClass.simpleName)
           if (configured !is SessionConfigureSuccess) {
             fail(configured.javaClass.simpleName)
             return@launch
           }
+          seconds = 0
+          everLeft = false
+          everRight = false
           launch { Hand.left(current).state.collect { record(false, it) } }
           launch { Hand.right(current).state.collect { record(true, it) } }
           while (isActive) {
@@ -112,6 +125,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
           throw e
         } catch (t: Throwable) {
           // Anything else means this device can't do it; say exactly what it said.
+          log("stopped by " + android.util.Log.getStackTraceString(t).lineSequence().take(12).joinToString(" | ") { it.trim() })
           fail(t.javaClass.simpleName + (t.message?.let { ": $it" } ?: ""))
         }
       }
@@ -119,7 +133,10 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
 
   private suspend fun create(): Session? {
     // Asked for as a plain Context so the suspending form is used, which does its slow work off the main thread.
+    log("asking the device for a session")
+    val began = SystemClock.uptimeMillis()
     val created = Session.create(activity as Context)
+    log("session answer " + created.javaClass.simpleName + " after " + (SystemClock.uptimeMillis() - began) + " ms")
     if (created is SessionCreateSuccess) return created.session
     fail(created.javaClass.simpleName)
     return null
@@ -130,6 +147,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     job?.cancel()
     job = null
     val has = { feature: String -> activity.getString(if (activity.packageManager.hasSystemFeature(feature)) R.string.yes else R.string.no) }
+    log("could not start, $why")
     onStatus.accept(
       activity.getString(R.string.hands_unavailable, why) + " " +
         activity.getString(R.string.hands_device, has(FEATURE_OPENXR), has(FEATURE_SPATIAL), has(FEATURE_HANDS))
@@ -139,6 +157,12 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private fun record(right: Boolean, state: Hand.State) {
     val tracked = state.trackingState == TrackingState.TRACKING
     if (right) rightTracked = tracked else leftTracked = tracked
+    if (tracked && !(if (right) everRight else everLeft)) {
+      if (right) everRight = true else everLeft = true
+      val wrist = state.handJoints[HandJointType.WRIST]?.translation
+      log((if (right) "right" else "left") + " hand first seen, " + state.handJoints.size + " joints" +
+        (wrist?.let { String.format(Locale.US, ", wrist at %.2f %.2f %.2f m", it.x, it.y, it.z) } ?: ""))
+    }
     updates++
     val xyz = FloatArray(JOINTS.size * 3) { Float.NaN }
     if (tracked) {
@@ -159,12 +183,18 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     val seen = { tracked: Boolean -> activity.getString(if (tracked) R.string.hands_seen else R.string.hands_unseen) }
     // Both hands report separately, so halve the count to get updates per hand.
     onStatus.accept(activity.getString(R.string.hands_status, seen(leftTracked), seen(rightTracked), updates / 2, saved))
+    // Every second for the first few, then every half minute: enough to see it settle without filling the record.
+    if (seconds < 5 || seconds % 30 == 0) {
+      log("left " + (if (leftTracked) "seen" else "not seen") + ", right " + (if (rightTracked) "seen" else "not seen") +
+        ", " + updates / 2 + " updates a second, " + saved + " presses saved")
+    }
+    seconds++
     updates = 0
   }
 
   /**
    * Notes a key press. A moment later, once the hand has finished the movement, every hand position
-   * from just before to just after the press is added to the recording.
+   * from just before the press to half a second after it (the glasses report the movement late) is added to the recording.
    */
   fun press(mode: String, hand: String, finger: Int, key: String, midiNote: Int, correct: Boolean) {
     if (!running) return
@@ -184,8 +214,13 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
         }
         rows.append('\n')
       }
-      if (rows.isEmpty()) return@launch
+      if (rows.isEmpty()) {
+        log("press of $key (note $midiNote) not saved, no hand positions around it")
+        return@launch
+      }
       saved++
+      log("press of $key (note $midiNote, finger $finger, " + (if (correct) "right key" else "wrong key") + ") saved with " +
+        rows.count { it == '\n' } + " hand positions")
       io.execute {
         try {
           val fresh = file.length() == 0L
@@ -208,7 +243,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val FEATURE_HANDS = "android.hardware.xr.input.hand_tracking"
     private const val KEEP_MS = 2000L
     private const val BEFORE_MS = 300L
-    private const val AFTER_MS = 120L
+    private const val AFTER_MS = 500L
     private val JOINTS = HandJointType.values()
 
     /** Column names: the press, then one hand at one moment, with every joint in metres. */
