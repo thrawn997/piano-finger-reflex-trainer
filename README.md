@@ -37,6 +37,8 @@ all re-fit it without restarting:
   full-width keyboard, with the gap between the panes on the centre line where the crease is.
 - **Short phone windows** (a foldable's cover screen, small phones): the prompt tightens in two
   steps so Start, Stop and the keys stay on screen without scrolling.
+- **Half folded, standing like a laptop** (tabletop): the prompt fills the upright half, drawn
+  larger, and the mode switch, stats, keys and buttons sit on the flat half below the hinge.
 
 ## Building
 

@@ -21,5 +21,8 @@ android {
 dependencies {
   // Material 3 Expressive components; brings AppCompat, Activity and Core with it.
   implementation 'com.google.android.material:material:1.14.0'
+    // Fold position and posture (tabletop), with the callback adapter for Java.
+    implementation 'androidx.window:window:1.5.1'
+    implementation 'androidx.window:window-java:1.5.1'
   testImplementation 'junit:junit:4.13.2'
 }

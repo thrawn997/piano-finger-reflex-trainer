@@ -40,6 +40,11 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigationrail.NavigationRailView;
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
+import androidx.window.layout.DisplayFeature;
+import androidx.window.layout.FoldingFeature;
+import androidx.window.layout.WindowInfoTracker;
+import androidx.window.layout.WindowLayoutInfo;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -113,7 +118,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private LinearLayout practiceContent, tileStrip, buttonRow, wideTop, wideSide;
   private View heroCard, pianoCard;
   private final java.util.Map<View, ViewGroup.LayoutParams> compactParams = new java.util.HashMap<>();
-  private boolean wideNav, twoPane, arranged;
+  private boolean wideNav, twoPane, tabletop, arranged;
+  // The device's fold, if the window spans one: where it is (window coordinates) and how it is bent.
+  private android.graphics.Rect fold;
+  private boolean foldHorizontal, foldHalfOpen;
+  private int tabletopHero, tabletopKeys;
+  private WindowInfoTrackerCallbackAdapter windowInfo;
+  private final androidx.core.util.Consumer<WindowLayoutInfo> onWindowLayout = this::onWindowLayout;
   /** How much the phone layout has been tightened to fit a short window: 0 not at all, 2 the most. */
   private int tight;
   private Insets bars = Insets.NONE;
@@ -335,19 +346,24 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (windowWidth <= 0 || pageHeight <= 0) return;
     float d = getResources().getDisplayMetrics().density;
     boolean wide = windowWidth >= WIDE_DP * d;
-    boolean two = wide && pageHeight >= 560 * d;
+    boolean table = measureTabletop();
+    boolean two = wide && pageHeight >= 560 * d && !table;
     // The Finger + key prompt needs about 790dp of page at full size, 727dp tightened once, 664dp twice.
-    int squeeze = two || pageHeight >= 790 * d ? 0 : pageHeight >= 727 * d ? 1 : 2;
+    int squeeze = two || table || pageHeight >= 790 * d ? 0 : pageHeight >= 727 * d ? 1 : 2;
     if (wide != wideNav || !arranged) {
       wideNav = wide;
       rail.setVisibility(wide ? View.VISIBLE : View.GONE);
       nav.setVisibility(wide ? View.GONE : View.VISIBLE);
       applyInsets();
     }
-    if (two != twoPane || squeeze != tight || !arranged) {
-      twoPane = two; tight = squeeze;
+    if (two != twoPane || squeeze != tight || table != tabletop || !arranged) {
+      twoPane = two; tight = squeeze; tabletop = table;
       arrangePractice();
+    } else if (tabletop) {
+      placeAtFold();
     }
+    // The unfolded keyboard grows with the window, so it is re-sized even when the arrangement stays the same.
+    if (twoPane) setHeight(piano, Math.max(128f, Math.min(190f, pageHeight / d * 0.25f)));
     arranged = true;
 
     // Side margins: Practice uses the whole width when it has two panes; reading pages stay a comfortable column.
@@ -357,7 +373,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int column = Math.max(margin, (inner - maxWidth) / 2);
     for (View page : new View[]{pagePractice, pageProgress, pageSettings}) {
       View content = ((ViewGroup) page).getChildAt(0);
-      int side = page == pagePractice && twoPane ? margin : column;
+      int side = page == pagePractice && (twoPane || tabletop) ? margin : column;
       if (content.getPaddingLeft() != side || content.getPaddingRight() != side) {
         content.setPadding(side, content.getPaddingTop(), side, content.getPaddingBottom());
       }
@@ -386,6 +402,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       LinearLayout.LayoutParams keys = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       keys.topMargin = gap;
       practiceContent.addView(pianoCard, keys);
+    } else if (tabletop) {
+      // Half folded and standing like a laptop: the prompt on the upright half, everything you touch on the flat half.
+      practiceContent.addView(heroCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabletopHero));
+      View[] lower = {modeGroup, tileStrip, pianoCard, buttonRow};
+      for (int i = 0; i < lower.length; i++) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (i > 0) lp.topMargin = gap;
+        wideSide.addView(lower[i], lp);
+      }
+      practiceContent.addView(wideSide, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     } else {
       for (View v : new View[]{modeGroup, heroCard, pianoCard, tileStrip, buttonRow}) practiceContent.addView(v, compactParams.get(v));
     }
@@ -403,25 +429,79 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     float pageDp = pages.getHeight() == 0 ? 0 : (pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom()) / getResources().getDisplayMetrics().density;
     float keysDp = twoPane ? Math.max(128f, Math.min(190f, pageDp * 0.25f)) : new float[]{112f, 92f, 76f}[tight];
     setHeight(piano, keysDp);
-    setHeight(handsView, new float[]{80f, 64f, 54f}[tight]);
-    tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, new float[]{72f, 56f, 48f}[tight]);
+    setHeight(handsView, bigPrompt(true) ? 84f : new float[]{80f, 64f, 54f}[tight]);
+    tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, bigPrompt(true) ? 84f : new float[]{72f, 56f, 48f}[tight]);
     // On the shortest screens the caption above the keys goes too; Settings still shows the keyboard status.
-    tvKeyboard.setVisibility(tight == 2 ? View.GONE : View.VISIBLE);
-    ((ViewGroup.MarginLayoutParams) buttonRow.getLayoutParams()).topMargin = twoPane ? gap : Math.round(Ui.dp(this, tight > 0 ? 8 : 16));
+    tvKeyboard.setVisibility(tight == 2 || tabletop ? View.GONE : View.VISIBLE);
+    ((ViewGroup.MarginLayoutParams) buttonRow.getLayoutParams()).topMargin = twoPane || tabletop ? gap : Math.round(Ui.dp(this, tight > 0 ? 8 : 16));
+    // Half folded, the middle of the rail is the hinge: keep its buttons on the flat half.
+    rail.setMenuGravity(tabletop ? android.view.Gravity.BOTTOM : android.view.Gravity.CENTER);
+    if (tabletop) placeAtFold();
     applyMode();
   }
 
   private void setHeight(View v, float dp) {
     ViewGroup.LayoutParams lp = v.getLayoutParams();
-    lp.height = Math.round(Ui.dp(this, dp));
+    int px = Math.round(Ui.dp(this, dp));
+    if (lp.height == px) return;
+    lp.height = px;
     v.setLayoutParams(lp);
   }
 
-  /** Puts the gap between the two panes on the centre line of the window, clear of a foldable's crease. */
+  /** Listens for the fold: called when the device is folded, unfolded, or bent part of the way. */
+  private void onWindowLayout(WindowLayoutInfo info) {
+    FoldingFeature f = null;
+    for (DisplayFeature feature : info.getDisplayFeatures()) if (feature instanceof FoldingFeature) f = (FoldingFeature) feature;
+    fold = f == null ? null : new android.graphics.Rect(f.getBounds());
+    foldHorizontal = f != null && f.getOrientation() == FoldingFeature.Orientation.HORIZONTAL;
+    foldHalfOpen = f != null && f.getState() == FoldingFeature.State.HALF_OPENED;
+    if (pages.getHeight() > 0) adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom());
+  }
+
+  /**
+   * Tabletop posture: half open with the hinge running across, so one half stands up and one lies flat.
+   * Works out how tall the prompt can be above the hinge and the keys below it; false if either half is too small.
+   */
+  private boolean measureTabletop() {
+    if (fold == null || !foldHalfOpen || !foldHorizontal || pages.getHeight() == 0) return false;
+    int[] at = new int[2];
+    pages.getLocationInWindow(at);
+    float d = getResources().getDisplayMetrics().density;
+    int edge = Math.round(8 * d);
+    int top = at[1] + pages.getPaddingTop() + practiceContent.getPaddingTop();
+    int bottom = at[1] + pages.getHeight() - pages.getPaddingBottom() - practiceContent.getPaddingBottom();
+    int upper = fold.top - edge - top, lower = bottom - fold.bottom - edge;
+    // Below the hinge: mode switch, stat tiles, buttons and the gaps between them take about 250dp; the keys get the rest.
+    int keys = lower - Math.round(250 * d);
+    if (upper < 230 * d || keys < 72 * d) return false;
+    tabletopHero = upper;
+    tabletopKeys = Math.min(keys, Math.round(230 * d));
+    return true;
+  }
+
+  /**
+   * In tabletop the prompt is read from further away, so it is drawn larger when the upright half has room.
+   * A finger number, its name and the hand diagram need more height than a letter on its own.
+   */
+  private boolean bigPrompt(boolean withFinger) { return tabletop && tabletopHero >= Ui.dp(this, withFinger ? 400 : 370); }
+
+  /** Sizes the prompt to end just above the hinge and starts the controls just below it. */
+  private void placeAtFold() {
+    ViewGroup.LayoutParams hero = heroCard.getLayoutParams();
+    if (hero.height != tabletopHero) { hero.height = tabletopHero; heroCard.setLayoutParams(hero); }
+    ViewGroup.MarginLayoutParams side = (ViewGroup.MarginLayoutParams) wideSide.getLayoutParams();
+    int across = fold.height() + Math.round(Ui.dp(this, 16));
+    if (side.topMargin != across) { side.topMargin = across; wideSide.setLayoutParams(side); }
+    ViewGroup.LayoutParams keys = piano.getLayoutParams();
+    if (keys.height != tabletopKeys) { keys.height = tabletopKeys; piano.setLayoutParams(keys); }
+  }
+
+  /** Puts the gap between the two panes on the fold (or the centre line of the window), clear of the crease. */
   private void splitAtCentre(int windowWidth, int margin) {
     int gap = Math.round(Ui.dp(this, 12));
-    float left = windowWidth / 2f - rail.getWidth() - pages.getPaddingLeft() - margin - gap / 2f;
-    float right = windowWidth / 2f - pages.getPaddingRight() - margin - gap / 2f;
+    float centre = fold != null && !foldHorizontal ? fold.exactCenterX() : windowWidth / 2f;
+    float left = centre - rail.getWidth() - pages.getPaddingLeft() - margin - gap / 2f;
+    float right = windowWidth - centre - pages.getPaddingRight() - margin - gap / 2f;
     if (left < Ui.dp(this, 280) || right < Ui.dp(this, 280)) { left = 1; right = 1; }
     LinearLayout.LayoutParams a = (LinearLayout.LayoutParams) heroCard.getLayoutParams();
     LinearLayout.LayoutParams b = (LinearLayout.LayoutParams) wideSide.getLayoutParams();
@@ -508,7 +588,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     handsView.setVisibility(vis);
     // The key badge is big when it is alone, smaller beside a finger number, and smaller again when space is short.
     float[] alone = {176f, 150f, 132f}, paired = {120f, 104f, 96f};
-    int size = Math.round(Ui.dp(this, lettersOnly ? alone[tight] : twoPane ? 108f : paired[tight]));
+    int size = Math.round(Ui.dp(this, bigPrompt(!lettersOnly) ? (lettersOnly ? 210f : 140f) : lettersOnly ? alone[tight] : twoPane ? 108f : paired[tight]));
     ViewGroup.LayoutParams lp = badge.getLayoutParams();
     lp.width = size; lp.height = size;
     badge.setLayoutParams(lp);
@@ -1228,11 +1308,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     super.onStart();
     // Open the audio stream before the first key press, so even that one sounds without delay.
     if (soundOn) audio.start(this);
+    if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
+    windowInfo.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), onWindowLayout);
   }
 
   @Override protected void onStop() {
     if (running) stop();
     audio.stop();
+    if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     super.onStop();
   }
 
