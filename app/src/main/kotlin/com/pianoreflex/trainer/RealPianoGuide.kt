@@ -12,25 +12,36 @@ import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
+import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Places the current instruction, requested hints and played notes on a calibrated MIDI keyboard. */
+/**
+ * Practice on a real MIDI piano, with everything the player needs where they are already looking:
+ * down at the keys. A card above the keys carries the hand, finger and note, the result of each
+ * press and the steps of lining the guide up; effects bloom above the key that was played; amber
+ * pointers mark keys only when asked.
+ *
+ * The guide is lined up by holding two Cs with the right index finger. The alignment is kept while
+ * the card is out of sight (another tab, the virtual piano, the home space) and shown again on return.
+ */
 internal class RealPianoGuide(
   private val activity: MainActivity,
   private val session: Session,
   private val model: GltfModel,
-  correct: GltfModel?,
-  miss: GltfModel?,
+  strikes: Map<Strike, GltfModel>,
   private val say: (Int) -> Unit,
 ) {
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
-  private val effects = PianoStrikeEffects(activity, session, correct, miss)
-  private var promptPanel: PanelEntity? = null
-  private var promptView: KeyboardPromptView? = null
+  private val effects = PianoStrikeEffects(activity, session, strikes)
+  private var card: PanelEntity? = null
+  private var cardView: KeyboardPromptView? = null
+  /** Where the card was last put while following the finger, in the tracker's space. */
+  private var cardNear: Vector3? = null
+  private var cardMovedAt = 0L
   private var previousPrompt: KeyboardPrompt? = null
   private var previousRoundCue: GuideCue? = null
   private var hint = false
@@ -45,6 +56,7 @@ internal class RealPianoGuide(
   private var audition: GuideCue.Single? = null
   private var restoreEndpoints: Job? = null
   private var tip: Vector3? = null
+  private var wrist: Vector3? = null
   private var observedAt = 0L
   private var message = R.string.guide_first
 
@@ -57,7 +69,8 @@ internal class RealPianoGuide(
         else -> {
           aligning = true
           tip = null
-          setMessage(R.string.guide_first)
+          wrist = null
+          step(R.string.guide_first, firstStep())
           updateButton()
           if (!activity.handsRunning()) activity.startStudioHands()
           restartTimeout()
@@ -80,11 +93,88 @@ internal class RealPianoGuide(
     say(id)
   }
 
+  // ---- The card ----
+
+  private fun notice(badge: KeyboardNotice.Badge, title: Int, detail: Int, tone: KeyboardNotice.Tone = KeyboardNotice.Tone.CALM) =
+    KeyboardNotice(badge, activity.getString(title), if (detail == 0) "" else activity.getString(detail), tone)
+
+  private fun firstStep(tone: KeyboardNotice.Tone = KeyboardNotice.Tone.CALM) =
+    notice(KeyboardNotice.Badge.ONE, R.string.guide_card_first, R.string.guide_card_first_detail, tone)
+
+  private fun secondStep(tone: KeyboardNotice.Tone = KeyboardNotice.Tone.CALM) =
+    notice(KeyboardNotice.Badge.TWO, R.string.guide_card_second, R.string.guide_card_second_detail, tone)
+
+  /** One step of lining up: the full sentence on the status line, the short form on the card and aloud. */
+  private fun step(status: Int, short: KeyboardNotice) {
+    setMessage(status)
+    try {
+      cardView().apply {
+        offerHint(false)
+        offerStart(false)
+        display(short)
+      }
+    } catch (e: RuntimeException) {
+      // The steps are still on the status line.
+      DiagLog.log("studio", "no card for the alignment steps: $e")
+    }
+    activity.studioSpeak(short.title)
+  }
+
+  private fun cardView(): KeyboardPromptView {
+    cardView?.let { return it }
+    val view = KeyboardPromptView(activity).apply {
+      setOnClickListener {
+        if (offersStart) {
+          activity.studioStartRound()
+        } else if (activity.studioKeyboardPrompt() != null) {
+          hint = true
+          updateCue()
+        }
+      }
+    }
+    val scene = session.scene
+    // Out of sight until there is somewhere to put it: beside the finger, then above the measured keys.
+    card = PanelEntity.create(session, view, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note", Pose()).apply {
+      cornerRadius = .010f
+      setEnabled(false)
+      parent = scene.activitySpace
+    }
+    cardView = view
+    return view
+  }
+
+  private fun putCard(at: Pose) {
+    val scene = session.scene
+    card?.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
+    card?.setEnabled(visible)
+  }
+
   fun show(show: Boolean) {
-    if (!show && visible) clear()
+    if (show == visible) return
     visible = show
     button.visibility = if (show) View.VISIBLE else View.GONE
-    if (show && (aligning || span != null)) say(message)
+    if (!show) {
+      // Half-way through lining up there is nothing worth keeping, and a late capture must not land on a later visit.
+      if (aligning) clear() else hide()
+    } else if (span != null) {
+      lastCue = null
+      say(message)
+      updateCue()
+    }
+  }
+
+  /** Puts everything out of sight but keeps the alignment. */
+  private fun hide() {
+    restoreEndpoints?.cancel()
+    audition = null
+    try {
+      card?.setEnabled(false)
+      markers.forEach { it.setEnabled(false) }
+    } catch (e: IllegalStateException) {
+      DiagLog.log("studio", "guide already unavailable: $e")
+    }
+    effects.hideAll()
+    lastCue = null
   }
 
   private fun updateButton() {
@@ -95,11 +185,31 @@ internal class RealPianoGuide(
     })
   }
 
+  // ---- Lining up ----
+
   fun hand(tracked: Boolean, xyz: FloatArray) {
     if (!aligning) return
-    val index = HandTracker.TIPS[1] * 3
-    tip = if (tracked) Vector3(xyz[index], xyz[index + 1], xyz[index + 2]) else null
+    fun joint(index: Int): Vector3? {
+      val i = index * 3
+      return if (tracked && xyz[i].isFinite() && xyz[i + 1].isFinite() && xyz[i + 2].isFinite()) Vector3(xyz[i], xyz[i + 1], xyz[i + 2]) else null
+    }
+    val seen = if (tracked) Vector3(xyz[HandTracker.TIPS[1] * 3], xyz[HandTracker.TIPS[1] * 3 + 1], xyz[HandTracker.TIPS[1] * 3 + 2]) else null
+    tip = seen
+    wrist = joint(HandTracker.WRIST)
     observedAt = SystemClock.uptimeMillis()
+    val finger = joint(HandTracker.TIPS[1]) ?: return
+    // The card keeps the finger company so the steps can be read without looking up. It stays put
+    // for small movements and catches up when the hand has gone somewhere else.
+    val near = cardNear
+    if (capture?.isActive == true) return
+    if (near != null && (hypot(finger.x - near.x, finger.z - near.z) < CARD_FOLLOW || observedAt - cardMovedAt < CARD_SETTLE_MS)) return
+    try {
+      putCard(KeyboardSpan.cardFor(finger, wrist))
+      cardNear = finger
+      cardMovedAt = observedAt
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not move the alignment card: $e")
+    }
   }
 
   fun trackingStopped(message: String) {
@@ -116,7 +226,7 @@ internal class RealPianoGuide(
       val measured = span ?: return false
       octaveAdvice = null
       val white = StudioKeys.whiteIndex(midi)
-      if (!activity.studioRoundRunning() && white in measured.first..measured.last) {
+      if (visible && !activity.studioRoundRunning() && white in measured.first..measured.last) {
         audition = GuideCue.Single(white)
         updateCue()
         restoreEndpoints?.cancel()
@@ -128,29 +238,37 @@ internal class RealPianoGuide(
       }
       return false
     }
+    val retry = KeyboardNotice.Tone.WARN
     if (capture?.isActive == true) {
       // Two note-ons during one hold make it unclear which key the fingertip was resting on.
       capture?.cancel()
-      setMessage(if (low == null) R.string.guide_retry_first else R.string.guide_retry_second)
+      cardView?.hold(0)
+      if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+      else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
       return true
     }
     if (midi % 12 != 0 || low?.let { midi <= it.midi } == true) {
-      setMessage(if (low == null) R.string.guide_first else R.string.guide_second)
+      if (low == null) step(R.string.guide_first, notice(KeyboardNotice.Badge.ONE, R.string.guide_card_not_c, R.string.guide_card_first_detail, retry))
+      else step(R.string.guide_second, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_not_higher, R.string.guide_card_second_detail, retry))
       return true
     }
     if (low?.let { midi - it.midi > 24 } == true) {
-      setMessage(R.string.guide_too_wide)
+      step(R.string.guide_too_wide, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_too_wide, R.string.guide_card_too_wide_detail, retry))
       return true
     }
     val hold = IndexHold(SystemClock.uptimeMillis())
     setMessage(R.string.guide_hold)
+    cardView?.display(notice(if (low == null) KeyboardNotice.Badge.ONE else KeyboardNotice.Badge.TWO, R.string.guide_card_hold, 0))
+    cardView?.hold(HOLD_MS + 5 * SAMPLE_MS)
     capture = activity.lifecycleScope.launch {
       // The tracked hand can trail the MIDI note. Sample the settled press while the player holds it.
-      delay(200)
-      repeat(5) { hold.sample(tip, observedAt); delay(45) }
+      delay(HOLD_MS)
+      repeat(5) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
+      cardView?.hold(0)
       val point = hold.center()
       if (point == null) {
-        setMessage(if (low == null) R.string.guide_retry_first else R.string.guide_retry_second)
+        if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+        else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
         return@launch
       }
       val first = low
@@ -158,41 +276,51 @@ internal class RealPianoGuide(
       if (first == null) {
         low = played
         restartTimeout()
-        setMessage(R.string.guide_second)
+        // The first pointer goes up at once: proof the key was caught, and where.
+        try {
+          pointer(0).apply {
+            setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(point)), session.scene.activitySpace))
+            setEnabled(visible)
+          }
+        } catch (e: RuntimeException) {
+          DiagLog.log("studio", "could not mark the first C: $e")
+        }
+        activity.studioChime(1)
+        step(R.string.guide_second, secondStep(KeyboardNotice.Tone.GOOD))
+        if (cardNear == null) {
+          // The finger was not seen on its way to the key, so the card has had nowhere to be until now.
+          try {
+            putCard(KeyboardSpan.cardFor(point, wrist))
+            cardNear = point
+            cardMovedAt = SystemClock.uptimeMillis()
+          } catch (e: RuntimeException) {
+            DiagLog.log("studio", "could not place the alignment card: $e")
+          }
+        }
+        cardView?.right()
         return@launch
       }
       val measured = KeyboardSpan.measure(first, played)
       if (measured == null) {
-        setMessage(R.string.guide_spacing)
+        step(R.string.guide_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_spacing, R.string.guide_card_spacing_detail, retry))
         return@launch
       }
       try {
         span = measured
-        val scene = session.scene
-        // One reusable marker per C. This is the greatest number of answers to any single prompt.
-        repeat((measured.last - measured.first) / 7 + 1) {
-          markers.add(GltfModelEntity.create(session, model).apply { setEnabled(false); parent = scene.activitySpace })
-        }
-        val label = KeyboardPromptView(activity).apply {
-          setOnClickListener {
-            if (activity.studioKeyboardPrompt() != null) {
-              hint = true
-              updateCue()
-            }
-          }
-        }
-        promptView = label
-        val pose = scene.perceptionSpace.transformPoseTo(measured.promptPose, scene.activitySpace)
-        promptPanel = PanelEntity.create(session, label, FloatSize2d(.136f, .0435f), "Piano hand and note", pose)
-        promptPanel?.cornerRadius = .007f
-        promptPanel?.setEnabled(false)
-        promptPanel?.parent = scene.activitySpace
+        // One reusable pointer per C. This is the greatest number of answers to any single prompt.
+        pointer((measured.last - measured.first) / 7)
+        cardView()
+        putCard(measured.promptPose)
         aligning = false
+        cardNear = null
         timeout?.cancel()
         updateButton()
         setMessage(R.string.guide_ready)
         DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and $midi")
+        activity.studioChime(2)
+        activity.studioSpeak(activity.getString(R.string.guide_card_ready))
         updateCue()
+        cardView?.right()
       } catch (e: CancellationException) {
         throw e
       } catch (e: RuntimeException) {
@@ -202,12 +330,24 @@ internal class RealPianoGuide(
     return true
   }
 
+  /** The pointer with this number, making it and any before it on first use. */
+  private fun pointer(index: Int): GltfModelEntity {
+    val scene = session.scene
+    while (markers.size <= index) {
+      markers.add(GltfModelEntity.create(session, model).apply { setEnabled(false); parent = scene.activitySpace })
+    }
+    return markers[index]
+  }
+
+  // ---- Practice ----
+
   fun updateCue() {
     if (aligning && activity.studioRoundRunning()) {
       clear()
       say(R.string.studio_status_real)
     }
     val measured = span ?: return
+    if (!visible) return
     val roundCue = activity.studioGuideCue()
     val prompt = activity.studioKeyboardPrompt()
     if (prompt != previousPrompt || roundCue != previousRoundCue) {
@@ -215,23 +355,35 @@ internal class RealPianoGuide(
       octaveAdvice = null
     }
     try {
-      if (prompt != null) promptView?.display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it)) } ?: prompt)
-      val scene = session.scene
-      if (prompt != null) promptPanel?.setPose(scene.perceptionSpace.transformPoseTo(measured.promptPose, scene.activitySpace))
-      promptView?.offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
-      // Leave the previous instruction steady during the brief pause before the next card.
-      if (roundCue == GuideCue.Endpoints && previousRoundCue != roundCue) effects.clear()
-      promptPanel?.setEnabled(roundCue != GuideCue.Endpoints)
+      val between = roundCue == GuideCue.Endpoints
+      cardView?.apply {
+        if (prompt != null) {
+          display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it), finger = 0) } ?: prompt)
+        } else if (between) {
+          // Between rounds the card is the way back in, so a round can be started without looking up.
+          val summary = activity.studioRoundSummary()
+          display(if (summary == null) notice(KeyboardNotice.Badge.PLAY, R.string.guide_card_ready, R.string.guide_card_ready_detail, KeyboardNotice.Tone.GOOD)
+            else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
+        }
+        // Otherwise leave the answered prompt steady during the brief pause before the next card.
+        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        if (between) result(null, false)
+        offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
+        offerStart(between)
+      }
+      putCard(measured.promptPose)
+      if (between && previousRoundCue != roundCue) effects.hideAll()
       previousPrompt = prompt
       previousRoundCue = roundCue
       val cue = when {
-        roundCue == GuideCue.Endpoints -> audition ?: roundCue
+        between -> audition ?: roundCue
         hint -> roundCue
         else -> GuideCue.Clear
       }
-      val status = if (roundCue == GuideCue.Endpoints) R.string.guide_ready else R.string.guide_active
+      val status = if (between) R.string.guide_ready else R.string.guide_active
       if (message != status) setMessage(status)
       if (cue == lastCue) return
+      val scene = session.scene
       val targets = cue.keys(measured)
       markers.forEachIndexed { index, marker ->
         val white = targets.getOrNull(index)
@@ -247,10 +399,24 @@ internal class RealPianoGuide(
     }
   }
 
-  fun strike(midi: Int, ok: Boolean) {
+  fun strike(midi: Int, kind: Strike) {
+    if (!visible) return
     val pose = span?.strikePose(midi) ?: return
-    try { effects.show(midi, pose, ok) } catch (e: RuntimeException) {
+    try { effects.show(midi, pose, kind) } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not show played key: $e")
+    }
+  }
+
+  /** The card's own answer to a scored press: the time of a right one, a shake of the head for a wrong one. */
+  fun answered(right: Boolean, time: String?, quick: Boolean) {
+    if (span == null || !visible) return
+    cardView?.apply {
+      if (right) {
+        result(time, quick)
+        right()
+      } else {
+        wrong()
+      }
     }
   }
 
@@ -275,7 +441,9 @@ internal class RealPianoGuide(
     low = null
     span = null
     tip = null
+    wrist = null
     lastCue = null
+    cardNear = null
     for (marker in markers) {
       try {
         marker.parent = null
@@ -285,13 +453,23 @@ internal class RealPianoGuide(
     }
     markers.clear()
     effects.clear()
-    try { promptPanel?.parent = null } catch (_: IllegalStateException) { }
-    promptPanel = null
-    promptView = null
+    try { card?.parent = null } catch (_: IllegalStateException) { }
+    card = null
+    cardView = null
     previousPrompt = null
     previousRoundCue = null
     hint = false
     octaveAdvice = null
     updateButton()
+  }
+
+  private companion object {
+    const val CARD_WIDTH = .150f
+    const val CARD_HEIGHT = CARD_WIDTH * KeyboardPromptView.H / KeyboardPromptView.W
+    /** The card catches up once the finger is this far from where the card last joined it. */
+    const val CARD_FOLLOW = .12f
+    const val CARD_SETTLE_MS = 500L
+    const val HOLD_MS = 200L
+    const val SAMPLE_MS = 45L
   }
 }

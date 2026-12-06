@@ -30,24 +30,32 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   app nor the system's Bluetooth MIDI service (which some devices, such as XR glasses, may lack),
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
-- **Spatial studio (experimental, Android XR)**. In Practice, choose **Enter spatial studio**. The
-  prompt stays on its panel with a movable stats panel beside it, and a two-octave piano appears in
-  the room. Play it by pointing at a key and pinching, or choose **Keys to my hands**: hold your
-  hands where you want the keyboard, in the air or resting on a table, and after a count of three it
-  is placed under them, flat, at about 1.3 times real key size. Then tap the keys with your
-  fingertips. Placement needs one visible wrist and one visible non-thumb fingertip on that hand. A key dips when played and
-  flashes green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
-  **Use my piano** hides the virtual instrument so you can play a real one with the panels floating
-  beside it. With a MIDI keyboard connected, choose **Align note guide** between rounds. Use your
-  right index finger to hold the first and third C in a comfortable area of your keyboard, at the
-  same depth near the fronts of the keys. This spans two octaves. Use adjacent Cs for one octave.
-  Two amber tips let you check alignment. During practice the hand, note and requested finger appear
-  above the middle of those keys. Tap that prompt to reveal a key hint for the current step.
-  A correct MIDI note gets a sparkling check above the key you played. A miss gets a coral cross.
-  **Remove note guide** clears the alignment.
-  On glasses you see the room through, where dark colours are invisible, the piano is
-  drawn in lighter, softly glowing colours. Every step is written to the diagnostic log under
-  `studio`. **Back to Home Space** returns to the window layout.
+- **Spatial studio (Android XR glasses and headsets)**. In Practice, choose **Enter spatial
+  studio**. The prompt stays on its panel with a movable stats panel beside it.
+  - **On your own piano.** Choose **Use my piano** and, with a MIDI keyboard connected, **Align note
+    guide** between rounds. A small card appears beside your right index finger and walks you
+    through it, so you never have to look up: hold the lowest C of a comfortable area with that
+    finger near the front of the key, then a C two octaves up (or one) at the same depth. A chime
+    and an amber tip confirm each C. From then on everything is at the keys:
+    - A card above the middle of those keys shows the hand, the finger number with a small picture
+      of the hand, and the note, with a bar for the round and your last time. Right hand is blue,
+      left is pink.
+    - Nothing marks the answer. Tap the card to reveal a key hint for the current step.
+    - Each press is answered above the key you played: a green check with a burst of sparks for a
+      right note, a glint for each step of a run or the first hand of two, a coral cross that
+      shakes for a wrong one, and a gold star for a personal best, a level gained or the daily goal.
+    - Between rounds the card shows the round's average and starts the next round when tapped.
+    - The alignment is kept while you are on another tab, on the virtual piano or away from the
+      app. **Remove note guide** clears it.
+  - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
+    pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
+    air or resting on a table, and after a count of three it is placed under them, flat, at about
+    1.3 times real key size. Then tap the keys with your fingertips. Placement needs one visible
+    wrist and one visible non-thumb fingertip on that hand. A key dips when played and flashes
+    green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
+  - Glasses you see the room through cannot show dark colours, so everything is drawn in light,
+    softly glowing colours on black. Every step is written to the diagnostic log under `studio`.
+    **Back to Home Space** returns to the window layout. On phones the studio buttons are hidden.
 - **Finger check (experimental, Android XR glasses and headsets)**: start it in Settings and the
   app follows both hands with the device's hand tracking. After each correct key on a MIDI keyboard
   it says which finger pressed it and whether that was the finger (and hand) the prompt asked for,
@@ -115,9 +123,15 @@ Requires JDK 17+, Gradle 8.13+ and the Android SDK (platform 36).
 
 ```
 gradle :app:assembleDebug        # APK in app/build/outputs/apk/debug/
-gradle :app:testDebugUnitTest    # unit tests for the stats file format
+gradle :app:testDebugUnitTest    # unit tests, including the studio on a simulated XR device
 gradle :app:lintDebug
 ```
+
+The studio's 3D models are generated, not drawn by hand. `python3 tools/make_strike_effects.py`
+writes the animated effects shown above a played key (plain Python, no other tools needed);
+`blender -b -P tools/make_studio_models.py` rebuilds the virtual piano and the amber pointer.
+`gradle -PstudioPreview=7 :app:assembleDebug` builds a separately named copy of the app that
+installs beside the released one, for trying something risky on the glasses.
 
 Pushing to `main` runs `.github/workflows/build-apk.yml`, which builds the APK and attaches it to
 a GitHub release. Bump `versionCode` and `versionName` in `app/build.gradle`, and the version in

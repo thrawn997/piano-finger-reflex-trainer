@@ -104,27 +104,4 @@ bpy.ops.mesh.primitive_torus_add(major_segments=32, minor_segments=6, major_radi
 bpy.context.object.data.materials.append(ivory)
 finish("guide")
 
-# Frontal glyphs in the local X/Z plane. The guide tilts these towards the seated player.
-def stroke(x0, z0, x1, z1, radius, mat):
-    from mathutils import Vector
-    start, end = Vector((x0, 0, z0)), Vector((x1, 0, z1))
-    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=radius, depth=(end-start).length,
-                                        location=(start+end)/2)
-    obj = bpy.context.object
-    obj.rotation_euler = (end-start).to_track_quat("Z", "Y").to_euler()
-    obj.data.materials.append(mat)
-
-
-mint = material("Mint check", (.30, 1.0, .60), glow=1.4)
-spark = material("Gold spark", (1.0, .82, .28), glow=1.2)
-stroke(-.007, 0, -.002, -.005, .0016, mint)
-stroke(-.002, -.005, .008, .007, .0016, mint)
-for angle in (35, 90, 145, 215, 310):
-    c, s = cos(radians(angle)), sin(radians(angle))
-    stroke(.011*c, .011*s, .014*c, .014*s, .00085, spark)
-finish("strike_ok")
-
-coral = material("Coral cross", (1.0, .24, .17), glow=1.2)
-stroke(-.0065, -.0065, .0065, .0065, .0018, coral)
-stroke(-.0065, .0065, .0065, -.0065, .0018, coral)
-finish("strike_miss")
+# The symbols that answer a key press move, so they are made by make_strike_effects.py instead.

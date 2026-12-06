@@ -1,0 +1,157 @@
+package com.pianoreflex.trainer
+
+import android.content.Context
+import android.os.Looper
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionCreateSuccess
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.GltfModel
+import androidx.xr.scenecore.GltfModelEntity
+import androidx.xr.scenecore.scene
+import androidx.xr.scenecore.testing.FakeGltfAnimationFeature
+import androidx.xr.scenecore.testing.FakeGltfEntity
+import java.nio.file.Paths
+import java.time.Duration
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PianoStrikeEffectsTest {
+  private val at = Pose(Vector3(.2f, .8f, -.5f), Quaternion.fromEulerAngles(-38f, 0f, 0f))
+
+  private class Scene {
+    val controller = run {
+      shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+      Robolectric.buildActivity(MainActivity::class.java).setup()
+    }
+    val activity: MainActivity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+    val models = Strike.values().associateWith { runBlocking { GltfModel.create(session, Paths.get("studio/${it.asset}.glb")) } }
+    fun shown() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it.isEnabled() }
+    fun pass(ms: Long) = clock.idleFor(Duration.ofMillis(ms))
+  }
+
+  @Test fun aDeviceThatPlaysTheModelsAnimationIsLeftToItAndTheEffectIsPutAwayInsideItsEmptyTail() {
+    val scene = Scene()
+    val clips = mutableListOf<FakeGltfAnimationFeature>()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
+      GltfModelEntity.create(scene.session, model).also { entity ->
+        val clip = FakeGltfAnimationFeature("strike", 0, .78f)
+        clips.add(clip)
+        ReflectionHelpers.callInstanceMethod<FakeGltfEntity>(entity, "getRtGltfEntity\$scenecore").addAnimation(clip)
+      }
+    }
+    effects.show(60, at, Strike.RIGHT)
+    val glyph = scene.shown().single()
+    val placed = glyph.getPose()
+    assertEquals(1, clips.size)
+    assertFalse(clips[0].isLooping)
+    assertEquals(0f, clips[0].seekStartTimeSeconds, 0f)
+    scene.pass(400)
+    // Nothing is moved by hand: the animation inside the model does all of it.
+    assertEquals(placed, glyph.getPose())
+    assertEquals(1f, glyph.getScale(), 0f)
+    scene.pass(310)
+    assertTrue(glyph.isEnabled())
+    scene.pass(20)
+    assertFalse(glyph.isEnabled())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun withoutAnAnimationTheSymbolLandsLiftsAndShrinksAwayByHand() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models)
+    effects.show(60, at, Strike.RIGHT)
+    val glyph = scene.shown().single()
+    val start = glyph.getPose().translation
+    scene.pass(100)
+    assertTrue(glyph.getScale() > 1.05f)
+    scene.pass(300)
+    assertEquals(1f, glyph.getScale(), .001f)
+    val lifted = glyph.getPose().translation
+    assertTrue(lifted.y > start.y + .004f)
+    assertEquals(start.x, lifted.x, .00001f)
+    scene.pass(300)
+    assertTrue(glyph.isEnabled() && glyph.getScale() < .6f)
+    scene.pass(60)
+    assertFalse(glyph.isEnabled())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aWrongNoteShakesFromSideToSideAndDoesNotRise() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models)
+    effects.show(61, at, Strike.WRONG)
+    val glyph = scene.shown().single()
+    val start = glyph.getPose().translation
+    var left = 0f
+    var right = 0f
+    repeat(20) {
+      scene.pass(16)
+      val now = glyph.getPose().translation
+      left = minOf(left, now.x - start.x)
+      right = maxOf(right, now.x - start.x)
+      assertEquals(start.y, now.y, .00001f)
+    }
+    assertTrue(left < -.001f && right > .001f)
+    scene.pass(300)
+    assertFalse(glyph.isEnabled())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aFreshSymbolReplacesAnOlderOneOnTheSameKeyButAMilestoneJoinsIt() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models)
+    effects.show(60, at, Strike.WRONG)
+    val cross = scene.shown().single()
+    effects.show(60, at, Strike.RIGHT)
+    assertFalse(cross.isEnabled())
+    val check = scene.shown().single()
+    effects.show(60, at, Strike.MILESTONE)
+    assertEquals(2, scene.shown().size)
+    assertTrue(check.isEnabled())
+    // A wrong note elsewhere leaves both alone.
+    effects.show(62, at, Strike.WRONG)
+    assertEquals(3, scene.shown().size)
+    effects.hideAll()
+    assertTrue(scene.shown().isEmpty())
+    // The same models are used again after being put away.
+    effects.show(64, at, Strike.RIGHT)
+    assertSame(check, scene.shown().single())
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun aFastRunReusesTheOldestSparkleRatherThanMakingMoreAndMore() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models)
+    for (note in 60..68) {
+      effects.show(note, at, Strike.STEP)
+      scene.pass(40)
+    }
+    assertEquals(Strike.STEP.atOnce, scene.session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().size)
+    assertEquals(Strike.STEP.atOnce, scene.shown().size)
+    scene.controller.pause().stop().destroy()
+  }
+
+  @Test fun theHandMadeMovementStartsSmallOvershootsSettlesAndEndsAtNothing() {
+    assertTrue(PianoStrikeEffects.landing(0, 720) < .6f)
+    assertTrue(PianoStrikeEffects.landing(90, 720) > 1.1f)
+    assertEquals(1f, PianoStrikeEffects.landing(300, 720), 0f)
+    assertTrue(PianoStrikeEffects.landing(719, 720) < .05f)
+    assertEquals(0f, PianoStrikeEffects.shake(0), 0f)
+    assertEquals(0f, PianoStrikeEffects.shake(500), 0f)
+    assertTrue((50L..410L step 4).maxOf { kotlin.math.abs(PianoStrikeEffects.shake(it)) } in .002f..(.0033f))
+  }
+}

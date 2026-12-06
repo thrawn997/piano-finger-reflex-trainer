@@ -21,6 +21,24 @@ class KeyboardGuideTest {
     assertEquals(listOf(28, 42), GuideCue.Endpoints.keys(span))
   }
 
+  @Test fun theAlignmentCardSitsPastTheFingerAndFacesBackAlongIt() {
+    // A finger pointing away from the player, who looks along -Z: the card is further away, higher, and faces +Z and up.
+    val tip = Vector3(.1f, .8f, -.5f)
+    val straight = KeyboardSpan.cardFor(tip, Vector3(.1f, .82f, -.38f))
+    assertEquals(.1f, straight.translation.x, .0001f)
+    assertEquals(-.575f, straight.translation.z, .0001f)
+    assertEquals(.885f, straight.translation.y, .0001f)
+    val normal = straight.rotation * Vector3.Backward
+    assertTrue(normal.z > .7f && normal.y > .5f && kotlin.math.abs(normal.x) < .001f)
+    // A finger pointing along +X turns the card with it.
+    val turned = KeyboardSpan.cardFor(tip, Vector3(-.02f, .82f, -.5f))
+    assertEquals(.175f, turned.translation.x, .0001f)
+    assertTrue((turned.rotation * Vector3.Backward).x < -.7f)
+    // With no wrist in view the card assumes the player faces the usual way.
+    assertEquals(straight.translation, KeyboardSpan.cardFor(tip, null).translation)
+    assertEquals(straight.translation, KeyboardSpan.cardFor(tip, Vector3(Float.NaN, Float.NaN, Float.NaN)).translation)
+  }
+
   @Test fun aSingleOctaveOrMiniKeyboardCanBeAligned() {
     assertNotNull(KeyboardSpan.measure(low, GuidePoint(60, low.tip + Vector3(.119f, 0f, 0f))))
   }
@@ -32,7 +50,7 @@ class KeyboardGuideTest {
   @Test fun lowPromptAndStrikeLocationsFollowThePianoWhenItTurns() {
     val label = span.promptPose
     assertEquals(.395f, label.translation.x, .0001f) // Behind the keys at this piano's orientation.
-    assertEquals(.825f, label.translation.y, .0001f)
+    assertEquals(.829f, label.translation.y, .0001f)
     assertEquals((low.tip.z + high.tip.z) / 2, label.translation.z, .0001f)
     val normal = label.rotation * Vector3.Backward
     assertTrue(normal.y > .5f && normal.x < -.7f)

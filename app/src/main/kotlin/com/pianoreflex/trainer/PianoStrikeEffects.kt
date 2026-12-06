@@ -1,76 +1,165 @@
 package com.pianoreflex.trainer
 
+import android.os.SystemClock
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.ExperimentalGltfAnimationApi
+import androidx.xr.scenecore.GltfAnimationStartOptions
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.scene
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Two simultaneous notes can bloom independently. Reuse the oldest glyph during fast passages. */
+/** What is shown above a key of a real piano when it is played. Each is one model in assets/studio. */
+enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
+  /** A step on the way to an answer: one note of a run, or the first hand of two. */
+  STEP("strike_tick", 400, 4),
+  /** The prompt answered. */
+  RIGHT("strike_ok", 780, 3),
+  WRONG("strike_miss", 640, 2),
+  /** A milestone, shown around the check: a level gained, a personal best, the daily goal. */
+  MILESTONE("strike_star", 1040, 2),
+}
+
+/**
+ * Blooms the effects above the keys. The models carry their own animation, made by
+ * tools/make_strike_effects.py. Where a device will not play it, the whole symbol is moved by hand
+ * instead: it lands, lifts and shrinks away, and a wrong note shakes.
+ */
+@OptIn(ExperimentalGltfAnimationApi::class)
 internal class PianoStrikeEffects(
   private val activity: MainActivity,
   private val session: Session,
-  private val correct: GltfModel?,
-  private val miss: GltfModel?,
+  private val models: Map<Strike, GltfModel>,
+  private val create: (GltfModel) -> GltfModelEntity = { GltfModelEntity.create(session, it) },
 ) {
-  private class Glyph(val entity: GltfModelEntity, val model: GltfModel) {
+  private class Glyph(val entity: GltfModelEntity, val kind: Strike) {
     var midi = -1
-    var animation: Job? = null
+    var showing: Job? = null
   }
-  private val glyphs = mutableListOf<Glyph>()
 
-  fun show(midi: Int, at: Pose, ok: Boolean) {
-    val model = (if (ok) correct else miss) ?: return
+  // Oldest first, so a fast passage takes over the effect that has been up the longest.
+  private val glyphs = mutableListOf<Glyph>()
+  private var noted = false
+
+  fun show(midi: Int, at: Pose, kind: Strike) {
+    val model = models[kind] ?: return
     val scene = session.scene
-    // An older cross and a fresh check on the same key would read as one ambiguous symbol.
-    for (old in glyphs.filter { it.midi == midi && it.animation?.isActive == true }) {
-      old.animation?.cancel()
-      old.entity.setEnabled(false)
+    if (kind != Strike.MILESTONE) {
+      // An older cross and a fresh check on the same key would read as one muddled symbol.
+      for (old in glyphs) if (old.midi == midi && old.kind != Strike.MILESTONE && old.showing?.isActive == true) hide(old)
     }
-    val matches = glyphs.filter { it.model === model }
-    val glyph = matches.firstOrNull { it.animation?.isActive != true } ?: if (matches.size < 2) {
-      Glyph(GltfModelEntity.create(session, model), model)
-    } else matches.first()
+    val same = glyphs.filter { it.kind == kind }
+    val glyph = same.firstOrNull { it.showing?.isActive != true }
+      ?: if (same.size < kind.atOnce) Glyph(create(model), kind) else same.first()
     glyphs.remove(glyph)
     glyphs.add(glyph)
     glyph.midi = midi
-    glyph.animation?.cancel()
-    val base = scene.perceptionSpace.transformPoseTo(at, scene.activitySpace)
-    val end = scene.perceptionSpace.transformPoseTo(at.copy(translation = at.translation + Vector3.Up * .012f), scene.activitySpace)
-    glyph.entity.setPose(base)
-    glyph.entity.setScale(.8f)
-    glyph.entity.parent = scene.activitySpace
-    glyph.entity.setEnabled(true)
-    glyph.animation = activity.lifecycleScope.launch {
+    glyph.showing?.cancel()
+
+    // The effect is laid out in the room, where up is up, then handed to the scene.
+    fun placed(offset: Vector3) = scene.perceptionSpace.transformPoseTo(at.copy(translation = at.translation + offset), scene.activitySpace)
+    val base = placed(Vector3.Zero)
+    val up = placed(Vector3.Up).translation - base.translation
+    val along = placed(at.transformPoint(Vector3.Right) - at.translation).translation - base.translation
+    val entity = glyph.entity
+    entity.setPose(base)
+    entity.setScale(1f)
+    entity.parent = scene.activitySpace
+    val clip = try {
+      entity.getAnimations().firstOrNull()?.also {
+        try { it.stop() } catch (ignored: RuntimeException) { }
+        it.start(GltfAnimationStartOptions(shouldLoop = false))
+      }
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "strike animation would not start: $e")
+      null
+    } catch (e: LinkageError) {
+      // The animation feature is marked experimental. A device without it still gets the effect, moved by hand.
+      DiagLog.log("studio", "strike animation is not offered here: $e")
+      null
+    }
+    if (!noted) {
+      noted = true
+      DiagLog.log("studio", if (clip != null) "strike effects play their own animation, ${clip.duration.toMillis()} ms for ${kind.asset}"
+        else "strike effects are moved by hand, the models offer no animation here")
+    }
+    entity.setEnabled(true)
+    glyph.showing = activity.lifecycleScope.launch {
       try {
-        for (frame in 1..14) {
-          delay(30)
-          val t = frame / 14f
-          glyph.entity.setPose(base.copy(translation = base.translation + (end.translation - base.translation) * t))
-          val scale = when (frame) {
-            in 1..3 -> .8f + frame * .12f
-            in 4..10 -> 1.12f
-            else -> 1.12f - (frame - 10) * .22f
+        if (clip != null) {
+          // Every part has shrunk away by the end; hide it inside that tail, before the device can reset the pose.
+          delay((clip.duration.toMillis().takeIf { it > 0 } ?: kind.millis) - TAIL_MS)
+        } else {
+          val began = SystemClock.uptimeMillis()
+          val length = kind.millis - TAIL_MS
+          while (true) {
+            val ms = SystemClock.uptimeMillis() - began
+            if (ms >= length) break
+            entity.setScale(landing(ms, length))
+            val shake = if (kind == Strike.WRONG) shake(ms) else 0f
+            val lift = if (kind == Strike.WRONG) 0f else LIFT * easeOut(ms / length.toFloat())
+            entity.setPose(base.copy(translation = base.translation + up * lift + along * shake))
+            delay(FRAME_MS)
           }
-          glyph.entity.setScale(scale)
         }
-        glyph.entity.setEnabled(false)
+        entity.setEnabled(false)
       } catch (e: IllegalStateException) {
-        DiagLog.log("studio", "strike animation unavailable: $e")
+        DiagLog.log("studio", "strike effect unavailable: $e")
       }
     }
   }
 
+  private fun hide(glyph: Glyph) {
+    glyph.showing?.cancel()
+    try { glyph.entity.setEnabled(false) } catch (ignored: IllegalStateException) { }
+  }
+
+  /** Puts away whatever is showing, keeping the effects ready for the next note. */
+  fun hideAll() = glyphs.forEach(::hide)
+
   fun clear() {
     for (glyph in glyphs) {
-      glyph.animation?.cancel()
-      try { glyph.entity.parent = null } catch (_: IllegalStateException) { }
+      glyph.showing?.cancel()
+      try { glyph.entity.parent = null } catch (ignored: IllegalStateException) { }
     }
     glyphs.clear()
+  }
+
+  internal companion object {
+    /** How long before its end an effect is put away. The models are empty for this long at least. */
+    const val TAIL_MS = 60L
+    const val FRAME_MS = 16L
+    const val LIFT = .008f
+
+    fun easeOut(x: Float): Float {
+      val left = 1f - x.coerceIn(0f, 1f)
+      return 1f - left * left * left
+    }
+
+    /** Size of a symbol moved by hand: lands a little too big, settles, and shrinks away at the end. */
+    fun landing(ms: Long, length: Long): Float {
+      val leaving = ((ms - (length - 150f)) / 150f).coerceIn(0f, 1f)
+      val arrive = when {
+        ms < 90 -> .55f + .60f * easeOut(ms / 90f)
+        ms < 170 -> 1.15f - .15f * ((ms - 90) / 80f)
+        else -> 1f
+      }
+      return (arrive * (1f - leaving * leaving * leaving)).coerceAtLeast(.01f)
+    }
+
+    /** Metres to one side for a wrong note: a quick shake that dies away. */
+    fun shake(ms: Long): Float {
+      val since = (ms - 50) / 1000f
+      if (since < 0f || since > .36f) return 0f
+      val fade = 1f - since / .36f
+      return .0032f * sin(2f * PI.toFloat() * 13f * since) * fade * fade
+    }
   }
 }

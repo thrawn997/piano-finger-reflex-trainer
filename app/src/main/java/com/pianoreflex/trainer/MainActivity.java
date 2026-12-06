@@ -98,6 +98,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Current round
   private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
+  /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
+  private String[] roundLine;
   private long roundSum = 0L;
   private final int[] roundKeySum = new int[7], roundKeyCount = new int[7], roundKeyMiss = new int[7];
   private final List<String> roundLevelUps = new ArrayList<>();
@@ -320,7 +322,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
               runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger));
         }
         if (name.contains("#")) {
-          if (studio != null && running && !awaiting) studio.showGuideStrike(note, false);
+          if (studio != null && running && !awaiting) {
+            studio.showGuideStrike(note, Strike.WRONG);
+            studio.guideAnswered(false, null, false);
+          }
           tvFeedback.setText(R.string.feedback_black_key);
           return;
         }
@@ -687,11 +692,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** Lights a key on the screen keyboard and, in the studio, on the one in the room. */
-  private void flashKeys(String note, int keyIndex, int keyId, boolean ok) {
+  private void flashKeys(String note, int keyIndex, int keyId, boolean ok) { flashKeys(note, keyIndex, keyId, ok, false); }
+
+  /** @param step a right key that is only part of the answer: a note of a run, or the first hand of two. */
+  private void flashKeys(String note, int keyIndex, int keyId, boolean ok, boolean step) {
     piano.flash(note, keyIndex, ok);
     if (studio == null) return;
     if (running && !awaiting && keyId >= 1000 && !(bothHands && keyId == firstKey)) {
-      studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), ok);
+      studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), !ok ? Strike.WRONG : step ? Strike.STEP : Strike.RIGHT);
     }
     // A real keyboard's keys are numbered from far below the two octaves shown; fold them onto those.
     studio.flash(keyIndex >= 0 ? keyIndex : keyId >= 1000 ? Math.floorMod(keyId - 1035, 14) : idxOf(note), ok);
@@ -719,8 +727,32 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         : runs && runStep == 0 ? (curRight ? R.string.run_right : R.string.run_left)
         : curRight ? R.string.hand_right : R.string.hand_left);
     int finger = runs ? RUN_FINGER[runStep] : curFinger;
-    String detail = lettersOnly ? "" : getString(R.string.guide_finger, finger, getResources().getStringArray(R.array.finger_names)[finger - 1]);
-    return new KeyboardPrompt(note, hand, detail);
+    String fingerName = getResources().getStringArray(R.array.finger_names)[finger - 1];
+    String detail = lettersOnly ? "" : getString(R.string.guide_finger, finger, fingerName);
+    return new KeyboardPrompt(note, hand, detail, bothHands ? KeyboardPrompt.BOTH : curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
+        lettersOnly ? 0 : finger, lettersOnly ? "" : fingerName);
+  }
+
+  int studioRoundDone() { return roundDone; }
+  /** How many prompts make up the round, or 0 for one that runs until stopped. */
+  int studioRoundLength() { return roundLength; }
+  /** The last finished round as a headline and a line beneath, or null when no round has finished since the last began. */
+  String[] studioRoundSummary() { return roundLine; }
+  void studioStartRound() { if (!running) btnStart.performClick(); }
+
+  /** Says a step of lining up the guide aloud, for players who have spoken prompts switched on. */
+  void studioSpeak(String text) {
+    if (voiceOn && ttsOk && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
+  }
+
+  /** A short rising chime: one note when the first key is caught, more when the guide is lined up. */
+  void studioChime(int notes) {
+    if (!soundOn) return;
+    int[] rising = {84, 88, 91};
+    for (int i = 0; i <= notes && i < rising.length; i++) {
+      final int pitch = rising[i];
+      ui.postDelayed(() -> { if (soundOn) audio.note(pitch); }, i * 90L);
+    }
   }
 
   boolean handsRunning() { return hands.getRunning(); }
@@ -816,6 +848,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void start() {
     running = true;
+    roundLine = null;
     if (studio != null) studio.roundStarted();
     log("round started, " + StatsStore.modeWord(mode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
         + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
@@ -845,6 +878,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ui.removeCallbacks(tick);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (roundDone >= Progress.MIN_SAMPLES) {
+      roundLine = new String[]{getString(R.string.guide_card_summary, Ui.seconds((int) (roundSum / roundDone))),
+          getResources().getQuantityString(runs ? R.plurals.guide_card_again_runs : R.plurals.guide_card_again, roundDone, roundDone)};
       showSummary();
     } else {
       showIdleTimer();
@@ -1066,7 +1101,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (firstKey == NO_KEY || keyId == firstKey) {
         // One hand is down. The prompt is answered when the other hand plays the same letter on another key.
         if (synth && soundOn) audio.note(pitch);
-        flashKeys(note, keyIndex, keyId, true);
+        flashKeys(note, keyIndex, keyId, true, true);
         if (firstKey == NO_KEY) {
           firstKey = keyId; firstAt = pressedAt;
           ui.postDelayed(otherHandHint, 900L);
@@ -1101,7 +1136,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         runTimes[runStep++] = pressedAt;
         if (runStep < RUN_OFFSET.length) {
           if (synth && soundOn) audio.note(pitch);
-          flashKeys(note, keyIndex, keyId, true);
+          flashKeys(note, keyIndex, keyId, true, true);
           showRunProgress();
           return;
         }
@@ -1146,6 +1181,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger), false);
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
       updateRoundHeader();
+      if (studio != null) studio.guideAnswered(false, null, false);
       return;
     }
 
@@ -1198,6 +1234,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     pop(celebrate ? 1.3f : 1.14f);
     if (celebrate) celebrate();
     updateRoundHeader();
+    if (studio != null) {
+      studio.guideAnswered(true, Ui.seconds(runMs >= 0 ? runMs : el), runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
+      if (celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
+    }
 
     final boolean roundOver = roundLength > 0 && roundDone >= roundLength;
     ui.postDelayed(() -> {

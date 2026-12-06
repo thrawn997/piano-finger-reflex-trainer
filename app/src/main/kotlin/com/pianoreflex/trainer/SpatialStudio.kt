@@ -372,8 +372,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val ebony = load("ebony$suffix")
         val lettering = extra("letters")
         val marker = extra("guide")
-        val correctStrike = extra("strike_ok")
-        val wrongStrike = extra("strike_miss")
+        val strikes = Strike.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
         flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
@@ -420,7 +419,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
-        if (marker != null) guide = RealPianoGuide(activity, current, marker, correctStrike, wrongStrike) { say(it) }
+        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes) { say(it) }
         step = "showing the keyboard"
         board.parent = stand
         placed = false
@@ -544,7 +543,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
 
-  fun showGuideStrike(midi: Int, correct: Boolean) { guide?.strike(midi, correct) }
+  fun showGuideStrike(midi: Int, kind: Strike) { guide?.strike(midi, kind) }
+
+  /** A scored press on a real piano, for the card above its keys. */
+  fun guideAnswered(right: Boolean, time: String?, quick: Boolean) { guide?.answered(right, time, quick) }
 
   fun guideRunNeedsRoom(white: Int, direction: Int) = guide?.runNeedsRoom(white, direction) == true
 
@@ -781,6 +783,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     } catch (t: Throwable) {
       log("could not detach the studio: $t")
     }
+    guide?.clear()
     guide?.show(false)
     guide = null
     statsPanel = null

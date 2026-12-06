@@ -1,75 +1,440 @@
 package com.pianoreflex.trainer
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withSave
 import androidx.core.graphics.withScale
-import kotlin.math.min
+import kotlin.math.PI
+import kotlin.math.sin
 
-internal data class KeyboardPrompt(val note: String, val hand: String, val detail: String)
+/**
+ * What to play, as shown above the keys of a real piano.
+ *
+ * @param hand the hand in words, and [side] the same for drawing: [LEFT], [RIGHT] or [BOTH].
+ * @param detail the finger in words, or other advice for this prompt; empty when there is none.
+ * @param finger 1 for the thumb to 5 for the little finger, or 0 when [detail] is not a finger.
+ */
+internal data class KeyboardPrompt(
+  val note: String,
+  val hand: String,
+  val detail: String,
+  val side: Int = RIGHT,
+  val finger: Int = 0,
+  val fingerName: String = "",
+) {
+  companion object {
+    const val LEFT = 0
+    const val RIGHT = 1
+    const val BOTH = 2
+  }
+}
 
-/** A compact music-stand label. Size all lettering relative to the physical panel on the piano. */
+/** A short instruction shown in place of a prompt: a step of lining the guide up, or the wait between rounds. */
+internal data class KeyboardNotice(val badge: Badge, val title: String, val detail: String, val tone: Tone = Tone.CALM) {
+  enum class Badge { ONE, TWO, PLAY, DONE, RETRY }
+  enum class Tone { CALM, GOOD, WARN }
+}
+
+/**
+ * The card above the keys. It is drawn for lenses the room shows through, where black is clear
+ * glass and only light can be added: a dark card, luminous outlines, white lettering. Everything is
+ * laid out on a 300 by 108 grid and scaled to the panel, so sizes here are fractions of the card.
+ *
+ * The right hand is always sky blue and the left rose, as on the phone, so the hand can be read
+ * from the colour alone before any word.
+ */
 internal class KeyboardPromptView(context: Context) : View(context) {
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val box = RectF()
+  private val shape = Path()
+  private val bold = Typeface.DEFAULT_BOLD
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
   private var prompt: KeyboardPrompt? = null
+  private var notice: KeyboardNotice? = null
+  private var hintOffered = false
+  private var startOffered = false
+  private var done = 0
+  private var of = 0
+  private var last: String? = null
+  private var lastColor = TEXT
+
+  // Movement: the badge lands when the prompt changes, the border flashes with a result, a miss shakes.
+  private var landed = 1f
+  private var flash = 0f
+  private var flashColor = MINT
+  private var shaken = 0f
+  private var held = 0f
+  private var lander: ValueAnimator? = null
+  private var flasher: ValueAnimator? = null
+  private var shaker: ValueAnimator? = null
+  private var holder: ValueAnimator? = null
 
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
-    if (isClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction(
-      AccessibilityNodeInfo.ACTION_CLICK, context.getString(R.string.guide_show_hint)))
+    if (isClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,
+      context.getString(if (startOffered) R.string.guide_start_round else R.string.guide_show_hint)))
   }
 
+  /** Whether a tap would reveal where the note is. */
   fun offerHint(available: Boolean) {
-    if (isClickable == available) return
-    isClickable = available
-    isFocusable = available
+    if (hintOffered == available) return
+    hintOffered = available
+    touchable()
+  }
+
+  /** Whether a tap would start a round. */
+  fun offerStart(available: Boolean) {
+    if (startOffered == available) return
+    startOffered = available
+    touchable()
+  }
+
+  val offersStart get() = startOffered
+
+  private fun touchable() {
+    val on = hintOffered || startOffered
+    isClickable = on
+    isFocusable = on
     invalidate()
   }
 
   fun display(value: KeyboardPrompt) {
-    if (prompt == value) return
+    val fresh = prompt != value || notice != null
+    val moved = prompt?.let { it.note != value.note || it.side != value.side || it.finger != value.finger } ?: true
+    notice = null
+    hold(0)
+    if (!fresh) return
     prompt = value
     contentDescription = listOf(value.hand, value.note, value.detail).filter { it.isNotEmpty() }.joinToString(", ")
+    if (moved) lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
     invalidate()
+  }
+
+  fun display(value: KeyboardNotice) {
+    if (notice == value) return
+    val retried = value.tone == KeyboardNotice.Tone.WARN
+    notice = value
+    prompt = null
+    contentDescription = listOf(value.title, value.detail.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString(". ")
+    lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
+    if (retried) shake()
+    invalidate()
+  }
+
+  /** How far through the round the player is; [of] 0 hides the bar. */
+  fun progress(done: Int, of: Int) {
+    if (this.done == done && this.of == of) return
+    this.done = done
+    this.of = of
+    invalidate()
+  }
+
+  /** The time of the last right answer, kept in the corner until the next one. */
+  fun result(text: String?, quick: Boolean) {
+    last = text
+    lastColor = if (quick) MINT else TEXT
+    invalidate()
+  }
+
+  /** A right answer: the border answers in mint. */
+  fun right() = flash(MINT)
+
+  /** A wrong note: the border answers in coral and the card shakes its head. */
+  fun wrong() {
+    flash(CORAL)
+    shake()
+  }
+
+  /** Fills a ring around the badge over [millis] while a key is being held; 0 clears it. */
+  fun hold(millis: Long) {
+    holder?.cancel()
+    held = 0f
+    // A ring that cannot fill would only sit there full, so with system animations off there is none.
+    if (millis > 0 && ValueAnimator.areAnimatorsEnabled()) holder = run(null, millis, null) { held = it }
+    invalidate()
+  }
+
+  private fun flash(color: Int) {
+    flashColor = color
+    flasher = run(flasher, 460, DecelerateInterpolator(1.5f)) { flash = 1f - it }
+  }
+
+  private fun shake() {
+    shaker = run(shaker, 340, null) { shaken = 5f * sin(2f * PI.toFloat() * 3.5f * it) * (1f - it) * (1f - it) }
+  }
+
+  private fun run(old: ValueAnimator?, millis: Long, curve: android.animation.TimeInterpolator?, step: (Float) -> Unit): ValueAnimator? {
+    old?.cancel()
+    // With system animations off the card simply shows its settled state.
+    if (!ValueAnimator.areAnimatorsEnabled()) {
+      step(1f)
+      invalidate()
+      return null
+    }
+    return ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = millis
+      interpolator = curve ?: android.view.animation.LinearInterpolator()
+      addUpdateListener { step(it.animatedValue as Float); invalidate() }
+      start()
+    }
+  }
+
+  override fun onDetachedFromWindow() {
+    for (a in listOf(lander, flasher, shaker, holder)) a?.cancel()
+    super.onDetachedFromWindow()
   }
 
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
-    val cue = prompt ?: return
-    canvas.withScale(width / 300f, height / 96f) {
-      ink.color = Color.rgb(17, 29, 39)
-      drawRoundRect(1f, 1f, 299f, 95f, 18f, 18f, ink)
-      ink.color = Color.rgb(163, 224, 245)
-      ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 2f
-      drawRoundRect(2f, 2f, 298f, 94f, 17f, 17f, ink)
-      ink.style = Paint.Style.FILL
-      ink.textAlign = Paint.Align.CENTER
-      ink.textSize = 72f
-      ink.color = Color.WHITE
-      drawText(cue.note, 48f, 48f - (ink.ascent() + ink.descent()) / 2f, ink)
-      ink.textAlign = Paint.Align.LEFT
-      fun line(text: String, baseline: Float, size: Float, color: Int) {
-        ink.textSize = size
-        ink.textSize *= min(1f, 158f / ink.measureText(text))
-        ink.color = color
-        drawText(text, 94f, baseline, ink)
+    val cue = prompt
+    val note = notice
+    if (cue == null && note == null) return
+    canvas.withScale(width / W, height / H) {
+      val accent = when {
+        note != null -> when (note.tone) {
+          KeyboardNotice.Tone.GOOD -> MINT
+          KeyboardNotice.Tone.WARN -> AMBER
+          KeyboardNotice.Tone.CALM -> IVORY
+        }
+        cue!!.side == KeyboardPrompt.LEFT -> ROSE
+        cue.side == KeyboardPrompt.RIGHT -> SKY
+        else -> IVORY
       }
-      line(cue.hand, if (cue.detail.isEmpty()) 60f else 45f, 32f, Color.WHITE)
-      if (cue.detail.isNotEmpty()) line(cue.detail, 75f, 24f, Color.rgb(181, 235, 255))
-      if (isClickable) {
-        ink.color = Color.rgb(163, 224, 245)
-        ink.style = Paint.Style.STROKE
-        drawCircle(274f, 48f, 14f, ink)
-        ink.style = Paint.Style.FILL
-        ink.textAlign = Paint.Align.CENTER
-        ink.textSize = 21f
-        drawText("?", 274f, 48f - (ink.ascent() + ink.descent()) / 2f, ink)
+      frame(this, ColorUtils.blendARGB(accent, flashColor, flash))
+      withSave {
+        translate(shaken, 0f)
+        if (cue != null) prompt(this, cue, accent) else notice(this, note!!, accent)
+      }
+      if (hintOffered) corner(this, accent)
+      if (cue != null) footer(this)
+    }
+  }
+
+  private fun frame(c: Canvas, edge: Int) {
+    ink.style = Paint.Style.FILL
+    // A result washes the whole card in its colour for a moment, then drains away.
+    ink.color = ColorUtils.blendARGB(CARD, flashColor, .22f * flash)
+    c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, 20f, 20f, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 3.2f + 2.6f * flash
+    ink.color = edge
+    c.drawRoundRect(3f, 3f, W - 3f, H - 3f, 18.5f, 18.5f, ink)
+    ink.style = Paint.Style.FILL
+  }
+
+  /** The round badge on the left, with a tinted middle and a bright rim. */
+  private fun badge(c: Canvas, accent: Int, inside: Canvas.() -> Unit) {
+    c.withScale(landed, landed, BADGE_X, BADGE_Y) {
+      ink.style = Paint.Style.FILL
+      ink.color = ColorUtils.blendARGB(CARD, accent, .36f)
+      drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 3.8f
+      ink.color = accent
+      drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
+      if (held > 0f) {
+        ink.strokeWidth = 4.4f
+        ink.color = MINT
+        ink.strokeCap = Paint.Cap.ROUND
+        box.set(BADGE_X - BADGE_R, BADGE_Y - BADGE_R, BADGE_X + BADGE_R, BADGE_Y + BADGE_R)
+        drawArc(box, -90f, 360f * held, false, ink)
+        ink.strokeCap = Paint.Cap.BUTT
+      }
+      ink.style = Paint.Style.FILL
+      inside()
+    }
+  }
+
+  private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
+    badge(c, accent) {
+      text(this, cue.note, BADGE_X, BADGE_Y, 60f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+    }
+    val hands = if (cue.side == KeyboardPrompt.BOTH && cue.finger > 0) 2 else if (cue.finger > 0) 1 else 0
+    val room = if (hands == 0) 176f else if (hands == 1) 94f else 84f
+    ink.letterSpacing = .06f
+    fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, room)
+    ink.letterSpacing = 0f
+    if (cue.finger > 0) {
+      val number = cue.finger.toString()
+      text(c, number, TEXT_X, 78f, 46f, Color.WHITE, bold, Paint.Align.LEFT)
+      ink.textSize = 46f
+      ink.typeface = bold
+      val after = TEXT_X + ink.measureText(number) + 9f
+      fitted(c, cue.fingerName, after, 76f, 22f, TEXT, medium, room - (after - TEXT_X))
+      if (hands == 1) {
+        hand(c, 236f, 76f, .50f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent)
+      } else {
+        hand(c, 213f, 76f, .30f, false, cue.finger, ROSE)
+        hand(c, 255f, 76f, .30f, true, cue.finger, SKY)
+      }
+    } else if (cue.detail.isNotEmpty()) {
+      fitted(c, cue.detail, TEXT_X, 70f, 24f, AMBER, bold, room)
+    }
+  }
+
+  private fun notice(c: Canvas, note: KeyboardNotice, accent: Int) {
+    badge(c, accent) {
+      when (note.badge) {
+        KeyboardNotice.Badge.ONE -> text(this, "1", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        KeyboardNotice.Badge.TWO -> text(this, "2", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        KeyboardNotice.Badge.RETRY -> text(this, "!", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        KeyboardNotice.Badge.PLAY -> {
+          shape.rewind()
+          shape.moveTo(BADGE_X - 10f, BADGE_Y - 16f)
+          shape.lineTo(BADGE_X + 17f, BADGE_Y)
+          shape.lineTo(BADGE_X - 10f, BADGE_Y + 16f)
+          shape.close()
+          ink.color = Color.WHITE
+          drawPath(shape, ink)
+        }
+        KeyboardNotice.Badge.DONE -> {
+          ink.style = Paint.Style.STROKE
+          ink.strokeWidth = 6.5f
+          ink.strokeCap = Paint.Cap.ROUND
+          ink.strokeJoin = Paint.Join.ROUND
+          ink.color = Color.WHITE
+          shape.rewind()
+          shape.moveTo(BADGE_X - 15f, BADGE_Y + 1f)
+          shape.lineTo(BADGE_X - 5f, BADGE_Y + 12f)
+          shape.lineTo(BADGE_X + 16f, BADGE_Y - 12f)
+          drawPath(shape, ink)
+          ink.style = Paint.Style.FILL
+          ink.strokeCap = Paint.Cap.BUTT
+        }
       }
     }
+    val room = W - TEXT_X - 16f
+    if (note.detail.isEmpty()) {
+      fitted(c, note.title, TEXT_X, 62f, 25f, Color.WHITE, bold, room)
+      return
+    }
+    val lines = wrapped(note.detail, 16.5f, medium, room)
+    fitted(c, note.title, TEXT_X, if (lines.size > 1) 38f else 46f, 24f, Color.WHITE, bold, room)
+    lines.forEachIndexed { i, line ->
+      fitted(c, line, TEXT_X, (if (lines.size > 1) 61f else 72f) + i * 20f, 16.5f, if (note.tone == KeyboardNotice.Tone.CALM) TEXT else accent, medium, room)
+    }
+  }
+
+  /** A hint is there for the asking, top right: a small ring with a question mark. */
+  private fun corner(c: Canvas, accent: Int) {
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 1.8f
+    ink.color = accent
+    c.drawCircle(W - 21f, 21f, 10.5f, ink)
+    ink.style = Paint.Style.FILL
+    text(c, "?", W - 21f, 21f, 15f, accent, bold, Paint.Align.CENTER, middle = true)
+  }
+
+  /** Along the bottom: how far through the round, and the last time. */
+  private fun footer(c: Canvas) {
+    val time = last
+    var right = W - 16f
+    if (time != null) {
+      text(c, time, right, 99.5f, 13.5f, lastColor, bold, Paint.Align.RIGHT)
+      ink.textSize = 13.5f
+      right -= ink.measureText(time) + 9f
+    }
+    if (of <= 0) return
+    ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 40)
+    c.drawRoundRect(16f, 93f, right, 97f, 2f, 2f, ink)
+    val reached = 16f + (right - 16f) * (done.coerceIn(0, of) / of.toFloat())
+    if (reached > 18f) {
+      ink.color = MINT
+      c.drawRoundRect(16f, 93f, reached, 97f, 2f, 2f, ink)
+    }
+  }
+
+  /** A small hand seen from above, fingers up, with the finger to use lit. Stands on [base]. */
+  private fun hand(c: Canvas, cx: Float, base: Float, s: Float, right: Boolean, finger: Int, accent: Int) {
+    val palmTop = base - 30f * s
+    // One flat tone for the whole hand, so palm and fingers read as a single shape with one finger alight.
+    val dim = ColorUtils.blendARGB(CARD, Color.WHITE, .30f)
+    ink.style = Paint.Style.FILL
+    ink.color = dim
+    box.set(cx - 62f * s, palmTop, cx + 62f * s, base)
+    c.drawRoundRect(box, 11f * s, 11f * s, ink)
+    for (pass in 0..1) {
+      // The lit finger last, over its neighbours.
+      for (f in 1..5) {
+        val active = f == finger
+        if (active != (pass == 1)) continue
+        val x = cx + (if (right) FINGER_DX[f - 1] else -FINGER_DX[f - 1]) * s
+        box.set(x - 10.5f * s, palmTop - FINGER_UP[f - 1] * s, x + 10.5f * s, palmTop + (if (active) 7f else 10f) * s)
+        ink.color = if (active) accent else dim
+        c.drawRoundRect(box, 10.5f * s, 10.5f * s, ink)
+      }
+    }
+  }
+
+  private fun text(c: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, face: Typeface, align: Paint.Align, middle: Boolean = false) {
+    ink.style = Paint.Style.FILL
+    ink.typeface = face
+    ink.textSize = size
+    ink.textAlign = align
+    ink.color = color
+    c.drawText(value, x, if (middle) y - (ink.ascent() + ink.descent()) / 2f else y, ink)
+    ink.textAlign = Paint.Align.LEFT
+  }
+
+  /** One line, made smaller if it would run past [room]. */
+  private fun fitted(c: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int, face: Typeface, room: Float) {
+    ink.typeface = face
+    ink.textSize = size
+    val wide = ink.measureText(value)
+    text(c, value, x, baseline, if (wide > room && wide > 0f) size * room / wide else size, color, face, Paint.Align.LEFT)
+  }
+
+  /** Up to two lines: as written where the text has a line break, else broken at the space that leaves them most even. */
+  private fun wrapped(value: String, size: Float, face: Typeface, room: Float): List<String> {
+    if ('\n' in value) return value.split('\n').take(2)
+    ink.typeface = face
+    ink.textSize = size
+    if (ink.measureText(value) <= room) return listOf(value)
+    var best: List<String>? = null
+    var bestWidth = Float.MAX_VALUE
+    var at = value.indexOf(' ')
+    while (at > 0) {
+      val first = value.substring(0, at)
+      val second = value.substring(at + 1)
+      val widest = maxOf(ink.measureText(first), ink.measureText(second))
+      if (widest < bestWidth) {
+        bestWidth = widest
+        best = listOf(first, second)
+      }
+      at = value.indexOf(' ', at + 1)
+    }
+    return best ?: listOf(value)
+  }
+
+  internal companion object {
+    const val W = 300f
+    const val H = 108f
+    private const val BADGE_X = 52f
+    private const val BADGE_Y = 47f
+    private const val BADGE_R = 35f
+    private const val TEXT_X = 101f
+    private val FINGER_UP = floatArrayOf(34f, 52f, 60f, 52f, 40f)
+    private val FINGER_DX = floatArrayOf(-52f, -25f, 0f, 25f, 50f)
+
+    val CARD = Color.rgb(9, 15, 21)
+    val TEXT = Color.rgb(205, 218, 228)
+    val SKY = Color.rgb(120, 200, 255)
+    val ROSE = Color.rgb(255, 150, 200)
+    val IVORY = Color.rgb(240, 236, 220)
+    val MINT = Color.rgb(77, 255, 153)
+    val CORAL = Color.rgb(255, 92, 72)
+    val AMBER = Color.rgb(255, 176, 48)
   }
 }

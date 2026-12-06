@@ -340,7 +340,7 @@
   <string name="guide_hide">Remove note guide</string>
   <string name="guide_connect">Connect a MIDI keyboard in Settings, then choose Align note guide.</string>
   <string name="guide_between_rounds">Stop the round to align the guide with your piano.</string>
-  <string name="guide_first">Look at the keys you want to practise on. Hold the leftmost C of that area near its front centre with your right index finger.</string>
+  <string name="guide_first">Look down at the keys you want to practise on and hold the lowest C of that area with your right index finger, near the front of the key. The steps follow your finger on a card.</string>
   <string name="guide_second">Count your first C as one. Hold the third C for two octaves, or the second C for one. Use the same finger and depth.</string>
   <string name="guide_too_wide">That C is beyond two octaves. Keep your first C and hold the second or third C counting from it.</string>
   <string name="guide_show_hint">Show key hint</string>
@@ -352,9 +352,34 @@
   <string name="guide_retry_first">Keep your right index finger in view. Play the lower C again and hold it still.</string>
   <string name="guide_retry_second">Keep your right index finger in view. Play the higher C again and hold it still.</string>
   <string name="guide_spacing">The key spacing looks off. Play the higher C again at the same depth, or cancel to measure both Cs again.</string>
-  <string name="guide_ready">Check the two amber tips above your Cs. Start a round and look between them for the hand and note.</string>
-  <string name="guide_active">Read the hand and note above your piano. Tap that prompt for a hint on this note.</string>
+  <string name="guide_ready">Check the two amber tips above your Cs. Start a round here or by tapping the card between them.</string>
+  <string name="guide_active">The hand, finger and note are on the card above your keys. Tap the card for a hint on this note.</string>
   <string name="guide_tracking_unavailable">The guide needs right-hand tracking. Check the hand-tracking permission in Settings, then try again.</string>
   <string name="guide_timeout">Alignment timed out. Check the MIDI connection and hand tracking, then try again.</string>
+  <string name="guide_start_round">Start round</string>
+  <string name="guide_card_first">Hold the lowest C</string>
+  <string name="guide_card_first_detail">Right index finger,\nat the front of the key</string>
+  <string name="guide_card_second">Now a higher C</string>
+  <string name="guide_card_second_detail">Two octaves up, or one.\nSame finger, same depth</string>
+  <string name="guide_card_hold">Keep holding…</string>
+  <string name="guide_card_not_c">That wasn’t a C</string>
+  <string name="guide_card_not_higher">Hold a higher C</string>
+  <string name="guide_card_too_wide">Too far apart</string>
+  <string name="guide_card_too_wide_detail">Hold the second or third C,\ncounting your first as one</string>
+  <string name="guide_card_retry">Didn’t catch that</string>
+  <string name="guide_card_retry_detail">Hold the key still,\nwith the finger in view</string>
+  <string name="guide_card_spacing">Spacing looks off</string>
+  <string name="guide_card_spacing_detail">Hold the higher C again,\nat the same depth</string>
+  <string name="guide_card_ready">Lined up</string>
+  <string name="guide_card_ready_detail">Check the amber tips.\nTap here to start a round</string>
+  <string name="guide_card_summary">%1$s average</string>
+  <plurals name="guide_card_again">
+    <item quantity="one">%1$d note.\nTap here to go again</item>
+    <item quantity="other">%1$d notes.\nTap here to go again</item>
+  </plurals>
+  <plurals name="guide_card_again_runs">
+    <item quantity="one">%1$d run.\nTap here to go again</item>
+    <item quantity="other">%1$d runs.\nTap here to go again</item>
+  </plurals>
   <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
 </resources>

@@ -19,16 +19,16 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   private val width = hypot(across.x, across.z)
   // Away from the seated pianist, perpendicular to the line between the two Cs.
   private val back = Vector3(across.z / width, 0f, -across.x / width)
-  private val tilt = Quaternion.fromEulerAngles(-38f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+  private val tilt = facing(across)
 
   private fun keyAt(white: Float) = low.tip + across * ((white - first) / (last - first))
 
   fun markerAt(white: Int): Vector3 {
     require(white in first..last)
-    return keyAt(white.toFloat()) + Vector3.Up * .018f
+    return markerAbove(keyAt(white.toFloat()))
   }
 
-  val promptPose = Pose(keyAt((first + last) / 2f) + back * .095f + Vector3.Up * .070f, tilt)
+  val promptPose = Pose(keyAt((first + last) / 2f) + back * .095f + Vector3.Up * .074f, tilt)
 
   fun strikePose(midi: Int): Pose? {
     if (midi !in low.midi..high.midi) return null
@@ -45,6 +45,31 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   }
 
   companion object {
+    /** Leant back to face a seated player looking down, for something that runs left to right along [across]. */
+    fun facing(across: Vector3): Quaternion =
+      Quaternion.fromEulerAngles(-38f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+
+    /** Where one white key's marker goes before the keyboard has been measured. */
+    fun markerAbove(tip: Vector3): Vector3 = tip + Vector3.Up * MARKER_UP
+
+    /**
+     * Where to float a card for a finger resting on a key, before the keyboard has been measured:
+     * past the fingertip and above it, facing back along the finger.
+     */
+    fun cardFor(tip: Vector3, wrist: Vector3?): Pose {
+      var x = 0f
+      var z = -1f
+      if (wrist != null && wrist.x.isFinite() && wrist.z.isFinite()) {
+        val dx = tip.x - wrist.x
+        val dz = tip.z - wrist.z
+        val length = hypot(dx, dz)
+        if (length > .03f) { x = dx / length; z = dz / length }
+      }
+      return Pose(tip + Vector3(x, 0f, z) * .075f + Vector3.Up * .085f, facing(Vector3(-z, 0f, x)))
+    }
+
+    private const val MARKER_UP = .018f
+
     fun measure(low: GuidePoint, high: GuidePoint): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||
           low.midi % 12 != 0 || high.midi % 12 != 0) return null

@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.xr.arcore.HandJointType
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.SessionCreateSuccess
+import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
@@ -61,18 +62,34 @@ class RealPianoGuideTest {
     midi.onDevicesChanged(listOf("Test piano"))
     click(R.id.studioGuide)
     expect(R.string.guide_first)
-    hold(48, 0f)
-    expect(R.string.guide_second)
-    hold(84, .4935f)
-    expect(R.string.guide_too_wide)
-    hold(72, .329f)
-    expect(R.string.guide_ready)
-
     val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
     val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+    // The steps are on a card too, which waits out of sight until there is a finger to put it beside.
+    val label = getField<KeyboardPromptView>(guide, "cardView")
+    val panel = getField<PanelEntity>(guide, "card")
+    fun says(id: Int) = assertTrue(label.contentDescription.toString(), label.contentDescription.toString().contains(activity.getString(id)))
+    says(R.string.guide_card_first)
+    assertFalse(panel.isEnabled())
+    hold(50, 0f)
+    says(R.string.guide_card_not_c)
+    hold(48, 0f)
+    expect(R.string.guide_second)
+    says(R.string.guide_card_second)
+    // The first C is marked at once, and the card has joined the finger past the key.
+    val firstMarker = getField<List<GltfModelEntity>>(guide, "markers").single()
+    assertTrue(firstMarker.isEnabled())
+    assertEquals(Vector3(0f, .818f, -.5f), firstMarker.getPose().translation)
+    assertTrue(panel.isEnabled())
+    assertEquals(-.575f, panel.getPose().translation.z, .0001f)
+    hold(84, .4935f)
+    expect(R.string.guide_too_wide)
+    says(R.string.guide_card_too_wide)
+    hold(72, .329f)
+    expect(R.string.guide_ready)
+    says(R.string.guide_card_ready)
+
     val markers = getField<List<GltfModelEntity>>(guide, "markers").toList()
-    val label = getField<KeyboardPromptView>(guide, "promptView")
-    val panel = getField<PanelEntity>(guide, "promptPanel")
+    assertSame(firstMarker, markers[0])
     val labelPose = panel.getPose()
     fun visibleMarkers() = markers.count { it.isEnabled() }
     fun strikes() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>()
@@ -87,7 +104,9 @@ class RealPianoGuideTest {
       assertTrue(panel.isEnabled())
       assertEquals(labelPose, panel.getPose())
     }
-    assertFalse(panel.isEnabled())
+    // Between rounds the card is the way in: it stays up and a tap on it starts a round.
+    assertTrue(panel.isEnabled())
+    assertTrue(label.offersStart)
     assertEquals(.329f / 2, labelPose.translation.x, .0001f)
     assertEquals(2, visibleMarkers())
     press(60)
@@ -95,7 +114,23 @@ class RealPianoGuideTest {
     clock.idleFor(Duration.ofMillis(700))
     assertEquals(2, visibleMarkers())
 
-    click(R.id.btnStart)
+    // The alignment outlives a visit to the virtual piano, with everything out of sight meanwhile.
+    click(R.id.studioInstrument)
+    assertFalse(panel.isEnabled())
+    assertEquals(0, visibleMarkers())
+    press(60)
+    assertEquals(0, visibleMarkers())
+    click(R.id.studioInstrument)
+    expect(R.string.guide_ready)
+    assertTrue(panel.isEnabled())
+    assertEquals(labelPose, panel.getPose())
+    assertEquals(2, visibleMarkers())
+    assertEquals(activity.getString(R.string.guide_hide), activity.findViewById<Button>(R.id.studioGuide).text.toString())
+
+    label.performClick()
+    clock.idle()
+    assertTrue(activity.studioRoundRunning())
+    assertFalse(label.offersStart)
     val target = activity.studioGuideCue() as GuideCue.Note
     val letters = "CDEFGAB"
     checkPrompt(letters[target.degree].toString())
@@ -107,8 +142,9 @@ class RealPianoGuideTest {
     val miss = strikes().single()
     assertEquals(.0235f * 7.5f, miss.getPose().translation.x, .0001f)
     assertTrue(miss.getPose().translation.z < -.5f)
-    clock.idleFor(Duration.ofMillis(450))
+    clock.idleFor(Duration.ofMillis(600))
     assertTrue(strikes().isEmpty())
+    assertNull(getField<String?>(label, "last"))
     press(60 + StudioKeys.semitoneOfWhite((target.degree + 1) % 7))
     assertEquals(miss, strikes().single())
     assertEquals(target, activity.studioGuideCue())
@@ -122,11 +158,17 @@ class RealPianoGuideTest {
     assertEquals(0, visibleMarkers())
     assertEquals(2, strikes().size) // A different glyph from the miss, at the accepted physical pitch.
     assertEquals((7 + target.degree) * .0235f, strikes().single { it !== miss }.getPose().translation.x, .0001f)
-    clock.idleFor(Duration.ofMillis(500))
+    // The card keeps the time of the right answer in its corner, and counts it towards the round.
+    assertTrue(getField<String?>(label, "last")!!.endsWith(" s"))
+    assertEquals(1, getField<Int>(label, "done"))
+    assertEquals(activity.studioRoundLength(), getField<Int>(label, "of"))
+    clock.idleFor(Duration.ofMillis(750))
     assertEquals(0, visibleMarkers())
     assertTrue(strikes().isEmpty())
     click(R.id.btnStart)
     expect(R.string.guide_ready)
+    assertTrue(label.offersStart)
+    says(R.string.guide_card_ready)
 
     click(R.id.modeBoth)
     click(R.id.btnStart)
