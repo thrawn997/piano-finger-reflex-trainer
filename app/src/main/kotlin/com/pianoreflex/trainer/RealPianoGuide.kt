@@ -409,11 +409,12 @@ internal class RealPianoGuide(
     }
   }
 
-  fun strike(midi: Int, kind: Strike) {
-    if (!visible) return
-    val pose = span?.strikePose(midi) ?: return
-    try { effects.show(midi, pose, kind) } catch (e: RuntimeException) {
+  fun strike(midi: Int, kind: Strike): Long? {
+    if (!visible) return null
+    val pose = span?.strikePose(midi) ?: return null
+    return try { effects.show(midi, pose, kind) } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not show played key: $e")
+      null
     }
   }
 

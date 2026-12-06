@@ -3,11 +3,11 @@
 name: Build studio preview
 on:
   push:
-    tags: ["studio-preview-6"]
+    tags: ["studio-preview-7"]
 permissions:
   contents: write
 env:
-  PREVIEW: "6"
+  PREVIEW: "7"
 jobs:
   build-preview:
     runs-on: ubuntu-latest
@@ -36,20 +36,24 @@ jobs:
         run: |
           gradle -PstudioPreview="$PREVIEW" :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "PianoStudioPreview-$PREVIEW.apk"
-      - name: Check the APK carries the persistent signature
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.6.1.apk
+      - name: Verify both APK signatures
         run: |
           want=$(keytool -list -v -keystore "$TRAINER_KEYSTORE" -storepass android 2>/dev/null | grep "SHA256:" | head -1 | sed 's/.*SHA256: //' | tr -d ':' | tr 'A-F' 'a-f')
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-          got=$("$apksigner" verify --print-certs "PianoStudioPreview-$PREVIEW.apk" | grep "certificate SHA-256 digest" | head -1 | awk '{print $NF}')
-          echo "key file $want"
-          echo "APK      $got"
-          if [ -z "$want" ] || [ "$want" != "$got" ]; then echo "The APK is not signed with the persistent key, so a later preview would not install over it."; exit 1; fi
+          for apk in "PianoStudioPreview-$PREVIEW.apk" PianoFingerReflexTrainer-v2.6.1.apk; do
+            got=$("$apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest/ {print $NF}')
+            test -n "$want" && test "$want" = "$got" || { echo "Unexpected signature for $apk"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: PianoStudioPreview-${{ env.PREVIEW }}
-          path: PianoStudioPreview-${{ env.PREVIEW }}.apk
+          path: |
+            PianoStudioPreview-${{ env.PREVIEW }}.apk
+            PianoFingerReflexTrainer-v2.6.1.apk
       - name: Publish as a prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "PianoStudioPreview-$PREVIEW.apk" --verify-tag --prerelease --latest=false --title "Piano Studio preview $PREVIEW (recordings in the diagnostic log)" --notes-file studio-preview-notes.md
+          gh release create "$GITHUB_REF_NAME" "PianoStudioPreview-$PREVIEW.apk" PianoFingerReflexTrainer-v2.6.1.apk --verify-tag --prerelease --latest=false --title "Piano Studio preview $PREVIEW (instant strike feedback)" --notes-file studio-preview-notes.md

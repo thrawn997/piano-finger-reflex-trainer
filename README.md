@@ -74,7 +74,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   your choosing after each round, when you switch to your own piano, and when you leave the app. The file picker lists Google Drive
   when its provider is available. Settings shows the last successful write or a failure. Virtual
   rounds include pointer presses received, keys played, tracked hand updates, placement and fingertip
-  presses, including rounds with zero notes. The event section holds the newest 1,500 lines, followed
+  presses, including rounds with zero notes. Aligned real-piano rounds report the count, mean and maximum time from the MIDI event timestamp to submission of the XR strike effect. The event section holds the newest 1,500 lines, followed
   by labeled `history.csv` and `hands.csv` sections. Finger check records joint positions around MIDI
   presses while active. Each report includes the hand samples still on the device. The log contains no
   Bluetooth addresses. If a paired keyboard connects and then never answers, forget it in the
