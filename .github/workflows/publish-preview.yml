@@ -1,0 +1,17 @@
+name: Publish spatial studio preview
+on:
+  push:
+    branches: [publish/studio-preview-1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish the signed preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '3808bf5bf9d75be0c0ce02494df05619181e5d26d7deb12bb093af27639ecae1  Piano-Studio-Preview.apk' | sha256sum --check
+          gh release create studio-preview-1 Piano-Studio-Preview.apk --target 0ff8e1829e2faa9b3384417068483d23bfc0b145 --prerelease --latest=false --title 'Android XR Spatial Studio — Preview 1' --notes-file studio-preview-notes.md
