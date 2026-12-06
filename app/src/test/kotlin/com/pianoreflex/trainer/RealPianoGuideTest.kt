@@ -423,23 +423,25 @@ class RealPianoGuideTest {
     var moved = 0f
     fun keyX(midi: Int) = (StudioKeys.whiteIndex(midi) - 28) * .0235f + moved
 
-    /** One hand: its index fingertip at [index], the other fingers a key apart from it, the index [drop] metres down. */
-    fun hand(right: Boolean, index: Float, drop: Float = 0f): FloatArray {
+    /** One hand: its index fingertip at [index], the other fingers a key apart from it, and one [finger] (1 to 5) [drop] metres down. */
+    fun hand(right: Boolean, index: Float, drop: Float = 0f, finger: Int = 2): FloatArray {
       val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
-      for (finger in 0..4) {
-        val i = HandTracker.TIPS[finger] * 3
-        joints[i] = index + (finger - 1) * .0235f * (if (right) 1 else -1)
-        joints[i + 1] = .8f - (if (finger == 1) drop else 0f)
+      for (tip in 0..4) {
+        val i = HandTracker.TIPS[tip] * 3
+        joints[i] = index + (tip - 1) * .0235f * (if (right) 1 else -1)
+        joints[i + 1] = .8f - (if (tip == finger - 1) drop else 0f)
         joints[i + 2] = -.5f
       }
       return joints
     }
 
-    /** Plays one note with an index finger, the other hand resting an octave and a half away, and waits for it to be looked at. */
-    fun play(note: Int, right: Boolean = true) {
+    /** Plays one note with one finger, the index unless told, the other hand resting an octave and a half away, and waits for it to be looked at. */
+    fun play(note: Int, right: Boolean = true, finger: Int = 2) {
+      // The hand sits so that the finger that plays is the one on the key.
+      val index = keyX(note) - (finger - 2) * .0235f * (if (right) 1 else -1)
       fun frame(drop: Float) {
         hands.acceptFrame(!right, true, hand(!right, keyX(note) + (if (right) -.26f else .26f)))
-        hands.acceptFrame(right, true, hand(right, keyX(note), drop))
+        hands.acceptFrame(right, true, hand(right, index, drop, finger))
         clock.idleFor(Duration.ofMillis(22))
       }
       repeat(5) { frame(0f) }
@@ -586,6 +588,66 @@ class RealPianoGuideTest {
       assertNull(hands.keyLine)
       clock.idleFor(Duration.ofMillis(700))
       assertEquals(keyX(48), markers.filter { it.isEnabled() }.minOf { it.getPose().translation.x }, .0005f)
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun theRightNoteWithAnotherFingerIsToldAtTheKeyOnTheCardAndAloud() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note, right = note >= 60)
+      expect(R.string.guide_found)
+      // A Finger + key round, and a device with a voice.
+      setField(activity, "lettersOnly", false)
+      callInstanceMethod<Unit>(activity, "ensureTts")
+      activity.onInit(TextToSpeech.SUCCESS)
+      val voice = shadowOf(getField<TextToSpeech>(activity, "tts"))
+      val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      fun ask(note: String, finger: Int) {
+        setField(activity, "curRight", true)
+        setField(activity, "curNote", note)
+        setField(activity, "curFinger", finger)
+        guide.updateCue()
+      }
+
+      // E with the middle finger is asked for, and played with the index finger.
+      ask("E", 3)
+      play(64, finger = 2)
+      assertEquals(1, activity.studioRoundDone())
+      assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
+      assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
+      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
+      assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
+      // Above the key stands the right hand with its middle finger lit.
+      val shown = getField<List<Any>>(getField<PianoStrikeEffects>(guide, "effects"), "glyphs")
+        .filter { getField<GltfModelEntity>(it, "entity").isEnabled() }.map { getField<Strike>(it, "kind") }
+      assertTrue(shown.toString(), Strike.FINGER_RIGHT_3 in shown)
+      assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .82f })
+      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
+      assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+      clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
+      assertNull(label!!.cautionShown)
+
+      // The same key with the finger that was asked for is simply right.
+      ask("E", 3)
+      play(64, finger = 3)
+      assertEquals(2, activity.studioRoundDone())
+      assertEquals(activity.getString(R.string.finger_check_right, 3), said.text.toString())
+      assertNull(label!!.cautionShown)
+      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
+
+      // A Letters round asks for no finger, so none can be the wrong one.
+      clock.idleFor(Duration.ofMillis(1500))
+      setField(activity, "lettersOnly", true)
+      ask("G", 3)
+      play(67, finger = 4)
+      assertEquals(3, activity.studioRoundDone())
+      assertNull(label!!.cautionShown)
+      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
       controller.pause().stop().destroy()
     }
   }

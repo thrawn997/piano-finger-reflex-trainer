@@ -472,6 +472,27 @@ def strike_miss():
     m.write()
 
 
+# A left hand seen from above with the fingers pointing away: little finger on the left, thumb out to
+# the right. Each finger from where it leaves the palm to its tip, thumb first, in the units of HAND_SIZE.
+HAND_SIZE = .92 * MM
+HAND_PALM = ((-4.3, -5.2), (4.3, -5.2), 4.3)
+HAND_FINGERS = (((7.0, -6.5), (12.2, -1.2), 1.6), ((6.3, -1.0), (6.3, 8.2), 1.5), ((2.1, -1.0), (2.1, 10.0), 1.5),
+                ((-2.1, -1.0), (-2.1, 8.6), 1.5), ((-6.3, -1.0), (-6.3, 5.0), 1.5))
+
+
+def hand_glyph(right):
+    """The whole hand as one shape, and a way to draw a stroke of it. The right hand is the left with its sides changed over."""
+    side = -1 if right else 1
+
+    def stroke(a, b, radius, at=(0.0, 0.0)):
+        return capsule((side * (a[0] - at[0]) * HAND_SIZE, (a[1] - at[1]) * HAND_SIZE),
+                       (side * (b[0] - at[0]) * HAND_SIZE, (b[1] - at[1]) * HAND_SIZE), radius * HAND_SIZE)
+    shape = stroke(*HAND_PALM)
+    for finger in reversed(HAND_FINGERS):
+        shape += stroke(*finger)
+    return side, stroke, shape
+
+
 def strike_hand(right):
     """The right note with the wrong hand: the hand that was asked for, as its owner sees it, waving."""
     name = "strike_hand_right" if right else "strike_hand_left"
@@ -480,16 +501,7 @@ def strike_hand(right):
     begins, wags = .16, 4.3
     m = Model(name, .90, begins + .5 / wags)
     amber, cream = m.colour("Amber hand", AMBER), m.colour("Cream spark", CREAM)
-    # Drawn as a left hand seen from above with the fingers pointing away: little finger on the left,
-    # thumb out to the right. The right hand is the same with left and right changed over.
-    side = -1 if right else 1
-
-    def stroke(a, b, radius, size=.92 * MM):
-        return capsule((side * a[0] * size, a[1] * size), (side * b[0] * size, b[1] * size), radius * size)
-    shape = stroke((-4.3, -5.2), (4.3, -5.2), 4.3)
-    for x, tip in ((-6.3, 5.0), (-2.1, 8.6), (2.1, 10.0), (6.3, 8.2)):
-        shape += stroke((x, -1.0), (x, tip), 1.5)
-    shape += stroke((7.0, -6.5), (12.2, -1.2), 1.6)
+    side, stroke, shape = hand_glyph(right)
     hand = m.mesh("hand", shape, amber)
 
     def wave(t):
@@ -500,6 +512,43 @@ def strike_hand(right):
     m.part("hand", hand, wave)
     ring(m, "ripple", amber, 10, 0.0, .42, 6 * MM, 19 * MM, bead=.8 * MM, turn=18)
     twinkles(m, cream, [(side * 16, 11, .12), (side * -15, 9, .22)], life=.26, outer=3.0 * MM)
+    m.write()
+
+
+def strike_finger(right, finger):
+    """The right note with the wrong finger: the hand that was asked for, held still, with the finger that was asked for lit and tapping."""
+    name = "strike_finger_%s_%d" % ("right" if right else "left", finger)
+    # The finger taps twice once the hand has landed. The model rests as the first tap begins: the hand
+    # at full size, the finger at full length and the ripple still out around them.
+    begins, taps = .18, 3.6
+    m = Model(name, .90, begins)
+    # The hand is held back so that the one finger is what is seen: on see-through lenses, dimmer is fainter.
+    amber, cream = m.colour("Amber hand, held back", AMBER, strength=.5), m.colour("Cream finger", CREAM, strength=1.5)
+    spark = m.colour("Amber ripple", AMBER)
+    side, stroke, shape = hand_glyph(right)
+    hand = m.mesh("hand", shape, amber)
+    root, tip, width = HAND_FINGERS[finger - 1]
+    # The lit finger is drawn from where it leaves the palm, so that it shortens towards the palm as it taps.
+    lit = m.mesh("finger", stroke(root, tip, width * 1.5, at=root), cream)
+
+    def landed(t):
+        return pop(t, 0, .09, .18, 1.2) * (1 - in_cubic(span(t, .64, .78)))
+
+    def rise(t):
+        return 5 * MM * out_cubic(span(t, 0, .5))
+    m.part("hand", hand, lambda t: ((0.0, rise(t), 0.0), 0.0, landed(t)))
+
+    def tap(t):
+        since = t - begins
+        # Down and back up, twice: a finger pressing a key, seen from above, gets shorter.
+        press = 0.0 if since < 0 or since > 2 / taps else math.sin(math.pi * taps * since) ** 2
+        size = landed(t)
+        return (side * root[0] * HAND_SIZE * size, rise(t) + root[1] * HAND_SIZE * size, .5 * MM), 0.0, size * (1 - .30 * press)
+    m.part("finger", lit, tap)
+    ring(m, "ripple", spark, 10, 0.0, .42, 6 * MM, 19 * MM, bead=.8 * MM, turn=18)
+    # A glint off the fingertip at the bottom of each tap. (Twinkles are placed in millimetres; the hand has risen five by then.)
+    x, y = side * tip[0] * HAND_SIZE / MM, tip[1] * HAND_SIZE / MM + 8
+    twinkles(m, cream, [(x, y, begins + .5 / taps - .08), (x, y, begins + 1.5 / taps - .08)], life=.22, outer=2.6 * MM)
     m.write()
 
 
@@ -589,5 +638,8 @@ if __name__ == "__main__":
     strike_miss()
     strike_hand(right=False)
     strike_hand(right=True)
+    for hand in (False, True):
+        for finger in range(1, 6):
+            strike_finger(hand, finger)
     strike_star()
     key_lights()

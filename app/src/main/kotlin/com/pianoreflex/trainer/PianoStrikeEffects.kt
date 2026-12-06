@@ -27,8 +27,25 @@ enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
   /** The right key played with the hand that was not asked for: the hand that was, waving. */
   HAND_LEFT("strike_hand_left", 900, 1),
   HAND_RIGHT("strike_hand_right", 900, 1),
+  /** The right key played with a finger that was not asked for: the hand held still, the finger that was asked for lit and tapping. */
+  FINGER_LEFT_1("strike_finger_left_1", 900, 1),
+  FINGER_LEFT_2("strike_finger_left_2", 900, 1),
+  FINGER_LEFT_3("strike_finger_left_3", 900, 1),
+  FINGER_LEFT_4("strike_finger_left_4", 900, 1),
+  FINGER_LEFT_5("strike_finger_left_5", 900, 1),
+  FINGER_RIGHT_1("strike_finger_right_1", 900, 1),
+  FINGER_RIGHT_2("strike_finger_right_2", 900, 1),
+  FINGER_RIGHT_3("strike_finger_right_3", 900, 1),
+  FINGER_RIGHT_4("strike_finger_right_4", 900, 1),
+  FINGER_RIGHT_5("strike_finger_right_5", 900, 1),
   /** A milestone, shown around the check: a level gained, a personal best, the daily goal. */
-  MILESTONE("strike_star", 1040, 2),
+  MILESTONE("strike_star", 1040, 2);
+
+  companion object {
+    /** The symbol for a finger, 1 for the thumb to 5 for the little finger, or null for a number that is no finger. */
+    fun finger(right: Boolean, finger: Int): Strike? =
+      if (finger in 1..5) values()[(if (right) FINGER_RIGHT_1 else FINGER_LEFT_1).ordinal + finger - 1] else null
+  }
 }
 
 /**

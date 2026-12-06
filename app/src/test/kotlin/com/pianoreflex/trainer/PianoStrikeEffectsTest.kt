@@ -357,4 +357,20 @@ class PianoStrikeEffectsTest {
     assertTrue(scene.session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().isEmpty())
     scene.controller.pause().stop().destroy()
   }
+
+  @Test fun everyFingerOfEitherHandHasItsOwnSymbol() {
+    val all = (1..5).map { Strike.finger(false, it)!! } + (1..5).map { Strike.finger(true, it)!! }
+    assertEquals(10, all.toSet().size)
+    assertEquals(Strike.FINGER_LEFT_1, Strike.finger(false, 1))
+    assertEquals(Strike.FINGER_LEFT_5, Strike.finger(false, 5))
+    assertEquals(Strike.FINGER_RIGHT_3, Strike.finger(true, 3))
+    for (finger in 1..5) {
+      assertEquals("strike_finger_left_$finger", Strike.finger(false, finger)!!.asset)
+      assertEquals("strike_finger_right_$finger", Strike.finger(true, finger)!!.asset)
+    }
+    // A Letters round asks for no finger.
+    assertNull(Strike.finger(true, 0))
+    assertNull(Strike.finger(false, 6))
+  }
 }
+

@@ -245,6 +245,7 @@
   <string name="finger_check_ready">Finger check is on.</string>
   <string name="finger_check_right">Finger check: finger %1$d, as asked.</string>
   <string name="finger_check_wrong">Finger check: that looked like finger %1$d, not %2$d.</string>
+  <string name="finger_check_maybe_wrong">Finger check: that may have been finger %1$d, not %2$d.</string>
   <string name="finger_check_wrong_hand">Finger check: that looked like the %1$s hand (finger %2$d).</string>
   <string name="finger_check_wrong_hand_only">Finger check: that looked like the %1$s hand.</string>
   <string name="finger_check_hand_only">Finger check: %1$s hand, couldn\'t tell which finger.</string>
@@ -377,6 +378,13 @@
   <string name="guide_card_summary">%1$s average</string>
   <string name="guide_card_wrong_hand">Last note: wrong hand</string>
   <string name="voice_wrong_hand">Wrong hand</string>
+  <string name="guide_card_wrong_finger">Last note: wrong finger</string>
+  <string name="voice_wrong_finger">Wrong finger</string>
+  <string name="summary_wrong_finger">Wrong finger</string>
+  <plurals name="summary_wrong_finger_value">
+    <item quantity="one">%1$d right note played with another finger</item>
+    <item quantity="other">%1$d right notes played with another finger</item>
+  </plurals>
   <string name="summary_wrong_hand">Wrong hand</string>
   <plurals name="summary_wrong_hand_value">
     <item quantity="one">%1$d right note played with the other hand</item>

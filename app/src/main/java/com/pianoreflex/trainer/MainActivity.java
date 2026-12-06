@@ -99,7 +99,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Current round
   private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
   /** Right notes of this round that the finger check saw played with the other hand. */
-  private int roundWrongHand = 0;
+  private int roundWrongHand = 0, roundWrongFinger = 0;
   /** How starting the voice went, for the log; null until the device has answered. */
   private String ttsStatus;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
@@ -768,6 +768,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   boolean handsRunning() { return hands.getRunning(); }
 
+  /** Whether the player took the note guide away, so that it does not come back by itself, this time or the next. */
+  boolean studioGuideDismissed() { return prefs.getBoolean("guideDismissed", false); }
+
+  void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
+
   /** The hand tracker, for what it has found out about where the real piano's keys are. */
   HandTracker handTracker() { return hands; }
 
@@ -892,7 +897,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!running) return;
     if (studio != null) studio.roundEnded();
     log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : "")
-        + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : ""));
+        + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : "")
+        + (roundWrongFinger > 0 ? ", " + roundWrongFinger + " of the right ones with another finger" : ""));
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -912,7 +918,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void resetRound() {
-    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0;
+    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0; roundWrongFinger = 0;
     java.util.Arrays.fill(roundKeySum, 0);
     java.util.Arrays.fill(roundKeyCount, 0);
     java.util.Arrays.fill(roundKeyMiss, 0);
@@ -1310,6 +1316,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
     if (roundWrongHand > 0) {
       summaryRow(rows, 85, R.string.summary_wrong_hand, getResources().getQuantityString(R.plurals.summary_wrong_hand_value, roundWrongHand, roundWrongHand));
+    }
+    if (roundWrongFinger > 0) {
+      summaryRow(rows, 84, R.string.summary_wrong_finger, getResources().getQuantityString(R.plurals.summary_wrong_finger_value, roundWrongFinger, roundWrongFinger));
     }
     int fastest = -1, slowest = -1;
     for (int i = 0; i < 7; i++) {
@@ -1902,12 +1911,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /**
    * Says which hand and finger the glasses saw press the key, against what the prompt asked for. The
-   * right key with the wrong hand is also marked at the key and said aloud. Stats are not changed by it.
+   * right key with the wrong hand, or plainly with the wrong finger, is also marked at the key and
+   * said aloud. Stats are not changed by it.
    */
   private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger, int note) {
     if (tvFingerCheck == null || !hands.getRunning()) return;
     String msg;
-    boolean good = false, bad = false, wrongHand = false;
+    boolean good = false, bad = false, wrongHand = false, wrongFinger = false;
     if (v == null) {
       msg = getString(R.string.finger_check_unseen);
     } else if (!v.handSure) {
@@ -1922,8 +1932,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         // The hand over the key is known even when two of its fingers went down together.
         msg = getString(R.string.finger_check_hand_only, hand);
       } else if (askedFinger > 0 && v.finger != askedFinger) {
-        msg = getString(R.string.finger_check_wrong, v.finger, askedFinger);
-        bad = true;
+        // Said outright only when it was plain; otherwise it is a doubt and worded as one. It is shown
+        // at the key where one hand was asked for: with both hands playing at once, fingers are not told apart well enough.
+        msg = getString(v.plain ? R.string.finger_check_wrong : R.string.finger_check_maybe_wrong, v.finger, askedFinger);
+        bad = v.plain;
+        wrongFinger = checkHand && v.plain;
       } else if (askedFinger > 0) {
         msg = getString(R.string.finger_check_right, v.finger);
         good = true;
@@ -1934,30 +1947,36 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setText(msg);
     tvFingerCheck.setTextColor(good ? ContextCompat.getColor(this, R.color.tier_fast) : bad ? ContextCompat.getColor(this, R.color.tier_slow) : colorOnSurfaceVariant);
     log("finger check shown: " + msg);
-    if (wrongHand) wrongHand(note, askedRight);
+    if (wrongHand) {
+      if (running) roundWrongHand++;
+      if (studio != null) studio.guideWrongHand(note, askedRight);
+      notAsAsked("wrong hand", R.string.voice_wrong_hand, note);
+    } else if (wrongFinger) {
+      if (running) roundWrongFinger++;
+      if (studio != null) studio.guideWrongFinger(note, askedRight, askedFinger);
+      notAsAsked("wrong finger", R.string.voice_wrong_finger, note);
+    }
   }
 
   /**
-   * The right key, played with the hand that was not asked for. It is seen a third of a second after
-   * the note, so the answer stands as it was scored; the player is told at the key and by ear.
+   * The right key, played with the hand or the finger that was not asked for. It is seen a third of a
+   * second after the note, so the answer stands as it was scored; the player is told at the key and by ear.
    */
-  private void wrongHand(int note, boolean askedRight) {
-    if (running) roundWrongHand++;
-    if (studio != null) studio.guideWrongHand(note, askedRight);
+  private void notAsAsked(String what, int words, int note) {
     if (!soundOn) {
-      log("wrong hand on note " + note + ", not sounded, key sounds are off");
+      log(what + " on note " + note + ", not sounded, key sounds are off");
       return;
     }
     if (ttsOk && tts != null) {
-      tts.speak(getString(R.string.voice_wrong_hand), TextToSpeech.QUEUE_FLUSH, null, "hand");
+      tts.speak(getString(words), TextToSpeech.QUEUE_FLUSH, null, "hand");
       // That cut off the next prompt if it was being read out; it follows on.
       if (voiceOn && running && !awaiting) speak(TextToSpeech.QUEUE_ADD);
-      log("wrong hand on note " + note + ", said aloud");
+      log(what + " on note " + note + ", said aloud");
     } else {
       // No voice on this device: two falling notes instead, unlike anything else the app plays.
       audio.note(79);
       ui.postDelayed(() -> { if (soundOn) audio.note(73); }, 120L);
-      log("wrong hand on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
+      log(what + " on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
     }
   }
 

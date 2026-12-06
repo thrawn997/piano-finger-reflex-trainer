@@ -58,8 +58,12 @@ internal class RealPianoGuide(
   private var learnt: KeyboardLearner.Line? = null
   /** The white key the card floats above on a guide that lined itself up, kept so that it does not wander as the line settles. */
   private var cardWhite: Float? = null
-  /** The player took the guide away. It does not come back by itself. */
-  private var dismissed = false
+  /** The player took the guide away. It does not come back by itself, this time or the next, until it is lined up by hand. */
+  private var dismissed = activity.studioGuideDismissed()
+    set(value) {
+      if (field != value) activity.studioGuideDismissed(value)
+      field = value
+    }
   private var lastCue: GuideCue? = null
   private var capture: Job? = null
   private var timeout: Job? = null
@@ -549,17 +553,28 @@ internal class RealPianoGuide(
    * the hand that was asked for waves above it, and the card says so. The card may be showing the
    * next prompt by then, which can ask for either hand, so its words are about the note just played.
    */
-  fun wrongHand(midi: Int, askedRight: Boolean) {
+  fun wrongHand(midi: Int, askedRight: Boolean) =
+    notAsAsked(midi, R.string.guide_card_wrong_hand, if (askedRight) Strike.HAND_RIGHT else Strike.HAND_LEFT)
+
+  /**
+   * The right key with the right hand, played with a finger that was not asked for. Told the same
+   * way: the key turns amber and the hand stands above it with the finger that was asked for lit and tapping.
+   */
+  fun wrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int) {
+    notAsAsked(midi, R.string.guide_card_wrong_finger, Strike.finger(askedRight, askedFinger) ?: return)
+  }
+
+  private fun notAsAsked(midi: Int, words: Int, symbol: Strike) {
     val measured = span ?: return
     if (!visible) return
-    cardView?.wrongHand(activity.getString(R.string.guide_card_wrong_hand))
+    cardView?.wrongHand(activity.getString(words))
     val above = measured.strikePose(midi) ?: return
     val on = measured.lightPose(midi) ?: return
     try {
       if (StudioKeys.isWhite(midi)) effects.light(midi, on, measured.keyScale, KeyLight.WHITE_HAND)
-      effects.show(midi, above, if (askedRight) Strike.HAND_RIGHT else Strike.HAND_LEFT)
+      effects.show(midi, above, symbol)
     } catch (e: RuntimeException) {
-      DiagLog.log("studio", "could not show the wrong hand: $e")
+      DiagLog.log("studio", "could not show what was not as asked: $e")
     }
   }
 
