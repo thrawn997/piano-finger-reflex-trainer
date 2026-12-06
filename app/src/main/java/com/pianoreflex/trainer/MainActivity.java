@@ -720,6 +720,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     running = true;
     log("round started, " + StatsStore.modeWord(mode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
         + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
+    // A recording only shows how well fingers can be told apart if each press says which finger it should have been.
+    if (hands.getRunning() && lettersOnly) snack(getString(R.string.hands_need_fingers));
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     resetRound();
     weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, mode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);

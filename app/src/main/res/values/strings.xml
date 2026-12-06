@@ -245,6 +245,7 @@
   <string name="hands_start">Start</string>
   <string name="hands_stop">Stop</string>
   <string name="hands_share">Share recording</string>
+  <string name="hands_need_fingers">Finger recorder is on. Letters rounds don\'t say which finger to use, so switch to Finger + key for the recording.</string>
   <string name="hands_idle">Not running.</string>
   <string name="hands_starting">Starting hand tracking…</string>
   <string name="hands_stopped">Stopped. Presses saved this time: %1$d.</string>

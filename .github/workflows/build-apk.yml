@@ -32,11 +32,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.4.2.apk
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace && cp app/build/outputs/apk/debug/app-debug.apk PianoFingerReflexTrainer-v2.4.3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: PianoFingerReflexTrainer-APK-v2.4.2
-          path: PianoFingerReflexTrainer-v2.4.2.apk
+          name: PianoFingerReflexTrainer-APK-v2.4.3
+          path: PianoFingerReflexTrainer-v2.4.3.apk
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create v2.4.2 PianoFingerReflexTrainer-v2.4.2.apk --title "Piano Finger Reflex Trainer v2.4.2 (Diagnostic log)" --notes "Adds a diagnostic log under Settings, Troubleshooting. It records what the app, the Bluetooth keyboard and the XR hand tracking did, in enough detail to work out a problem on a device nobody else can reach. Copy log puts it on the clipboard to paste into a message, Share log sends it as a file, and Keep a copy in Drive or Files writes it to a file you choose and updates that file each time you leave the app. The log survives a crash and holds no Bluetooth addresses. A paired keyboard that connects and then never answers now gets a plain hint (forget it in Bluetooth settings, pair it again, then connect), which is what fixed it on XR glasses. The Finger recorder now saves hand positions until half a second after each key press instead of a tenth, because the first real recording showed the glasses report the finger going down later than the keyboard reports the note. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.4.2.apk below to install." || gh release upload v2.4.2 PianoFingerReflexTrainer-v2.4.2.apk --clobber
+        run: gh release create v2.4.3 PianoFingerReflexTrainer-v2.4.3.apk --title "Piano Finger Reflex Trainer v2.4.3 (Recorder reminder)" --notes "When the Finger recorder is on and a Letters round starts, the app now says so, because a Letters round does not ask for a finger and the recording then cannot show whether the right finger was used. Switch to Finger + key (or Both hands, or Runs) for recordings. Everything else is as in v2.4.2, which added the diagnostic log under Settings, Troubleshooting (Copy log, Share log, Keep a copy in Drive or Files), the hint for an out-of-date Bluetooth pairing, and the longer recording window after each key press. Installs over earlier versions without uninstalling. Tap PianoFingerReflexTrainer-v2.4.3.apk below to install." || gh release upload v2.4.3 PianoFingerReflexTrainer-v2.4.3.apk --clobber
