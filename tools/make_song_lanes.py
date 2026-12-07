@@ -1,29 +1,38 @@
 """Generate the opaque, unlit geometry for the XR song runway. Run with plain Python."""
 import json
+import math
 import struct
 from pathlib import Path
 
 DEST = Path(__file__).resolve().parents[1] / "app/src/main/assets/studio"
 # Coordinates below are in millimetres. The key gate is Z=0, and the player sits towards +Z.
 def mesh(name, surfaces):
-    points, colours = [], []
+    points, normals, colours = [], [], []
     for colour, triangles in surfaces:
-        for tri in triangles:
-            for p in tri:
-                points.append(tuple(v * .001 for v in p))
+        for a, b, c in triangles:
+            ux, uy, uz = (b[i] - a[i] for i in range(3))
+            vx, vy, vz = (c[i] - a[i] for i in range(3))
+            n = (uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx)
+            if n[1] < 0:
+                b, c = c, b
+                n = tuple(-v for v in n)
+            normal = tuple(v / math.hypot(*n) for v in n)
+            for point in (a, b, c):
+                points.append(tuple(v * .001 for v in point))
+                normals.append(normal)
                 colours.append(colour)
-    raw = b''.join(struct.pack('<3f', *v) for rows in (points, colours) for v in rows)
-    size = len(raw) // 2
-    access = [{"bufferView": i, "componentType": 5126, "type": "VEC3", "count": len(points)} for i in range(2)]
+    raw = b''.join(struct.pack('<3f', *v) for rows in (points, normals, colours) for v in rows)
+    size = len(raw) // 3
+    access = [{"bufferView": i, "componentType": 5126, "type": "VEC3", "count": len(points)} for i in range(3)]
     access[0].update(min=list(map(min, zip(*points))), max=list(map(max, zip(*points))))
     doc = {"asset": {"version": "2.0", "generator": "tools/make_song_lanes.py"},
            "extensionsUsed": ["KHR_materials_unlit"], "scene": 0, "scenes": [{"nodes": [0]}],
            "nodes": [{"name": name, "mesh": 0}], "meshes": [{"primitives": [
-               {"attributes": {"POSITION": 0, "COLOR_0": 1}, "material": 0}]}],
+               {"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2}, "material": 0}]}],
            "materials": [{"doubleSided": True, "extensions": {"KHR_materials_unlit": {}},
                           "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}],
            "accessors": access, "buffers": [{"byteLength": len(raw)}], "bufferViews": [
-               {"buffer": 0, "byteOffset": i * size, "byteLength": size, "target": 34962} for i in range(2)]}
+               {"buffer": 0, "byteOffset": i * size, "byteLength": size, "target": 34962} for i in range(3)]}
     text = json.dumps(doc, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     data = struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(raw), b'BIN\0') + raw

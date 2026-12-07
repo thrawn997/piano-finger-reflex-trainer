@@ -19,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
@@ -44,7 +45,10 @@ class SpatialSongsTest {
     val panel get() = getField<PanelEntity>(view, "panel")
     val readout get() = getField<View>(view, "readout")
     fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
-    fun advanceTo(at: Long) = clock.idleFor(Duration.ofMillis((at - SystemClock.elapsedRealtime()).coerceAtLeast(0)))
+    fun advanceTo(at: Long) {
+      ShadowSystemClock.advanceBy(Duration.ofMillis((at - SystemClock.elapsedRealtime()).coerceAtLeast(0)))
+      clock.idle()
+    }
     fun pick(index: Int) {
       val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
       list.performItemClick(null, index, list.adapter.getItemId(index))
