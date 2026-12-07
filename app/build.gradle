@@ -46,7 +46,14 @@ android {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
-  testOptions { unitTests.includeAndroidResources = true }
+  testOptions {
+    unitTests {
+      includeAndroidResources = true
+      // The whole suite runs in one process, and every Robolectric test leaves a little behind. At the
+      // default of 512 MB it spent half its time collecting garbage and, on a slower machine, ran out.
+      all { maxHeapSize = '2g' }
+    }
+  }
 }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
