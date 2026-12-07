@@ -111,6 +111,21 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   recorded round, with the keys found on the way, that settled one of the two ring-finger presses
   the fall had left in doubt and left the other a guess, said to be one; on the second it settled
   five and stopped a thumb four keys from the note being named with confidence.
+  Where the keys were found from the playing, the height and the depth they are played at are
+  known as well, and every fingertip is measured from the played key in all three. A finger held
+  in front of the keys swings down as its neighbour plays, and further than the neighbour, the
+  key stopping the one and nothing the other. So a finger that fell beside the row of keys takes
+  no part, one fingertip alone at the key is the one that played it, and what fell beside the
+  keys is neither a fingertip to find them by nor a reason to doubt them. A finger that fell
+  ahead of every other on the row itself is never passed over like that, however far along it
+  was, because keys that have moved look the same; and a wrong finger is only said aloud when the
+  finger at the key was seen going down. On a third recording (three Finger + key rounds, 60
+  right notes, not kept in this repository) that took the presses read as the finger asked for
+  from 31 to 40 and those it could not tell from 8 to 2: ring-finger notes that had been put down
+  to a little finger hanging in front of the keys, and the notes after them. The 14 wrong fingers
+  it calls there are the same before and after. The log lists how far each fingertip was from the
+  key at every press. With the guide lined up by hand only the way along the keys is known, and
+  the check works as it did.
   Keys found from the playing are only gone by near where they were found, within four white keys
   of the keys played so far, and only while the fingertips seen lately agree with them. After a
   fingertip seen going down somewhere else than its key, or two in a row that are off it, the

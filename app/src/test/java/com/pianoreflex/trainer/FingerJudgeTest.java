@@ -281,6 +281,114 @@ public class FingerJudgeTest {
     assertFalse(on.right);
   }
 
+  /**
+   * One hand placed by keys found from the playing, which say how high and how far back a key is
+   * played as well as where it is along the keyboard: how far each fingertip is from the played key
+   * along, up and back, in white keys. Without {@code up} only the way along is known. The other hand
+   * is more than an octave off.
+   */
+  private static List<Sample> found(List<Sample> all, boolean right, float[] along, float[] up, float[] back) {
+    List<Sample> out = new ArrayList<>();
+    for (Sample s : all) {
+      if (s.right == right) out.add(new Sample(s.dtMs, s.right, s.tipY, along, up, back));
+      else out.add(new Sample(s.dtMs, s.right, s.tipY, new float[]{9f, 10f, 11f, 12f, 13f}, up == null ? null : new float[5], up == null ? null : new float[5]));
+    }
+    return out;
+  }
+
+  @Test public void aFingerSwingingDownInFrontOfTheKeysIsNotTakenForTheOneThatPlayed() {
+    List<Sample> all = still();
+    // The ring finger plays; the little finger, held in front of the keys, swings down three times as far.
+    press(all, false, 4, 5f, 60);
+    press(all, false, 5, 15f, 60);
+    float[] along = {3f, 2f, 1f, 0f, -1f};
+    // With only the way along the keys to go by, the little finger is a key off and fell ahead of every other: it is named.
+    Verdict flat = FingerJudge.judge(found(all, false, along, null, null));
+    assertEquals(5, flat.finger);
+    assertTrue(flat.sure);
+    assertFalse(flat.plain);
+    assertFalse(flat.fellBeside);
+    // It was below the keys and well in front of where they are played: too far off to have played one.
+    Verdict v = FingerJudge.judge(found(all, false, along, new float[]{0f, .5f, .5f, 0f, -.6f}, new float[]{0f, 0f, 0f, 0f, 1.5f}));
+    assertFalse(v.right);
+    assertEquals(4, v.finger);
+    assertTrue(v.sure);
+    assertTrue(v.byPlace);
+    assertEquals(0f, v.offKeys, .01f);
+    // Named for being at the key, having hardly been seen to go down: nothing to hold against a player.
+    assertFalse(v.plain);
+    assertEquals(1.25f, v.fellMm, .3f);
+    assertEquals(13.75f, v.nextMm, .3f);
+    // What fell is known to have been beside the keys, so it is no mark of where they are.
+    assertTrue(v.fallSure);
+    assertEquals(5, v.fallFinger);
+    assertTrue(v.fellBeside);
+    assertEquals(1.39f, v.farKeys[4], .02f);
+  }
+
+  @Test public void theFingerAtTheKeyIsHeldAgainstThePlayerOnlyIfItWentDownToo() {
+    List<Sample> all = still();
+    press(all, false, 4, 9f, 60);
+    press(all, false, 5, 10f, 60);
+    Verdict v = FingerJudge.judge(found(all, false, new float[]{3f, 2f, 1f, 0f, -1f}, new float[]{0f, .5f, .5f, 0f, -.6f}, new float[]{0f, 0f, 0f, 0f, 1.5f}));
+    assertEquals(4, v.finger);
+    assertTrue(v.sure);
+    assertTrue(v.byPlace);
+    // It went down nearly as far as the finger in front of the keys: plainly the one that played.
+    assertTrue(v.plain);
+  }
+
+  @Test public void aFingerThatFellAheadOnTheRowOfKeysIsNotPassedOverForOneRestingAtTheKey() {
+    List<Sample> all = still();
+    press(all, false, 5, 10f, 60);
+    // The little finger fell ahead of every other, a key and a half from the key that sounded; the
+    // ring finger rests at that key. Every fingertip is down on the row of keys.
+    float[] along = {3f, 2.1f, 1.1f, .1f, -1.5f};
+    for (float[] up : new float[][]{null, new float[5]}) {
+      Verdict v = FingerJudge.judge(found(all, false, along, up, up));
+      // Keys that have moved by one or two since they were found look just like this, so the finger
+      // at where the key was is not named for it. The one that fell was too far along: nothing is sure.
+      assertEquals(5, v.finger);
+      assertFalse(v.sure);
+      assertFalse(v.plain);
+      assertTrue(v.handSure);
+      // And its fingertip is still one to find the keys by.
+      assertTrue(v.fallSure);
+      assertFalse(v.fellBeside);
+    }
+  }
+
+  @Test public void aFingerHoveringOverTheKeyIsNotAtIt() {
+    List<Sample> all = still();
+    // The whole hand goes down on the key, no finger more than another.
+    for (int finger = 1; finger <= 5; finger++) press(all, false, finger, 8f, 60);
+    // The ring and middle fingertips are as near the key as each other, going by the way along.
+    float[] along = {3f, 1.5f, .35f, -.35f, -1.4f};
+    Verdict flat = FingerJudge.judge(found(all, false, along, null, null));
+    assertFalse(flat.sure);
+    assertTrue(flat.handSure);
+    // The middle finger is a key's width above where the key is played, the ring finger down at it.
+    Verdict v = FingerJudge.judge(found(all, false, along, new float[]{0f, .9f, .9f, 0f, .9f}, new float[5]));
+    assertEquals(4, v.finger);
+    assertTrue(v.sure);
+    assertTrue(v.byPlace);
+    assertFalse(v.plain);
+    assertFalse(v.fellBeside);
+  }
+
+  @Test public void theFingerThatFellAndWasAtTheKeyIsStillThePlainOne() {
+    List<Sample> all = still();
+    press(all, true, 3, 10f, 60);
+    // The middle finger on the key, down where it is played; its neighbours a key off, resting higher.
+    Verdict v = FingerJudge.judge(found(all, true, new float[]{-2f, -1f, 0f, 1f, 2f}, new float[]{.4f, .4f, 0f, .4f, .4f}, new float[5]));
+    assertTrue(v.right);
+    assertEquals(3, v.finger);
+    assertTrue(v.sure && v.plain);
+    assertFalse(v.byPlace);
+    assertFalse(v.fellBeside);
+    assertEquals(10f, v.fellMm, .5f);
+  }
+
   /** A real round played on XR glasses, with the finger the prompt asked for at every press. */
   @Test public void aRecordedRoundIsReadCorrectly() throws Exception {
     Map<Integer, List<Sample>> presses = new TreeMap<>();

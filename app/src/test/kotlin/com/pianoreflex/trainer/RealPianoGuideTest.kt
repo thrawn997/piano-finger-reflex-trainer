@@ -786,6 +786,112 @@ class RealPianoGuideTest {
     }
   }
 
+  @Test fun aLittleFingerSwingingDownInFrontOfTheKeysIsNeitherNamedNorTakenForWhereTheKeysAre() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(60, 64, 67, 71, 74)) play(note)
+      expect(R.string.guide_found)
+      clock.idleFor(Duration.ofMillis(700))
+      val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
+      setField(activity, "lettersOnly", false)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      fun ask(note: String, right: Boolean, finger: Int) {
+        setField(activity, "curRight", right)
+        setField(activity, "curNote", note)
+        setField(activity, "curFinger", finger)
+        guide.updateCue()
+      }
+      val before = hands.learner.line!!.count
+
+      // The left hand's ring finger plays, hardly moving against its neighbours, while the little
+      // finger, held 35 mm in front of the keys and below them, swings down 15 mm.
+      fun swing(note: Int) {
+        fun frame(drop: Float) {
+          hands.acceptFrame(true, true, hand(true, keyX(note) + .26f))
+          val joints = hand(false, keyX(note) + 2 * .0235f, drop * .2f, finger = 4)
+          val little = HandTracker.TIPS[4] * 3
+          joints[little + 1] = .785f - drop
+          joints[little + 2] = -.465f
+          hands.acceptFrame(false, true, joints)
+          clock.idleFor(Duration.ofMillis(22))
+        }
+        repeat(5) { frame(0f) }
+        midi.onNoteOn(note, 90, "Test piano")
+        for (step in 0..16) frame(.015f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+      }
+      for ((note, name) in listOf(62 to "D", 65 to "F", 69 to "A")) {
+        clock.idleFor(Duration.ofMillis(1500))
+        ask(name, false, 4)
+        swing(note)
+        // The finger at the key, not the one that fell furthest.
+        assertEquals(name, activity.getString(R.string.finger_check_right, 4), said.text.toString())
+        assertNull(name, label!!.cautionShown)
+        // What swung down beside the keys is no fingertip to find them by, and no reason to doubt them.
+        assertFalse(name, hands.learner.doubted)
+        assertEquals(name, before, hands.learner.line!!.count)
+      }
+      assertEquals(0, getField<Int>(activity, "roundWrongFinger"))
+
+      // So the next press is judged as any other.
+      clock.idleFor(Duration.ofMillis(1500))
+      ask("E", true, 2)
+      play(64)
+      assertEquals(activity.getString(R.string.finger_check_right, 2), said.text.toString())
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun keysMovedByOneKeyAreNoticedThoughAnotherFingerNowRestsWhereTheKeyWasFound() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(60, 64, 67, 71, 74)) play(note)
+      expect(R.string.guide_found)
+      clock.idleFor(Duration.ofMillis(700))
+      val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
+      setField(activity, "lettersOnly", false)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      fun ask(note: String) {
+        setField(activity, "curRight", true)
+        setField(activity, "curNote", note)
+        setField(activity, "curFinger", 2)
+        guide.updateCue()
+      }
+
+      // The glasses lose their place by the width of one white key. Where each key was found the
+      // thumb now rests, and the index finger that plays it is seen one key along.
+      moved = .0235f
+      val heard = mutableListOf<String>()
+      for ((note, name) in listOf(64 to "E", 67 to "G", 62 to "D", 71 to "B", 65 to "F", 74 to "D", 60 to "C", 69 to "A", 72 to "C", 64 to "E", 67 to "G", 62 to "D")) {
+        clock.idleFor(Duration.ofMillis(1500))
+        ask(name)
+        play(note)
+        heard.add(said.text.toString())
+        // Whatever is made of it meanwhile, the player is never told it was the wrong finger.
+        assertNull(name, label!!.cautionShown)
+        assertEquals(name, 0, getField<Int>(activity, "roundWrongFinger"))
+        assertEquals(name, 0, getField<Int>(activity, "roundWrongHand"))
+      }
+      val asAsked = activity.getString(R.string.finger_check_right, 2)
+      val unsure = activity.getString(R.string.finger_check_unsure)
+      val handOnly = activity.getString(R.string.finger_check_hand_only, activity.getString(R.string.hand_right_word))
+      // The finger that fell is taken at its word, then nothing is said while the keys are in doubt.
+      assertEquals(listOf(asAsked, asAsked, unsure), heard.take(3))
+      // No other finger is ever named for resting where the key used to be.
+      assertTrue(heard.toString(), heard.all { it == asAsked || it == unsure || it == handOnly })
+      // The keys are found again where they now are, and the check goes on as before.
+      assertEquals(0f, hands.learner.line!!.keysFrom(64, keyX(64), -.5f), .2f)
+      assertFalse(hands.learner.doubted)
+      assertEquals(asAsked, heard.last())
+      controller.pause().stop().destroy()
+    }
+  }
+
   @Test fun keysNoLongerWhereTheyWereFoundAreNoGroundForCallingAWrongHand() {
     onGlasses()
     with(Played()) {
