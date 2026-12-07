@@ -165,14 +165,20 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   /**
    * The right note with the hand that was not asked for. It is seen a moment after the note, when the
    * next prompt may already be up, so the word goes along the bottom and leaves the prompt alone.
+   * With [again] the note was scored as wrong for it and the same prompt is to be played again: the
+   * time it had been given goes, and the card shakes its head as it does at a wrong note.
    */
-  fun wrongHand(text: String) {
+  fun wrongHand(text: String, again: Boolean = false) {
     caution = text
     cautionUntil = SystemClock.uptimeMillis() + CAUTION_MS
     removeCallbacks(cautionOver)
     postDelayed(cautionOver, CAUTION_MS)
     announceForAccessibility(text)
     flash(AMBER)
+    if (again) {
+      last = null
+      shake()
+    }
   }
 
   /** What the card says about the last answer's hand just now, if anything. */

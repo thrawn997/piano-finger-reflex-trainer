@@ -98,8 +98,23 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Current round
   private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
-  /** Right notes of this round that the finger check saw played with the other hand. */
+  /** Right notes of this round that the finger check saw played with the other hand, or another finger, and that stood as right. */
   private int roundWrongHand = 0, roundWrongFinger = 0;
+  /** Right keys of this round turned down for the hand, or the finger, that played them: counted among the wrong, and asked for again. */
+  private int roundAgainHand = 0, roundAgainFinger = 0;
+  /** Whether the right key played with the hand or finger that was not asked for has to be played again. Settings. */
+  private boolean repeatAsAsked = true;
+  /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
+  private Press held;
+  /** Set while a note that is to wait for the finger check is being handled, to its number; 0 otherwise. */
+  private int holdNumber, holds;
+  /** How many right keys of the prompt showing were turned down for the hand or finger that played them. */
+  private int turnedDown;
+  private static final int AS_ASKED = 0, WRONG_HAND = 1, WRONG_FINGER = 2;
+  /** After this many right keys turned down on one prompt, the next is taken as played: by then it may be the glasses. */
+  static final int TURN_DOWN_MAX = 3;
+  /** How long a right key waits for the finger check before it is scored without it. */
+  private static final long HELD_MS = 800L;
   /** How starting the voice went, for the log; null until the device has answered. */
   private String ttsStatus;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
@@ -258,6 +273,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showLabels = prefs.getBoolean("showLabels", false);
     hapticsOn = prefs.getBoolean("hapticsOn", true);
     hands.setLearning(prefs.getBoolean("learnKeys", true));
+    repeatAsAsked = prefs.getBoolean("repeatAsAsked", true);
     handFilter = prefs.getInt("handFilter", 0);
     roundLength = prefs.getInt("roundLength", 20);
     dailyGoal = prefs.getInt("dailyGoal", 50);
@@ -330,8 +346,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
           final boolean checkHand = !bothHands, askedRight = curRight;
           final int askedFinger = lettersOnly ? 0 : curFinger;
+          final boolean checked = !runs && name.equals(curNote);
+          // The right key where one hand is asked for is not scored until the glasses have said which
+          // hand and finger played it: played with another, it is wrong, and asked for again.
+          boolean wait = checked && checkHand && repeatAsAsked;
+          if (wait && turnedDown >= TURN_DOWN_MAX) {
+            log("this note has been turned down " + turnedDown + " times for the hand or finger, so this press is taken as played whatever the finger check makes of it");
+            wait = false;
+          }
+          final int number = wait ? ++holds : 0;
           hands.press(StatsStore.modeWord(mode()), bothHands ? "B" : curRight ? "R" : "L", finger, curNote, note, name.equals(curNote),
-              runs || !name.equals(curNote) ? null : verdict -> showFingerCheck(verdict, checkHand, askedRight, askedFinger, note));
+              !checked ? null : verdict -> fingerChecked(verdict, checkHand, askedRight, askedFinger, note, number));
+          holdNumber = number;
         }
         if (name.contains("#")) {
           if (studio != null && running && !awaiting) {
@@ -342,7 +368,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           return;
         }
         // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
-        onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name), at);
+        try {
+          onInput(name, -1, false, 1000 + (note / 12) * 7 + idxOf(name), at);
+        } finally {
+          holdNumber = 0;
+        }
       }
     });
     midi.start();
@@ -902,8 +932,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void stop(boolean saveRoundLog) {
     if (!running) return;
+    // A right key still waiting for the finger check cannot be asked for again once the round is over: it stands as played.
+    Press waiting = held;
+    held = null;
+    ui.removeCallbacks(heldTooLong);
+    if (waiting != null) score(waiting, AS_ASKED);
     if (studio != null) studio.roundEnded();
     log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : "")
+        + (roundAgainHand > 0 ? ", " + roundAgainHand + " of the wrong ones the right key with the other hand" : "")
+        + (roundAgainFinger > 0 ? ", " + roundAgainFinger + " of the wrong ones the right key with another finger" : "")
         + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : "")
         + (roundWrongFinger > 0 ? ", " + roundWrongFinger + " of the right ones with another finger" : ""));
     running = false; awaiting = false;
@@ -925,7 +962,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void resetRound() {
-    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0; roundWrongFinger = 0;
+    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0; roundWrongFinger = 0; roundAgainHand = 0; roundAgainFinger = 0;
     java.util.Arrays.fill(roundKeySum, 0);
     java.util.Arrays.fill(roundKeyCount, 0);
     java.util.Arrays.fill(roundKeyMiss, 0);
@@ -1034,6 +1071,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void nextCard() {
     awaiting = false;
+    turnedDown = 0;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
     boolean right = bothHands || handFilter == 1 || (handFilter == 0 && rng.nextBoolean());
@@ -1203,7 +1241,55 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     flashKeys(note, keyIndex, keyId, ok);
     // The card at the keys answers in the same frame as the effect; the stats below can follow.
     if (studio != null) studio.guideAnswered(ok, ok ? Ui.seconds(runMs >= 0 ? runMs : el) : null, ok && runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
+    buzz(ok);
+    Press press = new Press(note, keyId, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber);
+    if (ok && holdNumber != 0) {
+      // The right key. Which hand and finger played it is seen a third of a second on, and it is scored
+      // then: as right if they were the ones asked for or could not be told, as wrong if they plainly were not.
+      awaiting = true;
+      held = press;
+      ui.removeCallbacks(heldTooLong);
+      ui.postDelayed(heldTooLong, HELD_MS);
+      return;
+    }
+    score(press, AS_ASKED);
+  }
 
+  /** A key press of a round as it was when the key went down, so that it can be scored a moment later. */
+  private static final class Press {
+    final String note, runExpected;
+    final int keyId, el, gap, runMs, even, slowGap, number;
+    final boolean ok, leftLed;
+    final long at;
+
+    Press(String note, int keyId, boolean ok, int el, int gap, int runMs, int even, int slowGap, boolean leftLed, String runExpected, long at, int number) {
+      this.note = note; this.keyId = keyId; this.ok = ok; this.el = el; this.gap = gap; this.runMs = runMs; this.even = even;
+      this.slowGap = slowGap; this.leftLed = leftLed; this.runExpected = runExpected; this.at = at; this.number = number;
+    }
+  }
+
+  /** No word came from the finger check about a right key that was waiting for it: the key is scored as it was played. */
+  private final Runnable heldTooLong = () -> {
+    Press press = held;
+    if (press == null) return;
+    held = null;
+    log("no word from the finger check about the last key, scored as it was played");
+    if (!running) return;
+    score(press, AS_ASKED);
+    if (studio != null) studio.updateCue();
+  };
+
+  /**
+   * Scores a press: into the stats, the round and the feedback, and on to the next prompt after a right
+   * one. {@code fault} is what the finger check had against a right key, the hand or the finger that played
+   * it; such a press is wrong like a wrong note, and like one it leaves the prompt up to be played again.
+   */
+  private void score(Press press, int fault) {
+    final String note = press.note;
+    final int keyId = press.keyId, el = press.el, gap = press.gap, runMs = press.runMs, even = press.even, slowGap = press.slowGap;
+    final boolean leftLed = press.leftLed;
+    final String runExpected = press.runExpected;
+    final boolean ok = press.ok && fault == AS_ASKED;
     // Where this key stood before the press, so the feedback can say how the press compares.
     List<Rep> before = StatsStore.forMode(history, mode());
     int baseline = Progress.baseline(before, curNote);
@@ -1213,16 +1299,26 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
     momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
     int key = idxOf(curNote);
-    buzz(ok);
 
     if (!ok) {
       roundMisses++; roundKeyMiss[key]++;
-      say(lettersOnly
-          ? getString(R.string.feedback_wrong_letters, note, curNote)
-          : bothHands ? getString(R.string.feedback_wrong_both, note, curNote, curFinger)
-          : runExpected != null ? getString(R.string.feedback_run_wrong, note, runExpected, curNote)
-          : runs ? getString(R.string.feedback_wrong_letters, note, curNote)
-          : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger), false);
+      if (fault != AS_ASKED) {
+        // The key was right and has been answered as right; the hand or the finger was not. The prompt is open again.
+        if (fault == WRONG_HAND) roundAgainHand++; else roundAgainFinger++;
+        turnedDown++;
+        awaiting = false;
+        buzz(false);
+        say(fault == WRONG_HAND
+            ? getString(R.string.feedback_again_hand, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word))
+            : getString(R.string.feedback_again_finger, curNote, curFinger), false);
+      } else {
+        say(lettersOnly
+            ? getString(R.string.feedback_wrong_letters, note, curNote)
+            : bothHands ? getString(R.string.feedback_wrong_both, note, curNote, curFinger)
+            : runExpected != null ? getString(R.string.feedback_run_wrong, note, runExpected, curNote)
+            : runs ? getString(R.string.feedback_wrong_letters, note, curNote)
+            : getString(R.string.feedback_wrong_finger, note, curNote, getString(curRight ? R.string.hand_right_word : R.string.hand_left_word), curFinger), false);
+      }
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
       updateRoundHeader();
       return;
@@ -1280,10 +1376,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
 
     final boolean roundOver = roundLength > 0 && roundDone >= roundLength;
+    // Timed from the key, so that a press that waited for the finger check moves on no later than any other.
+    long since = Math.max(0L, SystemClock.elapsedRealtime() - press.at);
     ui.postDelayed(() -> {
       if (!running) return;
       if (roundOver) stop(); else nextCard();
-    }, roundOver ? 900L : runs ? 800L : 460L);
+    }, Math.max(0L, (roundOver ? 900L : runs ? 800L : 460L) - since));
   }
 
   /** Confetti from the middle of the prompt badge. */
@@ -1321,11 +1419,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(weekAvgAtStart), Ui.seconds(Math.abs(d))));
     }
     summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
-    if (roundWrongHand > 0) {
-      summaryRow(rows, 85, R.string.summary_wrong_hand, getResources().getQuantityString(R.plurals.summary_wrong_hand_value, roundWrongHand, roundWrongHand));
+    // Whether they stood as right or were asked for again, they were the right key played not as asked.
+    int otherHand = roundWrongHand + roundAgainHand, otherFinger = roundWrongFinger + roundAgainFinger;
+    if (otherHand > 0) {
+      summaryRow(rows, 85, R.string.summary_wrong_hand, getResources().getQuantityString(R.plurals.summary_wrong_hand_value, otherHand, otherHand));
     }
-    if (roundWrongFinger > 0) {
-      summaryRow(rows, 84, R.string.summary_wrong_finger, getResources().getQuantityString(R.plurals.summary_wrong_finger_value, roundWrongFinger, roundWrongFinger));
+    if (otherFinger > 0) {
+      summaryRow(rows, 84, R.string.summary_wrong_finger, getResources().getQuantityString(R.plurals.summary_wrong_finger_value, otherFinger, otherFinger));
     }
     int fastest = -1, slowest = -1;
     for (int i = 0; i < 7; i++) {
@@ -1916,12 +2016,36 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setVisibility(on ? View.VISIBLE : View.GONE);
   }
 
+  /** What the finger check has against a right key: nothing, the hand that played it, or plainly the finger. */
+  private static int fault(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger) {
+    if (v == null || !v.handSure || !checkHand) return AS_ASKED;
+    if (v.right != askedRight) return WRONG_HAND;
+    return v.sure && v.plain && askedFinger > 0 && v.finger != askedFinger ? WRONG_FINGER : AS_ASKED;
+  }
+
+  /**
+   * The glasses have had their look at the hand that played a right key. A key that was waiting for
+   * that is scored now: wrong, and asked for again, if the hand or plainly the finger was not the one
+   * asked for; right otherwise, which includes every time the glasses could not tell.
+   */
+  private void fingerChecked(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger, int note, int number) {
+    Press press = number != 0 && held != null && held.number == number ? held : null;
+    int fault = fault(v, checkHand, askedRight, askedFinger);
+    if (press != null) {
+      held = null;
+      ui.removeCallbacks(heldTooLong);
+      score(press, fault);
+      if (studio != null) studio.updateCue();
+    }
+    showFingerCheck(v, checkHand, askedRight, askedFinger, note, press != null && fault != AS_ASKED);
+  }
+
   /**
    * Says which hand and finger the glasses saw press the key, against what the prompt asked for. The
    * right key with the wrong hand, or plainly with the wrong finger, is also marked at the key and
-   * said aloud. Stats are not changed by it.
+   * said aloud. {@code again} is set where that press was scored as wrong and the prompt stays up.
    */
-  private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger, int note) {
+  private void showFingerCheck(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger, int note, boolean again) {
     if (tvFingerCheck == null || !hands.getRunning()) return;
     String msg;
     boolean good = false, bad = false, wrongHand = false, wrongFinger = false;
@@ -1955,19 +2079,20 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setTextColor(good ? ContextCompat.getColor(this, R.color.tier_fast) : bad ? ContextCompat.getColor(this, R.color.tier_slow) : colorOnSurfaceVariant);
     log("finger check shown: " + msg);
     if (wrongHand) {
-      if (running) roundWrongHand++;
-      if (studio != null) studio.guideWrongHand(note, askedRight);
-      notAsAsked("wrong hand", R.string.voice_wrong_hand, note);
+      if (running && !again) roundWrongHand++;
+      if (studio != null) studio.guideWrongHand(note, askedRight, again);
+      notAsAsked(again ? "wrong hand, asked for again" : "wrong hand", R.string.voice_wrong_hand, note);
     } else if (wrongFinger) {
-      if (running) roundWrongFinger++;
-      if (studio != null) studio.guideWrongFinger(note, askedRight, askedFinger);
-      notAsAsked("wrong finger", R.string.voice_wrong_finger, note);
+      if (running && !again) roundWrongFinger++;
+      if (studio != null) studio.guideWrongFinger(note, askedRight, askedFinger, again);
+      notAsAsked(again ? "wrong finger, asked for again" : "wrong finger", R.string.voice_wrong_finger, note);
     }
   }
 
   /**
    * The right key, played with the hand or the finger that was not asked for. It is seen a third of a
-   * second after the note, so the answer stands as it was scored; the player is told at the key and by ear.
+   * second after the note. The player is told at the key and by ear, whether the press was scored as
+   * wrong for it or stands as right.
    */
   private void notAsAsked(String what, int words, int note) {
     if (!soundOn) {
@@ -2139,6 +2264,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       save("learnKeys", on);
       hands.setLearning(on);
       log("finding the keys from the playing switched " + (on ? "on" : "off"));
+    });
+    addSwitch(inf, handsGroup, R.string.pref_repeat_as_asked, R.string.pref_repeat_as_asked_summary, repeatAsAsked, on -> {
+      repeatAsAsked = on; save("repeatAsAsked", on);
+      log("playing a note again after the wrong hand or finger switched " + (on ? "on" : "off"));
     });
     shapeGroup(handsGroup);
 

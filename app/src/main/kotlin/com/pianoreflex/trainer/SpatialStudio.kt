@@ -554,10 +554,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun guideAnswered(right: Boolean, time: String?, quick: Boolean) { guide?.answered(right, time, quick) }
 
   /** The right key was played with the hand that was not asked for. */
-  fun guideWrongHand(midi: Int, askedRight: Boolean) { guide?.wrongHand(midi, askedRight) }
+  fun guideWrongHand(midi: Int, askedRight: Boolean, again: Boolean) { guide?.wrongHand(midi, askedRight, again) }
 
   /** The right key with the right hand but not the finger that was asked for, seen by the finger check a moment after it was played. */
-  fun guideWrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int) { guide?.wrongFinger(midi, askedRight, askedFinger) }
+  fun guideWrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int, again: Boolean) { guide?.wrongFinger(midi, askedRight, askedFinger, again) }
 
   fun guideRunNeedsRoom(white: Int, direction: Int) = guide?.runNeedsRoom(white, direction) == true
 

@@ -32,6 +32,8 @@
   <string name="feedback_correct">%1$s · %2$s</string>
   <string name="feedback_wrong_letters">That was %1$s. Find %2$s.</string>
   <string name="feedback_wrong_finger">That was %1$s. Find %2$s with %3$s finger %4$d.</string>
+  <string name="feedback_again_hand">Right key, wrong hand. Play %1$s again with the %2$s hand.</string>
+  <string name="feedback_again_finger">Right key, wrong finger. Play %1$s again with finger %2$d.</string>
   <string name="feedback_wrong_both">That was %1$s. Find %2$s with finger %3$d of both hands.</string>
   <string name="feedback_left_led">Left hand led by %1$d ms. Land them together.</string>
   <string name="feedback_right_led">Right hand led by %1$d ms. Land them together.</string>
@@ -287,6 +289,8 @@
   <string name="pref_voice_summary">Reads each prompt aloud so you can keep your eyes on the keys.</string>
   <string name="pref_learn_keys">Find my keys from my playing</string>
   <string name="pref_learn_keys_summary">With the finger check on, the app finds your real piano\'s keys from a few notes. The hand and finger check then goes by where they are, and in the spatial studio the note guide lines itself up on them and follows them. Off, the keys are only where you align the guide by hand.</string>
+  <string name="pref_repeat_as_asked">Play it again after the wrong hand or finger</string>
+  <string name="pref_repeat_as_asked_summary">With the finger check on, the right key played with the wrong hand, or plainly the wrong finger, counts as wrong, and the note stays until it is played as asked, as it does after a wrong key. Off, you are told and the round moves on.</string>
   <string name="pref_haptics">Vibration</string>
   <string name="pref_haptics_summary">A short buzz for right and wrong keys.</string>
   <string name="pref_midi">MIDI keyboard</string>
@@ -381,6 +385,8 @@
   <string name="guide_card_ready_detail">Check the amber tips.\nTap here to start a round</string>
   <string name="guide_card_summary">%1$s average</string>
   <string name="guide_card_wrong_hand">Last note: wrong hand</string>
+  <string name="guide_card_wrong_hand_again">Wrong hand, play it again</string>
+  <string name="guide_card_wrong_finger_again">Wrong finger, play it again</string>
   <string name="voice_wrong_hand">Wrong hand</string>
   <string name="guide_card_wrong_finger">Last note: wrong finger</string>
   <string name="voice_wrong_finger">Wrong finger</string>

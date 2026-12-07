@@ -65,18 +65,30 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       gained or the daily goal. Keys outside the two Cs are marked too, as far again past each C
       as the Cs are apart.
     - With the finger check on, the right note played with the wrong hand is told apart from a
-      wrong note. About a third of a second after the note the key turns amber, the hand that was
-      asked for waves above it, the card says "Last note: wrong hand" along its bottom edge, and
-      the app says "wrong hand" aloud (two falling notes on a device with no voice; nothing with
-      key sounds off). The answer still counts as right and stats are unchanged; the round summary
-      counts the right notes played with the other hand.
+      wrong note, and has to be played again. About a third of a second after the note the key
+      turns amber, the hand that was asked for waves above it, the card shakes and says "Wrong
+      hand, play it again" along its bottom edge, and the app says "wrong hand" aloud and reads
+      the prompt again (two falling notes on a device with no voice; nothing with key sounds off).
+      The press counts as wrong, as a wrong key does, and like a wrong key it leaves the prompt up
+      until the note is played with the hand asked for. The round summary counts the right keys
+      played with the other hand.
     - In Finger + key rounds the right note played with a finger other than the one asked for is
-      told the same way: the key turns amber, the hand stands above it with the finger that was
-      asked for lit and tapping, the card says "Last note: wrong finger" and the app says "wrong
-      finger". This is only done when the finger is plain: it fell ahead of the others and no other
-      finger of that hand was nearer the key. Otherwise the finger check line says it "may have
-      been" another finger and the keys are left alone. The answer still counts as right, and the
-      round summary counts these too.
+      treated the same way: the key turns amber, the hand stands above it with the finger that was
+      asked for lit and tapping, the card says "Wrong finger, play it again", the app says "wrong
+      finger", the press counts as wrong and the prompt stays. This is only done when the finger
+      is plain: it fell ahead of the others and no other finger of that hand was nearer the key.
+      Otherwise the finger check line says it "may have been" another finger, the keys are left
+      alone and the answer stands as right.
+    - The glasses see which hand and finger played about a third of a second after the note, so a
+      right key in a round that asks for one hand waits that long to be scored. A right answer
+      still moves on 0.46 s after the key, as it does without the glasses. Whenever the hand or
+      finger could not be told (hands out of view, two fingers down together, keys not found yet)
+      the answer stands as right, and so does a key the check has said nothing about after 0.8 s.
+      The check can be wrong, so after three right keys turned down on one prompt the next is
+      taken as played and only told. **Settings > Play it again after the wrong hand or finger**
+      switches all of this off: the wrong hand or finger is then told ("Last note: wrong hand")
+      and the answer counts as right, which is how it was up to v2.7.2. Runs and Both hands
+      rounds are not held to it.
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it, and a guide you removed stays away, the next time you

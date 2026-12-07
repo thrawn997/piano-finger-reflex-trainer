@@ -289,7 +289,7 @@ class RealPianoGuideTest {
     controller.pause().stop().destroy()
   }
 
-  @Test fun theRightNoteWithTheOtherHandIsSeenAThirdOfASecondLaterAndToldAtTheKeyOnTheCardAndAloud() {
+  @Test fun theRightNoteWithTheOtherHandIsTurnedDownAThirdOfASecondLaterAndAskedForAgain() {
     shadowOf(RuntimeEnvironment.getApplication().packageManager)
       .setSystemFeature("android.software.xr.api.spatial", true)
     // Animations take their frames from the test's clock here, so a wait is as long as it says:
@@ -372,22 +372,62 @@ class RealPianoGuideTest {
     assertEquals(.329f, amber.getPose().translation.x, .0001f)
     assertTrue(strikes().any { kotlin.math.abs(it.getPose().translation.x - .329f) < .0001f })
     // On the card, along the bottom, without disturbing the prompt; and aloud.
-    assertEquals(activity.getString(R.string.guide_card_wrong_hand), label.cautionShown)
+    assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label.cautionShown)
     assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
-    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
-    // The answer stands as it was scored: right.
-    assertEquals(1, activity.studioRoundDone())
+    // The right key, not played as asked: it counts as wrong, as a wrong key does, and like one it
+    // leaves the same prompt up to be played again.
+    assertEquals(0, activity.studioRoundDone())
+    assertEquals(1, getField<Int>(activity, "roundMisses"))
+    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
+    assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+    fun stillAskingForCWithTheLeftHand() {
+      assertFalse(getField<Boolean>(activity, "awaiting"))
+      assertEquals("C", getField<String>(activity, "curNote"))
+      assertFalse(getField<Boolean>(activity, "curRight"))
+      assertEquals("C", activity.studioKeyboardPrompt()!!.note)
+      assertEquals(KeyboardPrompt.LEFT, activity.studioKeyboardPrompt()!!.side)
+    }
+    stillAskingForCWithTheLeftHand()
+    assertEquals(activity.getString(R.string.feedback_again_hand, "C", activity.getString(R.string.hand_left_word)),
+      activity.findViewById<TextView>(R.id.tvFeedback).text.toString())
+    assertFalse(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
+    // However long the player takes over it.
     clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
     assertNull(label.cautionShown)
     assertTrue(lights().isEmpty())
+    stillAskingForCWithTheLeftHand()
 
-    // The same key with the hand that was asked for is simply right.
+    // The same key with the hand that was asked for is right, and the round moves on.
     playHighCWithTheRightHand(askedRight = true)
-    assertEquals(2, activity.studioRoundDone())
+    assertEquals(1, activity.studioRoundDone())
+    assertEquals(1, getField<Int>(activity, "roundMisses"))
+    assertTrue(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
     assertNull(label.cautionShown)
-    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
     assertFalse(said.text.toString(), said.text.toString().contains(activity.getString(R.string.hand_left_word)))
     assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
+    // No later than it used to: 460 ms after the key, the next prompt is up.
+    clock.idleFor(Duration.ofMillis(90))
+    assertFalse(getField<Boolean>(activity, "awaiting"))
+
+    // Switched off in Settings, beside the finger check, the wrong hand is told and the answer stands as it was scored: right.
+    val group = activity.findViewById<android.widget.LinearLayout>(R.id.groupHands)
+    val row = (0 until group.childCount).map { group.getChildAt(it) }
+      .single { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == activity.getString(R.string.pref_repeat_as_asked) }
+    assertTrue(row.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.rowSwitch).isChecked)
+    row.performClick()
+    assertFalse(getField<Boolean>(activity, "repeatAsAsked"))
+    assertFalse(getField<android.content.SharedPreferences>(activity, "prefs").getBoolean("repeatAsAsked", true))
+    clock.idleFor(Duration.ofMillis(1500))
+    playHighCWithTheRightHand(askedRight = false)
+    assertEquals(2, activity.studioRoundDone())
+    assertEquals(1, getField<Int>(activity, "roundMisses"))
+    assertEquals(activity.getString(R.string.guide_card_wrong_hand), label.cautionShown)
+    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
+    row.performClick()
+    assertTrue(getField<Boolean>(activity, "repeatAsAsked"))
+    assertTrue(getField<android.content.SharedPreferences>(activity, "prefs").getBoolean("repeatAsAsked", false))
 
     // Putting the guide away stops the hands being checked against keys that are no longer lined up.
     click(R.id.btnStart)
@@ -543,10 +583,10 @@ class RealPianoGuideTest {
       setField(activity, "curNote", "E")
       guide.updateCue()
       play(64)
-      assertEquals(1, activity.studioRoundDone())
-      assertEquals(activity.getString(R.string.guide_card_wrong_hand), label!!.cautionShown)
+      assertEquals(0, activity.studioRoundDone())
+      assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label!!.cautionShown)
       assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
-      assertEquals(1, getField<Int>(activity, "roundWrongHand"))
+      assertEquals(1, getField<Int>(activity, "roundAgainHand"))
       controller.pause().stop().destroy()
     }
   }
@@ -733,7 +773,7 @@ class RealPianoGuideTest {
     }
   }
 
-  @Test fun theRightNoteWithAnotherFingerIsToldAtTheKeyOnTheCardAndAloud() {
+  @Test fun theRightNoteWithAnotherFingerIsTurnedDownAndAskedForAgain() {
     onGlasses()
     with(Played()) {
       open()
@@ -755,12 +795,19 @@ class RealPianoGuideTest {
         guide.updateCue()
       }
 
+      fun count(name: String) = getField<Int>(activity, name)
+      fun stillAskingForEWithTheMiddleFinger() {
+        assertFalse(getField<Boolean>(activity, "awaiting"))
+        assertEquals("E", getField<String>(activity, "curNote"))
+        assertEquals(3, count("curFinger"))
+        assertEquals(3, activity.studioKeyboardPrompt()!!.finger)
+      }
+
       // E with the middle finger is asked for, and played with the index finger.
       ask("E", 3)
       play(64, finger = 2)
-      assertEquals(1, activity.studioRoundDone())
       assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
-      assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
+      assertEquals(activity.getString(R.string.guide_card_wrong_finger_again), label!!.cautionShown)
       assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
       assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
       // Above the key stands the right hand with its middle finger lit.
@@ -768,39 +815,123 @@ class RealPianoGuideTest {
         .filter { getField<GltfModelEntity>(it, "entity").isEnabled() }.map { getField<Strike>(it, "kind") }
       assertTrue(shown.toString(), Strike.FINGER_RIGHT_3 in shown)
       assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .82f })
-      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
-      assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+      // The right key, not played as asked: wrong, as a wrong key is, and the same prompt stays up for it.
+      assertEquals(0, activity.studioRoundDone())
+      assertEquals(1, count("roundMisses"))
+      assertEquals(1, count("roundAgainFinger"))
+      assertEquals(0, count("roundWrongFinger"))
+      assertEquals(0, count("roundAgainHand") + count("roundWrongHand"))
+      stillAskingForEWithTheMiddleFinger()
+      assertEquals(activity.getString(R.string.feedback_again_finger, "E", 3), activity.findViewById<TextView>(R.id.tvFeedback).text.toString())
+      assertFalse(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
       clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
       assertNull(label!!.cautionShown)
+      stillAskingForEWithTheMiddleFinger()
 
-      // With prompts read aloud, the next one waits for those words instead of cutting them off.
+      // With prompts read aloud, the words about the finger are followed by the prompt, read out again.
       setField(activity, "voiceOn", true)
-      ask("E", 3)
       play(64, finger = 2)
+      assertEquals(TextToSpeech.QUEUE_ADD, voice.queueMode)
+      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.spokenTextList[voice.spokenTextList.size - 2])
+      assertEquals(activity.getString(R.string.hand_right_title) + " 3, E", voice.lastSpokenText)
+      setField(activity, "voiceOn", false)
+      assertEquals(2, count("roundAgainFinger"))
+      clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
+      stillAskingForEWithTheMiddleFinger()
+
+      // The same key with the finger that was asked for is right, and the round moves on.
+      play(64, finger = 3)
+      assertEquals(1, activity.studioRoundDone())
+      assertEquals(2, count("roundMisses"))
+      assertEquals(activity.getString(R.string.finger_check_right, 3), said.text.toString())
+      assertNull(label!!.cautionShown)
+      assertTrue(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
+
+      // A check that turns the same note down three times running may be the glasses, not the player:
+      // the fourth right key is taken as played, and the player is told what was seen as the round moves on.
+      clock.idleFor(Duration.ofMillis(1500))
+      ask("E", 3)
+      repeat(MainActivity.TURN_DOWN_MAX) {
+        play(64, finger = 2)
+        assertEquals(1, activity.studioRoundDone())
+        clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
+        stillAskingForEWithTheMiddleFinger()
+      }
+      assertEquals(5, count("roundMisses"))
+      // With prompts read aloud, the next one waits for the words about the finger instead of cutting them off.
+      setField(activity, "voiceOn", true)
+      play(64, finger = 2)
+      assertEquals(2, activity.studioRoundDone())
+      assertEquals(5, count("roundMisses"))
+      assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
+      assertEquals(1, count("roundWrongFinger"))
+      assertEquals(5, count("roundAgainFinger"))
       assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
       clock.idleFor(Duration.ofMillis(300))
       assertEquals(TextToSpeech.QUEUE_ADD, voice.queueMode)
       assertEquals(activity.getString(R.string.voice_wrong_finger), voice.spokenTextList[voice.spokenTextList.size - 2])
       assertNotEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
       setField(activity, "voiceOn", false)
-      clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
-
-      // The same key with the finger that was asked for is simply right.
-      ask("E", 3)
-      play(64, finger = 3)
-      assertEquals(3, activity.studioRoundDone())
-      assertEquals(activity.getString(R.string.finger_check_right, 3), said.text.toString())
-      assertNull(label!!.cautionShown)
-      assertEquals(2, getField<Int>(activity, "roundWrongFinger"))
 
       // A Letters round asks for no finger, so none can be the wrong one.
-      clock.idleFor(Duration.ofMillis(1500))
+      clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
       setField(activity, "lettersOnly", true)
       ask("G", 3)
       play(67, finger = 4)
-      assertEquals(4, activity.studioRoundDone())
+      assertEquals(3, activity.studioRoundDone())
       assertNull(label!!.cautionShown)
-      assertEquals(2, getField<Int>(activity, "roundWrongFinger"))
+      assertEquals(1, count("roundWrongFinger"))
+      assertEquals(5, count("roundAgainFinger"))
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun aRightKeyTheFingerCheckNeverAnswersForIsScoredAsPlayed() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(60, 64, 67, 71, 74)) play(note)
+      expect(R.string.guide_found)
+      clock.idleFor(Duration.ofMillis(700))
+      setField(activity, "lettersOnly", false)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      val history = getField<List<TrainerAudioStore.Rep>>(activity, "history")
+      /** The right key, marked to wait for a finger check that then never says anything. */
+      fun keyWithNoWordOfTheHand() {
+        setField(activity, "holdNumber", 1000 + history.size)
+        callInstanceMethod<Unit>(activity, "onInput", ClassParameter.from(String::class.java, getField<String>(activity, "curNote")),
+          ClassParameter.from(Int::class.javaPrimitiveType, -1), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+          ClassParameter.from(Int::class.javaPrimitiveType, 1035 + "CDEFGAB".indexOf(getField<String>(activity, "curNote"))))
+        setField(activity, "holdNumber", 0)
+      }
+
+      val before = history.size
+      keyWithNoWordOfTheHand()
+      // Answered at the key, not yet scored, and no other key is taken for it meanwhile.
+      assertTrue(getField<Boolean>(activity, "awaiting"))
+      assertEquals(0, activity.studioRoundDone())
+      assertEquals(before, history.size)
+      clock.idleFor(Duration.ofMillis(700))
+      assertEquals(0, activity.studioRoundDone())
+      // The check would have spoken long ago. The key stands as it was played, and the round goes on.
+      clock.idleFor(Duration.ofMillis(150))
+      assertEquals(1, activity.studioRoundDone())
+      assertEquals(0, getField<Int>(activity, "roundMisses"))
+      assertTrue(history.last().correct)
+      clock.idleFor(Duration.ofMillis(50))
+      assertFalse(getField<Boolean>(activity, "awaiting"))
+
+      // A round stopped while a key is waiting: the key cannot be asked for again, so it stands as played.
+      keyWithNoWordOfTheHand()
+      assertEquals(before + 1, history.size)
+      click(R.id.btnStart)
+      assertFalse(activity.studioRoundRunning())
+      assertEquals(before + 2, history.size)
+      assertTrue(history.last().correct)
+      clock.idleFor(Duration.ofMillis(1500))
+      assertEquals(before + 2, history.size)
       controller.pause().stop().destroy()
     }
   }
@@ -907,8 +1038,8 @@ class RealPianoGuideTest {
       ask("E", true, 3)
       play(64, finger = 2)
       assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
-      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
-      assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+      assertEquals(1, getField<Int>(activity, "roundAgainFinger"))
+      assertEquals(0, getField<Int>(activity, "roundAgainHand"))
       assertNotNull(hands.keyLine)
       controller.pause().stop().destroy()
     }

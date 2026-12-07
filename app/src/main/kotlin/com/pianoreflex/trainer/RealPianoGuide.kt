@@ -583,24 +583,26 @@ internal class RealPianoGuide(
   /**
    * The right key, played with the hand that was not asked for. The glasses see that a third of a
    * second after the note, so this takes over from the green that answered it: the key turns amber,
-   * the hand that was asked for waves above it, and the card says so. The card may be showing the
-   * next prompt by then, which can ask for either hand, so its words are about the note just played.
+   * the hand that was asked for waves above it, and the card says so. With [again] the press was
+   * scored as wrong and the same prompt is still up, to be played again. Without, it stood as right
+   * and the card may be showing the next prompt by then, which can ask for either hand, so its words
+   * are about the note just played.
    */
-  fun wrongHand(midi: Int, askedRight: Boolean) =
-    notAsAsked(midi, R.string.guide_card_wrong_hand, if (askedRight) Strike.HAND_RIGHT else Strike.HAND_LEFT)
+  fun wrongHand(midi: Int, askedRight: Boolean, again: Boolean) =
+    notAsAsked(midi, if (again) R.string.guide_card_wrong_hand_again else R.string.guide_card_wrong_hand, if (askedRight) Strike.HAND_RIGHT else Strike.HAND_LEFT, again)
 
   /**
    * The right key with the right hand, played with a finger that was not asked for. Told the same
    * way: the key turns amber and the hand stands above it with the finger that was asked for lit and tapping.
    */
-  fun wrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int) {
-    notAsAsked(midi, R.string.guide_card_wrong_finger, Strike.finger(askedRight, askedFinger) ?: return)
+  fun wrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int, again: Boolean) {
+    notAsAsked(midi, if (again) R.string.guide_card_wrong_finger_again else R.string.guide_card_wrong_finger, Strike.finger(askedRight, askedFinger) ?: return, again)
   }
 
-  private fun notAsAsked(midi: Int, words: Int, symbol: Strike) {
+  private fun notAsAsked(midi: Int, words: Int, symbol: Strike, again: Boolean) {
     val measured = span ?: return
     if (!visible) return
-    cardView?.wrongHand(activity.getString(words))
+    cardView?.wrongHand(activity.getString(words), again)
     val above = measured.strikePose(midi) ?: return
     val on = measured.lightPose(midi) ?: return
     try {
