@@ -75,6 +75,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var session: Session? = null
   private var statsPanel: PanelEntity? = null
   private var guide: RealPianoGuide? = null
+  private var songs: SpatialSongs? = null
   private var piano: GltfModelEntity? = null
   private var alcove: GltfModelEntity? = null
   private var letters: GltfModelEntity? = null
@@ -191,6 +192,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       }
     }
     instrument.setOnClickListener {
+      songs?.stop()
       realPiano = !realPiano
       log(if (realPiano) "virtual keyboard switched off; " + summary() else "virtual piano chosen")
       refresh()
@@ -304,7 +306,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // Anything said while outside the studio is a reason it did not open, and stays.
       say(null)
     }
-    guide?.show(practicing && realPiano)
+    songs?.available(practicing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !activity.studioRoundRunning())
+    guide?.show(practicing && realPiano && songs?.active != true)
     activity.setStudioLayout(practicing)
 
     // A headset that shows the room through cameras can hide it behind the studio, or show it for a
@@ -425,6 +428,19 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
         if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
+        songs = SpatialSongs(activity, current, { chart ->
+          when {
+            !realPiano -> SongPlacement.virtual(board)
+            !activity.studioMidiConnected() -> { say(R.string.song_connect); null }
+            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, chart) }
+              ?: run { say(R.string.song_align); null }
+          }
+        }, { playing ->
+          val showGuide = !playing && inStudio && practiceVisible && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+          if (!playing) say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
+          guide?.show(showGuide)
+          if (showGuide) guide?.keysChanged()
+        }, { say(it) })
         step = "showing the keyboard"
         board.parent = stand
         placed = false
@@ -546,6 +562,15 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun hasStatsPanel() = statsPanel != null
 
+  fun midiConnectionChanged(connected: Boolean) {
+    if (!connected && realPiano && songs?.active == true) {
+      songs?.stop()
+      say(R.string.song_connect)
+    }
+  }
+
+  fun songPress(midi: Int, at: Long) = songs?.press(midi, at) == true
+
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
 
   fun showGuideStrike(midi: Int, kind: Strike) { guide?.strike(midi, kind) }
@@ -564,7 +589,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun updateCue() { guide?.updateCue() }
 
   /** The hand tracker has found the real piano's keys from the playing, or lost them. */
-  fun onKeysChanged() { guide?.keysChanged() }
+  fun onKeysChanged() { if (songs?.active != true) guide?.keysChanged() }
 
   /** Dips the matching virtual key when a real keyboard plays a note, so the two can be compared. */
   fun mirror(midiNote: Int) {
@@ -763,6 +788,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun roundStarted() {
+    songs?.available(false)
     roundInput = RoundInput(pointerDowns, pinches, handFrames, presses).also {
       it.used = virtualVisible
       it.placed = virtualVisible && placed
@@ -770,6 +796,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun roundEnded() {
+    songs?.available(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     val input = roundInput ?: return
     roundInput = null
     if (input.used) {
@@ -789,6 +816,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
   private fun clearModels() {
+    songs?.close()
+    songs = null
     // Detaching lets SceneCore reclaim the entities. The session is shared with the hand recorder.
     placing?.cancel()
     try {
@@ -821,6 +850,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   override fun onStop(owner: LifecycleOwner) {
+    songs?.available(false)
     placing?.cancel()
     inView.fill(false)
     guide?.show(false)

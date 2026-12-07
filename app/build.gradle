@@ -6,6 +6,7 @@ plugins {
 // A studio preview is a separate app that installs beside the released one, so trying it puts
 // nothing at risk: gradle -PstudioPreview=2 :app:assembleDebug
 def studioPreview = project.findProperty("studioPreview")
+def songPilot = project.findProperty("songPilot")
 
 android {
   namespace 'com.pianoreflex.trainer'
@@ -21,7 +22,12 @@ android {
     // The 3D engine is a large library for each kind of processor; glasses and phones need only these
     // two. Leaving out the two for PC processors takes the download from 44 MB to 25 MB.
     ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
-    if (studioPreview) {
+    if (songPilot) {
+      applicationIdSuffix ".songs"
+      versionCode songPilot.toInteger()
+      versionNameSuffix "-songs" + songPilot
+      manifestPlaceholders = [appLabel: "Piano Songs pilot"]
+    } else if (studioPreview) {
       applicationIdSuffix ".studio"
       versionCode 19000 + studioPreview.toInteger()
       versionNameSuffix "-studio" + studioPreview

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_open">Songs</string>
+    <string name="song_stop">Stop song</string>
+    <string name="song_close">Close song</string>
+    <string name="song_choose">Choose a melody</string>
+    <string name="song_practice_tempo">Practice · %1$d BPM</string>
+    <string name="song_full_tempo">Full tempo · %1$d BPM</string>
+    <string name="song_connect">Connect your MIDI piano to play a song, or choose the virtual piano.</string>
+    <string name="song_align">Align the note guide with two C keys, then open Songs again.</string>
+    <string name="song_loading">Preparing the song lanes…</string>
+    <string name="song_instructions">Play the key when the tip of the blue note meets its gold line.</string>
+    <string name="song_unavailable">The song lanes could not open. Tap Songs to try again.</string>
+    <string name="song_count">Count in · %1$d</string>
+    <string name="song_next">Next %1$s · %2$d/%3$d</string>
+    <string name="song_phrase_end">Phrase complete</string>
+    <string name="song_perfect">On time · %1$d/%2$d</string>
+    <string name="song_early">Slightly early · %1$d/%2$d</string>
+    <string name="song_late">Slightly late · %1$d/%2$d</string>
+    <string name="song_wrong">Off target · %1$d/%2$d</string>
+    <string name="song_missed">Missed · %1$d/%2$d</string>
+    <string name="song_result">%1$d/%2$d hit · %3$d on time</string>
+    <string name="song_replay">%1$d missed · %2$d extra · Tap to replay</string>
+</resources>

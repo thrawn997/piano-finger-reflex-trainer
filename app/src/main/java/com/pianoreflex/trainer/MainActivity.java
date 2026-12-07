@@ -320,6 +320,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onDevicesChanged(List<String> names) {
         boolean none = names.isEmpty();
         studioMidiConnected = !none;
+        if (studio != null) studio.midiConnectionChanged(!none);
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -333,6 +334,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
+          if (studio.songPress(note, at)) {
+            if (note >= 60 && note < 60 + StudioKeys.KEY_COUNT) studio.mirror(note);
+            if (hands.getRunning()) hands.heard(note);
+            return;
+          }
           if (studio.captureGuideNote(note)) return;
           studio.mirror(note);
         }
@@ -825,8 +831,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showHandsButton();
   }
 
+  void studioSongTone(int midi) { if (soundOn) audio.note(midi); }
+
   void playStudioKey(int semitone, int whiteIndex) {
     if (currentPage != R.id.nav_practice || !studioActive) return;
+    if (studio != null && studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {
+      studioSongTone(60 + semitone);
+      return;
+    }
     if (whiteIndex < 0) playBlackKey(semitone);
     else onInput(WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex);
   }

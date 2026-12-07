@@ -495,6 +495,9 @@ internal class RealPianoGuide(
     return markers[index]
   }
 
+  /** Snapshot the measured board before the song temporarily puts the drill card away. */
+  fun songSpan(): KeyboardSpan? = if (aligning) null else span
+
   // ---- Practice ----
 
   fun updateCue() {
