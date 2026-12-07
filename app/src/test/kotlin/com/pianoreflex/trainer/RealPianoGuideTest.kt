@@ -460,6 +460,25 @@ class RealPianoGuideTest {
       for (step in 0..16) frame(.012f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
     }
 
+    /**
+     * The left hand's ring finger plays a note, hardly moving against its neighbours, while the little
+     * finger, held 35 mm in front of the keys and below them, swings down 15 mm.
+     */
+    fun swing(note: Int) {
+      fun frame(drop: Float) {
+        hands.acceptFrame(true, true, hand(true, keyX(note) + .26f))
+        val joints = hand(false, keyX(note) + 2 * .0235f, drop * .2f, finger = 4)
+        val little = HandTracker.TIPS[4] * 3
+        joints[little + 1] = .785f - drop
+        joints[little + 2] = -.465f
+        hands.acceptFrame(false, true, joints)
+        clock.idleFor(Duration.ofMillis(22))
+      }
+      repeat(5) { frame(0f) }
+      midi.onNoteOn(note, 90, "Test piano")
+      for (step in 0..16) frame(.015f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+    }
+
     /** The same, given straight to the finger check as a press of a round would be, for what the check makes of it. */
     fun judged(note: Int, right: Boolean = true, finger: Int = 2): FingerJudge.Verdict? {
       var verdict: FingerJudge.Verdict? = null
@@ -806,22 +825,6 @@ class RealPianoGuideTest {
       }
       val before = hands.learner.line!!.count
 
-      // The left hand's ring finger plays, hardly moving against its neighbours, while the little
-      // finger, held 35 mm in front of the keys and below them, swings down 15 mm.
-      fun swing(note: Int) {
-        fun frame(drop: Float) {
-          hands.acceptFrame(true, true, hand(true, keyX(note) + .26f))
-          val joints = hand(false, keyX(note) + 2 * .0235f, drop * .2f, finger = 4)
-          val little = HandTracker.TIPS[4] * 3
-          joints[little + 1] = .785f - drop
-          joints[little + 2] = -.465f
-          hands.acceptFrame(false, true, joints)
-          clock.idleFor(Duration.ofMillis(22))
-        }
-        repeat(5) { frame(0f) }
-        midi.onNoteOn(note, 90, "Test piano")
-        for (step in 0..16) frame(.015f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
-      }
       for ((note, name) in listOf(62 to "D", 65 to "F", 69 to "A")) {
         clock.idleFor(Duration.ofMillis(1500))
         ask(name, false, 4)
@@ -840,6 +843,73 @@ class RealPianoGuideTest {
       ask("E", true, 2)
       play(64)
       assertEquals(activity.getString(R.string.finger_check_right, 2), said.text.toString())
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun withTheGuideLinedUpByHandTheFingerAtTheKeyIsToldFromOneSwingingDownInFrontOfTheKeys() {
+    onGlasses()
+    with(Played()) {
+      open()
+      // Lined up by hand before a note has been played: two Cs, each held down by the right index finger.
+      click(R.id.studioGuide)
+      expect(R.string.guide_first)
+      for (note in listOf(48, 72)) {
+        midi.onNoteOn(note, 90, "Test piano")
+        hands.handListener!!.onHand(true, true, hand(true, keyX(note), .012f))
+        clock.idleFor(Duration.ofMillis(500))
+      }
+      expect(R.string.guide_ready)
+      assertNotNull(hands.keyLine)
+      assertNull(hands.learner.line)
+      val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
+      setField(activity, "lettersOnly", false)
+      label!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      fun ask(note: String, right: Boolean, finger: Int) {
+        clock.idleFor(Duration.ofMillis(1500))
+        setField(activity, "curRight", right)
+        setField(activity, "curNote", note)
+        setField(activity, "curFinger", finger)
+        guide.updateCue()
+      }
+
+      // From the first note on, the two fingertips that lined the keys up say how high and how far
+      // back a key is played: the ring finger is at it, the little finger that fell further is not.
+      for ((note, name) in listOf(62 to "D", 65 to "F", 69 to "A")) {
+        ask(name, false, 4)
+        swing(note)
+        assertEquals(name, activity.getString(R.string.finger_check_right, 4), said.text.toString())
+        assertNull(name, label!!.cautionShown)
+      }
+      // What swung down in front of the keys is no fingertip to find them by.
+      assertNull(hands.learner.line)
+
+      // Ordinary playing since finds the same keys. The two Cs stand, and the fingers are told as well as before.
+      for ((note, name) in listOf(60 to "C", 64 to "E", 67 to "G", 71 to "B", 74 to "D", 77 to "F")) {
+        ask(name, true, 2)
+        play(note)
+        assertEquals(name, activity.getString(R.string.finger_check_right, 2), said.text.toString())
+      }
+      assertNotNull(hands.learner.line)
+      assertNotNull(hands.keyLine)
+      val found = hands.learner.line!!.count
+      for ((note, name) in listOf(62 to "D", 65 to "F", 69 to "A")) {
+        ask(name, false, 4)
+        swing(note)
+        assertEquals(name, activity.getString(R.string.finger_check_right, 4), said.text.toString())
+        assertNull(name, label!!.cautionShown)
+        assertFalse(name, hands.learner.doubted)
+        assertEquals(name, found, hands.learner.line!!.count)
+      }
+      // Another finger on the key is still told, as with keys found from the playing alone.
+      ask("E", true, 3)
+      play(64, finger = 2)
+      assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
+      assertEquals(1, getField<Int>(activity, "roundWrongFinger"))
+      assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+      assertNotNull(hands.keyLine)
       controller.pause().stop().destroy()
     }
   }

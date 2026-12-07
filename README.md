@@ -124,8 +124,19 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   from 31 to 40 and those it could not tell from 8 to 2: ring-finger notes that had been put down
   to a little finger hanging in front of the keys, and the notes after them. The 14 wrong fingers
   it calls there are the same before and after. The log lists how far each fingertip was from the
-  key at every press. With the guide lined up by hand only the way along the keys is known, and
-  the check works as it did.
+  key at every press.
+  A guide lined up by hand is measured on two fingertips holding their Cs down, so it knows the
+  height and the depth the keys are played at too, and the same check applies from the first note
+  of a round; once the playing since has found the same keys, their height and depth are taken
+  from that instead, being measured on many fingertips. (Up to v2.7.1 a guide lined up by hand
+  only gave the way along the keys.) A fourth recording, one round of 20 notes on v2.6.1, showed
+  why it matters: v2.6.1 confirmed 12 notes, could not tell 4 and named another finger 4 times,
+  one of them a ring-finger note put down to the little finger. Played back with two Cs placed
+  where the keys were, the check confirms 15, names another finger 4 times (each with that finger
+  on the key and the asked one more than a key away), says of one that it may have been another
+  finger, and leaves none untold; before this change it confirmed 14 and still half-blamed the
+  little finger. On the third recording the same change takes the notes read as asked from 35 to
+  40 of 60 with a guide lined up by hand, the 16 it calls another finger unchanged.
   Keys found from the playing are only gone by near where they were found, within four white keys
   of the keys played so far, and only while the fingertips seen lately agree with them. After a
   fingertip seen going down somewhere else than its key, or two in a row that are off it, the

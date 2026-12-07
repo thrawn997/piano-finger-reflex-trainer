@@ -363,7 +363,10 @@ internal class RealPianoGuide(
         dismissed = false
         tooFarNoted = false
         // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
-        activity.studioKeyLine { note, x, z -> measured.keysFrom(note, x, z) }
+        activity.studioKeyLine(object : HandTracker.KeyLine {
+          override fun keysFrom(midi: Int, x: Float, z: Float) = measured.keysFrom(midi, x, z)
+          override fun aside(white: Int, x: Float, y: Float, z: Float) = measured.aside(white, Vector3(x, y, z))
+        })
         // What the playing said before is put aside: these two Cs stand until fresh playing plainly says otherwise.
         activity.handTracker().learner.forget()
         // One reusable pointer per C. This is the greatest number of answers to any single prompt.

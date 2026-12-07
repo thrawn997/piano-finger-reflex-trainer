@@ -62,6 +62,12 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   fun interface KeyLine {
     /** How far along the keyboard a point is from a key, in white keys. */
     fun keysFrom(midi: Int, x: Float, z: Float): Float
+
+    /**
+     * How far above a white key a point is, the key being down, and how far behind where it is
+     * played, both in white keys. Null from a line that only says where a key is along the keyboard.
+     */
+    fun aside(white: Int, x: Float, y: Float, z: Float): FloatArray? = null
   }
 
   fun interface HandListener {
@@ -282,18 +288,20 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     val byHand = keyLine
     // The keys as they were known when the note sounded: this press is judged by them before it adds
     // to them. Keys found from the playing only say where a key is near the ones they were found on.
-    val learnt = if (byHand == null && learning) learner.line?.takeIf { it.reaches(midiNote) } else null
+    val known = if (learning) learner.line?.takeIf { it.reaches(midiNote) } else null
+    val learnt = if (byHand == null) known else null
     val doubted = learnt != null && learner.doubted
     val line = byHand ?: learnt?.let { found -> KeyLine { note, x, z -> found.keysFrom(note, x, z) } }
+    val row = row(byHand, known)
     val capture = activity.lifecycleScope.launch {
       try {
         // The glasses report the finger going down a little after the keyboard reports the note.
         delay(JUDGE_MS)
-        val seen = judge(midiNote, at, line, learnt)
+        val seen = judge(midiNote, at, line, row)
         // A finger held in front of the keys swings down as its neighbour plays. Where the neighbour is
         // the one named, what swung beside the row of keys says nothing of where the keys are, and is
         // no ground for doubting them.
-        val mark = if (learnt != null && seen?.fellBeside == true) null else mark(midiNote, at, seen)
+        val mark = if (seen?.fellBeside == true) null else mark(midiNote, at, seen)
         // A fingertip plainly seen going down somewhere else than the key that sounded: it was the
         // other hand's, or the keys are no longer where they were found. One press cannot say which,
         // and while it cannot, or the presses before it could not, the player is told nothing by it.
@@ -304,7 +312,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
           if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
             if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm,
             if (verdict.byPlace) "sure, being the one over the key" else if (verdict.sure) "sure" else "not sure") +
-            atKey(verdict, byHand != null, learnt != null, open))
+            atKey(verdict, byHand != null, learnt != null, open, row != null))
         // The keys first: a guide that has just found them can then show what the check has to say.
         learn(mark)
         judged?.accept(verdict)
@@ -334,10 +342,10 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   /** For the log: how far each hand was from the key, and what named the hand. */
-  private fun atKey(verdict: FingerJudge.Verdict, byHand: Boolean, learnt: Boolean, open: Boolean): String {
+  private fun atKey(verdict: FingerJudge.Verdict, byHand: Boolean, learnt: Boolean, open: Boolean, rowFromPlaying: Boolean): String {
     if (!byHand && !learnt) return "; keys not known here yet, hand by the finger that fell"
     fun off(keys: Float) = if (keys.isNaN()) "not seen" else String.format(Locale.US, "%.1f keys off", keys)
-    return "; at the key (" + (if (byHand) "lined up by hand" else "found from the playing") + "): left " + off(verdict.leftKeys) +
+    return "; at the key (" + (if (!byHand) "found from the playing" else if (rowFromPlaying) "lined up by hand, height and depth from the playing" else "lined up by hand") + "): left " + off(verdict.leftKeys) +
       ", right " + off(verdict.rightKeys) + (if (verdict.offKeys.isNaN()) "" else String.format(Locale.US, ", that finger %+.1f", verdict.offKeys)) +
       (verdict.farKeys?.let { far -> ", fingertips from the key " + far.joinToString(" ") { String.format(Locale.US, "%.1f", it) } } ?: "") + ", hand " +
       (if (open) "not said, the fingertips seen lately do not agree with where the keys were found"
@@ -345,21 +353,31 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   /**
-   * [found] is given where the press is judged by keys found from the playing. Those say how high and
-   * how far back a white key is played as well as where it is along the keyboard, so each fingertip
-   * can be measured from the played key in all three.
+   * The keys found from the playing, where they are to say how high and how far back a white key is
+   * played: always for a press judged by them, and under keys lined up by hand too once the playing
+   * since has found the same keys and nothing seen lately speaks against where. They were found on
+   * many playing fingertips; the keys lined up by hand were measured on two, which serve until then.
    */
-  private fun judge(midiNote: Int, at: Long, line: KeyLine?, found: KeyboardLearner.Line? = null): FingerJudge.Verdict? {
+  private fun row(byHand: KeyLine?, known: KeyboardLearner.Line?): KeyboardLearner.Line? =
+    if (byHand == null) known else known?.takeIf { !learner.doubted }
+
+  /**
+   * Each fingertip is measured from the played key along the keyboard by [line], and for a white key
+   * also in height and depth: by [row] where that is given, else by what [line] itself says of them.
+   */
+  private fun judge(midiNote: Int, at: Long, line: KeyLine?, row: KeyboardLearner.Line? = null): FingerJudge.Verdict? {
     val white = StudioKeys.whiteIndex(midiNote)
     return FingerJudge.judge(
       samples.filter { it.tracked }.map { s ->
-        val from = if (found == null || white < 0) null else Array(5) {
+        val aside: Array<FloatArray?>? = if (line == null || white < 0) null else Array(5) {
           val tip = TIPS[it] * 3
-          found.from(white.toFloat(), Vector3(s.xyz[tip], s.xyz[tip + 1], s.xyz[tip + 2]))
+          if (row == null) line.aside(white, s.xyz[tip], s.xyz[tip + 1], s.xyz[tip + 2])
+          else row.from(white.toFloat(), Vector3(s.xyz[tip], s.xyz[tip + 1], s.xyz[tip + 2])).let { off -> floatArrayOf(off[1] / row.pitch, off[2] / row.pitch) }
         }
+        val whole = aside?.takeIf { all -> all.all { it != null } }
         FingerJudge.Sample((s.at - at).toInt(), s.right, FloatArray(5) { s.xyz[TIPS[it] * 3 + 1] },
           line?.let { keys -> FloatArray(5) { keys.keysFrom(midiNote, s.xyz[TIPS[it] * 3], s.xyz[TIPS[it] * 3 + 2]) } },
-          from?.let { off -> FloatArray(5) { off[it][1] / found!!.pitch } }, from?.let { off -> FloatArray(5) { off[it][2] / found!!.pitch } })
+          whole?.let { off -> FloatArray(5) { off[it]!![0] } }, whole?.let { off -> FloatArray(5) { off[it]!![1] } })
       }
     )
   }
@@ -379,11 +397,14 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     noteAt(at)
     if (StudioKeys.whiteIndex(midiNote) < 0) return
     // Judged by the keys as far as they are known, only to tell a finger that swung down beside them.
-    val found = if (keyLine == null && learning) learner.line?.takeIf { it.reaches(midiNote) } else null
+    val byHand = keyLine
+    val known = if (learning) learner.line?.takeIf { it.reaches(midiNote) } else null
+    val line = byHand ?: known?.let { keys -> KeyLine { note, x, z -> keys.keysFrom(note, x, z) } }
+    val row = row(byHand, known)
     activity.lifecycleScope.launch {
       delay(JUDGE_MS)
-      val seen = judge(midiNote, at, found?.let { keys -> KeyLine { note, x, z -> keys.keysFrom(note, x, z) } }, found)
-      if (found == null || seen?.fellBeside != true) learn(mark(midiNote, at, seen))
+      val seen = judge(midiNote, at, line, row)
+      if (seen?.fellBeside != true) learn(mark(midiNote, at, seen))
     }
   }
 

@@ -128,6 +128,24 @@ class KeyboardGuideTest {
     assertEquals(14f + 7f, span.keysFrom(36, high.tip.x, high.tip.z), .001f)
   }
 
+  @Test fun aPointIsMeasuredAboveAndBehindTheKeysAsTheyAreHeldDown() {
+    // On the first C itself, where the fingertip that measured it held the key down.
+    assertArrayEquals(floatArrayOf(0f, 0f), span.aside(28, low.tip), .001f)
+    // Half a key above it and two keys further from the player; below and in front count the other way.
+    assertArrayEquals(floatArrayOf(.5f, 2f), span.aside(28, low.tip + Vector3(.047f, .01175f, 0f)), .001f)
+    assertArrayEquals(floatArrayOf(-1f, -1f), span.aside(28, low.tip + Vector3(-.0235f, -.0235f, 0f)), .001f)
+    // Along the keys it is the same everywhere: the line rises with them, here a centimetre in two octaves.
+    assertArrayEquals(floatArrayOf(0f, 0f), span.aside(28, high.tip), .001f)
+    assertArrayEquals(floatArrayOf(0f, 0f), span.aside(42, low.tip), .001f)
+    // The same measure as keys found from the playing give, so a fingertip can be judged by either.
+    val step = (high.tip - low.tip) / 14f
+    val found = KeyboardLearner.Line(low.tip - step * 28f, step, 28, 42, 8)
+    val tip = Vector3(.318f, .741f, -.77f)
+    val off = found.from(33f, tip)
+    assertArrayEquals(floatArrayOf(off[1] / found.pitch, off[2] / found.pitch), span.aside(33, tip), .001f)
+    assertEquals(off[0], span.keysFrom(57, tip.x, tip.z), .001f)
+  }
+
   @Test fun bothHandsOnlySeeKeysTheyCanStillPlay() {
     assertEquals(listOf(30, 37), GuideCue.Note(2, 0, -1).keys(span))
     assertEquals(listOf(37), GuideCue.Note(2, 0, 30).keys(span))

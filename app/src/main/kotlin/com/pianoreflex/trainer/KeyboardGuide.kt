@@ -84,6 +84,19 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     return ((x - key.x) * across.x + (z - key.z) * across.z) / width / (width / (last - first))
   }
 
+  /**
+   * How far above a white key a point is, and how far behind where the key is played, both in white
+   * keys. The two Cs were measured on fingertips holding their keys down, so this is the height of a
+   * key that is down and the depth such a fingertip plays at: what [KeyboardLearner.Line.from] says
+   * of keys found from the playing.
+   */
+  fun aside(white: Int, tip: Vector3): FloatArray {
+    val pitch = width / (last - first)
+    val d = tip - keyAt(white.toFloat())
+    val along = (d.x * across.x + d.z * across.z) / width
+    return floatArrayOf((d.y - along * across.y / width) / pitch, (d.x * across.z - d.z * across.x) / width / pitch)
+  }
+
   fun needsOtherOctave(white: Int, direction: Int): Boolean {
     val other = white - 7 * direction
     return white in first..last && white + 4 * direction !in first..last &&
