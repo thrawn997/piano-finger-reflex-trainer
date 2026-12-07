@@ -41,9 +41,13 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     found were within half a key of the Cs lined up by hand in the same session. It is drawn on one
     octave until the keys seen allow two, settles as more notes are played, and is put away and
     found again if the keys turn up somewhere else (the glasses lost their place, the keyboard was
-    moved, its octave switch was pressed). Marks that disagree with the rest, such as a finger of
-    the other hand seen falling, are left out. **Find my keys from my playing**, beside the finger
-    check in Settings, switches all of this off, leaving the guide only where you align it by hand.
+    moved, its octave switch was pressed): after three marks in a row that lie the same way from
+    where the keys were. Keys that move only a little, a key along or a few centimetres, are
+    followed once the latest marks agree with each other, within five to eight of them. Marks that
+    disagree with the rest, such as a finger of the other hand seen falling, are left out; it takes
+    six of those in a row for the keys to be given up. **Find my keys from my playing**, beside the
+    finger check in Settings, switches all of this off, leaving the guide only where you align it
+    by hand.
     You can still line it up by hand: choose **Align note guide** between rounds and a small card
     appears beside your right index finger and walks you through it, so you never have to look up:
     hold the lowest C of a comfortable area with that finger near the front of the key, then a C
@@ -107,6 +111,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   recorded round, with the keys found on the way, that settled one of the two ring-finger presses
   the fall had left in doubt and left the other a guess, said to be one; on the second it settled
   five and stopped a thumb four keys from the note being named with confidence.
+  Keys found from the playing are only gone by near where they were found, within four white keys
+  of the keys played so far, and only while the fingertips seen lately agree with them. After a
+  fingertip seen going down somewhere else than its key, or two in a row that are off it, the
+  check says it could not tell until one agrees again, and a wrong hand or finger is not called:
+  that was the case after one mark in seven on the recordings. So keys that are no longer where
+  they were found do not turn every note into a wrong hand.
   It does not change stats, and Runs are not checked yet. Every press is also saved, with
   each hand joint from 0.3 s before to 0.5 s after and what the prompt asked for, so the check can
   be measured and improved from a shared recording (the newest 6 MB are kept). On phones it
