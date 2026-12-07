@@ -286,7 +286,7 @@
   <string name="pref_voice">Speak prompts</string>
   <string name="pref_voice_summary">Reads each prompt aloud so you can keep your eyes on the keys.</string>
   <string name="pref_learn_keys">Find my keys from my playing</string>
-  <string name="pref_learn_keys_summary">On a real piano in the spatial studio, the note guide lines itself up after a few notes and follows your keys, and the hand check uses where it found them. Off, the guide is only where you align it by hand.</string>
+  <string name="pref_learn_keys_summary">With the finger check on, the app finds your real piano\'s keys from a few notes. The hand and finger check then goes by where they are, and in the spatial studio the note guide lines itself up on them and follows them. Off, the keys are only where you align the guide by hand.</string>
   <string name="pref_haptics">Vibration</string>
   <string name="pref_haptics_summary">A short buzz for right and wrong keys.</string>
   <string name="pref_midi">MIDI keyboard</string>
@@ -333,6 +333,7 @@
   <string name="studio_status_loading">Building the piano…</string>
   <string name="studio_status_ready">Point at a key and pinch to play it. Or choose Keys to my hands and tap them with your fingertips.</string>
   <string name="studio_status_real_by_hand">Play your own keyboard. The prompt and your numbers float beside it.</string>
+  <string name="studio_status_real_removed">Play your own keyboard. The prompt and your numbers float beside it. You removed the note guide; choose Align note guide to have one again.</string>
   <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it. With the finger check on, a note guide lines itself up at your keys after a few notes.</string>
   <string name="studio_no_space">This device didn’t open a 3D space for the app, so the studio can’t start. The log in Settings shows what it answered.</string>
   <string name="studio_hands_starting">Starting hand tracking…</string>

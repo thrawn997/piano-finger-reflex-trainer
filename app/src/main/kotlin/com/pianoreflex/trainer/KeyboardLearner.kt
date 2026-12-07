@@ -13,8 +13,10 @@ import kotlin.math.min
  *
  * The marks are not all true: now and then the finger seen falling was on the other hand, on its way
  * somewhere else. So the line is the one most marks agree on, and the others are left out of it. If
- * the marks start landing somewhere else altogether (the glasses lost their place, the keyboard was
- * moved or its octave switched), the line is dropped and found again from the new ones.
+ * the marks start landing somewhere else altogether, and the same way each time (the glasses lost
+ * their place, the keyboard was moved or its octave switched), the line is dropped and found again
+ * from the new ones. If they land only a key or so off, the line goes over to them as soon as the
+ * latest few agree with each other on where the keys now are.
  *
  * The numbers come from six recordings made on XR glasses: the line was found after 8 or 9 presses
  * of a round and from then on put a played key within a quarter of a key of where the whole session
@@ -48,6 +50,12 @@ internal class KeyboardLearner {
       val white = StudioKeys.whiteIndex(midi)
       val key = at(if (white >= 0) white.toFloat() else StudioKeys.whiteIndex(midi - 1) + .5f)
       return ((x - key.x) * step.x + (z - key.z) * step.z) / (pitch * pitch)
+    }
+
+    /** Whether a key is near enough to the keys the line was found on for the line to say where it is. */
+    fun reaches(midi: Int): Boolean {
+      val white = StudioKeys.whiteIndex(midi).let { if (it >= 0) it else StudioKeys.whiteIndex(midi - 1) }
+      return white in low - REACH..high + REACH
     }
 
     internal fun agrees(mark: Mark): Boolean {
@@ -102,11 +110,22 @@ internal class KeyboardLearner {
   }
 
   private val marks = ArrayDeque<Mark>()
-  private var misses = 0
+  /** How far from the line each of the latest marks in a row that were somewhere else was. */
+  private val away = ArrayDeque<FloatArray>()
+  /** How many marks in a row have not agreed with the line. */
+  private var strays = 0
 
   /** Where the keys are, once enough fingertips agree. */
   var line: Line? = null
     private set
+
+  /**
+   * True while the latest fingertips leave it open whether the keys are still where [line] has them:
+   * the last one was somewhere else altogether, or more than one in a row has not agreed with it.
+   * Until one agrees again, or the line is dropped or moved, it is no ground for telling a player
+   * anything. On the recordings that is after one mark in seven.
+   */
+  val doubted get() = line != null && (strays >= DOUBT_AFTER || away.isNotEmpty())
 
   /** A fingertip seen going down as a white key sounded. Says what that did to the line. */
   fun saw(white: Int, tip: Vector3): Change {
@@ -115,19 +134,40 @@ internal class KeyboardLearner {
     val before = line
     var lost = false
     if (before != null) {
-      if (!before.elsewhere(mark)) {
-        misses = 0
-      } else if (++misses >= LOST_AFTER) {
-        // The keys are no longer where they were. Only the marks that said so are worth keeping.
-        while (marks.size > LOST_AFTER - 1) marks.removeFirst()
-        line = null
-        misses = 0
-        lost = true
+      if (before.agrees(mark)) {
+        strays = 0
+        away.clear()
+      } else {
+        strays++
+        if (before.elsewhere(mark)) away.addLast(before.from(white.toFloat(), tip)) else away.clear()
+        if (gone()) {
+          // The keys are no longer where they were. Only the marks that said so are worth keeping.
+          while (marks.size > LOST_AFTER - 1) marks.removeFirst()
+          line = null
+          strays = 0
+          away.clear()
+          lost = true
+        }
       }
     }
     marks.addLast(mark)
     while (marks.size > KEEP) marks.removeFirst()
-    val found = solve()
+    var found = solve(marks.toList())
+    val whole = found ?: before
+    if (!lost && whole != null && marks.size > RECENT) {
+      // The latest marks on their own. While the keys stay put they say what all the marks say. Once
+      // most of them agree with each other on keys the others do not, the keys have moved a little,
+      // too little to be somewhere else altogether, and waiting for the old marks to be outnumbered
+      // would leave everything drawn a key off for a round or more.
+      val latest = marks.toList().takeLast(RECENT)
+      val recent = solve(latest)
+      if (recent != null && latest.count { recent.agrees(it) && whole.agrees(it) } * 2 < recent.count) {
+        while (marks.size > RECENT) marks.removeFirst()
+        found = recent
+        strays = 0
+        away.clear()
+      }
+    }
     if (found != null) line = found
     return when {
       found != null && (before == null || lost) -> Change.FOUND
@@ -138,15 +178,33 @@ internal class KeyboardLearner {
     }
   }
 
+  /**
+   * Whether the latest marks say the keys have gone somewhere else. Three in a row do when they lie
+   * the same way from the line, as they would with the whole keyboard moved or its octave switched.
+   * A finger of the other hand seen falling lies a different way each time, by the key that was
+   * played, so it takes more of those in a row to be believed.
+   */
+  private fun gone(): Boolean {
+    if (away.size >= LOST_SURELY) return true
+    if (away.size < LOST_AFTER) return false
+    val latest = away.toList().takeLast(LOST_AFTER)
+    for (i in latest.indices) {
+      for (j in i + 1 until latest.size) {
+        if (abs(latest[i][0] - latest[j][0]) > TOGETHER_KEYS || abs(latest[i][1] - latest[j][1]) > NEAR_UP || abs(latest[i][2] - latest[j][2]) > NEAR_BACK) return false
+      }
+    }
+    return true
+  }
+
   fun forget() {
     marks.clear()
     line = null
-    misses = 0
+    strays = 0
+    away.clear()
   }
 
-  /** The line most marks agree on, or null while too few do. */
-  private fun solve(): Line? {
-    val all = marks.toList()
+  /** The line most of some marks agree on, or null while too few do. */
+  private fun solve(all: List<Mark>): Line? {
     var agreeing: List<Mark>? = null
     for (i in all.indices) {
       for (j in i + 1 until all.size) {
@@ -170,6 +228,8 @@ internal class KeyboardLearner {
    * different keys far enough apart, to be worth drawing anything by.
    */
   private fun fit(points: List<Mark>, settled: Boolean): Line? {
+    // Two marks far apart in height agree with no line, not even the one through themselves.
+    if (points.size < 2) return null
     val low = points.minOf { it.white }
     val high = points.maxOf { it.white }
     if (settled && (points.size < MIN_MARKS || high - low < MIN_SPREAD || points.map { it.white }.distinct().size < MIN_KEYS)) return null
@@ -212,11 +272,21 @@ internal class KeyboardLearner {
     private const val NEAR_BACK = .050f
     /** A mark this far along from its key, or twice as far out in height or depth as an agreeing one may be, is somewhere else altogether. */
     private const val FAR_KEYS = 1.5f
-    /** After this many marks in a row somewhere else, the keys are taken to have moved. */
+    /**
+     * After this many marks in a row somewhere else, each within [TOGETHER_KEYS] of the others along
+     * the keys and as near in height and depth as agreeing marks are, the keys are taken to have
+     * moved; after [LOST_SURELY] in a row however they lie.
+     */
     private const val LOST_AFTER = 3
+    private const val LOST_SURELY = 6
+    private const val TOGETHER_KEYS = .8f
+    /** The latest marks that are also looked at on their own, for keys that have moved only a little. */
+    private const val RECENT = 8
+    /** After this many marks in a row that do not agree with the line, or one that is somewhere else, it is in doubt. */
+    private const val DOUBT_AFTER = 2
     /** How much of the pitch the line may rise from one key to the next. */
     private const val MAX_RISE = .0125
-    /** How far beyond the keys it was found on a line is trusted to say where a C is. */
+    /** How far beyond the keys it was found on a line is trusted to say where a key is. */
     const val REACH = 4
     /** Two lines are the same for drawing by when their ends are no further apart than this. */
     private const val SAME_KEYS = .15f

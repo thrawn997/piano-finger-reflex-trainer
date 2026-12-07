@@ -91,6 +91,49 @@ public class FingerJudgeTest {
   }
 
   /** Puts each hand somewhere along the keyboard: how far its thumb is from the played key, the other fingers a key further each. */
+  @Test public void aHandWithAFingertipMissingDoesNotHideWhatTheOtherHandDid() {
+    // The left hand is followed, but its little fingertip is never given.
+    List<Sample> all = still();
+    for (Sample s : all) if (!s.right) s.tipY[4] = Float.NaN;
+    press(all, true, 3, 10f, 60);
+    Verdict v = FingerJudge.judge(all);
+    assertNotNull(v);
+    assertTrue(v.right);
+    assertEquals(3, v.finger);
+    assertTrue(v.sure);
+    assertEquals(10f, v.fellMm, 1f);
+    assertEquals(0f, v.nextMm, .5f);
+    assertTrue(v.fallSure);
+
+    // A fingertip missing for a moment only: the hand is still judged, from the moments that are whole.
+    List<Sample> blink = still();
+    press(blink, false, 2, 9f, 60);
+    int dropped = 0;
+    for (Sample s : blink) if (!s.right && s.dtMs > 100 && dropped++ < 2) s.tipY[0] = Float.NaN;
+    Verdict w = FingerJudge.judge(blink);
+    assertNotNull(w);
+    assertFalse(w.right);
+    assertEquals(2, w.finger);
+    assertTrue(w.sure);
+  }
+
+  @Test public void aVerdictCanBeLeftOpenWithoutLosingWhatTheFallSaid() {
+    // The right index finger on the key, the left hand an octave below.
+    List<Sample> all = placed(still(), -8f, -1f);
+    press(all, true, 2, 12f, 60);
+    Verdict v = FingerJudge.judge(all);
+    assertTrue(v.sure && v.handSure && v.placed && v.plain);
+    Verdict open = v.unsure();
+    assertFalse(open.sure || open.handSure || open.placed || open.plain || open.byPlace);
+    assertEquals(v.right, open.right);
+    assertEquals(v.finger, open.finger);
+    assertEquals(v.fellMm, open.fellMm, 0f);
+    assertEquals(v.offKeys, open.offKeys, 0f);
+    assertTrue(open.fallSure && open.fallRight);
+    assertEquals(2, open.fallFinger);
+    assertEquals(v.fallMm, open.fallMm, 0f);
+  }
+
   private static List<Sample> placed(List<Sample> all, float leftThumb, float rightThumb) {
     List<Sample> out = new ArrayList<>();
     for (Sample s : all) {

@@ -280,22 +280,30 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     val prefix = "$wallClock,$mode,$hand,$finger,$key,$midiNote,${if (correct) 1 else 0}"
     noteAt(at)
     val byHand = keyLine
-    // The keys as they were known when the note sounded: this press is judged by them before it adds to them.
-    val learnt = if (byHand == null && learning) learner.line else null
+    // The keys as they were known when the note sounded: this press is judged by them before it adds
+    // to them. Keys found from the playing only say where a key is near the ones they were found on.
+    val learnt = if (byHand == null && learning) learner.line?.takeIf { it.reaches(midiNote) } else null
+    val doubted = learnt != null && learner.doubted
     val line = byHand ?: learnt?.let { found -> KeyLine { note, x, z -> found.keysFrom(note, x, z) } }
     val capture = activity.lifecycleScope.launch {
       try {
         // The glasses report the finger going down a little after the keyboard reports the note.
         delay(JUDGE_MS)
-        val verdict = judge(midiNote, at, line)
+        val seen = judge(midiNote, at, line)
+        val mark = mark(midiNote, at, seen)
+        // A fingertip plainly seen going down somewhere else than the key that sounded: it was the
+        // other hand's, or the keys are no longer where they were found. One press cannot say which,
+        // and while it cannot, or the presses before it could not, the player is told nothing by it.
+        val open = doubted || (learnt != null && mark != null && learnt.elsewhere(mark))
+        val verdict = if (open) seen?.unsure() else seen
         log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
           (if (finger > 0) " finger $finger" else "") + "), " +
           if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
             if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm,
             if (verdict.byPlace) "sure, being the one over the key" else if (verdict.sure) "sure" else "not sure") +
-            atKey(verdict, byHand != null, learnt != null))
+            atKey(verdict, byHand != null, learnt != null, open))
         // The keys first: a guide that has just found them can then show what the check has to say.
-        learn(midiNote, at, verdict)
+        learn(mark)
         judged?.accept(verdict)
         delay(AFTER_MS + 40 - JUDGE_MS)
       } finally {
@@ -323,12 +331,13 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   /** For the log: how far each hand was from the key, and what named the hand. */
-  private fun atKey(verdict: FingerJudge.Verdict, byHand: Boolean, learnt: Boolean): String {
-    if (!byHand && !learnt) return "; keys not known yet, hand by the finger that fell"
+  private fun atKey(verdict: FingerJudge.Verdict, byHand: Boolean, learnt: Boolean, open: Boolean): String {
+    if (!byHand && !learnt) return "; keys not known here yet, hand by the finger that fell"
     fun off(keys: Float) = if (keys.isNaN()) "not seen" else String.format(Locale.US, "%.1f keys off", keys)
     return "; at the key (" + (if (byHand) "lined up by hand" else "found from the playing") + "): left " + off(verdict.leftKeys) +
       ", right " + off(verdict.rightKeys) + (if (verdict.offKeys.isNaN()) "" else String.format(Locale.US, ", that finger %+.1f", verdict.offKeys)) + ", hand " +
-      (if (verdict.placed) "by where it was" else if (verdict.handSure) "by the finger that fell" else "not sure")
+      (if (open) "not said, the fingertips seen lately do not agree with where the keys were found"
+      else if (verdict.placed) "by where it was" else if (verdict.handSure) "by the finger that fell" else "not sure")
   }
 
   private fun judge(midiNote: Int, at: Long, line: KeyLine?): FingerJudge.Verdict? = FingerJudge.judge(
@@ -354,19 +363,20 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     if (StudioKeys.whiteIndex(midiNote) < 0) return
     activity.lifecycleScope.launch {
       delay(JUDGE_MS)
-      learn(midiNote, at, judge(midiNote, at, null))
+      learn(mark(midiNote, at, judge(midiNote, at, null)))
     }
   }
 
   /**
-   * Offers a press to [learner] as a mark of where its key is: a white key played on its own, with
-   * one finger plainly seen going down by its fall alone. Thumbs are left out: their tips are
-   * followed too loosely, the left one's most of all, to say where a key is.
+   * What a press has to say of where its key is: the fingertip seen going down as a white key was
+   * played on its own, where one finger plainly went down by its fall alone. Thumbs are left out:
+   * their tips are followed too loosely, the left one's most of all, to say where a key is.
    */
-  private fun learn(midiNote: Int, at: Long, verdict: FingerJudge.Verdict?) {
+  private fun mark(midiNote: Int, at: Long, verdict: FingerJudge.Verdict?): KeyboardLearner.Mark? {
     val white = StudioKeys.whiteIndex(midiNote)
-    if (!learning || verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return
-    if (noteTimes.any { it != at && kotlin.math.abs(it - at) <= JUDGE_MS }) return
+    if (!learning || verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return null
+    // Any other note about then, this one's own time aside: two notes can arrive in the same millisecond.
+    if (noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } > 1) return null
     val tip = TIPS[verdict.fallFinger - 1] * 3
     var x = 0.0
     var y = 0.0
@@ -380,8 +390,21 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       z += s.xyz[tip + 2]
       count++
     }
-    if (count < 3) return
-    val change = learner.saw(white, Vector3((x / count).toFloat(), (y / count).toFloat(), (z / count).toFloat()))
+    return if (count < 3) null else KeyboardLearner.Mark(white, Vector3((x / count).toFloat(), (y / count).toFloat(), (z / count).toFloat()))
+  }
+
+  /** Offers a press's mark to [learner], and tells whoever draws by the keys when that changed them. */
+  private fun learn(mark: KeyboardLearner.Mark?) {
+    if (mark == null || !learning) return
+    val change = try {
+      learner.saw(mark.white, mark.tip)
+    } catch (e: RuntimeException) {
+      // Finding the keys is a help, never a reason for the app to stop: start over from nothing.
+      log("finding the keys from the playing failed, starting again: $e")
+      val had = learner.line != null
+      learner.forget()
+      if (had) KeyboardLearner.Change.LOST else KeyboardLearner.Change.NONE
+    }
     val found = learner.line
     // Small refinements come with nearly every press; only one that moves the keys is worth a line in the log.
     val moved = found != null && keysLogged?.let { found.differsFrom(it) } != false

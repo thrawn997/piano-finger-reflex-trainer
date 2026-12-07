@@ -64,6 +64,8 @@ internal class RealPianoGuide(
       if (field != value) activity.studioGuideDismissed(value)
       field = value
     }
+  /** Drawing the guide failed. It is not tried again with every note, only once a guide is asked for or shown anew. */
+  private var gaveUp = false
   private var lastCue: GuideCue? = null
   private var capture: Job? = null
   private var timeout: Job? = null
@@ -77,6 +79,7 @@ internal class RealPianoGuide(
 
   init {
     button.setOnClickListener {
+      gaveUp = false
       when {
         aligning -> {
           clear()
@@ -201,8 +204,11 @@ internal class RealPianoGuide(
       updateCue()
       effects.prepare()
     } else {
+      gaveUp = false
       // The keys may have been found while the guide was out of sight.
       keysChanged()
+      // A guide may line itself up in the middle of a round. Its effects are built now, not then.
+      if (activity.handTracker().learning && !dismissed) effects.prepare()
     }
   }
 
@@ -259,6 +265,8 @@ internal class RealPianoGuide(
     tip = null
     if (aligning && message != activity.getString(R.string.hands_starting)) {
       clear()
+      // Not lined up by hand after all: the keys found from the playing so far will do.
+      keysChanged()
       say(R.string.guide_tracking_unavailable)
     }
   }
@@ -403,7 +411,7 @@ internal class RealPianoGuide(
         if (visible) say(activity.studioStatusReal())
       }
       line == null -> if (drawnBy != null) lostKeys()
-      current == null -> if (visible && !dismissed) lineUp(line, R.string.guide_found)
+      current == null -> if (visible && !dismissed && !gaveUp) lineUp(line, R.string.guide_found)
       drawnBy != null -> {
         val next = line.span(cardFor(line))
         if (next != null && (line.differsFrom(drawnBy) || next.first != current.first || next.last != current.last)) lineUp(line, 0)
@@ -451,6 +459,8 @@ internal class RealPianoGuide(
           ": $line, drawn between MIDI ${measured.ends.first.midi} and ${measured.ends.second.midi}, keys at %.2f of full size".format(java.util.Locale.US, measured.keyScale))
       }
       updateCue()
+      // Drawing it failed and has said so: there is no guide to announce.
+      if (span !== measured) return
       if (first) effects.prepare()
       // Out of sight (the virtual piano, another tab) it moves without a word; the status line is not the guide's then.
       if (announce != 0 && visible) {
@@ -488,6 +498,9 @@ internal class RealPianoGuide(
     if (aligning && activity.studioRoundRunning()) {
       clear()
       say(activity.studioStatusReal())
+      // A round has begun instead: the keys found from the playing will do for it, and draw themselves.
+      keysChanged()
+      return
     }
     val measured = span ?: return
     if (!visible) return
@@ -610,7 +623,8 @@ internal class RealPianoGuide(
 
   fun runNeedsRoom(white: Int, direction: Int): Boolean {
     // A guide that is out of sight (the virtual piano, another tab) has no say in where a run may start.
-    if (!visible || span?.needsOtherOctave(white, direction) != true) return false
+    // Nor has one that lined itself up: its two Cs are not ones the player chose to play between.
+    if (!visible || learnt != null || span?.needsOtherOctave(white, direction) != true) return false
     octaveAdvice = if (direction > 0) R.string.guide_octave_lower else R.string.guide_octave_higher
     return true
   }
@@ -618,6 +632,7 @@ internal class RealPianoGuide(
   private fun failed(e: RuntimeException) {
     DiagLog.log("studio", "real key guide unavailable: $e")
     clear()
+    gaveUp = true
     say(R.string.guide_failed)
   }
 

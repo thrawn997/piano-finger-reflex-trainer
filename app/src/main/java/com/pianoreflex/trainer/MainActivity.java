@@ -774,8 +774,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
 
-  /** What the studio says of playing on a real piano: that the note guide lines itself up, unless that is switched off. */
-  int studioStatusReal() { return hands.getLearning() ? R.string.studio_status_real : R.string.studio_status_real_by_hand; }
+  /** What the studio says of playing on a real piano: that the note guide lines itself up, unless that is switched off or the player took the guide away. */
+  int studioStatusReal() {
+    return !hands.getLearning() ? R.string.studio_status_real_by_hand
+        : studioGuideDismissed() ? R.string.studio_status_real_removed : R.string.studio_status_real;
+  }
 
   /** The hand tracker, for what it has found out about where the real piano's keys are. */
   HandTracker handTracker() { return hands; }
@@ -1973,6 +1976,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     if (ttsOk && tts != null) {
       tts.speak(getString(words), TextToSpeech.QUEUE_FLUSH, null, "hand");
+      saidAt = SystemClock.uptimeMillis();
       // That cut off the next prompt if it was being read out; it follows on.
       if (voiceOn && running && !awaiting) speak(TextToSpeech.QUEUE_ADD);
       log(what + " on note " + note + ", said aloud");
@@ -2130,14 +2134,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       showHandsButton();
     });
     handsRow.findViewById(R.id.btnHandsShare).setOnClickListener(v -> shareHands());
-    if (studio != null) {
-      // Only where there is a note guide to line up. Off, everything about the keys is as it was before the app could find them.
-      addSwitch(inf, handsGroup, R.string.pref_learn_keys, R.string.pref_learn_keys_summary, hands.getLearning(), on -> {
-        save("learnKeys", on);
-        hands.setLearning(on);
-        log("finding the keys from the playing switched " + (on ? "on" : "off"));
-      });
-    }
+    // Beside the finger check, which is what uses the keys it finds. Off, everything about the keys is as it was before the app could find them.
+    addSwitch(inf, handsGroup, R.string.pref_learn_keys, R.string.pref_learn_keys_summary, hands.getLearning(), on -> {
+      save("learnKeys", on);
+      hands.setLearning(on);
+      log("finding the keys from the playing switched " + (on ? "on" : "off"));
+    });
     shapeGroup(handsGroup);
 
     LinearLayout diagGroup = findViewById(R.id.groupDiag);
@@ -2239,7 +2241,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (tts == null) tts = new TextToSpeech(getApplicationContext(), this);
   }
 
-  private void speak() { speak(TextToSpeech.QUEUE_FLUSH); }
+  /** When the player was last told aloud of a wrong hand or finger, and how long those words are given before a prompt may cut them off. */
+  private long saidAt = -10_000L;
+  private static final long SAID_MS = 1200L;
+
+  /** Reads the prompt out at once, unless that would cut off what the player is just being told of the note before: then it follows on. */
+  private void speak() { speak(SystemClock.uptimeMillis() - saidAt < SAID_MS ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH); }
 
   private void speak(int queue) {
     if (!voiceOn || !ttsOk || tts == null) return;

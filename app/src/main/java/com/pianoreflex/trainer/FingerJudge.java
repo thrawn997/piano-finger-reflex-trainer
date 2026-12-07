@@ -109,11 +109,25 @@ public final class FingerJudge {
       this.handSure = placed || sure;
       this.fallRight = fallRight; this.fallFinger = fallFinger; this.fallMm = fallMm; this.fallSure = fallSure;
     }
+
+    /**
+     * The same press with nothing about it taken as sure: for when the keys it was judged by are
+     * themselves in doubt. What the fall alone says is left as it was.
+     */
+    Verdict unsure() {
+      return new Verdict(right, finger, fellMm, nextMm, leftKeys, rightKeys, false, offKeys, false, false, false, fallRight, fallFinger, fallMm, fallSure);
+    }
   }
 
   private static boolean ahead(float fellMm, float nextMm, float mm, float ratio) { return fellMm >= mm && fellMm >= nextMm * ratio; }
 
   private static boolean far(float keys, float limit) { return !Float.isNaN(keys) && Math.abs(keys) > limit; }
+
+  private static boolean whole(float[] tips) {
+    if (tips.length != 5) return false;
+    for (float tip : tips) if (Float.isNaN(tip) || Float.isInfinite(tip)) return false;
+    return true;
+  }
 
   private FingerJudge() {}
 
@@ -130,7 +144,8 @@ public final class FingerJudge {
         for (float off : offs[hand]) near[hand] = Math.min(near[hand], Math.abs(off));
       }
       List<Sample> mine = new ArrayList<>();
-      for (Sample s : samples) if (s.right == (hand == 1) && s.dtMs >= FROM_MS && s.dtMs <= TO_MS && s.tipY.length == 5) mine.add(s);
+      // A moment with a fingertip missing says nothing of how any finger lay against the others.
+      for (Sample s : samples) if (s.right == (hand == 1) && s.dtMs >= FROM_MS && s.dtMs <= TO_MS && whole(s.tipY)) mine.add(s);
       if (mine.size() < MIN_SAMPLES) continue;
       mine.sort((a, b) -> Integer.compare(a.dtMs, b.dtMs));
       falls[hand] = new float[5];
