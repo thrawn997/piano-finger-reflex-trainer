@@ -629,7 +629,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     // A hand held perfectly still sends nothing new, so being in view is what counts, not how lately.
     inView[side] = tracked
-    if (right) guide?.hand(tracked, xyz)
+    guide?.hand(right, tracked, xyz)
     val board = piano ?: return
     val current = session ?: return
     if (!virtualVisible || closed) return

@@ -16,8 +16,8 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 26
-    versionName "2.7.3"
+    versionCode 27
+    versionName "2.7.4"
     manifestPlaceholders = [appLabel: "@string/app_name"]
     // The 3D engine is a large library for each kind of processor; glasses and phones need only these
     // two. Leaving out the two for PC processors takes the download from 44 MB to 25 MB.
@@ -53,8 +53,12 @@ android {
     targetCompatibility JavaVersion.VERSION_17
   }
   testOptions {
-    unitTests.includeAndroidResources = true
-    unitTests.all { maxHeapSize = "1g" }
+    unitTests {
+      includeAndroidResources = true
+      // The whole suite runs in one process, and every Robolectric test leaves a little behind. At the
+      // default of 512 MB it spent half its time collecting garbage and, on a slower machine, ran out.
+      all { maxHeapSize = '2g' }
+    }
   }
 }
 

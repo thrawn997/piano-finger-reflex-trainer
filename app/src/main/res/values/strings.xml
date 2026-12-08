@@ -336,9 +336,9 @@
   <string name="studio_status_opening">Asking the device for a 3D space…</string>
   <string name="studio_status_loading">Building the piano…</string>
   <string name="studio_status_ready">Point at a key and pinch to play it. Or choose Keys to my hands and tap them with your fingertips.</string>
-  <string name="studio_status_real_by_hand">Play your own keyboard. The prompt and your numbers float beside it.</string>
-  <string name="studio_status_real_removed">Play your own keyboard. The prompt and your numbers float beside it. You removed the note guide; choose Align note guide to have one again.</string>
-  <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it. With the finger check on, a note guide lines itself up at your keys after a few notes.</string>
+  <string name="studio_status_real_by_hand">Play your own keyboard. The prompt and your numbers float beside it. For a note guide at your keys, choose Align note guide or, with the finger check on, hold two Cs at once with an index finger on each.</string>
+  <string name="studio_status_real_removed">Play your own keyboard. The prompt and your numbers float beside it. You removed the note guide; hold two Cs at once with an index finger on each, or choose Align note guide, to have one again.</string>
+  <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it. With the finger check on, a note guide lines itself up at your keys after a few notes, or at once if you hold two Cs together with an index finger on each.</string>
   <string name="studio_no_space">This device didn’t open a 3D space for the app, so the studio can’t start. The log in Settings shows what it answered.</string>
   <string name="studio_hands_starting">Starting hand tracking…</string>
   <string name="studio_show_hands">Hold your hands out in front of you, palms down, where the glasses can see them.</string>
@@ -351,7 +351,7 @@
   <string name="guide_hide">Remove note guide</string>
   <string name="guide_connect">Connect a MIDI keyboard in Settings, then choose Align note guide.</string>
   <string name="guide_between_rounds">Stop the round to align the guide with your piano.</string>
-  <string name="guide_first">Look down at the keys you want to practise on and hold the lowest C of that area with your right index finger, near the front of the key. The steps follow your finger on a card.</string>
+  <string name="guide_first">Look down at the keys you want to practise on and hold the lowest C of that area with your right index finger, near the front of the key. The steps follow your finger on a card. Or do it in one go: hold two Cs at once, the lower with your left index finger and the higher with your right.</string>
   <string name="guide_second">Count your first C as one. Hold the third C for two octaves, or the second C for one. Use the same finger and depth.</string>
   <string name="guide_too_wide">That C is beyond two octaves. Keep your first C and hold the second or third C counting from it.</string>
   <string name="guide_show_hint">Show key hint</string>
@@ -363,7 +363,7 @@
   <string name="guide_retry_first">Keep your right index finger in view. Play the lower C again and hold it still.</string>
   <string name="guide_retry_second">Keep your right index finger in view. Play the higher C again and hold it still.</string>
   <string name="guide_spacing">The key spacing looks off. Play the higher C again at the same depth, or cancel to measure both Cs again.</string>
-  <string name="guide_ready">Check the two amber tips above your Cs. Start a round here or by tapping the card between them.</string>
+  <string name="guide_ready">Check the two amber tips above your Cs. Start a round here or by tapping the card between them. If the tips are off, hold two Cs at once, one with each index finger, and the guide lines up on them again.</string>
   <string name="guide_active">The hand, finger and note are on the card above your keys. Tap the card for a hint on this note.</string>
   <string name="guide_tracking_unavailable">The guide needs right-hand tracking. Check the hand-tracking permission in Settings, then try again.</string>
   <string name="guide_timeout">Alignment timed out. Check the MIDI connection and hand tracking, then try again.</string>
@@ -381,8 +381,11 @@
   <string name="guide_card_retry_detail">Hold the key still,\nwith the finger in view</string>
   <string name="guide_card_spacing">Spacing looks off</string>
   <string name="guide_card_spacing_detail">Hold the higher C again,\nat the same depth</string>
+  <string name="guide_together_retry">To line the guide up, hold two Cs at once, the lower with your left index finger and the higher with your right, one or two octaves apart. Keep both fingers still and in view for a moment.</string>
+  <string name="guide_together_spacing">Those two fingertips don’t look a whole octave or two apart. Hold two Cs at once with your index fingers, at the same depth on the keys.</string>
+  <string name="guide_card_together_detail">Hold both Cs still,\nan index finger on each</string>
   <string name="guide_card_ready">Lined up</string>
-  <string name="guide_card_ready_detail">Check the amber tips.\nTap here to start a round</string>
+  <string name="guide_card_ready_detail">Tap here to start a round.\nTips off? Hold both Cs</string>
   <string name="guide_card_summary">%1$s average</string>
   <string name="guide_card_wrong_hand">Last note: wrong hand</string>
   <string name="guide_card_wrong_hand_again">Wrong hand, play it again</string>
@@ -408,9 +411,9 @@
     <item quantity="one">%1$d run.\nTap here to go again</item>
     <item quantity="other">%1$d runs.\nTap here to go again</item>
   </plurals>
-  <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, remove the guide and align it by hand.</string>
+  <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, hold two Cs at once with an index finger on each to line it up by hand.</string>
   <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
-  <string name="guide_removed">Note guide removed. It stays away until you choose Align note guide; cancel that to have it line itself up again.</string>
+  <string name="guide_removed">Note guide removed. It stays away until you hold two Cs at once with an index finger on each, or choose Align note guide; cancel that to have it line itself up again.</string>
   <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
 </resources>

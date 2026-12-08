@@ -52,8 +52,25 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     appears beside your right index finger and walks you through it, so you never have to look up:
     hold the lowest C of a comfortable area with that finger near the front of the key, then a C
     two octaves up (or one) at the same depth. A chime and an amber tip confirm each C. Two Cs
-    held by hand stand until fresh playing puts one of them more than a key away. Either way,
-    from then on everything is at the keys:
+    held by hand stand until fresh playing puts one of them more than a key away.
+    Or do it from the keys in one go, with no button: between rounds, hold two Cs at once, the
+    lower with your left index finger and the higher with your right, one or two octaves apart,
+    and keep them still for a little over half a second. The card counts the hold down and the
+    guide is on those two Cs, whether there was a guide before or not, and whether you had
+    removed it or not. This is the way to put it right when the amber tips are off: after
+    nudging the keyboard, or when the glasses have lost their place. It is only taken when the
+    two Cs sound within 0.3 s of each other with no other note, and both index fingertips are
+    seen keeping still, an octave or two of keys apart; anything else is just playing. It needs
+    the finger check on, like the guide itself.
+    The keys are measured in the space the glasses follow your hands in, and the guide is drawn
+    in the app's own space, which the device moves when you walk off and come back, leave the
+    app and return, or when it finds its place in the room again. (Up to v2.7.3 the guide was
+    drawn once and left where that put it, so it could sit askew of the keys after you had been
+    away, though the keys had not moved as far as the glasses were concerned.) Now the guide is
+    drawn on the keys again whenever the two spaces have moved 3 mm or more against each other
+    at the keys: when the device says its space has moved, on every return to view, and on a
+    check of its own once a second. The log says each time by how much.
+    Either way, from then on everything is at the keys:
     - A card above the middle of those keys shows the hand, the finger number with a small picture
       of the hand, and the note, with a bar for the round and your last time. Right hand is blue,
       left is pink.
@@ -92,8 +109,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     - Between rounds the card shows the round's average and starts the next round when tapped.
     - The alignment is kept while you are on another tab, on the virtual piano or away from the
       app. **Remove note guide** clears it, and a guide you removed stays away, the next time you
-      open the app too, until you choose **Align note guide**. From there, line it up by hand, or
-      choose **Cancel alignment** to have it line itself up from your playing again.
+      open the app too, until you hold two Cs at once or choose **Align note guide**. From there,
+      line it up by hand, or choose **Cancel alignment** to have it line itself up from your
+      playing again. The alignment is not kept from one start of the app to the next: line it up
+      with two Cs, or play a few notes and it lines itself up.
   - **Songs.** Choose Beethoven’s *Ode to Joy* or Mozart’s *Ah, vous dirai-je, maman* and play
     each note as its blue tip reaches the gold line on the key. Choose a slower practice tempo or
     full speed. The song can use your aligned MIDI keyboard or the virtual piano.

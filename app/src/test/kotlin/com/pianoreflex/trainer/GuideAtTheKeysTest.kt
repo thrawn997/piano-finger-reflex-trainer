@@ -1,0 +1,260 @@
+package com.pianoreflex.trainer
+
+import android.content.Context
+import android.os.Looper
+import android.widget.Button
+import android.widget.TextView
+import androidx.xr.arcore.HandJointType
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionCreateSuccess
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.GltfModelEntity
+import androidx.xr.scenecore.PanelEntity
+import androidx.xr.scenecore.scene
+import java.time.Duration
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import org.robolectric.util.ReflectionHelpers.callInstanceMethod
+import org.robolectric.util.ReflectionHelpers.getField
+
+/** The note guide lined up again from the keys themselves, and kept on them when the device moves its space. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GuideAtTheKeysTest {
+  private lateinit var controller: ActivityController<RealPianoGuideTest.MidiActivity>
+  private lateinit var activity: MainActivity
+  private lateinit var clock: ShadowLooper
+  private lateinit var midi: NativeMidiController.Listener
+  private lateinit var hands: HandTracker
+  private lateinit var guide: RealPianoGuide
+
+  /** On the glasses, in the studio, at a real piano that is connected, with the hands being followed and no guide yet. */
+  private fun atThePiano() {
+    shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+    // Animations take their frames from the test's clock, so a wait is as long as it says: how soon
+    // one note follows another, and how long two keys are held, is what these tests are about.
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    controller = Robolectric.buildActivity(RealPianoGuideTest.MidiActivity::class.java).setup()
+    activity = controller.get()
+    clock = shadowOf(Looper.getMainLooper())
+    midi = getField(getField<NativeMidiController>(activity, "midi"), "listener")
+    hands = getField(activity, "hands")
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    guide = getField(getField<SpatialStudio>(activity, "studio"), "guide")
+  }
+
+  private fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+  private fun status() = activity.findViewById<TextView>(R.id.studioStatus).text.toString()
+  private fun text(id: Int) = activity.getString(id)
+  private fun pass(millis: Long) = clock.idleFor(Duration.ofMillis(millis))
+  private fun span() = getField<KeyboardSpan?>(guide, "span")
+  private fun card() = getField<KeyboardPromptView?>(guide, "cardView")
+  private fun markers() = getField<List<GltfModelEntity>>(guide, "markers").filter { it.isEnabled() }.map { it.getPose().translation }.sortedBy { it.x }
+
+  /** One hand as the glasses give it, with the index fingertip at [x] along the keys; null for a hand that is not seen. */
+  private fun see(right: Boolean, x: Float?, y: Float = .8f, z: Float = -.5f) {
+    val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+    if (x != null) {
+      val i = HandTracker.TIPS[1] * 3
+      joints[i] = x
+      joints[i + 1] = y
+      joints[i + 2] = z
+    }
+    hands.handListener!!.onHand(right, x != null, joints)
+  }
+
+  /** Two keys going down [gap] ms apart, with the index fingers where they are said to be, held for [held] ms. */
+  private fun together(lower: Int, higher: Int, left: Float?, right: Float?, gap: Long = 60, held: Long = 700) {
+    midi.onNoteOn(lower, 90, "Test piano")
+    pass(gap)
+    midi.onNoteOn(higher, 90, "Test piano")
+    see(false, left)
+    see(true, right)
+    pass(held)
+  }
+
+  private fun near(expected: List<Vector3>, actual: List<Vector3>) {
+    assertEquals(actual.toString(), expected.size, actual.size)
+    for (i in expected.indices) near(expected[i], actual[i])
+  }
+
+  private fun near(expected: Vector3, actual: Vector3) {
+    assertEquals(expected.x, actual.x, .0005f)
+    assertEquals(expected.y, actual.y, .0005f)
+    assertEquals(expected.z, actual.z, .0005f)
+  }
+
+  @Test fun twoCsHeldAtOnceLineTheGuideUpWithNoButtonPressed() {
+    atThePiano()
+    assertNull(span())
+    assertNull(hands.keyLine)
+
+    // Not two Cs, not together, or not an octave or two apart: just playing, and it sounds as such.
+    together(48, 71, 0f, .306f)
+    together(48, 72, 0f, .329f, gap = 400)
+    together(36, 72, -.1645f, .329f)
+    assertNull(span())
+
+    // A C with the left index finger and the C two octaves up with the right, held: the guide is on them.
+    together(48, 72, 0f, .329f)
+    assertEquals(text(R.string.guide_ready), status())
+    val first = span()!!
+    assertEquals(28 to 42, first.first to first.last)
+    near(listOf(Vector3(0f, .818f, -.5f), Vector3(.329f, .818f, -.5f)), markers())
+    assertTrue(getField<PanelEntity>(guide, "card").isEnabled())
+    assertTrue(card()!!.contentDescription.toString().contains(text(R.string.guide_card_ready)))
+    assertTrue(card()!!.offersStart)
+    // The hands are checked against these keys, as after lining up one C at a time.
+    assertEquals(0f, hands.keyLine!!.keysFrom(48, 0f, -.5f), .001f)
+    assertEquals(text(R.string.guide_hide), activity.findViewById<Button>(R.id.studioGuide).text.toString())
+
+    // The piano was nudged a centimetre. The same again puts the guide right, with no menu and no removing it first.
+    together(48, 72, .01f, .339f)
+    assertNotSame(first, span())
+    near(listOf(Vector3(.01f, .818f, -.5f), Vector3(.339f, .818f, -.5f)), markers())
+    assertEquals(text(R.string.guide_ready), status())
+    // One octave will do, and either C may go down first.
+    together(72, 60, .1745f, .339f)
+    assertEquals(35 to 42, span()!!.first to span()!!.last)
+    near(Vector3(.1745f, .818f, -.5f), markers().first())
+
+    // The left hand is out of view: nothing is measured, and the card says what to do before going back to the round.
+    val kept = span()
+    see(false, null)
+    midi.onNoteOn(60, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    see(true, .339f)
+    // While the two are held the card says to keep holding.
+    assertTrue(card()!!.contentDescription.toString().contains(text(R.string.guide_card_hold)))
+    pass(700)
+    assertSame(kept, span())
+    assertEquals(text(R.string.guide_together_retry), status())
+    assertTrue(card()!!.contentDescription.toString().contains(text(R.string.guide_card_retry)))
+    pass(2700L)
+    assertEquals(text(R.string.guide_ready), status())
+    assertTrue(card()!!.contentDescription.toString().contains(text(R.string.guide_card_ready)))
+    assertTrue(card()!!.offersStart)
+
+    // Fingertips that are not a whole octave apart are not two Cs, whatever was played.
+    together(60, 72, .25f, .339f)
+    assertSame(kept, span())
+    assertEquals(text(R.string.guide_together_spacing), status())
+    pass(2700L)
+
+    // A third note straight after: that is playing, and it passes without a word.
+    midi.onNoteOn(60, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    see(false, .1745f)
+    see(true, .339f)
+    pass(100)
+    midi.onNoteOn(64, 90, "Test piano")
+    pass(900)
+    assertSame(kept, span())
+    assertEquals(text(R.string.guide_ready), status())
+    assertTrue(card()!!.contentDescription.toString().contains(text(R.string.guide_card_ready)))
+
+    // In a round the two Cs are answers like any other notes.
+    click(R.id.btnStart)
+    assertTrue(getField<Boolean>(activity, "running"))
+    together(60, 72, .1845f, .349f)
+    assertSame(kept, span())
+    assertTrue(getField<Int>(activity, "roundDone") + getField<Int>(activity, "roundMisses") >= 1)
+    click(R.id.btnStart)
+    assertFalse(getField<Boolean>(activity, "running"))
+
+    // A guide the player removed comes back the same way: holding two Cs is asking for one.
+    click(R.id.studioGuide)
+    assertNull(span())
+    assertTrue(activity.studioGuideDismissed())
+    together(48, 72, 0f, .329f)
+    assertEquals(28 to 42, span()!!.first to span()!!.last)
+    assertFalse(activity.studioGuideDismissed())
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun twoCsTogetherWhileLiningUpOneAtATimeDoTheWholeJob() {
+    atThePiano()
+    click(R.id.studioGuide)
+    assertEquals(text(R.string.guide_first), status())
+    together(48, 72, 0f, .329f)
+    assertEquals(text(R.string.guide_ready), status())
+    assertEquals(28 to 42, span()!!.first to span()!!.last)
+    near(listOf(Vector3(0f, .818f, -.5f), Vector3(.329f, .818f, -.5f)), markers())
+    assertFalse(getField<Boolean>(guide, "aligning"))
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun theGuideIsDrawnOnTheKeysAgainWhenTheDeviceMovesItsSpace() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+    val panel = getField<PanelEntity>(guide, "card")
+    val cardAt = panel.getPose().translation
+    near(listOf(Vector3(0f, .818f, -.5f), Vector3(.329f, .818f, -.5f)), markers())
+
+    // Where the space the hands are followed in lies in the one the guide is drawn in, as the device has it.
+    val perception = callInstanceMethod<Any>(session.scene.perceptionSpace, "getRtScenePose\$scenecore")
+    val drawing = callInstanceMethod<Any>(session.scene.activitySpace, "getRtEntity")
+    fun move(to: Vector3) = callInstanceMethod<Unit>(perception, "setActivitySpacePose", ClassParameter.from(Pose::class.java, Pose(to, Quaternion.Identity)))
+    fun logged() = DiagLog.shared().text().lines().count { "moved against the one the keys were measured in" in it }
+    val before = logged()
+
+    // The player walked off and came back, and the device has put its space 20 cm along and 10 cm back. It says so.
+    move(Vector3(.2f, 0f, .1f))
+    callInstanceMethod<Unit>(drawing, "onOriginChanged")
+    clock.idle()
+    val moved = Vector3(.2f, 0f, .1f)
+    near(listOf(Vector3(0f, .818f, -.5f) + moved, Vector3(.329f, .818f, -.5f) + moved), markers())
+    near(cardAt + moved, panel.getPose().translation)
+    assertEquals(before + 1, logged())
+
+    // It moves again without a word from the device: the guide notices for itself within a second or so.
+    val further = Vector3(.2f, .05f, .1f)
+    move(further)
+    pass(1100)
+    near(Vector3(0f, .818f, -.5f) + further, markers().first())
+    near(cardAt + further, panel.getPose().translation)
+    assertEquals(before + 2, logged())
+
+    // A millimetre is the device's own unsteadiness, and nothing is drawn again for it.
+    move(further + Vector3(.001f, 0f, 0f))
+    pass(1100)
+    near(Vector3(0f, .818f, -.5f) + further, markers().first())
+    assertEquals(before + 2, logged())
+
+    // It moved while the guide was out of sight on the virtual piano: back in view, the guide is on the keys.
+    click(R.id.studioInstrument)
+    val away = Vector3(-.3f, 0f, 0f)
+    move(away)
+    pass(1100)
+    click(R.id.studioInstrument)
+    near(listOf(Vector3(0f, .818f, -.5f) + away, Vector3(.329f, .818f, -.5f) + away), markers())
+    near(cardAt + away, panel.getPose().translation)
+    assertEquals(before + 3, logged())
+
+    // The keys themselves are still where the hands are followed: nothing about the finger check has moved.
+    assertEquals(0f, hands.keyLine!!.keysFrom(48, 0f, -.5f), .001f)
+    // And a key played now is lit where the keys are drawn.
+    midi.onNoteOn(60, 90, "Test piano")
+    clock.idle()
+    val lit = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it.isEnabled() }.map { it.getPose().translation }
+    assertTrue(lit.toString(), lit.any { kotlin.math.abs(it.x - (.1645f + away.x)) < .0005f })
+    controller.pause().stop().destroy()
+  }
+}

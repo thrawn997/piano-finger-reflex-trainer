@@ -16,6 +16,7 @@ import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -27,8 +28,14 @@ import kotlinx.coroutines.launch
  * The guide lines itself up: with the hands being followed, a few notes are enough for the keys to
  * be found from the playing (see [KeyboardLearner]), and the guide appears on them and follows them if
  * they turn up somewhere else. It can also be lined up by hand, by holding two Cs with the right index
- * finger; that stands until the playing plainly says the keys are somewhere else. The alignment is kept
+ * finger one after the other, or, between rounds and with no button pressed, both at once with an index
+ * finger each; that stands until the playing plainly says the keys are somewhere else. The alignment is kept
  * while the card is out of sight (another tab, the virtual piano, the home space) and shown again on return.
+ *
+ * The keys are measured in the space the hands are followed in, and the guide is drawn in the app's
+ * own space. The device moves the one against the other now and then, coming back from another app or
+ * finding its place in the room again after the player has walked off, so the guide is drawn afresh
+ * whenever that has happened: see [spaceChecked].
  */
 internal class RealPianoGuide(
   private val activity: MainActivity,
@@ -76,8 +83,26 @@ internal class RealPianoGuide(
   private var observedAt = 0L
   private var message = R.string.guide_first
   private var tooFarNoted = false
+  /** Both index fingertips as last seen, left then right, and when: for two Cs held at once. */
+  private val index = arrayOfNulls<Vector3>(2)
+  private val indexAt = LongArray(2)
+  /** The last C played outside a round and when, in case the next note is the C that goes with it. */
+  private var loneC = -1
+  private var loneCAt = 0L
+  private var together: Job? = null
+  /** Where the guide's fixed points fell in the space it is drawn in when it was last drawn there. */
+  private var drawnAt: List<Vector3>? = null
+  private var spaceMoves = 0
+  private var watch: Job? = null
+  private val originChanged = Runnable { spaceChecked("the device says its space has moved") }
 
   init {
+    try {
+      session.scene.activitySpace.addOriginChangedListener(androidx.core.content.ContextCompat.getMainExecutor(activity), originChanged)
+    } catch (e: RuntimeException) {
+      // The guide still checks for itself once a second while it is in view.
+      DiagLog.log("studio", "the device will not say when its space moves: $e")
+    }
     button.setOnClickListener {
       gaveUp = false
       when {
@@ -195,10 +220,22 @@ internal class RealPianoGuide(
     }
     visible = show
     button.visibility = if (show) View.VISIBLE else View.GONE
+    watch?.cancel()
+    watch = null
+    if (show) {
+      watch = activity.lifecycleScope.launch {
+        while (isActive) {
+          delay(SPACE_CHECK_MS)
+          spaceChecked("noticed while in view")
+        }
+      }
+    }
     if (!show) {
       // Half-way through lining up there is nothing worth keeping, and a late capture must not land on a later visit.
       if (aligning) clear() else hide()
     } else if (span != null) {
+      // Away from view is when the device is likeliest to have moved its space: said in the log, and drawn for it below.
+      spaceChecked("on coming back into view")
       lastCue = null
       say(message)
       updateCue()
@@ -216,6 +253,8 @@ internal class RealPianoGuide(
   private fun hide() {
     restoreEndpoints?.cancel()
     audition = null
+    together?.cancel()
+    loneC = -1
     try {
       card?.setEnabled(false)
       markers.forEach { it.setEnabled(false) }
@@ -236,8 +275,13 @@ internal class RealPianoGuide(
 
   // ---- Lining up ----
 
-  fun hand(tracked: Boolean, xyz: FloatArray) {
-    if (!aligning) return
+  fun hand(right: Boolean, tracked: Boolean, xyz: FloatArray) {
+    val side = if (right) 1 else 0
+    val at = HandTracker.TIPS[1] * 3
+    index[side] = if (tracked) Vector3(xyz[at], xyz[at + 1], xyz[at + 2]) else null
+    indexAt[side] = SystemClock.uptimeMillis()
+    // The steps of lining up one C after the other are for the right index finger.
+    if (!right || !aligning) return
     fun joint(index: Int): Vector3? {
       val i = index * 3
       return if (tracked && xyz[i].isFinite() && xyz[i + 1].isFinite() && xyz[i + 2].isFinite()) Vector3(xyz[i], xyz[i + 1], xyz[i + 2]) else null
@@ -271,8 +315,9 @@ internal class RealPianoGuide(
     }
   }
 
-  /** Calibration consumes MIDI only while explicitly armed and between rounds. */
+  /** Calibration consumes MIDI only while explicitly armed, or for two Cs held at once, and between rounds. */
   fun acceptMidi(midi: Int): Boolean {
+    if (heldTogether(midi)) return true
     if (!aligning) {
       val measured = span ?: return false
       octaveAdvice = null
@@ -333,6 +378,7 @@ internal class RealPianoGuide(
             setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(point)), session.scene.activitySpace))
             setEnabled(visible)
           }
+          drawnAt = whereDrawn()
         } catch (e: RuntimeException) {
           DiagLog.log("studio", "could not mark the first C: $e")
         }
@@ -356,42 +402,206 @@ internal class RealPianoGuide(
         step(R.string.guide_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_spacing, R.string.guide_card_spacing_detail, retry))
         return@launch
       }
-      try {
-        span = measured
-        learnt = null
-        cardWhite = null
-        dismissed = false
-        tooFarNoted = false
-        // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
-        activity.studioKeyLine(object : HandTracker.KeyLine {
-          override fun keysFrom(midi: Int, x: Float, z: Float) = measured.keysFrom(midi, x, z)
-          override fun aside(white: Int, x: Float, y: Float, z: Float) = measured.aside(white, Vector3(x, y, z))
-        })
-        // What the playing said before is put aside: these two Cs stand until fresh playing plainly says otherwise.
-        activity.handTracker().learner.forget()
-        // One reusable pointer per C. This is the greatest number of answers to any single prompt.
-        pointer((measured.last - measured.first) / 7)
-        cardView()
-        putCard(measured.promptPose)
-        aligning = false
-        cardNear = null
-        timeout?.cancel()
-        updateButton()
-        setMessage(R.string.guide_ready)
-        DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and $midi, at " +
-          "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
-            first.tip.x, first.tip.y, first.tip.z, played.tip.x, played.tip.y, played.tip.z, measured.keyScale))
-        activity.studioChime(2)
-        activity.studioSpeak(activity.getString(R.string.guide_card_ready))
-        updateCue()
-        cardView?.right()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: RuntimeException) {
-        failed(e)
-      }
+      aligned(first, played, measured, "")
     }
     return true
+  }
+
+  /** Two Cs have been measured on fingertips holding them down: the guide is drawn by them from here on. */
+  private fun aligned(first: GuidePoint, second: GuidePoint, measured: KeyboardSpan, how: String) {
+    try {
+      span = measured
+      learnt = null
+      cardWhite = null
+      dismissed = false
+      tooFarNoted = false
+      low = null
+      // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
+      activity.studioKeyLine(object : HandTracker.KeyLine {
+        override fun keysFrom(midi: Int, x: Float, z: Float) = measured.keysFrom(midi, x, z)
+        override fun aside(white: Int, x: Float, y: Float, z: Float) = measured.aside(white, Vector3(x, y, z))
+      })
+      // What the playing said before is put aside: these two Cs stand until fresh playing plainly says otherwise.
+      activity.handTracker().learner.forget()
+      // One reusable pointer per C. This is the greatest number of answers to any single prompt.
+      pointer((measured.last - measured.first) / 7)
+      cardView()
+      // Pointers that stood by an earlier guide are put by this one.
+      lastCue = null
+      putCard(measured.promptPose)
+      aligning = false
+      cardNear = null
+      timeout?.cancel()
+      updateButton()
+      setMessage(R.string.guide_ready)
+      DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and ${second.midi}$how, at " +
+        "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
+          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + spaces())
+      activity.studioChime(2)
+      activity.studioSpeak(activity.getString(R.string.guide_card_ready))
+      updateCue()
+      cardView?.right()
+      effects.prepare()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: RuntimeException) {
+      failed(e)
+    }
+  }
+
+  // ---- Lining up again from the keys ----
+
+  /**
+   * Two Cs an octave or two apart, played together between rounds and held: the left index finger
+   * on the lower and the right on the higher. That lines the guide up in one go with no button to
+   * find first, whether there was a guide or not. Nothing but the two Cs may sound, and both
+   * fingertips have to be seen keeping still, so that playing between rounds does not set it off.
+   * Returns whether the note was taken for this.
+   */
+  private fun heldTogether(midi: Int): Boolean {
+    val now = SystemClock.uptimeMillis()
+    val first = loneC
+    val firstAt = loneCAt
+    loneC = if (midi % 12 == 0) midi else -1
+    loneCAt = now
+    if (together?.isActive == true) {
+      // A third note: this is playing, not two Cs being held.
+      together?.cancel()
+      loneC = -1
+      cardView?.hold(0)
+      notTogether(R.string.guide_together_retry, false)
+      return true
+    }
+    if (!visible || activity.studioRoundRunning() || !activity.handsRunning()) {
+      loneC = -1
+      return false
+    }
+    if (midi % 12 != 0 || first < 0 || now - firstAt > TOGETHER_MS) return false
+    val apart = kotlin.math.abs(midi - first)
+    if (apart != 12 && apart != 24) return false
+    loneC = -1
+    val lower = minOf(first, midi)
+    val higher = maxOf(first, midi)
+    // One C after the other was under way, or the key just played was being pointed out: this takes over.
+    capture?.cancel()
+    restoreEndpoints?.cancel()
+    audition = null
+    val holds = arrayOf(IndexHold(now), IndexHold(now))
+    say(R.string.guide_hold)
+    cardView?.apply {
+      offerHint(false)
+      offerStart(false)
+      display(notice(KeyboardNotice.Badge.TWO, R.string.guide_card_hold, 0))
+      hold(HOLD_MS + TOGETHER_SAMPLES * SAMPLE_MS)
+    }
+    together = activity.lifecycleScope.launch {
+      delay(HOLD_MS)
+      repeat(TOGETHER_SAMPLES) {
+        for (side in 0..1) holds[side].sample(index[side], indexAt[side])
+        delay(SAMPLE_MS)
+      }
+      cardView?.hold(0)
+      val left = holds[0].center()
+      val right = holds[1].center()
+      if (left == null || right == null) {
+        notTogether(R.string.guide_together_retry, true)
+        return@launch
+      }
+      val low = GuidePoint(lower, left)
+      val high = GuidePoint(higher, right)
+      val measured = KeyboardSpan.measure(low, high)
+      if (measured == null) {
+        notTogether(R.string.guide_together_spacing, true)
+        return@launch
+      }
+      aligned(low, high, measured, ", both held at once")
+    }
+    return true
+  }
+
+  /**
+   * Two Cs came together but did not line the guide up. With [told] it looked meant, and the player is
+   * told why; a third note right after is playing, and passes without a word. Either way the card goes
+   * back to what it was showing.
+   */
+  private fun notTogether(why: Int, told: Boolean) {
+    DiagLog.log("studio", "two Cs played together did not line the guide up: " + if (told) activity.getString(why) else "another note followed, so it was playing")
+    if (told) {
+      say(why)
+      val card = cardView
+      if (card != null && (span != null || aligning)) {
+        card.display(notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_together_detail, KeyboardNotice.Tone.WARN))
+      } else {
+        // No card at the keys to say it on.
+        activity.studioSpeak(activity.getString(R.string.guide_card_retry))
+      }
+    }
+    restoreEndpoints?.cancel()
+    restoreEndpoints = activity.lifecycleScope.launch {
+      delay(if (told) TOLD_MS else 0L)
+      if (aligning) {
+        if (low == null) step(R.string.guide_first, firstStep()) else step(R.string.guide_second, secondStep())
+      } else if (span != null) {
+        // The status line goes back to what the guide last had to say, and the card to the round.
+        if (visible) say(message)
+        updateCue()
+      } else if (visible) {
+        say(activity.studioStatusReal())
+      }
+    }
+  }
+
+  // ---- Staying on the keys ----
+
+  /** Where the guide's fixed points fall in the space it is drawn in, as the device has the two spaces now. */
+  private fun whereDrawn(): List<Vector3>? {
+    val points = span?.ends?.let { listOf(it.first.tip, it.second.tip) } ?: low?.let { listOf(it.tip) } ?: return null
+    val scene = session.scene
+    return points.map { scene.perceptionSpace.transformPoseTo(Pose(it), scene.activitySpace).translation }
+  }
+
+  private fun apart(a: List<Vector3>?, b: List<Vector3>?): Float =
+    if (a == null || b == null || a.size != b.size) 0f else a.indices.maxOf { (a[it] - b[it]).length }
+
+  /** For the log: how the space the hands are followed in lies in the one the guide is drawn in. */
+  private fun spaces(): String = try {
+    val scene = session.scene
+    val at = scene.perceptionSpace.transformPoseTo(Pose(), scene.activitySpace)
+    val turned = Math.toDegrees(2.0 * kotlin.math.acos(kotlin.math.abs(at.rotation.w).coerceAtMost(1f).toDouble()))
+    "; the hands' space is at %.2f %.2f %.2f m of the one it is drawn in, turned %.0f degrees".format(java.util.Locale.US,
+      at.translation.x, at.translation.y, at.translation.z, turned)
+  } catch (e: RuntimeException) {
+    ""
+  }
+
+  /**
+   * Draws the guide again where the keys are, if the space it is drawn in has moved against the one
+   * they were measured in since it was drawn. The device says when it moves its space, and the guide
+   * also looks for itself: once a second while in view, and on every return to view.
+   */
+  private fun spaceChecked(why: String) {
+    // Two Cs being held are about to say where the keys are anyway, and the card is counting the hold down.
+    if (!visible || together?.isActive == true) return
+    try {
+      val now = whereDrawn() ?: return
+      val off = apart(drawnAt, now)
+      if (off < SPACE_MOVED) return
+      // A device that never holds its spaces still would fill the log: the first few moves, then every so many.
+      if (spaceMoves++ < 12 || spaceMoves % 30 == 0) {
+        DiagLog.log("studio", "the space the guide is drawn in moved against the one the keys were measured in ($why): " +
+          "%.1f cm at the keys, so the guide is drawn on them again".format(java.util.Locale.US, off * 100) + spaces())
+      }
+      val first = low
+      if (span != null) {
+        lastCue = null
+        updateCue()
+      } else if (first != null) {
+        pointer(0).setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(first.tip)), session.scene.activitySpace))
+        drawnAt = now
+      }
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not check where the guide is drawn: $e")
+    }
   }
 
   // ---- Lining itself up ----
@@ -533,6 +743,10 @@ internal class RealPianoGuide(
         offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
         offerStart(between)
       }
+      // The pointers are only put down when they change. If the device has moved its space since, they are put down again.
+      val now = whereDrawn()
+      if (apart(drawnAt, now) >= SPACE_MOVED) lastCue = null
+      drawnAt = now
       putCard(measured.promptPose)
       if (between && previousRoundCue != roundCue) effects.hideAll()
       previousPrompt = prompt
@@ -649,6 +863,9 @@ internal class RealPianoGuide(
     capture?.cancel()
     timeout?.cancel()
     restoreEndpoints?.cancel()
+    together?.cancel()
+    loneC = -1
+    drawnAt = null
     audition = null
     low = null
     if (span != null && learnt == null) activity.studioKeyLine(null)
@@ -681,6 +898,11 @@ internal class RealPianoGuide(
 
   /** Lets go of everything, when the studio itself is closing. */
   fun close() {
+    watch?.cancel()
+    try {
+      session.scene.activitySpace.removeOriginChangedListener(originChanged)
+    } catch (_: RuntimeException) {
+    }
     clear()
     effects.clear()
   }
@@ -693,6 +915,15 @@ internal class RealPianoGuide(
     const val CARD_SETTLE_MS = 500L
     const val HOLD_MS = 200L
     const val SAMPLE_MS = 45L
+    /** Two Cs count as played together when the second comes this soon after the first. */
+    const val TOGETHER_MS = 300L
+    /** Fingertips holding two Cs at once are watched for longer than one finger asked to hold a key: nobody asked for this. */
+    const val TOGETHER_SAMPLES = 9
+    /** How long the card says why two Cs held together did not line the guide up. */
+    const val TOLD_MS = 2600L
+    /** Metres at the keys: the guide is drawn again once the device has moved its space this far. Less is its own unsteadiness. */
+    const val SPACE_MOVED = .003f
+    const val SPACE_CHECK_MS = 1000L
     /** In white keys: how far the middle of the playing may drift from the card before the card follows. */
     const val CARD_STAYS = 3f
     /**
