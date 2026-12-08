@@ -205,6 +205,10 @@ class GuideAtTheKeysTest {
   private fun lanes() = getField<Entity>(getField<SongRunway>(songs(), "runway"), "root")
   private fun wheel() = getField<SongCarousel>(songs(), "wheel")
   private fun ode() = SongChart.library.single { it.title == "Ode to Joy" }
+  /** A song against the clock waits for a key before it counts in: any key, played here. */
+  private fun countIn() {
+    if (getField<Boolean>(songs(), "armed")) songs().press(62, android.os.SystemClock.elapsedRealtime())
+  }
   /** The Songs button until Songs are closed: from a song it goes to the wheel of songs first. */
   private fun closeSongs() {
     click(R.id.studioSongs)
@@ -218,6 +222,7 @@ class GuideAtTheKeysTest {
     val before = span()
     songs().start(ode(), SongPace.PRACTICE)
     clock.idle()
+    countIn()
     val first = song()!!
     assertTrue(songs().active)
     // Two octaves were lined up: the melody is given the C in the middle, under the card.
@@ -236,6 +241,7 @@ class GuideAtTheKeysTest {
     assertNotSame(before, span())
     near(Vector3(.02f, .8f, -.5f), span()!!.ends.first.tip)
     // The song has started over, at the pace it was being played, on the keys where they are now.
+    countIn()
     val second = song()!!
     assertNotSame(first, second)
     assertTrue(songs().active)

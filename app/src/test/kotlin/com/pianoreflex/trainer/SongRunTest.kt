@@ -218,6 +218,8 @@ class SongRunTest {
     }
     assertEquals(song.notes.size to 0, quick.matched to quick.extra)
     assertTrue(quick.end < quick.firstBeat + quick.timeFor(song.eighths) * 3 / 4)
+    // None of those notes was waited for: every one of them is in time, and the song is played for all three stars.
+    assertEquals(song.notes.size to 3, quick.close to quick.stars)
     // A note that waited only a moment is slightly late, not a note the song had to stop for.
     val g = run.due[3]
     assertTrue(run.hold(g + 100))
@@ -272,5 +274,142 @@ class SongRunTest {
       assertTrue(chart.title, chart.finger(0, true) in 1..5 && chart.finger(0, false) in 1..5)
       for (i in 1 until chart.notes.size) assertEquals(chart.title, chart.fiveFinger, chart.finger(i, true) != null)
     }
+  }
+
+  @Test fun aSongIsCutIntoPartsOfFourBarsThatEachBeginAtTheirOwnBeginning() {
+    // Four bars are one phrase: there is nothing to cut.
+    assertTrue(song("Hot Cross Buns").parts.isEmpty())
+    val ode = song("Ode to Joy")
+    assertNull(ode.whole)
+    assertEquals(1..8, ode.bars)
+    val (first, second) = ode.parts
+    assertEquals(2, ode.parts.size)
+    assertSame(ode, first.whole)
+    assertEquals(listOf(0, 1), ode.parts.map { it.part })
+    assertEquals(listOf(1..4, 5..8), ode.parts.map { it.bars })
+    assertEquals(32 to 32, first.eighths to second.eighths)
+    assertEquals(15 to 15, first.notes.size to second.notes.size)
+    assertEquals(ode.title to ode.bpm, second.title to second.bpm)
+    // The second part is the song's second half, counted from where it begins. A part has no parts of its own.
+    assertEquals(ode.notes.drop(15).map { SongNote(it.semitone, it.eighth - 32, it.length) }, second.notes)
+    assertTrue(first.parts.isEmpty())
+    assertEquals(3, song("Ah, vous dirai-je, maman").parts.size)
+    // Eleven bars of three with an upbeat: each part begins on its own upbeat, and the three bars left over are the last of them.
+    val satie = song("Gymnopédie No. 1")
+    assertEquals(listOf(1..4, 5..8, 9..11), satie.parts.map { it.bars })
+    assertEquals(listOf(24, 24, 18), satie.parts.map { it.eighths })
+    assertEquals(satie.notes.first(), satie.parts[0].notes.first())
+    // One bar left over is not a part: it belongs to the phrase before it.
+    assertEquals(listOf(1..4, 5..9), song("Canon in D").parts.map { it.bars })
+    for (chart in SongChart.library) {
+      val parts = chart.parts
+      if (parts.isEmpty()) {
+        assertTrue(chart.title, chart.eighths < 6 * chart.meter.eighths)
+        continue
+      }
+      // Every note of the song is in one part and only one, in order, and the parts end to end are the song.
+      assertEquals(chart.title, chart.notes.map { it.semitone }, parts.flatMap { part -> part.notes.map { it.semitone } })
+      assertEquals(chart.title, chart.eighths, parts.sumOf { it.eighths })
+      assertEquals(chart.title, chart.bars.last, parts.last().bars.last)
+      for (part in parts) {
+        assertTrue(chart.title, part.notes.all { it.eighth >= 0 && it.eighth + it.length <= part.eighths })
+        assertEquals(chart.title, 0, part.eighths % chart.meter.eighths)
+        assertTrue(chart.title, part.lanes.all { it in chart.lanes })
+        // It is played like any song: counted in, and over at its own end.
+        val run = SongRun(part, 60, SongPace.PRACTICE.bpm(part), 0)
+        assertEquals(chart.title, run.firstBeat + run.timeFor(part.eighths), run.end)
+        assertEquals(chart.title, part.notes.size, run.due.size)
+      }
+    }
+    // The fingers of a melody one hand plays without moving are the same in its parts.
+    assertEquals(ode.finger(15, true) to ode.finger(15, false), second.finger(0, true) to second.finger(0, false))
+    // Where the hand moves along the way, only the song's first note has a finger: a part that begins
+    // further in has none, even one that happens to keep to five keys itself.
+    val twinkle = song("Ah, vous dirai-je, maman")
+    assertEquals(1, twinkle.parts[0].finger(0, true))
+    assertTrue(twinkle.parts[1].lanes.all { it in listOf(0, 2, 4, 5, 7) })
+    assertNull(twinkle.parts[1].finger(0, true))
+    assertTrue(twinkle.parts.all { part -> (1 until part.notes.size).all { part.finger(it, true) == null } })
+  }
+
+  @Test fun practiceGoesAtTheShareOfTheTempoThatIsChosen() {
+    val ode = song("Ode to Joy")
+    assertEquals(listOf(48, 57, 72, 86), SongPace.PRACTICE_SPEEDS.map { SongPace.PRACTICE.bpm(ode, it) })
+    assertEquals(48, SongPace.STEP.bpm(ode, 50))
+    assertEquals(96, SongPace.FULL.bpm(ode, 50))
+    assertTrue(SongPace.PRACTICE_SPEED in SongPace.PRACTICE_SPEEDS)
+  }
+
+  @Test fun aRunOfRightKeysEndsAtAWrongKeyOrAMissAndTheStarsAreForPlayingItAllInTime() {
+    val buns = song("Hot Cross Buns")
+    fun key(i: Int) = 60 + buns.notes[i].semitone
+    val run = SongRun(buns, 60, 100, 0)
+    assertEquals(0, run.stars)
+    for (i in 0 until 5) run.press(key(i), run.due[i])
+    assertEquals(5 to 5, run.streak to run.longest)
+    // A wrong key ends the run, and the longest there has been stands.
+    assertEquals(SongRun.Mark.WRONG, run.press(66, run.due[4] + 10))
+    assertEquals(0 to 5, run.streak to run.longest)
+    // Slightly late is still in time, though not on time.
+    assertEquals(SongRun.Mark.LATE, run.press(key(5), run.due[5] + 100))
+    assertEquals(listOf(1, 6, 5), listOf(run.streak, run.close, run.perfect))
+    // A note that goes by unplayed ends the run too.
+    assertTrue(run.expire(run.due[6] + run.reach + 1))
+    assertEquals(0, run.streak)
+    for (i in 7..16) run.press(key(i), run.due[i])
+    assertEquals(10 to 10, run.streak to run.longest)
+    // Sixteen of seventeen, in time: two stars. The third is for all of it.
+    assertEquals(16 to 16, run.matched to run.close)
+    assertEquals(2, run.stars)
+
+    // Mary Had a Little Lamb: twenty-six notes, none so close to the next on the same key that a late one could be taken for it.
+    val mary = song("Mary Had a Little Lamb")
+    /** Played through with so many wrong keys first, the last so many notes a fifth of a second late and so many left out. */
+    fun played(wrong: Int = 0, late: Int = 0, left: Int = 0, waits: Boolean = false) = SongRun(mary, 60, 104, 0, waits).also {
+      repeat(wrong) { _ -> it.press(66, it.firstBeat - 10) }
+      for (i in 0 until 26 - left) {
+        val off = if (i >= 26 - late) 200 else 0
+        // A song that waits has stood still for a note that is late: it is played where it waits.
+        if (waits) it.hold(it.due[i] + off)
+        it.press(60 + mary.notes[i].semitone, it.due[i] + if (waits) 0 else off)
+      }
+    }
+    assertEquals(3, played().stars)
+    // Right keys well off the beat are played, and not in time. Four fifths of the song in time are enough.
+    assertEquals(listOf(26, 21, 3), played(late = 5).let { listOf(it.matched, it.close, it.stars) })
+    assertEquals(listOf(26, 20, 2), played(late = 6).let { listOf(it.matched, it.close, it.stars) })
+    assertEquals(2, played(late = 13).stars)
+    assertEquals(1, played(late = 14).stars)
+    // A wrong key in every ten notes is forgiven, and no more.
+    assertEquals(0 to 3, played(wrong = 2).let { it.matched - 26 to it.stars })
+    assertEquals(2, played(wrong = 3).stars)
+    // All of it, give or take a note. Most of it played is one star, whatever the timing; less is none.
+    assertEquals(3, played(left = 1).stars)
+    assertEquals(2, played(left = 2).stars)
+    assertEquals(2, played(left = 3).stars)
+    assertEquals(1, played(left = 4).stars)
+    assertEquals(1, played(left = 10, late = 16).stars)
+    assertEquals(0, played(left = 11).stars)
+    // A song that waits is always played through: one star for that, and the others for playing it in time.
+    assertEquals(listOf(26, 0, 1), played(late = 26, waits = true).let { listOf(it.matched, it.close, it.stars) })
+    assertEquals(3, played(waits = true).stars)
+  }
+
+  @Test fun whichWayThePlayerLeansIsTheMiddleOfHowFarOffTheRightKeysWere() {
+    val buns = song("Hot Cross Buns")
+    val run = SongRun(buns, 60, 100, 0)
+    for (i in 0 until 5) run.press(60 + buns.notes[i].semitone, run.due[i] + 90)
+    // Five right keys are too few to say.
+    assertNull(run.bias)
+    assertNull(run.spread)
+    run.press(60 + buns.notes[5].semitone, run.due[5] + 120)
+    assertEquals(90L, run.bias)
+    assertEquals(0L, run.spread)
+    // Early is negative. One stray note does not move the middle.
+    val early = SongRun(buns, 60, 100, 0)
+    for (i in 0 until 8) early.press(60 + buns.notes[i].semitone, early.due[i] - if (i == 3) 10 else 80 + i)
+    assertTrue(early.bias!! in -85L..-80L)
+    assertTrue(early.spread!! <= 4L)
+    assertTrue(SongRun.BIAS_MS > SongRun.PERFECT_MS && SongRun.BIAS_MS < SongRun.WINDOW)
   }
 }

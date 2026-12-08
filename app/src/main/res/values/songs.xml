@@ -4,7 +4,7 @@
     <string name="song_stop">Stop song</string>
     <string name="song_close">Close songs</string>
     <string name="song_stop_short">Stop</string>
-    <string name="song_browse">Tap the title to see all songs, or swipe to browse. Choose a pace to play.</string>
+    <string name="song_browse">Tap the title to see all songs, or swipe to browse. Choose a pace to play, or Listen to hear it first.</string>
     <string name="song_previous">Previous song</string>
     <string name="song_next_song">Next song</string>
     <string name="song_play">Play</string>
@@ -16,6 +16,17 @@
     <string name="song_pace_full">Full tempo</string>
     <string name="song_pace_bpm">%1$d BPM</string>
     <string name="song_pace_bpm_best">%1$d BPM · best %2$d/%3$d</string>
+    <string name="song_listen">Listen</string>
+    <string name="song_listen_to">Listen to %1$s</string>
+    <string name="song_options">Options</string>
+    <string name="song_whole">Whole song</string>
+    <string name="song_part_of">Part %1$d of %2$d</string>
+    <string name="song_part_bars">Part %1$d of %2$d, bars %3$d–%4$d</string>
+    <string name="song_part_detail">Part %1$d of %2$d · bars %3$d–%4$d</string>
+    <string name="song_next_part">Next part</string>
+    <string name="song_path">Note path</string>
+    <string name="song_speed">Practice speed</string>
+    <string name="song_speed_value">Practice speed: %1$d%%</string>
     <string name="song_fingers">Finger numbers</string>
     <string name="song_fingers_off">Fingers: off</string>
     <string name="song_fingers_right_hand">Fingers: right hand</string>
@@ -41,8 +52,14 @@
     <string name="song_hands">Songs need hand tracking to find your piano\'s keys, and it is not running. Choose Align note guide to start it again, or play songs on the virtual piano.</string>
     <string name="song_loading">Opening the songs…</string>
     <string name="song_instructions">Play each key as the front of its note reaches the gold line.</string>
+    <string name="song_instructions_ready">Put your hands on the keys. The song counts in from the first key you play.</string>
+    <string name="song_instructions_listen">The song plays itself: listen, and watch where its notes land. Tap Stop to end it.</string>
+    <string name="song_instructions_listen_silent">The song plays itself: watch where its notes land. To hear it too, turn on Key sounds in Settings. Tap Stop to end it.</string>
+    <string name="song_ready">Play any key to start</string>
+    <string name="song_ready_title">%1$s · %2$d BPM</string>
+    <string name="song_listening">Listening · %1$s</string>
     <string name="song_instructions_step">Play each key as its note lands on the gold line at the far end of the key. The song waits for you.</string>
-    <string name="song_over">Tap Again or Songs on the panel above the keys.</string>
+    <string name="song_over">Tap Again, the next one or Songs on the panel at the keys.</string>
     <string name="song_unavailable">Songs could not open. Tap Songs to try again, or press and hold it for the plain list.</string>
     <string name="song_count">Count in · %1$d</string>
     <string name="song_next">Next %1$s</string>
@@ -61,9 +78,16 @@
     <string name="song_waited">Right key · %1$d/%2$d</string>
     <string name="song_wrong">Wrong key · %1$d/%2$d</string>
     <string name="song_missed">Missed · %1$d/%2$d</string>
-    <string name="song_result">%1$d/%2$d played · %3$d on time</string>
-    <string name="song_result_wrong">%1$d/%2$d played · %3$d on time · %4$d wrong</string>
-    <string name="song_best_yet">Best yet · %1$s</string>
+    <string name="song_result">%1$d/%2$d played · %3$d in time</string>
+    <string name="song_result_wrong">%1$d/%2$d played · %3$d in time · %4$d wrong</string>
+    <string name="song_best_yet">Best yet</string>
+    <string name="song_streak">%1$s · %2$d in a row</string>
+    <string name="song_mostly_late">mostly late</string>
+    <string name="song_mostly_early">mostly early</string>
+    <plurals name="song_stars">
+        <item quantity="one">%1$d star</item>
+        <item quantity="other">%1$d stars</item>
+    </plurals>
     <string name="song_again">Again</string>
     <string name="song_done">Songs</string>
     <item name="songFingerHint" type="id"/>

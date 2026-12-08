@@ -831,6 +831,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   void studioSongTone(int midi) { if (soundOn) audio.note(midi); }
 
+  /** Whether the trainer's own tones are on: a song that plays itself is only seen without them. */
+  boolean studioSoundOn() { return soundOn; }
+
   void playStudioKey(int semitone, int whiteIndex) {
     if (currentPage != R.id.nav_practice || !studioActive) return;
     if (studio != null && studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {

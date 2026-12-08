@@ -58,6 +58,8 @@ class SpatialSongsTest {
     val panel get() = getField<PanelEntity>(view, "panel")
     val readout get() = getField<View>(view, "readout")
     val again get() = getField<View>(readout, "again")
+    val next get() = getField<View>(readout, "next")
+    val armed get() = getField<Boolean>(songs, "armed")
     val done get() = getField<View>(readout, "done")
     val stop get() = getField<View>(readout, "stop")
     val stage get() = view.stage
@@ -94,8 +96,19 @@ class SpatialSongsTest {
       turns = 0
       while (this.hand != hand) { deck.fingers.performClick(); check(++turns < 4) }
     }
-    /** One of the three green buttons on the sign. */
-    fun play(pace: SongPace) { deck.paces[pace.ordinal].performClick(); clock.idle() }
+    /**
+     * One of the three green buttons on the sign. A song against the clock then waits for the player to be
+     * ready, and counts in from a key: that key is played here too, unless the test is of the waiting.
+     */
+    fun play(pace: SongPace, ready: Boolean = true) {
+      deck.paces[pace.ordinal].performClick()
+      clock.idle()
+      if (ready) ready()
+    }
+    /** Any key played, where a song is waiting for one to count in from. */
+    fun ready() {
+      if (armed) songs.press(where.base, SystemClock.elapsedRealtime())
+    }
     fun start(title: String, hand: SongHand, pace: SongPace) { choose(title, hand); play(pace) }
     /** Plays every note left in the song as it falls due, on the virtual piano. */
     fun playThrough(skip: Set<Int> = emptySet()) {
@@ -348,16 +361,35 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
     val visible = places.filterKeys { it.visibility == View.VISIBLE }
-    // On the virtual piano there is nothing to adjust: the keys are where they are drawn.
-    assertFalse(s.where.adjustable)
-    assertEquals(View.GONE, s.deck.adjust.visibility)
+    // The song, the three ways to play it, and under them Listen, Options and Close. Hot Cross Buns is four
+    // bars, too short to practise in parts: there is no button for that.
     assertEquals(9, visible.size)
-    for ((view, at) in visible) {
-      assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongDeck.W && at.bottom <= SongDeck.H)
-      // Big enough to point at from above the keys: two centimetres wide at least and most of one high, on a sign 24 cm across.
-      assertTrue(view.contentDescription.toString(), at.width() >= 60f && at.height() >= 40f)
-      for ((other, there) in visible) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
+    assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.VISIBLE, View.GONE),
+      listOf(s.deck.listen, s.deck.options, s.deck.close, s.deck.part).map { it.visibility })
+    fun apart(shown: Map<View, android.graphics.RectF>) {
+      for ((view, at) in shown) {
+        assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongDeck.W && at.bottom <= SongDeck.H)
+        // Big enough to point at from above the keys: two centimetres wide at least and most of one high, on a sign 24 cm across.
+        assertTrue(view.contentDescription.toString(), at.width() >= 60f && at.height() >= 40f)
+        for ((other, there) in shown) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
+      }
     }
+    apart(visible)
+    // A song of eight bars or more has its parts, and a place to tap for them.
+    s.deck.next.performClick()
+    assertEquals(View.VISIBLE, s.deck.part.visibility)
+    apart(places.filterKeys { it.visibility == View.VISIBLE })
+    s.deck.previous.performClick()
+    // What is set once and left is behind Options: whose finger numbers, which way the notes come, how fast
+    // practice goes. On the virtual piano there is nothing to adjust: the keys are where they are drawn.
+    assertFalse(s.deck.setting)
+    assertEquals(View.GONE, s.deck.fingers.visibility)
+    s.deck.options.performClick()
+    assertTrue(s.deck.setting)
+    assertFalse(s.where.adjustable)
+    val setting = places.filterKeys { it.visibility == View.VISIBLE }
+    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.strip, s.deck.fingers, s.deck.path, s.deck.speed, s.deck.done), setting.keys)
+    apart(setting)
     // No finger numbers, then the right hand's, then the left's, and round again. It is remembered.
     assertEquals(SongHand.NONE, s.hand)
     assertEquals("Fingers: off", s.deck.fingers.contentDescription.toString())
@@ -367,6 +399,20 @@ class SpatialSongsTest {
     s.deck.fingers.performClick()
     assertEquals(SongHand.LEFT, s.hand)
     assertEquals("Fingers: left hand", s.deck.fingers.contentDescription.toString())
+    // Practice goes at three quarters of the song's tempo unless another share of it is chosen: the same for step by step.
+    assertEquals("Practice speed: 75%", s.deck.speed.contentDescription.toString())
+    s.deck.speed.performClick()
+    assertEquals("Practice speed: 90%", s.deck.speed.contentDescription.toString())
+    assertEquals(listOf("Step by step" to "waits for each note", "Practice" to "90 BPM", "Full tempo" to "100 BPM"), s.paceLines)
+    s.deck.speed.performClick()
+    assertEquals("Practice" to "50 BPM", s.paceLines[1])
+    assertEquals(50, s.activity.getSharedPreferences("songs", 0).getInt("practiceSpeed", 0))
+    repeat(2) { s.deck.speed.performClick() }
+    assertEquals("Practice" to "75 BPM", s.paceLines[1])
+    // Done goes back to the page a song is started from.
+    s.deck.done.performClick()
+    assertFalse(s.deck.setting)
+    assertEquals(listOf(View.VISIBLE, View.GONE), listOf(s.deck.paces[0].visibility, s.deck.fingers.visibility))
     s.play(SongPace.STEP)
     // E D C: the left hand has its little finger on C, so it starts on its third.
     assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
@@ -421,8 +467,9 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     s.pick(0)
     s.pick(2)
+    s.ready()
     s.playThrough()
-    assertEquals("17/17 played · 17 on time", s.readout.contentDescription.toString())
+    assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
     assertTrue(s.done.performClick())
     assertFalse(s.songs.active)
     s.controller.pause().stop().destroy()
@@ -522,11 +569,11 @@ class SpatialSongsTest {
     assertTrue(s.readout.contentDescription.contains("Missed"))
 
     s.advanceTo(game.end + 40)
-    // Over: how it went, and two things to tap above the keys.
-    assertEquals("2/30 played · 1 on time · 1 wrong", s.readout.contentDescription.toString())
+    // Over: how it went, with the stars it was played for, and three things to tap at the keys.
+    assertEquals("0 stars. Ode to Joy. 2/30 played · 1 in time · 1 wrong", s.readout.contentDescription.toString())
     assertEquals(s.text(R.string.song_over), s.status)
     assertTrue(callInstanceMethod<Boolean>(s.readout, "getAsking"))
-    assertEquals("Again" to "Songs", s.again.contentDescription.toString() to s.done.contentDescription.toString())
+    assertEquals(listOf("Again", "Next song", "Songs"), listOf(s.again, s.next, s.done).map { it.contentDescription.toString() })
     assertEquals(s.text(R.string.song_close), s.button.text.toString())
     assertEquals(2 to 1, s.songs.best(game.chart, SongPace.PRACTICE))
     assertNull(s.songs.best(game.chart, SongPace.FULL))
@@ -538,6 +585,7 @@ class SpatialSongsTest {
     assertEquals(0, s.run.matched)
     assertEquals(72, s.run.bpm)
     assertFalse(callInstanceMethod<Boolean>(s.readout, "getAsking"))
+    assertTrue(s.armed)
     s.click(R.id.btnStart)
     assertFalse(s.songs.active)
     assertNull(s.root.parent)
@@ -743,8 +791,10 @@ class SpatialSongsTest {
     }
     assertEquals(17, game.matched)
     s.advanceTo(game.end + 40)
-    assertEquals("17/17 played · 0 on time · 1 wrong", s.readout.contentDescription.toString())
+    // One star for getting through it. None of it was in time: each note had to wait.
+    assertEquals("1 star. Hot Cross Buns. 17/17 played · 0 in time · 1 wrong · 17 in a row", s.readout.contentDescription.toString())
     assertNull(s.songs.best(game.chart, SongPace.STEP))
+    assertEquals(1, s.songs.stars(game.chart, SongPace.STEP))
     // Songs, tapped above the keys, goes back to the wheel for another, with no trip to the panel.
     assertTrue(s.done.performClick())
     s.clock.idle()
@@ -766,21 +816,30 @@ class SpatialSongsTest {
     // No finger numbers were asked for.
     assertTrue(s.badges.values.none { it.isEnabled() })
     s.playThrough(skip = setOf(3, 4))
-    assertEquals("15/17 played · 15 on time", s.readout.contentDescription.toString())
+    // Nearly all of it, and in time: two stars. Three are for all of it.
+    assertEquals("2 stars. Hot Cross Buns. 15/17 played · 15 in time · 12 in a row", s.readout.contentDescription.toString())
     assertEquals(15 to 15, s.songs.best(chart, SongPace.FULL))
-    // Worse the second time: the best stands, and nothing is made of it.
+    assertEquals(2, s.songs.stars(chart, SongPace.FULL))
+    // Worse the second time: the best stands, with its stars, and nothing is made of it.
     s.again.performClick()
+    s.ready()
     s.playThrough(skip = setOf(0, 1, 2))
-    assertEquals("14/17 played · 14 on time", s.readout.contentDescription.toString())
+    assertEquals("1 star. Hot Cross Buns. 14/17 played · 14 in time · 14 in a row", s.readout.contentDescription.toString())
     assertEquals(15 to 15, s.songs.best(chart, SongPace.FULL))
+    assertEquals(2, s.songs.stars(chart, SongPace.FULL))
     // Better the third.
     s.again.performClick()
+    s.ready()
     s.playThrough()
-    assertEquals("Best yet · 17/17 played · 17 on time", s.readout.contentDescription.toString())
+    assertEquals("3 stars. Best yet. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
     assertEquals(17 to 17, s.songs.best(chart, SongPace.FULL))
+    assertEquals(3, s.songs.stars(chart, SongPace.FULL))
     s.done.performClick()
     s.clock.idle()
     assertEquals(listOf("Step by step" to "waits for each note", "Practice" to "75 BPM", "Full tempo" to "100 BPM · best 17/17"), s.paceLines)
+    // The stars are on the button that was played at, and the most of them on the song's card.
+    assertEquals(listOf(0, 0, 3), getField<List<Int>>(s.deck, "paceStars"))
+    assertEquals(3, s.cards.single { it.chosen }.stars)
     // The best is the song's own: the next one round has none.
     s.deck.next.performClick()
     assertEquals("Full tempo" to "104 BPM", s.paceLines[2])
@@ -819,6 +878,8 @@ class SpatialSongsTest {
 
     // On measured keys the sign has a page for putting the hit line and the runway where the player sees them belong.
     val settings = s.activity.getSharedPreferences("songs", 0)
+    assertEquals(View.GONE, s.deck.adjust.visibility)
+    s.deck.options.performClick()
     assertEquals(View.VISIBLE, s.deck.adjust.visibility)
     assertEquals(View.GONE, s.deck.further.visibility)
     assertFalse(s.deck.adjusting)
@@ -864,6 +925,7 @@ class SpatialSongsTest {
     assertEquals(.125f, s.where.gate, 0f)
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
     // Back to where it was measured.
+    s.deck.options.performClick()
     s.deck.adjust.performClick()
     repeat(10) { s.deck.nearer.performClick() }
     repeat(12) { s.deck.right.performClick() }
@@ -918,6 +980,299 @@ class SpatialSongsTest {
     assertFalse(s.songs.active)
     assertNull(s.root.parent)
     assertSame(span, guide.songSpan())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aSongAgainstTheClockWaitsToBeStartedAndCountsInFromTheFirstKeyPlayed() {
+    val s = Studio()
+    s.choose("Ode to Joy", SongHand.RIGHT)
+    s.play(SongPace.PRACTICE, ready = false)
+    assertTrue(s.armed)
+    val laid = s.run
+    assertEquals(s.text(R.string.song_instructions_ready), s.status)
+    assertEquals("Ode to Joy · 72 BPM. Play any key to start", s.readout.contentDescription.toString())
+    assertEquals(s.text(R.string.song_stop), s.button.text.toString())
+    // Its keys are laid out, the finger to start with lies on its key, and that key is marked. Nothing
+    // moves: no count, no notes, and the hub rests, for as long as the player takes to get there.
+    assertEquals(5 to 5, shown(s.pads) to shown(s.rays))
+    assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
+    val brackets = getField<GltfModelEntity>(s.view, "brackets")
+    assertTrue(brackets.isEnabled())
+    near(Vector3(2 * pitch, s.where.blackUp + .001f, -s.where.gate), brackets.getPose().translation)
+    assertEquals(1f, brackets.getScale(), 0f)
+    s.advanceTo(SystemClock.elapsedRealtime() + 100)
+    val hub = s.hub.getPose()
+    s.advanceTo(SystemClock.elapsedRealtime() + 8000)
+    assertTrue(s.armed)
+    assertSame(laid, s.run)
+    assertEquals(0, shown(s.chips))
+    assertEquals(hub, s.hub.getPose())
+    assertTrue(s.button.keepScreenOn)
+    // Any key, and the song counts in from then. That key is the signal and no note of the song, even
+    // where it is the key the song begins on.
+    s.activity.playStudioKey(4, 2)
+    assertFalse(s.armed)
+    val game = s.run
+    assertNotSame(laid, game)
+    assertEquals(SystemClock.elapsedRealtime(), game.started)
+    assertEquals(72, game.bpm)
+    assertEquals(0 to 0, game.matched to game.extra)
+    assertFalse(getField<GltfModelEntity>(s.view, "success").isEnabled())
+    assertEquals("Count in · 4. Next E4 · right 3", s.readout.contentDescription.toString())
+    assertEquals(s.text(R.string.song_instructions), s.status)
+    assertTrue(DiagLog.shared().text().contains("Ode to Joy counted in at a key played"))
+    // The mark on the first key gives way to the song's own, which closes on each note as it lands.
+    s.advanceTo(game.started + 200)
+    assertFalse(brackets.isEnabled())
+    assertNotEquals(hub, s.hub.getPose())
+    s.advanceTo(game.firstBeat - 300)
+    assertTrue(brackets.isEnabled())
+    s.playThrough()
+    assertEquals("3 stars. Ode to Joy. 30/30 played · 30 in time · 30 in a row", s.readout.contentDescription.toString())
+
+    // Again waits in the same way. Left laid out with nobody at the keys, it lets the display rest, and
+    // the Songs button puts it away.
+    s.again.performClick()
+    assertTrue(s.armed)
+    assertEquals("Ode to Joy · 72 BPM. Play any key to start", s.readout.contentDescription.toString())
+    assertTrue(s.button.keepScreenOn)
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.IDLE_MS + 100)
+    assertFalse(s.button.keepScreenOn)
+    assertTrue(s.armed && s.songs.active)
+    s.click(R.id.studioSongs)
+    assertFalse(s.armed)
+    assertTrue(s.wheel.open)
+    assertNull(getField<SongRun?>(s.songs, "run"))
+    assertTrue(DiagLog.shared().text().contains("Ode to Joy put away before a key was played"))
+    // A song that waits for each note needs no such start: it waits at its first note anyway.
+    s.play(SongPace.STEP, ready = false)
+    assertFalse(s.armed)
+    assertTrue(s.readout.contentDescription.toString().startsWith("Count in"))
+    // In the other way of showing the notes it is the same, and the mark on the first key goes when the song begins.
+    s.stop.performClick()
+    s.deck.path.performClick()
+    s.play(SongPace.FULL, ready = false)
+    assertTrue(s.armed && brackets.isEnabled())
+    assertFalse(s.hub.isEnabled())
+    s.ready()
+    s.advanceTo(s.run.started + 50)
+    assertFalse(brackets.isEnabled())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun listeningPlaysTheSongByItselfAndLeavesItAtTheFrontOfTheWheel() {
+    val s = Studio()
+    s.choose("Mary Had a Little Lamb", SongHand.NONE)
+    assertEquals("Listen to Mary Had a Little Lamb", s.deck.listen.contentDescription.toString())
+    s.deck.listen.performClick()
+    s.clock.idle()
+    val game = s.run
+    // At the pace of practice, with nothing to wait for: no hands are needed.
+    assertFalse(s.armed || game.waits)
+    assertEquals(78, game.bpm)
+    assertEquals(s.text(R.string.song_instructions_listen), s.status)
+    assertEquals("Listening · Mary Had a Little Lamb. Next E4", s.readout.contentDescription.toString())
+    assertFalse(s.wheel.open)
+    assertNull(s.songs.playing())
+    // A key played along with it is neither right nor wrong.
+    val check = getField<GltfModelEntity>(s.view, "success")
+    val cross = getField<GltfModelEntity>(s.view, "retry")
+    s.advanceTo(game.due[0] - 30)
+    s.activity.playStudioKey(1, -1)
+    s.activity.playStudioKey(4, 2)
+    assertEquals(0 to 0, game.matched to game.extra)
+    assertFalse(check.isEnabled() || cross.isEnabled())
+    assertTrue(s.chips[0].isEnabled())
+    // Each note is played for the listener as it lands, and its key marked.
+    s.advanceTo(game.due[0] + 10)
+    assertEquals(1, game.matched)
+    assertTrue(check.isEnabled())
+    near(Vector3(2 * pitch, s.where.blackUp + .004f, -s.where.gate), check.getPose().translation)
+    assertFalse(s.chips[0].isEnabled())
+    assertEquals("Listening · Mary Had a Little Lamb. Next D4", s.readout.contentDescription.toString())
+    s.advanceTo(game.due[1] + 10)
+    assertEquals(2 * pitch / 2, check.getPose().translation.x, .0001f)
+    // Heard through, it is back at the front of the wheel to be played, and nothing has been kept of the hearing.
+    for (i in 2 until game.due.size) s.advanceTo(game.due[i] + 5)
+    assertEquals(26 to 0, game.matched to game.extra)
+    s.advanceTo(game.end + 40)
+    assertNull(getField<SongRun?>(s.songs, "run"))
+    assertTrue(s.songs.active && s.wheel.open)
+    assertEquals(1, s.wheel.chosen)
+    assertNull(s.songs.best(game.chart, SongPace.PRACTICE))
+    assertFalse(s.activity.getSharedPreferences("songs", 0).contains("stars/Mary Had a Little Lamb/PRACTICE"))
+    assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb, listening at 78 BPM"))
+    assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb heard through"))
+    // Stop ends it sooner.
+    s.deck.listen.performClick()
+    s.clock.idle()
+    s.advanceTo(s.run.firstBeat + 500)
+    assertTrue(s.stop.performClick())
+    assertTrue(s.wheel.open)
+    assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb stopped while listening"))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aSongIsPractisedAPartAtATimeAndNextGoesOnThroughThePartsToTheWholeSong() {
+    val s = Studio()
+    val ode = s.song("Ode to Joy")
+    val kept = s.activity.getSharedPreferences("songs", 0)
+    s.choose(ode.title, SongHand.RIGHT)
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    assertEquals(5, shown(s.pads))
+    // The parts go round at a tap: each of four bars, then the whole song again.
+    s.deck.part.performClick()
+    assertEquals("Part 1 of 2, bars 1–4", s.deck.part.contentDescription.toString())
+    assertEquals("Ode to Joy. Part 1 of 2 · bars 1–4", s.deck.contentDescription.toString())
+    // Nothing is kept of a part: no best and no stars on the buttons that play it.
+    assertEquals(listOf(-1, -1, -1), getField<List<Int>>(s.deck, "paceStars"))
+    assertEquals("Practice" to "72 BPM", s.paceLines[1])
+    s.deck.part.performClick()
+    assertEquals("Part 2 of 2, bars 5–8", s.deck.part.contentDescription.toString())
+    s.deck.part.performClick()
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    assertEquals("Ode to Joy. Beethoven · 4 of ${SongChart.library.size}", s.deck.contentDescription.toString())
+    assertEquals(listOf(0, 0, 0), getField<List<Int>>(s.deck, "paceStars"))
+    s.deck.part.performClick()
+    s.play(SongPace.STEP)
+    val first = s.run
+    assertSame(ode.parts[0], first.chart)
+    assertEquals(15, first.due.size)
+    assertTrue(DiagLog.shared().text().contains("Ode to Joy, part 1 of 2, step by step"))
+    s.playThrough()
+    assertEquals("Part 1 of 2. 15/15 played · 15 in time · 15 in a row", s.readout.contentDescription.toString())
+    assertEquals("Next part", s.next.contentDescription.toString())
+    assertFalse(kept.contains("stars/Ode to Joy/STEP"))
+    // On to the second part, at the same pace, with the finger its first note is played with.
+    assertTrue(s.next.performClick())
+    val second = s.run
+    assertSame(ode.parts[1], second.chart)
+    assertTrue(second.waits)
+    assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
+    s.playThrough()
+    assertEquals("Part 2 of 2. 15/15 played · 15 in time · 15 in a row", s.readout.contentDescription.toString())
+    // After the last part comes the whole song.
+    assertEquals("Whole song", s.next.contentDescription.toString())
+    s.next.performClick()
+    assertSame(ode, s.run.chart)
+    s.stop.performClick()
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    // A part stopped is still the part chosen at the wheel. It is that song's: another song comes round whole.
+    s.deck.part.performClick()
+    s.play(SongPace.STEP)
+    s.stop.performClick()
+    assertEquals("Part 1 of 2, bars 1–4", s.deck.part.contentDescription.toString())
+    s.deck.next.performClick()
+    s.settle()
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    s.deck.previous.performClick()
+    s.settle()
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    assertEquals(5, shown(s.pads))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun nextGoesOnToTheNextSongAndAHandThatHasJustPlayedAKeyDoesNotTapThePanel() {
+    val s = Studio()
+    s.start("Hot Cross Buns", SongHand.NONE, SongPace.STEP)
+    val game = s.run
+    s.advanceTo(game.due[0])
+    s.activity.playStudioKey(4, 2)
+    // The panel is at the front of the keys, where the hands are. A touch of Stop a fifth of a second after a
+    // key is the hand that played it, and the song goes on.
+    s.advanceTo(SystemClock.elapsedRealtime() + 200)
+    s.stop.performClick()
+    assertSame(game, s.run)
+    assertTrue(s.panel.isEnabled())
+    assertTrue(DiagLog.shared().text().contains("Stop tapped 200 ms after a key was played: taken for the playing hand and ignored"))
+    s.playThrough()
+    assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
+    // The same when it is over, for a key still being played about with.
+    s.activity.playStudioKey(0, 0)
+    s.advanceTo(SystemClock.elapsedRealtime() + 100)
+    s.again.performClick()
+    s.next.performClick()
+    s.done.performClick()
+    assertSame(game, s.run)
+    assertFalse(s.wheel.open)
+    // A tap that is meant: Next is the next song round the wheel, at the pace this one was played at.
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TAP_GUARD_MS)
+    assertEquals("Next song", s.next.contentDescription.toString())
+    assertTrue(s.next.performClick())
+    assertEquals("Mary Had a Little Lamb", s.run.chart.title)
+    assertTrue(s.run.waits)
+    assertEquals(4, shown(s.pads))
+    // And it is that song which is at the front of the wheel afterwards.
+    s.stop.performClick()
+    assertEquals(1, s.wheel.chosen)
+    // From the last song Next goes round to the first.
+    s.deck.previous.performClick()
+    s.deck.previous.performClick()
+    s.settle()
+    s.play(SongPace.STEP)
+    val last = s.run
+    assertSame(SongChart.library.last(), last.chart)
+    s.playThrough()
+    s.next.performClick()
+    assertSame(SongChart.library.first(), s.run.chart)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aRunOfRightKeysIsCountedAtTheKeysAndTheHubLeapsAtEveryTenth() {
+    val s = Studio()
+    s.start("Mary Had a Little Lamb", SongHand.NONE, SongPace.FULL)
+    val game = s.run
+    fun play(i: Int, late: Long = 0) {
+      s.advanceTo(game.due[i] + late)
+      val note = game.chart.notes[i].semitone
+      s.activity.playStudioKey(note, StudioKeys.whiteIndex(note))
+    }
+    for (i in 0 until 4) play(i)
+    assertEquals("On time · 4/26. Next E4", s.readout.contentDescription.toString())
+    // Five in a row are worth a word.
+    play(4)
+    assertEquals("On time · 5/26 · 5 in a row. Next E4", s.readout.contentDescription.toString())
+    // A wrong key ends the run.
+    s.activity.playStudioKey(6, -1)
+    assertEquals("Wrong key · 5/26. Next E4", s.readout.contentDescription.toString())
+    // A tenth of a second late is slightly late: in time all the same, and the run goes on.
+    for (i in 5 until 14) play(i, late = 110)
+    assertEquals("Slightly late · 14/26 · 9 in a row. Next D4", s.readout.contentDescription.toString())
+    s.advanceTo(game.due[14] - 100)
+    assertTrue(s.hub.getScale() < 1.35f)
+    // At the tenth the hub leaps: further than it swells for a note setting out, and for longer.
+    play(14)
+    s.advanceTo(SystemClock.elapsedRealtime() + 16)
+    assertTrue(s.hub.getScale() > 1.6f)
+    s.advanceTo(SystemClock.elapsedRealtime() + 200)
+    assertTrue(s.hub.getScale() > 1.3f)
+    s.advanceTo(SystemClock.elapsedRealtime() + 300)
+    assertTrue(s.hub.getScale() < 1.35f)
+    // Most of it was played late, if not by much: all of it counts as in time, and the player is told which way they lean.
+    for (i in 15 until 26) play(i, late = 110)
+    s.advanceTo(game.end + 40)
+    assertEquals("3 stars. Mary Had a Little Lamb · mostly late. 26/26 played · 26 in time · 1 wrong · 21 in a row", s.readout.contentDescription.toString())
+    assertTrue(DiagLog.shared().text().contains("26/26 played, 6 on time, 26 in time, 1 wrong keys, longest run 21, 3 stars, typically 110 ms late"))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theSongLastPlayedIsAtTheFrontNextTimeAndItsStarsAreOnItsCardAndInTheList() {
+    val before = Studio()
+    before.start("Ode to Joy", SongHand.NONE, SongPace.FULL)
+    before.playThrough()
+    assertEquals(3, before.songs.stars(before.song("Ode to Joy"), SongPace.FULL))
+    before.controller.pause().stop().destroy()
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    assertEquals(3, s.wheel.chosen)
+    assertEquals("Ode to Joy. Beethoven · 4 of ${SongChart.library.size}", s.deck.contentDescription.toString())
+    assertEquals(listOf(0, 0, 3), getField<List<Int>>(s.deck, "paceStars"))
+    assertEquals(3, s.cards.single { it.chosen }.stars)
+    assertTrue(s.cards.filter { !it.chosen }.all { it.stars == 0 })
+    s.deck.strip.performClick()
+    val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+    assertEquals("Ode to Joy · Beethoven  ★★★", list.adapter.getItem(3).toString())
+    assertEquals("Hot Cross Buns · Traditional", list.adapter.getItem(0).toString())
     s.controller.pause().stop().destroy()
   }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.view.View
 import android.widget.FrameLayout
@@ -164,21 +165,27 @@ internal class SongLane(white: Float, rise: Float, gate: Float, lift: Float) {
 
 /**
  * Draw at panel resolution. The two lines are also exposed to accessibility as ordinary text. While a
- * song is playing its right-hand end is a place to tap to stop it. When the song is over its lower
- * half becomes two things to tap, side by side: play it again, or go back to the songs.
+ * song is playing its right-hand end is a place to tap to stop it. When the song is over it says how
+ * that went, with the stars it was played for, and its lower half becomes three things to tap, side by
+ * side: play it again, go on to the next, or go back to the songs.
  */
-private class SongReadout(context: Context, again: () -> Unit, done: () -> Unit, stop: () -> Unit) : FrameLayout(context) {
+private class SongReadout(context: Context, again: () -> Unit, next: () -> Unit, done: () -> Unit, stop: () -> Unit) : FrameLayout(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val shape = Path()
   private var top = ""
   private var bottom = ""
+  private var stars = -1
   private val againLabel = context.getString(R.string.song_again)
+  private var nextLabel = context.getString(R.string.song_next_song)
   private val doneLabel = context.getString(R.string.song_done)
   private val stopLabel = context.getString(R.string.song_stop_short)
   val again = target(againLabel, again)
+  val next = target(nextLabel, next)
   val done = target(doneLabel, done)
   val stop = target(context.getString(R.string.song_stop), stop)
   private val choices = LinearLayout(context).apply {
     addView(this@SongReadout.again, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+    addView(this@SongReadout.next, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
     addView(this@SongReadout.done, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
     visibility = GONE
   }
@@ -211,13 +218,22 @@ private class SongReadout(context: Context, again: () -> Unit, done: () -> Unit,
     invalidate()
   }
 
-  /** The song is over: its result, and what to do next. */
-  fun ask(result: String) {
-    top = result
-    bottom = ""
+  /**
+   * The song is over: what there is to say of it, how it went, and what to do next.
+   *
+   * @param stars the stars it was played for, or -1 where none are given.
+   * @param next what the middle place to tap goes on to.
+   */
+  fun ask(headline: String, result: String, stars: Int, next: String) {
+    top = headline
+    bottom = result
+    this.stars = stars
+    nextLabel = next
+    this.next.contentDescription = next
     choices.visibility = VISIBLE
     stopping.visibility = GONE
-    contentDescription = result
+    val earned = if (stars < 0) null else resources.getQuantityString(R.plurals.song_stars, stars, stars)
+    contentDescription = listOfNotNull(earned, headline, result).joinToString(". ")
     invalidate()
   }
 
@@ -236,28 +252,40 @@ private class SongReadout(context: Context, again: () -> Unit, done: () -> Unit,
     canvas.drawRoundRect(0f, 0f, 420f, 104f, 16f, 16f, ink)
     ink.color = Color.rgb(104, 229, 238)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val room = if (asking) 388f else 318f
-    fit(top, 26f, room)
-    canvas.drawText(top, 16f, 36f, ink)
-    ink.typeface = Typeface.DEFAULT_BOLD
     if (asking) {
+      // The stars, what there is to say of the song, and under that how it went.
+      if (stars >= 0) drawStars(canvas, ink, shape, 14f, 17f, 10f, stars)
+      val from = if (stars >= 0) 92f else 16f
+      ink.typeface = Typeface.DEFAULT_BOLD
+      ink.color = Color.WHITE
+      fit(top, 22f, 404f - from)
+      canvas.drawText(top, from, 25f, ink)
+      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      ink.color = Color.rgb(104, 229, 238)
+      fit(bottom, 19f, 388f)
+      canvas.drawText(bottom, 16f, 47f, ink)
+      ink.typeface = Typeface.DEFAULT_BOLD
       ink.textAlign = Paint.Align.CENTER
-      for ((i, label) in listOf(againLabel, doneLabel).withIndex()) {
-        val left = 12f + i * 202f
+      for ((i, label) in listOf(againLabel, nextLabel, doneLabel).withIndex()) {
+        val left = 10f + i * 135f
         ink.style = Paint.Style.FILL
         ink.color = if (i == 0) Color.rgb(24, 92, 78) else Color.rgb(40, 58, 66)
-        canvas.drawRoundRect(left, 50f, left + 194f, 94f, 12f, 12f, ink)
+        canvas.drawRoundRect(left, 55f, left + 130f, 97f, 12f, 12f, ink)
         // A dark fill is all but absent on see-through glasses: the bright edge is what shows where to tap.
         ink.style = Paint.Style.STROKE
         ink.strokeWidth = 2.5f
-        ink.color = if (i == 0) Color.rgb(96, 232, 176) else Color.rgb(160, 186, 196)
-        canvas.drawRoundRect(left + 1.5f, 51.5f, left + 192.5f, 92.5f, 11f, 11f, ink)
+        ink.color = when (i) { 0 -> Color.rgb(96, 232, 176); 1 -> Color.rgb(104, 229, 238); else -> Color.rgb(160, 186, 196) }
+        canvas.drawRoundRect(left + 1.5f, 56.5f, left + 128.5f, 95.5f, 11f, 11f, ink)
         ink.style = Paint.Style.FILL
         ink.color = Color.WHITE
-        fit(label, 26f, 170f)
-        canvas.drawText(label, left + 97f, 81f, ink)
+        fit(label, 23f, 114f)
+        canvas.drawText(label, left + 65f, 76f + ink.textSize * .36f, ink)
       }
     } else {
+      val room = 318f
+      fit(top, 26f, room)
+      canvas.drawText(top, 16f, 36f, ink)
+      ink.typeface = Typeface.DEFAULT_BOLD
       ink.color = Color.WHITE
       fit(bottom, 39f, room)
       ink.style = Paint.Style.STROKE
@@ -285,7 +313,7 @@ private class SongReadout(context: Context, again: () -> Unit, done: () -> Unit,
 
 /** Only the handful of visible chips move each frame. All scene nodes are reused across songs. */
 internal class SongRunway(activity: MainActivity, private val session: Session, private val models: Map<String, GltfModel>,
-  replay: () -> Unit, done: () -> Unit, stop: () -> Unit) {
+  replay: () -> Unit, next: () -> Unit, done: () -> Unit, stop: () -> Unit) {
   private val root = Entity.create(session, "Song runway")
   /**
    * The same place as the runway, but in plain metres: what is read and tapped keeps its size whatever
@@ -327,10 +355,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var hubAt = Vector3.Zero
   private var hubSwell = 1f
   private var swellUntil = 0L
+  private var swellMs = SWELL_MS
+  private var swellBy = SWELL
   private var hurryUntil = 0L
   private var turned = 0f
   private var spunAt = 0L
-  private val readout = SongReadout(activity, replay, done, stop)
+  private val readout = SongReadout(activity, replay, next, done, stop)
   private val panel = PanelEntity.create(session, readout, FloatSize2d(READOUT_WIDTH, READOUT_WIDTH * 104f / 420f), "Song timing", parent = stage)
   private var rise = 0f
 
@@ -460,10 +490,23 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   fun label(title: String, detail: String) = readout.show(title, detail)
 
-  /** The song is over: shows how it went, with Again and Songs to tap. */
-  fun finished(result: String) {
+  /**
+   * The song is over: shows how it went, with Again, what comes next and Songs to tap.
+   *
+   * @param stars the stars it was played for, or -1 where none are given.
+   */
+  fun finished(headline: String, result: String, stars: Int, next: String) {
     clear()
-    readout.ask(result)
+    readout.ask(headline, result, stars, next)
+  }
+
+  /** The song waits for the player to be ready: the key it starts on is marked, and nothing moves yet. */
+  fun ready(chart: SongChart) {
+    brackets.setPose(Pose(lane(chart.notes[0]).landing + Vector3(0f, .001f, 0f)))
+    brackets.setScale(1f)
+    brackets.setEnabled(true)
+    // Neither a note nor none: the first drawing of the song takes the mark over, or puts it away.
+    bracketNote = READY
   }
 
   private fun lane(note: SongNote) = lanes.getValue(note.semitone)
@@ -588,7 +631,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       turned = (turned + passed * (if (now < hurryUntil) HURRY else TURN)) % 360f
       hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
     }
-    val swell = if (animate && !parallel && now < swellUntil) 1f + .3f * (swellUntil - now) / SWELL_MS else 1f
+    val swell = if (animate && !parallel && now < swellUntil) 1f + swellBy * (swellUntil - now) / swellMs else 1f
     if (swell != hubSwell) {
       hubSwell = swell
       hub.setScale(swell)
@@ -599,7 +642,20 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun hurry(now: Long) { hurryUntil = now + 450 }
 
   /** The hub swells for a moment: a note has left it, or one of a song's opening notes has sounded. */
-  fun swell(now: Long) { swellUntil = now + SWELL_MS }
+  fun swell(now: Long) {
+    // Not while it is still cheering: that is the larger of the two, and the longer.
+    if (swellBy > SWELL && now < swellUntil) return
+    swellBy = SWELL
+    swellMs = SWELL_MS
+    swellUntil = now + SWELL_MS
+  }
+
+  /** The hub leaps for a moment: another ten notes in a row. */
+  fun cheer(now: Long) {
+    swellBy = CHEER
+    swellMs = CHEER_MS
+    swellUntil = now + CHEER_MS
+  }
 
   fun feedback(midi: Int, good: Boolean, now: Long) {
     pulse?.setEnabled(false)
@@ -635,6 +691,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     const val BADGE = .046f
     const val READOUT_WIDTH = .168f
     private const val TILE = 1f / 5f
+    private const val READY = -2
     // At a 30° downward gaze the high edge of the tilted panel still projects in front of the
     // playable keys. Keep it at white-key height so the player can see and point at the key fronts.
     private const val MEASURED_FRONT = .040f
@@ -642,6 +699,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     /** The part of its way that a note spends growing out of the hub. */
     private const val EMERGING = .88f
     private const val SWELL_MS = 180L
+    private const val SWELL = .3f
+    private const val CHEER_MS = 420L
+    private const val CHEER = .8f
     /** Degrees a millisecond. */
     private const val TURN = .04f
     private const val HURRY = .5f

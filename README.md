@@ -117,12 +117,17 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     *Gymnopédie* and four original miniatures, go round a
     turning hub above the back of the keys. Tap the title to choose from the full list, or swipe
     to browse and hear the opening bars. Choose **Step by step** to wait for each press,
-    **Practice** for a slower tempo, or **Full tempo**. **Hub path** switches to **Parallel lanes**,
+    **Practice** for a slower tempo, or **Full tempo**; the timed ones lay the song out and count in
+    from the first key you play. **Listen** plays the song by itself, and **Whole song** goes round
+    its four-bar parts to practise one at a time. Each pace earns up to three stars, shown on its
+    button and on the song's card, and when a song is over **Again**, **Next song** and **Songs**
+    are at the keys. Behind **Options** are the finger numbers, the practice speed, and
+    **Hub path** or **Parallel lanes**,
     where each note travels straight toward its key. Play the leading tip on the gold line.
     The length of the ribbon shows how long the note lasts. A cue at the front of the active octave
     gives the next pitch and optional finger while a check or cross marks the key you played.
     Each piece fits within one C-to-C octave on your aligned MIDI keyboard or the virtual piano.
-    **Adjust** moves the hit line and the whole runway by hand. Holding two Cs aligns the keys again.
+    **Adjust**, under Options, moves the hit line and the whole runway by hand. Holding two Cs aligns the keys again.
     [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
@@ -270,7 +275,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.10.0 -->`).
+first line names the version it is for (`<!-- v2.13.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 

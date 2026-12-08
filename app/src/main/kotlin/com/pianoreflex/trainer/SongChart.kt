@@ -10,42 +10,44 @@ internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
   val eighths = beats * eighthsPerBeat
 }
 
-internal class SongChart(val title: String, val composer: String, val bpm: Int, bars: String,
-  val meter: SongMeter = SongMeter.COMMON, val pickup: Int = 0, private val opening: Pair<Int, Int>? = null) {
-  val notes: List<SongNote>
-  val lanes: List<Int>
-  val eighths: Int
+/**
+ * A melody, or a few bars of one. Only a whole song is written out: [parts] cuts it into phrases to
+ * practise one at a time, each a chart of its own that begins at its own beginning.
+ */
+internal class SongChart private constructor(val title: String, val composer: String, val bpm: Int, val meter: SongMeter,
+  val pickup: Int, private val opening: Pair<Int, Int>?, val notes: List<SongNote>, val eighths: Int,
+  /** The song this is a part of, which part of it counted from 0, and the bars it runs over counted from 1. */
+  val whole: SongChart?, val part: Int, val bars: IntRange) {
 
-  init {
-    require(bpm > 0 && pickup in 0 until meter.eighths)
-    var position = 0
-    val found = mutableListOf<SongNote>()
-    val measures = bars.split('|')
-    for ((i, measure) in measures.withIndex()) {
-      val start = position
-      for (token in measure.trim().split(Regex("\\s+"))) {
-        val symbol = token.takeWhile { !it.isDigit() }
-        val digits = token.drop(symbol.length)
-        val length = if (digits.isEmpty()) 2 else digits.toIntOrNull()
-        require(length != null && length > 0) { "$title: invalid duration in $token" }
-        if (symbol != "R") {
-          val pitch = requireNotNull(PITCHES[symbol]) { "$title: no key for $token" }
-          found += SongNote(pitch, position, length)
-        }
-        position += length
+  constructor(title: String, composer: String, bpm: Int, bars: String, meter: SongMeter = SongMeter.COMMON, pickup: Int = 0,
+    opening: Pair<Int, Int>? = null) : this(title, composer, bpm, meter, pickup, opening, parse(title, bpm, bars, meter, pickup))
+
+  private constructor(title: String, composer: String, bpm: Int, meter: SongMeter, pickup: Int, opening: Pair<Int, Int>?,
+    parsed: Pair<List<SongNote>, Int>) :
+    this(title, composer, bpm, meter, pickup, opening, parsed.first, parsed.second, null, 0, 1..parsed.second / meter.eighths)
+
+  val lanes: List<Int> = notes.map { it.semitone }.distinct().sorted()
+
+  /**
+   * The song in phrases of four bars, to be practised one at a time: none for a song no longer than one
+   * phrase, or for what is itself a part. A phrase of a song with an upbeat begins on its own upbeat.
+   * Fewer than two bars left over at the end belong to the last phrase.
+   */
+  val parts: List<SongChart> by lazy {
+    val phrase = PHRASE_BARS * meter.eighths
+    val count = eighths / phrase + if (eighths % phrase >= phrase / 2) 1 else 0
+    if (whole != null || count < 2) emptyList() else {
+      val cut = (0 until count).map { index ->
+        val from = index * phrase
+        val to = if (index == count - 1) eighths else from + phrase
+        val inside = notes.filter { it.eighth in from until to }
+          .map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) }
+        SongChart(title, composer, bpm, meter, pickup, opening.takeIf { index == 0 }, inside, to - from, this, index,
+          index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS)
       }
-      val expected = when {
-        pickup == 0 -> meter.eighths
-        i == 0 -> pickup
-        i == measures.lastIndex -> meter.eighths - pickup
-        else -> meter.eighths
-      }
-      require(position - start == expected) { "$title: the bar ending at eighth $position needs $expected eighths" }
+      // A phrase of nothing but rests is no phrase to practise: such a song is played whole.
+      if (cut.any { it.notes.isEmpty() }) emptyList() else cut
     }
-    require(found.isNotEmpty()) { "$title has no notes" }
-    notes = found
-    eighths = position
-    lanes = notes.map { it.semitone }.distinct().sorted()
   }
 
   fun timeFor(eighths: Int, tempo: Int = bpm): Long {
@@ -53,22 +55,60 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
     return (eighths * 60_000L + rate / 2) / rate
   }
 
-  /** Whether one hand plays it all without moving: thumb or little finger on C, a finger to each key up to G. */
-  val fiveFinger = lanes.all { it in FINGER_KEYS }
+  /** Whether one hand plays the song all through without moving: thumb or little finger on C, a finger to each key up to G. */
+  val fiveFinger: Boolean = whole?.fiveFinger ?: lanes.all { it in FINGER_KEYS }
 
   /**
    * The finger for a note, 1 for the thumb. Every note has one in a five-finger melody. One that
    * uses keys outside C–G has the hand move along the way, and how is the player's choice: only the finger
-   * it starts on is given.
+   * it starts on is given, and none for a part that begins further in, where the hand has already moved.
    */
   fun finger(note: Int, right: Boolean): Int? {
-    if (note != 0 && !fiveFinger) return null
+    if (!fiveFinger && (note != 0 || part > 0)) return null
     if (note == 0 && opening != null) return if (right) opening.first else opening.second
     val key = FINGER_KEYS.indexOf(notes[note].semitone)
     return if (key < 0) null else if (right) key + 1 else 5 - key
   }
 
+  init {
+    require(bpm > 0 && pickup in 0 until meter.eighths)
+    require(notes.isNotEmpty()) { "$title has no notes" }
+  }
+
   companion object {
+    /** How many bars make a part to practise by itself. */
+    const val PHRASE_BARS = 4
+
+    private fun parse(title: String, bpm: Int, bars: String, meter: SongMeter, pickup: Int): Pair<List<SongNote>, Int> {
+      require(bpm > 0 && pickup in 0 until meter.eighths)
+      var position = 0
+      val found = mutableListOf<SongNote>()
+      val measures = bars.split('|')
+      for ((i, measure) in measures.withIndex()) {
+        val start = position
+        for (token in measure.trim().split(Regex("\\s+"))) {
+          val symbol = token.takeWhile { !it.isDigit() }
+          val digits = token.drop(symbol.length)
+          val length = if (digits.isEmpty()) 2 else digits.toIntOrNull()
+          require(length != null && length > 0) { "$title: invalid duration in $token" }
+          if (symbol != "R") {
+            val pitch = requireNotNull(PITCHES[symbol]) { "$title: no key for $token" }
+            found += SongNote(pitch, position, length)
+          }
+          position += length
+        }
+        val expected = when {
+          pickup == 0 -> meter.eighths
+          i == 0 -> pickup
+          i == measures.lastIndex -> meter.eighths - pickup
+          else -> meter.eighths
+        }
+        require(position - start == expected) { "$title: the bar ending at eighth $position needs $expected eighths" }
+      }
+      require(found.isNotEmpty()) { "$title has no notes" }
+      return found to position
+    }
+
     // C+ is the upper C of the calibrated octave. Every black key has both conventional spellings.
     private val PITCHES = mapOf("C" to 0, "C#" to 1, "Db" to 1, "D" to 2, "D#" to 3, "Eb" to 3,
       "E" to 4, "F" to 5, "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8, "Ab" to 8,
@@ -104,8 +144,17 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
 internal enum class SongPace(val waits: Boolean, val full: Boolean) {
   STEP(true, false), PRACTICE(false, false), FULL(false, true);
 
-  /** Learning the notes and practising both go at three quarters of the tempo. */
-  fun bpm(chart: SongChart) = if (full) chart.bpm else chart.bpm * 3 / 4
+  /**
+   * Learning the notes and practising both go slower than the song: at three quarters of its tempo
+   * unless the player has chosen another share of it, [practice] in hundredths.
+   */
+  fun bpm(chart: SongChart, practice: Int = PRACTICE_SPEED) = if (full) chart.bpm else (chart.bpm * practice / 100).coerceAtLeast(1)
+
+  companion object {
+    const val PRACTICE_SPEED = 75
+    /** The shares of a song's tempo that practice can be set to. */
+    val PRACTICE_SPEEDS = listOf(50, 60, 75, 90)
+  }
 }
 
 /**
@@ -145,6 +194,20 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     private set
   var extra = 0
     private set
+  /**
+   * Notes played in time: within [WINDOW] of their time, which is on time or slightly early or late. In a
+   * song that waits, a note played ahead of its arrival is in time too. There the song follows the player,
+   * and only a note it had to wait for is not.
+   */
+  var close = 0
+    private set
+  /** Right keys in a row with no wrong key and no note missed between them, and the most there have been. */
+  var streak = 0
+    private set
+  var longest = 0
+    private set
+  /** How far from its time each right key was, where that was near enough to be an attempt at it. */
+  private val offsets = mutableListOf<Long>()
   private var passed = 0
   /** The first note that has neither been played nor gone by for good. */
   val nextExpired get() = passed
@@ -209,9 +272,13 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       if (best < 0) best = if (late >= 0) late else coming
       if (best >= 0) offset = at - due[best]
     }
-    if (best < 0) { extra++; return Mark.WRONG }
+    if (best < 0) { extra++; streak = 0; return Mark.WRONG }
     pressedAt[best] = at
     matched++
+    streak++
+    if (streak > longest) longest = streak
+    if (if (waits) offset <= WINDOW else abs(offset) <= WINDOW) close++
+    if (abs(offset) <= FAR_MS) offsets += offset
     if (waits) { held = 0; waiting = false }
     return when {
       abs(offset) <= PERFECT_MS -> { perfect++; Mark.PERFECT }
@@ -247,10 +314,37 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       return false
     }
     while (passed < due.size && now > due[passed] + reach) {
-      if (!hit(passed)) missed = true
+      if (!hit(passed)) { missed = true; streak = 0 }
       passed++
     }
     return missed
+  }
+
+  /**
+   * How it went, in stars. One for a song mostly played, whatever the timing; two for nearly all of it
+   * with half the notes in time; three for all of it in time, give or take a note, with hardly a wrong key.
+   * A song that waits is always played through, so there the first star is for finishing it.
+   */
+  val stars: Int get() {
+    val notes = due.size
+    return when {
+      matched * 100 >= notes * 95 && close * 100 >= notes * 80 && extra * 10 <= notes -> 3
+      matched * 100 >= notes * 85 && close * 100 >= notes * 50 -> 2
+      matched * 100 >= notes * 60 -> 1
+      else -> 0
+    }
+  }
+
+  /**
+   * How far from its time a right key typically was, in milliseconds, negative for early: the middle
+   * one of them all. Null with too few played to say.
+   */
+  val bias: Long? get() = if (offsets.size < BIAS_NOTES) null else offsets.sorted()[offsets.size / 2]
+
+  /** Half of the right keys were within this many milliseconds of [bias]. */
+  val spread: Long? get() {
+    val middle = bias ?: return null
+    return offsets.map { abs(it - middle) }.sorted()[offsets.size / 2]
   }
 
   companion object {
@@ -259,5 +353,9 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     const val PERFECT_MS = 65L
     /** A right key further than this from any note of its own is not that note played late. */
     const val FAR_MS = 350L
+    /** This many right keys say something about whether the player is early or late as a rule. */
+    const val BIAS_NOTES = 6
+    /** Typically this far from the beat, one way, is worth telling the player. */
+    const val BIAS_MS = 70L
   }
 }

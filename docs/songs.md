@@ -29,25 +29,47 @@ Songs open on a wheel. A small gem, the hub, turns in the air above the back of 
 - **To choose a different song**, tap the title to see the list, tap a side card or arrow, or swipe the title. The wheel turns, the opening bars of the song at the front are played, and gold bars mark the keys it uses. Choosing a song does not start it.
 - **To start it**, tap one of the three green buttons with the play triangle:
   - **Step by step** follows you. Each note stops at its key until you play that key, so nothing is missed and you can take as long as you like to find it. A wrong key gets a cross and the note goes on waiting. If you know the tune and play ahead of the notes, they close up to keep pace with you.
-  - **Practice** keeps time at three-quarters speed, and **Full tempo** at the full speed. Each button shows its tempo and your best time through at it.
-- **Fingers** goes round *off*, *right hand*, *left hand*. With a hand chosen, the number of the finger for the next note lies on its key, just this side of where the note lands, and is named on the readout (“Next E4 · right 3”). For tunes that stay on the five white keys from C to G, each note has a finger. For pieces that move outside that position, the first note has a suggested starting finger. The cue then shows just your chosen hand and the pitch. With two octaves lined up, the left hand is given the lower one and the right hand the upper.
-- **Hub path** switches to **Parallel lanes**. Tap it again to switch back. Songs remembers the choice.
+  - **Practice** keeps time at three-quarters speed, and **Full tempo** at the full speed. Each button shows its tempo, your best time through at it and the stars you have earned at it.
+- **Listen** plays the song by itself, at the practice speed: the notes come down, each is sounded as it lands and its key gets a check. Nothing you play along is judged. At the end you are back at the wheel with the song still at the front. (The tones are the trainer's own, so **Key sounds** has to be on in Settings to hear them.)
+- **Whole song** goes round the song's parts, four bars at a time: *Part 1 of 2*, *Part 2 of 2*, and the whole song again. The green buttons and **Listen** then play just that part, and the gold bars mark just its keys. A song of four bars has no parts. Another song always comes round whole.
+- **Options** opens the things you set once:
+  - **Finger numbers** goes round *off*, *right hand*, *left hand*. With a hand chosen, the number of the finger for the next note lies on its key, just this side of where the note lands, and is named on the readout (“Next E4 · right 3”). For tunes that stay on the five white keys from C to G, each note has a finger. For pieces that move outside that position, the first note has a suggested starting finger. The cue then shows just your chosen hand and the pitch. With two octaves lined up, the left hand is given the lower one and the right hand the upper.
+  - **Note path** switches between **Hub path** and **Parallel lanes**.
+  - **Practice speed** goes round 50, 60, 75 and 90 per cent of the song's tempo. **Step by step**, **Practice** and **Listen** all go at it.
+  - **Adjust**, at your own piano, moves the hit line and the runway (see below).
+
+  All of these are remembered, and so is the song you played last: it is at the front of the wheel next time.
 - **Close** puts the wheel away and brings the note guide and drills back. So does the **Close songs** button on the panel.
+
+### Stars
+
+Each song can earn three stars at each pace. They are on the green button for that pace, and the most you have at any pace are on the song's card and beside its name in the list.
+
+| Stars | What they are for |
+| --- | --- |
+| ★ | Most of the song played (six notes in ten), whatever the timing. In **Step by step** every note is played in the end, so this one is for getting through it. |
+| ★★ | Nearly all of it (85 notes in 100), with half of the notes in time. |
+| ★★★ | All of it, give or take a note in twenty, with four notes in five in time and no more than one wrong key for every ten notes. |
+
+*In time* means within 150 ms of the note reaching the gold line: what the timing line calls *On time*, *Slightly early* or *Slightly late*. In **Step by step** a note is in time when you play it as it arrives or sooner, before the song has had to wait for you. Parts of a song earn no stars; only the whole song does.
 
 ## Playing
 
-1. Look at the front of the octave during the count-in. The bold line names your first note and, if selected, the hand and finger. Once you play, it immediately names the next note. Timing and score appear on the smaller line.
-2. In **Hub path**, each note follows a curved string down to its key. Gold brackets mark the approaching landing. In **Parallel lanes**, each note travels straight along its own pitch. Its pointed front is the moment to press. Its bright trailing edge reaches the gold line at the suggested release. A gap between repeated notes signals a fresh press.
-3. Play the key as the tip reaches the gold line. A mint check or coral cross appears where you actually pressed. With **Fingers** off, parallel lanes leave the landing bars steady as you play. Scoring uses note presses. You can use the trailing edge to practice phrasing.
-4. In **Step by step**, the runway pauses until you find the right key. In **Practice** and **Full tempo**, the phrase keeps moving and the timing line tells you if you were early, on time, late or missed a note. With Android’s **Remove animations** enabled, the wheel snaps to the chosen song, the hub stays still and notes continue approaching on the beat.
-5. **Stop**, at the right-hand end of the readout, goes back to the wheel with that song still at the front. So does the **Stop song** button on the panel.
-6. When the song is over, the readout shows how it went, with **Again** and **Songs** to tap. **Songs** goes back to the wheel. Song results are separate from your finger-practice stats.
+1. **Practice** and **Full tempo** wait for you. The song is laid out, its first key is marked with gold brackets, and the cue at the front of the octave says **Play any key to start**. Put your hands on the keys and play any key: the count-in starts from there, and that key is not a note of the song. **Step by step** counts in straight away, since it waits at its first note anyway.
+2. Look at the front of the octave during the count-in. The bold line names your first note and, if selected, the hand and finger. Once you play, it immediately names the next note. Timing and score appear on the smaller line, and from five right keys in a row so does the run you are on (“On time · 12/30 · 8 in a row”). A wrong key or a missed note ends the run. In **Hub path** the hub leaps at every tenth.
+3. In **Hub path**, each note follows a curved string down to its key. Gold brackets mark the approaching landing. In **Parallel lanes**, each note travels straight along its own pitch. Its pointed front is the moment to press. Its bright trailing edge reaches the gold line at the suggested release. A gap between repeated notes signals a fresh press.
+4. Play the key as the tip reaches the gold line. A mint check or coral cross appears where you actually pressed. With **Fingers** off, parallel lanes leave the landing bars steady as you play. Scoring uses note presses. You can use the trailing edge to practice phrasing.
+5. In **Step by step**, the runway pauses until you find the right key. In **Practice** and **Full tempo**, the phrase keeps moving and the timing line tells you if you were early, on time, late or missed a note. With Android’s **Remove animations** enabled, the wheel snaps to the chosen song, the hub stays still and notes continue approaching on the beat.
+6. **Stop**, at the right-hand end of the readout, goes back to the wheel with that song still at the front. So does the **Stop song** button on the panel.
+7. When the song is over, the readout shows its stars and how it went: how many notes you played, how many of them in time, and your longest run. *Best yet* is said when you have beaten yourself, and *mostly late* or *mostly early* when most of your notes were more than 70 ms off the same way at a timed pace. Under that are three things to tap: **Again**, **Next song** (the next one round the wheel, at the same pace) and **Songs**, which goes back to the wheel. After a part, the middle one is **Next part**, and after the last part **Whole song**. Song results are separate from your finger-practice stats.
+
+The readout is at the front of the keys, where your hands are. A touch of it within 400 ms of a key being played is taken for the hand that played the key, and ignored.
 
 ## If it is not on the keys
 
 Each lane meets a short gold bar near the far end of its key. Check the alignment at those bars, especially where a black key and a white key sit close together.
 
-- **Adjust**, on the sign above the wheel when you are at your own piano, moves things by hand. **Line further** and **Line nearer** move the hit line 5 mm up or down the keys, from 20 to 125 mm beyond where the two Cs were held; it starts at 75. **Move left** and **Move right** move everything 2 mm along the keys, up to 24 mm either way. Both are remembered.
+- **Adjust**, behind **Options** on the sign above the wheel when you are at your own piano, moves things by hand. **Line further** and **Line nearer** move the hit line 5 mm up or down the keys, from 20 to 125 mm beyond where the two Cs were held; it starts at 75. **Move left** and **Move right** move everything 2 mm along the keys, up to 24 mm either way. Both are remembered.
 - **Hold two Cs** with your index fingers, at the wheel or during a song, and keep both hands still and in view until the chime. The keys are measured again, and you are back where you were: at the wheel, or at the start of the song you were playing. If they could not be measured, the card says why and Songs come back where they were; hold the two Cs again to have another go.
 
 [Arrangement and score credits](../app/src/main/assets/song-credits.txt).
