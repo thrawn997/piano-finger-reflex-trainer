@@ -77,7 +77,6 @@ class StrikeModelsTest {
           // A full frame of margin before the moment of hiding, for a device that is a little late.
           if (times[i] >= hiddenFrom - .034f) assertTrue("${kind.asset} node ${target.getInt("node")} at ${times[i]} s", sizes[i * 3] <= .0011f)
         }
-        // And nothing shows on the very first frame except what is meant to burst out of nothing.
         assertTrue(sizes.all { it >= .0009f })
       }
       // Every drawn part is animated, so none is left hanging in the air at the end.
@@ -87,18 +86,29 @@ class StrikeModelsTest {
 
   @Test fun theRestingPoseIsACompleteSymbolForDevicesThatDoNotAnimate() {
     for (kind in Strike.values()) {
-      val nodes = Model(File("src/main/assets/studio/${kind.asset}.glb")).json.getJSONArray("nodes")
-      // The first part is the symbol itself: the check, the cross, the glint or the crown.
-      val symbol = nodes.getJSONObject(0)
-      assertTrue(kind.asset, symbol.getJSONArray("scale").getDouble(0) > .9)
-      val visible = (0 until nodes.length()).count { nodes.getJSONObject(it).optJSONArray("scale")?.getDouble(0)?.let { size -> size > .3 } == true }
-      assertTrue(kind.asset, visible >= 4)
+      val model = Model(File("src/main/assets/studio/${kind.asset}.glb"))
+      val nodes = model.json.getJSONArray("nodes")
+      assertTrue(kind.asset, nodes.getJSONObject(0).getJSONArray("scale").getDouble(0) > .9)
+      val animation = model.json.getJSONArray("animations").getJSONObject(0)
+      val channels = animation.getJSONArray("channels")
+      for (i in 0 until channels.length()) {
+        val channel = channels.getJSONObject(i)
+        val target = channel.getJSONObject("target")
+        val node = nodes.getJSONObject(target.getInt("node"))
+        val path = target.getString("path")
+        val bind = node.getJSONArray(path)
+        val sampler = animation.getJSONArray("samplers").getJSONObject(channel.getInt("sampler"))
+        val first = model.floats(sampler.getInt("output"))
+        for (component in 0 until bind.length()) {
+          assertEquals("${kind.asset} ${node.getString("name")} $path", bind.getDouble(component).toFloat(), first[component], .00001f)
+        }
+      }
     }
   }
 
   private val studio = File("src/main/assets/studio")
   private val stills = Strike.values().map { it.asset + "_still" }
-  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset }
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + SpatialSongs.ASSETS
 
   /**
    * The glasses' renderer refuses a model whose shapes come without a list of the order to join
@@ -151,7 +161,12 @@ class StrikeModelsTest {
       assertFalse(kind.asset, node.has("scale") || node.has("rotation") || node.has("translation") || node.has("children"))
       assertEquals(kind.asset, 1, model.json.getJSONArray("meshes").length())
       val primitive = model.json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
-      assertEquals(kind.asset, 1, primitive.length())
+      val sculpted = kind == Strike.RIGHT || kind == Strike.WRONG || kind.asset.startsWith("strike_finger_")
+      assertEquals(kind.asset, if (sculpted) 2 else 1, primitive.length())
+      if (kind.asset.startsWith("strike_finger_")) {
+        val lit = model.json.getJSONArray("materials").getJSONObject(primitive.getJSONObject(1).getInt("material"))
+        assertEquals("Cream finger", lit.getString("name"))
+      }
       val bounds = model.json.getJSONArray("accessors").getJSONObject(primitive.getJSONObject(0).getJSONObject("attributes").getInt("POSITION"))
       val wide = bounds.getJSONArray("max").getDouble(0) - bounds.getJSONArray("min").getDouble(0)
       val tall = bounds.getJSONArray("max").getDouble(1) - bounds.getJSONArray("min").getDouble(1)

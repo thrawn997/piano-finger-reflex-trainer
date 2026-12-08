@@ -5,10 +5,10 @@ The models from make_studio_models.py are dark walnut and graphite, which suits 
 opaque display, so this rewrites their materials into lighter, softly glowing ones and saves each
 as <name>_glow.glb. It needs no Blender: only the material list inside each file changes.
 
-It also writes the key flashes: thin green and red slabs, standing on their base, that the app lays
-on top of a white or a black key to show a right or wrong answer.
+It also writes the light pipes and contact marks that sit on top of the played key.
 """
 import json
+import math
 import struct
 from pathlib import Path
 
@@ -51,52 +51,64 @@ def glow(name):
     write(DEST / (name + "_glow.glb"), doc, rest)
 
 
-def flash(name, rgb, wide, deep, tall=.0015):
-    # Four corners to a face, so each face has its own flat normal.
-    faces = [
-        ((0, 1, 0), [(-.5, 1, .5), (.5, 1, .5), (.5, 1, -.5), (-.5, 1, -.5)]),
-        ((0, -1, 0), [(-.5, 0, -.5), (.5, 0, -.5), (.5, 0, .5), (-.5, 0, .5)]),
-        ((0, 0, 1), [(-.5, 0, .5), (.5, 0, .5), (.5, 1, .5), (-.5, 1, .5)]),
-        ((0, 0, -1), [(.5, 0, -.5), (-.5, 0, -.5), (-.5, 1, -.5), (.5, 1, -.5)]),
-        ((1, 0, 0), [(.5, 0, .5), (.5, 0, -.5), (.5, 1, -.5), (.5, 1, .5)]),
-        ((-1, 0, 0), [(-.5, 0, -.5), (-.5, 0, .5), (-.5, 1, .5), (-.5, 1, -.5)]),
-    ]
-    points, normals, order = [], [], []
-    for normal, corners in faces:
+def flash(name, rgb, wide, deep, ok):
+    """Two inset light pipes with a raised crest, and a contact mark just behind the letter."""
+    points, colours, order = [], [], []
+    edge = tuple(c * .34 for c in rgb)
+    crest = tuple(c + (1 - c) * .40 for c in rgb)
+
+    def ribbon(stations):
+        # Stations run in the key's X/Z plane and give the half width at each end or bend.
         first = len(points)
-        points += corners
-        normals += [normal] * 4
-        order += [first, first + 1, first + 2, first, first + 2, first + 3]
-    points = [(x * wide, y * tall, z * deep) for x, y, z in points]
-    blob = b"".join(struct.pack("<3f", *p) for p in points)
-    blob += b"".join(struct.pack("<3f", *n) for n in normals)
-    blob += struct.pack("<%dH" % len(order), *order)
+        for i, (x, z, width) in enumerate(stations):
+            prev = stations[max(0, i - 1)]
+            nxt = stations[min(len(stations) - 1, i + 1)]
+            dx, dz = nxt[0] - prev[0], nxt[1] - prev[1]
+            length = math.hypot(dx, dz)
+            across_x, across_z = -dz / length * width, dx / length * width
+            points.extend([(x - across_x, .0002, z - across_z), (x, .0012, z),
+                           (x + across_x, .0002, z + across_z)])
+            colours.extend((edge, crest, rgb))
+            if i:
+                a = first + 3 * (i - 1)
+                for j in (a, a + 1):
+                    order.extend((j, j + 1, j + 4, j, j + 4, j + 3))
+
+    for side in (-1, 1):
+        ribbon([(side * wide * x, deep * z, wide * w) for x, z, w in
+                ((.40, -.40, .008), (.43, -.16, .034), (.43, .34, .034), (.34, .45, .012))])
+    if ok:
+        marks = [[(-.18, .17), (-.05, .22), (.20, .12)]]
+    else:
+        marks = [[(-.15, .12), (.15, .22)], [(-.15, .22), (.15, .12)]]
+    for mark in marks:
+        ribbon([(x * wide, z * deep, wide * .042) for x, z in mark])
+
+    attributes = []
+    views = []
+    blob = bytearray()
+    def store(rows, component, kind, target, fmt):
+        offset = len(blob)
+        for row in rows:
+            blob.extend(struct.pack(fmt, *row))
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob) - offset, "target": target})
+        attributes.append({"bufferView": len(views) - 1, "componentType": component, "count": len(rows), "type": kind})
+        blob.extend(b"\0" * (-len(blob) % 4))
+    store(points, 5126, "VEC3", 34962, "<3f")
+    attributes[0].update(min=list(map(min, zip(*points))), max=list(map(max, zip(*points))))
+    store([(0, 1, 0)] * len(points), 5126, "VEC3", 34962, "<3f")
+    store(colours, 5126, "VEC3", 34962, "<3f")
+    store([(i,) for i in order], 5123, "SCALAR", 34963, "<H")
     doc = {
         "asset": {"version": "2.0", "generator": "make_studio_glow.py"},
         "extensionsUsed": ["KHR_materials_unlit"],
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": name}],
-        "materials": [{
-            "name": name,
-            "doubleSided": True,
-            # Unlit where the viewer supports it; the glow gives the same colour where it does not.
-            "pbrMetallicRoughness": {"baseColorFactor": [*rgb, 1], "metallicFactor": 0, "roughnessFactor": 1},
-            "emissiveFactor": list(rgb),
-            "extensions": {"KHR_materials_unlit": {}},
-        }],
-        "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0}]}],
-        "accessors": [
-            {"bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-wide / 2, 0, -deep / 2], "max": [wide / 2, tall, deep / 2]},
-            {"bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC3"},
-            {"bufferView": 2, "componentType": 5123, "count": 36, "type": "SCALAR"},
-        ],
-        "bufferViews": [
-            {"buffer": 0, "byteOffset": 0, "byteLength": 288, "target": 34962},
-            {"buffer": 0, "byteOffset": 288, "byteLength": 288, "target": 34962},
-            {"buffer": 0, "byteOffset": 576, "byteLength": 72, "target": 34963},
-        ],
-        "buffers": [{"byteLength": len(blob)}],
+        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
+        "materials": [{"name": name, "doubleSided": True, "extensions": {"KHR_materials_unlit": {}},
+                       "emissiveFactor": [c * .22 for c in rgb],
+                       "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": .65}}],
+        "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2},
+                                                  "indices": 3, "material": 0}]}],
+        "accessors": attributes, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
     }
     write(DEST / (name + ".glb"), doc, struct.pack("<I4s", len(blob), b"BIN\0") + blob)
 
@@ -105,5 +117,5 @@ for model in ("ivory", "ebony", "case"):
     glow(model)
 # A little smaller than the key tops, which have rounded edges.
 for key, wide, deep in (("white", .040, .179), ("black", .022, .111)):
-    flash("flash_%s_ok" % key, (.10, .85, .35), wide, deep)
-    flash("flash_%s_bad" % key, (.95, .18, .12), wide, deep)
+    flash("flash_%s_ok" % key, (.06, .88, .39), wide, deep, True)
+    flash("flash_%s_bad" % key, (.98, .19, .12), wide, deep, False)

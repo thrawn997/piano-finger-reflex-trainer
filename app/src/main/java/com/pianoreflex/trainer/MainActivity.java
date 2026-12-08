@@ -320,6 +320,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onDevicesChanged(List<String> names) {
         boolean none = names.isEmpty();
         studioMidiConnected = !none;
+        if (studio != null) studio.midiConnectionChanged(!none);
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -333,6 +334,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
+          if (studio.songPress(note, at)) {
+            if (note >= 60 && note < 60 + StudioKeys.KEY_COUNT) studio.mirror(note);
+            if (hands.getRunning()) hands.heard(note);
+            return;
+          }
           if (studio.captureGuideNote(note)) return;
           studio.mirror(note);
         }
@@ -361,7 +367,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         }
         if (name.contains("#")) {
           if (studio != null && running && !awaiting) {
-            studio.showGuideStrike(note, Strike.WRONG);
+            studio.showGuideStrike(note, Strike.WRONG, at);
+            studio.flashSemitone(Math.floorMod(note - 60, StudioKeys.KEY_COUNT), false);
             studio.guideAnswered(false, null, false);
           }
           tvFeedback.setText(R.string.feedback_black_key);
@@ -733,16 +740,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     });
   }
 
-  /** Lights a key on the screen keyboard and, in the studio, on the one in the room. */
-  private void flashKeys(String note, int keyIndex, int keyId, boolean ok) { flashKeys(note, keyIndex, keyId, ok, false); }
-
-  /** @param step a right key that is only part of the answer: a note of a run, or the first hand of two. */
-  private void flashKeys(String note, int keyIndex, int keyId, boolean ok, boolean step) {
+  /** Lights the played key. @param step a right key that is only part of the answer: a note of a run, or the first hand of two. */
+  private void flashKeys(String note, int keyIndex, int keyId, boolean ok, boolean step, long eventAt) {
+    if (studio != null && running && !awaiting && keyId >= 1000 && !(bothHands && keyId == firstKey)) {
+      studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), !ok ? Strike.WRONG : step ? Strike.STEP : Strike.RIGHT, eventAt);
+    }
     piano.flash(note, keyIndex, ok);
     if (studio == null) return;
-    if (running && !awaiting && keyId >= 1000 && !(bothHands && keyId == firstKey)) {
-      studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), !ok ? Strike.WRONG : step ? Strike.STEP : Strike.RIGHT);
-    }
     // A real keyboard's keys are numbered from far below the two octaves shown; fold them onto those.
     studio.flash(keyIndex >= 0 ? keyIndex : keyId >= 1000 ? Math.floorMod(keyId - 1035, 14) : idxOf(note), ok);
   }
@@ -825,10 +829,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showHandsButton();
   }
 
+  void studioSongTone(int midi) { if (soundOn) audio.note(midi); }
+
   void playStudioKey(int semitone, int whiteIndex) {
     if (currentPage != R.id.nav_practice || !studioActive) return;
-    if (whiteIndex < 0) playBlackKey(semitone);
-    else onInput(WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex);
+    if (studio != null && studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {
+      studioSongTone(60 + semitone);
+      return;
+    }
+    if (whiteIndex < 0) {
+      if (studio != null && running && !awaiting) studio.flashSemitone(semitone, false);
+      playBlackKey(semitone);
+    } else onInput(WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex);
   }
 
   private void playBlackKey(int semitone) {
@@ -1160,7 +1172,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!running) {
       log(from + " key " + note + ", no round running");
       if (synth && soundOn) audio.note(pitch);
-      flashKeys(note, keyIndex, keyId, true);
+      flashKeys(note, keyIndex, keyId, true, false, at);
       if (!showingSummary) say(getString(R.string.feedback_free_play, note), false);
       return;
     }
@@ -1180,7 +1192,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (firstKey == NO_KEY || keyId == firstKey) {
         // One hand is down. The prompt is answered when the other hand plays the same letter on another key.
         if (synth && soundOn) audio.note(pitch);
-        flashKeys(note, keyIndex, keyId, true, true);
+        flashKeys(note, keyIndex, keyId, true, true, at);
         if (firstKey == NO_KEY) {
           firstKey = keyId; firstAt = pressedAt;
           ui.postDelayed(otherHandHint, 900L);
@@ -1202,7 +1214,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         if (synth && soundOn) audio.note(pitch);
-        flashKeys(note, keyIndex, keyId, true);
+        flashKeys(note, keyIndex, keyId, true, false, at);
         say(getString(R.string.feedback_run_no_room, curNote), false);
         return;
       }
@@ -1215,7 +1227,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         runTimes[runStep++] = pressedAt;
         if (runStep < RUN_OFFSET.length) {
           if (synth && soundOn) audio.note(pitch);
-          flashKeys(note, keyIndex, keyId, true, true);
+          flashKeys(note, keyIndex, keyId, true, true, at);
           showRunProgress();
           return;
         }
@@ -1229,19 +1241,19 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       runStep = 0;
     }
     int el = (int) Math.max(80L, pressedAt - startMs);
-    log(from + " key " + note + ", asked for " + curNote + (lettersOnly ? "" : " with finger " + curFinger)
-        + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
-        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
-        + ", handled " + (handledAt - Math.min(at, handledAt)) + " ms after it arrived");
     // Sound first: everything below (stats, saving, redrawing) would otherwise delay it.
     if (soundOn) {
       if (!ok) audio.miss(48 + semi);
       else if (synth) audio.note(pitch);
     }
-    flashKeys(note, keyIndex, keyId, ok);
+    flashKeys(note, keyIndex, keyId, ok, false, at);
     // The card at the keys answers in the same frame as the effect; the stats below can follow.
     if (studio != null) studio.guideAnswered(ok, ok ? Ui.seconds(runMs >= 0 ? runMs : el) : null, ok && runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
     buzz(ok);
+    log(from + " key " + note + ", asked for " + curNote + (lettersOnly ? "" : " with finger " + curFinger)
+        + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
+        + ", handled " + (handledAt - Math.min(at, handledAt)) + " ms after it arrived");
     Press press = new Press(note, keyId, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber);
     if (ok && holdNumber != 0) {
       // The right key. Which hand and finger played it is seen a third of a second on, and it is scored

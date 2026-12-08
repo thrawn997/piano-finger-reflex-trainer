@@ -12,9 +12,9 @@ Each effect is a glTF model whose parts move in a baked animation, played once b
 drawn in the model's X/Y plane facing +Z, in metres, and the app tilts them towards the player.
 
 The parts can only move, turn and grow, never fade, so a part leaves by shrinking to nothing, and
-every part has gone a tenth of a second before the end: the app hides the model inside that gap. A
-model's resting pose is a frame from the middle of its animation: should a device not play the
-animation, the app still shows a complete symbol and moves it as a whole.
+every part has gone a tenth of a second before the end: the app hides the model inside that gap. The first
+frame and the bind pose share the same full-sized symbol, so it can be shown on contact even
+when a device does not play the animation.
 
 Every shape is written as corners plus the order to join them in (an index list). The glasses'
 renderer refuses a model whose shapes come without one: it reports "Invalid index range" and the
@@ -35,10 +35,10 @@ MM = .001
 # Never exactly zero: a part with no size at all has no direction to light it from.
 GONE = .001
 
-MINT = (.30, 1.0, .60)
+MINT = (.045, .89, .32)
 GOLD = (1.0, .82, .28)
 CREAM = (1.0, .95, .78)
-CORAL = (1.0, .24, .17)
+CORAL = (1.0, .065, .035)
 EMBER = (1.0, .45, .30)
 # Right note, wrong hand: neither the green of a right answer nor the red of a wrong note.
 AMBER = (1.0, .54, .07)
@@ -69,12 +69,10 @@ def span(t, start, end):
     return clamp((t - start) / (end - start))
 
 
-def pop(t, start, peak_at, settle_at, peak=1.2):
-    """Grows from nothing past full size and settles back, like something landing."""
-    if t <= start:
-        return GONE
+def impact(t, peak_at, settle_at, peak):
+    """The mark is legible on contact; the overshoot gives the next frames weight."""
     if t < peak_at:
-        return max(GONE, peak * out_cubic(span(t, start, peak_at)))
+        return .96 + (peak - .96) * out_cubic(t / peak_at)
     return peak + (1 - peak) * in_out(span(t, peak_at, settle_at))
 
 
@@ -99,23 +97,6 @@ def flat(tris):
     for a, b, c in tris:
         n = unit(cross(sub(b, a), sub(c, a)))
         out += [(a, n), (b, n), (c, n)]
-    return out
-
-
-def ball(radius, around=12, rings=6, centre=(0, 0, 0)):
-    def at(i, j):
-        lat = math.pi * j / rings
-        lon = 2 * math.pi * i / around
-        n = (math.sin(lat) * math.cos(lon), math.cos(lat), math.sin(lat) * math.sin(lon))
-        return ((centre[0] + n[0] * radius, centre[1] + n[1] * radius, centre[2] + n[2] * radius), n)
-    out = []
-    for j in range(rings):
-        for i in range(around):
-            a, b, c, d = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
-            if j > 0:
-                out += [a, b, c]
-            if j < rings - 1:
-                out += [a, c, d]
     return out
 
 
@@ -150,6 +131,36 @@ def capsule(a, b, radius, around=10, cap=3):
             p, q, r, s = at(row, i), at(row, i + 1), at(row + 1, i + 1), at(row + 1, i)
             out += [p, r, q, p, s, r]
     return out
+
+
+
+def bevel_stroke(points):
+    """Sweep a low chisel profile along the mark. Dimensions and half widths are in millimetres."""
+    body, crest = [], []
+    previous = None
+    for i, (x, y, width) in enumerate(points):
+        before, after = points[max(0, i - 1)], points[min(i + 1, len(points) - 1)]
+        # A miter at the check's elbow keeps its visible width constant through the turn.
+        def normal(a, b):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length = math.hypot(dx, dy)
+            return (-dy / length, dx / length)
+        left = normal(before, (x, y)) if i else normal((x, y), after)
+        right = normal((x, y), after) if i < len(points) - 1 else left
+        mx, my, _ = unit((left[0] + right[0], left[1] + right[1], 0))
+        miter = width / max(.65, mx * left[0] + my * left[1])
+        profile = ((-1, 0), (-.62, .48), (.30, .48), (.57, .41), (1, 0), (0, -.45))
+        row = [((x + u * miter * mx) * MM, (y + u * miter * my) * MM, z * width * MM) for u, z in profile]
+        if previous:
+            for j in range(len(row)):
+                end = (j + 1) % len(row)
+                surface = crest if j == 2 else body
+                surface.extend([(previous[j], row[j], row[end]), (previous[j], row[end], previous[end])])
+        if i == 0 or i == len(points) - 1:
+            cap = row if i == 0 else list(reversed(row))
+            body.extend((cap[0], cap[j], cap[j + 1]) for j in range(1, len(cap) - 1))
+        previous = row
+    return flat(body), flat(crest)
 
 
 def star(points, outer, inner, depth):
@@ -269,23 +280,26 @@ class Glb:
 class Model(Glb):
     """An effect: parts that move through one baked animation."""
 
-    def __init__(self, name, duration, rest_at):
+    def __init__(self, name, duration):
         super().__init__(name)
-        self.duration, self.rest_at = duration, rest_at
+        self.duration = duration
         self.nodes, self.channels, self.samplers = [], [], []
         # A frame every sixtieth of a second, and a last one at exactly the end.
         self.frames = int(math.ceil(duration * FPS - 1e-6)) + 1
         self.times = [min(duration, i / FPS) for i in range(self.frames)]
         self.time_accessor = self._floats(self.times, "SCALAR", bounds=True)
         # What each mesh was made from, and where the first part rests: enough to write the symbol on its own.
-        self.shapes, self.symbol = [], None
+        self.shapes, self.symbol = [], []
 
-    def mesh(self, name, shape, material):
-        self.meshes.append({"name": name, "primitives": [self._primitive(shape, material)]})
-        self.shapes.append((shape, material))
+    def mesh(self, name, shape, material, accent=None):
+        primitives = [self._primitive(shape, material)]
+        if accent:
+            primitives.append(self._primitive(*accent))
+        self.meshes.append({"name": name, "primitives": primitives})
+        self.shapes.append([(shape, material)] + ([accent] if accent else []))
         return len(self.meshes) - 1
 
-    def part(self, name, mesh, motion):
+    def part(self, name, mesh, motion, include_in_still=False):
         """Adds a part. motion(t) gives (x, y, z), a turn about Z in degrees, and a size."""
         def trs(t):
             at, turn, size = motion(t)
@@ -296,12 +310,12 @@ class Model(Glb):
             # The same turn can be written two ways; keep to the nearer one so nothing spins the long way round.
             if sum(a * b for a, b in zip(before[1], after[1])) < 0:
                 after[1][:] = [-c for c in after[1]]
-        rest = trs(self.rest_at)
+        rest = frames[0]
         node = {"name": name, "mesh": mesh, "translation": rest[0], "rotation": rest[1], "scale": rest[2]}
         self.nodes.append(node)
         index = len(self.nodes) - 1
-        if self.symbol is None:
-            self.symbol = (mesh, motion(self.rest_at))
+        if not self.symbol or include_in_still:
+            self.symbol.append((mesh, motion(0)))
         for slot, (path, kind) in enumerate((("translation", "VEC3"), ("rotation", "VEC4"), ("scale", "VEC3"))):
             values = [frame[slot] for frame in frames]
             if all(v == values[0] for v in values):
@@ -326,17 +340,19 @@ class Model(Glb):
         self._write_still()
 
     def _write_still(self):
-        """The symbol alone, where it rests, as one shape on one node with nothing that moves."""
-        mesh, (at, turn, size) = self.symbol
-        shape, material = self.shapes[mesh]
-        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-
-        def placed(p, n):
-            return ((at[0] + size * (c * p[0] - s * p[1]), at[1] + size * (s * p[0] + c * p[1]), at[2] + size * p[2]),
-                    (c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]))
+        """Bake the contact pose into one node, keeping the crest or highlighted finger visible."""
         still = Static(self.name + "_still")
-        still.materials.append(self.materials[material])
-        still.mesh(self.meshes[mesh]["name"], [([placed(p, n) for p, n in shape], 0)])
+        pieces = []
+        for mesh, (at, turn, size) in self.symbol:
+            c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+            def placed(p, n):
+                return ((at[0] + size * (c * p[0] - s * p[1]), at[1] + size * (s * p[0] + c * p[1]), at[2] + size * p[2]),
+                        (c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]))
+            for shape, material in self.shapes[mesh]:
+                pieces.append(([placed(p, n) for p, n in shape], len(still.materials)))
+                still.materials.append(self.materials[material])
+        still.mesh(self.name, pieces)
         still.write("the symbol alone")
 
 
@@ -359,33 +375,65 @@ class Static(Glb):
 
 # ---- Moving parts shared by the effects ----
 
-def ring(model, name, colour, count, start, end, from_r, to_r, bead=.9 * MM, turn=0.0):
-    """A circle of beads that widens and thins out, like a ripple."""
-    mesh = model.mesh(name, gem(bead), colour)
-    for k in range(count):
-        ang = 2 * math.pi * k / count + math.radians(turn)
+def arc(radius, sweep, width):
+    """A tapered segment with a raised spine and two bevels. Its origin is the segment midpoint."""
+    tris = []
+    previous = None
+    for i in range(11):
+        u = i / 10
+        angle = (u - .5) * math.radians(sweep)
+        half = width * (.12 + .88 * math.sin(math.pi * u))
+        def point(offset, z):
+            return ((radius + offset) * math.cos(angle) - radius, (radius + offset) * math.sin(angle), z)
+        row = (point(-half, 0), point(0, half * .85), point(half, 0))
+        if previous:
+            for j in range(2):
+                tris.extend([(previous[j], previous[j + 1], row[j + 1]), (previous[j], row[j + 1], row[j])])
+        previous = row
+    return flat(tris)
 
-        def motion(t, ang=ang):
+
+def ring(model, name, colour, count, start, end, from_r, to_r, width, turn=0.0):
+    mesh = model.mesh(name, arc(to_r, 220 / count, width), colour)
+    for k in range(count):
+        bearing = 360 * k / count + turn
+        def motion(t, bearing=bearing):
             u = span(t, start, end)
+            sweep = bearing + 18 * out_cubic(u)
+            ang = math.radians(sweep)
             r = from_r + (to_r - from_r) * out_cubic(u)
-            size = 0.0 if t < start else min(1.0, span(t, start, start + .03) * 2) * (1 - in_out(span(u, .35, 1.0)))
-            return (math.cos(ang) * r, math.sin(ang) * r, 0.0), math.degrees(ang), size
+            # Radial expansion and inward-tapering crests, followed by clear space around the key.
+            size = r / to_r * (1 - in_out(span(u, .40, 1))) if t >= start else GONE
+            return (math.cos(ang) * r, math.sin(ang) * r, (-2 + 3 * u) * MM), sweep, size
         model.part("%s %d" % (name, k), mesh, motion)
+
+
+def comet(length):
+    """A bright faceted head with a long tapered tail; local +X is the flight direction."""
+    width = .83 * MM
+    rim = [(length * .22, width, 0), (length * .22, 0, width),
+           (length * .22, -width, 0), (length * .22, 0, -width)]
+    tip, tail = (length * .50, 0, 0), (-length * .72, 0, 0)
+    tris = []
+    for i, p in enumerate(rim):
+        q = rim[(i + 1) % len(rim)]
+        tris.extend([(tip, p, q), (tail, q, p)])
+    return flat(tris)
 
 
 def sparks(model, colours, count, seed, start, reach, life, fall, length=4.2 * MM, lean=0.0):
     """Streaks thrown outwards that slow, droop and burn out."""
     rng = random.Random(seed)
-    meshes = [model.mesh("spark", capsule((-length / 2, 0), (length / 2, 0), .55 * MM, around=6, cap=2), c) for c in colours]
+    meshes = [model.mesh("spark", comet(length), c) for c in colours]
     for k in range(count):
         ang = 2 * math.pi * (k + rng.uniform(-.28, .28)) / count + math.radians(lean)
         far = rng.uniform(*reach)
         lasts = rng.uniform(*life)
         begins = start + rng.uniform(0, .03)
-        depth = rng.uniform(-3, 3) * MM
+        depth = rng.uniform(-5, 7) * MM
 
         def place(u, ang=ang, far=far):
-            d = far * out_cubic(u)
+            d = 4 * MM + (far - 4 * MM) * out_cubic(u)
             return (math.cos(ang) * d, math.sin(ang) * d - fall * u * u)
 
         def motion(t, begins=begins, lasts=lasts, depth=depth, place=place):
@@ -396,7 +444,7 @@ def sparks(model, colours, count, seed, start, reach, life, fall, length=4.2 * M
             x1, y1 = place(max(0.0, u - .02))
             turn = math.degrees(math.atan2(y2 - y1, x2 - x1))
             size = 0.0 if t < begins else 1 - in_out(span(u, .4, 1.0))
-            return (x, y, depth), turn, size
+            return (x, y, depth * math.sin(math.pi * u)), turn, size
         model.part("spark %d" % k, meshes[k % len(meshes)], motion)
 
 
@@ -413,46 +461,51 @@ def twinkles(model, colour, places, life=.28, outer=3.4 * MM):
 # ---- The four effects ----
 
 def strike_ok():
-    m = Model("strike_ok", .78, .26)
+    m = Model("strike_ok", .78)
     mint, gold, cream = m.colour("Mint check", MINT), m.colour("Gold spark", GOLD), m.colour("Cream spark", CREAM)
-    check = m.mesh("check", capsule((-7.6 * MM, -.6 * MM), (-2.6 * MM, -5.8 * MM), 1.75 * MM)
-                   + capsule((-2.6 * MM, -5.8 * MM), (7.6 * MM, 6.4 * MM), 1.75 * MM), mint)
+    body, crest = bevel_stroke([(-8.4, .3, .42), (-7.2, -.7, 1.65), (-2.6, -5.5, 2.0),
+                                (6.9, 5.9, 1.60), (8.5, 7.5, .32)])
+    check = m.mesh("check", body, mint, (crest, m.colour("Ice mint crest", (.50, 1, .72), .95)))
 
     def landing(t):
-        size = pop(t, 0, .10, .20, 1.22) * (1 - in_cubic(span(t, .52, .68)))
-        return (0.0, 7 * MM * out_cubic(span(t, 0, .68)), 0.0), -12 * (1 - out_cubic(span(t, 0, .16))), size
+        size = impact(t, .055, .17, 1.16) * (1 - in_cubic(span(t, .52, .68)))
+        return (0.0, 7 * MM * out_cubic(span(t, 0, .68)), 0.0), -3 * (1 - out_cubic(span(t, 0, .16))), size
     m.part("check", check, landing)
 
-    glow = m.mesh("flash", ball(6.5 * MM, around=14, rings=7), cream)
-    m.part("flash", glow, lambda t: ((0.0, 0.0, -3 * MM), 0.0, 0.0 if t >= .17 else out_cubic(span(t, 0, .05)) * (1 - in_out(span(t, .05, .17)))))
-    ring(m, "ripple", mint, 14, 0.0, .44, 5 * MM, 22 * MM)
-    sparks(m, [gold, cream], 10, 7, .0, (15 * MM, 26 * MM), (.42, .60), 7 * MM)
+    ring(m, "ripple", mint, 3, .015, .44, 9 * MM, 21 * MM, .9 * MM, turn=20)
+    sparks(m, [gold, cream], 8, 7, .0, (15 * MM, 26 * MM), (.42, .60), 7 * MM)
     twinkles(m, cream, [(15, 12, .14), (-17, 6, .22), (9, -14, .30)])
     m.write()
 
 
 def strike_tick():
     """A step of a run, or the first hand of two: noticed, not yet finished."""
-    m = Model("strike_tick", .40, .12)
+    m = Model("strike_tick", .40)
     mint, cream = m.colour("Mint check", MINT), m.colour("Cream spark", CREAM)
     glint = m.mesh("glint", star(4, 5.2 * MM, 1.5 * MM, 1.1 * MM), mint)
-    m.part("glint", glint, lambda t: ((0.0, 3 * MM * out_cubic(span(t, 0, .30)), 0.0), 45 + 80 * out_cubic(span(t, 0, .30)),
-                                      pop(t, 0, .07, .14, 1.25) * (1 - in_cubic(span(t, .17, .30)))))
-    ring(m, "ripple", cream, 8, 0.0, .28, 3 * MM, 11 * MM, bead=.7 * MM, turn=22.5)
+    m.part("glint", glint, lambda t: ((0.0, 3 * MM * out_cubic(span(t, 0, .30)), 0.0), 18 + 80 * out_cubic(span(t, 0, .30)),
+                                      impact(t, .05, .14, 1.16) * (1 - in_cubic(span(t, .17, .30)))))
+    ring(m, "ripple", cream, 2, .015, .25, 5 * MM, 11 * MM, .65 * MM, turn=18)
     m.write()
 
 
 def strike_miss():
-    m = Model("strike_miss", .64, .22)
+    m = Model("strike_miss", .64)
     coral, ember = m.colour("Coral cross", CORAL), m.colour("Ember", EMBER)
-    cross_mesh = m.mesh("cross", capsule((-6.3 * MM, -6.3 * MM), (6.3 * MM, 6.3 * MM), 1.85 * MM)
-                        + capsule((-6.3 * MM, 6.3 * MM), (6.3 * MM, -6.3 * MM), 1.85 * MM), coral)
+    rising = [(-7.2, -6.8, .7), (-6.1, -6.0, 1.75), (6.1, 6.0, 1.75), (7.2, 6.8, .7)]
+    body, crest = bevel_stroke(rising)
+    arm, bevel = bevel_stroke([(x, -y, width) for x, y, width in rising])
+    # Lift one chisel cut above the intersecting one so the two crests never fight for a pixel.
+    def raised(faces):
+        return [((x, y, z + .25 * MM), n) for (x, y, z), n in faces]
+    cross_mesh = m.mesh("cross", body + raised(arm), coral,
+                        (crest + raised(bevel), m.colour("Apricot crest", EMBER, .9)))
 
     def refusal(t):
         # A quick side-to-side shake that dies away: the same "no" as a wrong password.
         since = t - .05
         shake = 0.0 if since < 0 or since > .36 else 3.2 * MM * math.sin(2 * math.pi * 13 * since) * (1 - since / .36) ** 2
-        size = pop(t, 0, .07, .14, 1.18) * (1 - in_cubic(span(t, .42, .54)))
+        size = impact(t, .045, .14, 1.12) * (1 - in_cubic(span(t, .42, .54)))
         return (shake, -2 * MM * out_cubic(span(t, 0, .5)), 0.0), 0.0, size
     m.part("cross", cross_mesh, refusal)
 
@@ -496,21 +549,20 @@ def hand_glyph(right):
 def strike_hand(right):
     """The right note with the wrong hand: the hand that was asked for, as its owner sees it, waving."""
     name = "strike_hand_right" if right else "strike_hand_left"
-    # It wags a little over four times a second once it has landed, and rests upright, half-way through
-    # the first wag, while the ripple is still out around it.
+    # After contact the hand wags a little over four times a second.
     begins, wags = .16, 4.3
-    m = Model(name, .90, begins + .5 / wags)
+    m = Model(name, .90)
     amber, cream = m.colour("Amber hand", AMBER), m.colour("Cream spark", CREAM)
     side, stroke, shape = hand_glyph(right)
     hand = m.mesh("hand", shape, amber)
 
     def wave(t):
-        size = pop(t, 0, .09, .18, 1.2) * (1 - in_cubic(span(t, .64, .78)))
+        size = impact(t, .07, .18, 1.15) * (1 - in_cubic(span(t, .64, .78)))
         since = t - begins
         turn = 0.0 if since < 0 or since > .46 else 13 * math.sin(2 * math.pi * wags * since) * (1 - since / .46)
         return (0.0, 5 * MM * out_cubic(span(t, 0, .5)), 0.0), turn, size
     m.part("hand", hand, wave)
-    ring(m, "ripple", amber, 10, 0.0, .42, 6 * MM, 19 * MM, bead=.8 * MM, turn=18)
+    ring(m, "ripple", amber, 3, .02, .42, 7 * MM, 19 * MM, .8 * MM, turn=18)
     twinkles(m, cream, [(side * 16, 11, .12), (side * -15, 9, .22)], life=.26, outer=3.0 * MM)
     m.write()
 
@@ -518,10 +570,9 @@ def strike_hand(right):
 def strike_finger(right, finger):
     """The right note with the wrong finger: the hand that was asked for, held still, with the finger that was asked for lit and tapping."""
     name = "strike_finger_%s_%d" % ("right" if right else "left", finger)
-    # The finger taps twice once the hand has landed. The model rests as the first tap begins: the hand
-    # at full size, the finger at full length and the ripple still out around them.
+    # The finger is lit at contact and taps twice once the hand has landed.
     begins, taps = .18, 3.6
-    m = Model(name, .90, begins)
+    m = Model(name, .90)
     # The hand is held back so that the one finger is what is seen: on see-through lenses, dimmer is fainter.
     amber, cream = m.colour("Amber hand, held back", AMBER, strength=.5), m.colour("Cream finger", CREAM, strength=1.5)
     spark = m.colour("Amber ripple", AMBER)
@@ -532,7 +583,7 @@ def strike_finger(right, finger):
     lit = m.mesh("finger", stroke(root, tip, width * 1.5, at=root), cream)
 
     def landed(t):
-        return pop(t, 0, .09, .18, 1.2) * (1 - in_cubic(span(t, .64, .78)))
+        return impact(t, .07, .18, 1.15) * (1 - in_cubic(span(t, .64, .78)))
 
     def rise(t):
         return 5 * MM * out_cubic(span(t, 0, .5))
@@ -544,8 +595,8 @@ def strike_finger(right, finger):
         press = 0.0 if since < 0 or since > 2 / taps else math.sin(math.pi * taps * since) ** 2
         size = landed(t)
         return (side * root[0] * HAND_SIZE * size, rise(t) + root[1] * HAND_SIZE * size, .5 * MM), 0.0, size * (1 - .30 * press)
-    m.part("finger", lit, tap)
-    ring(m, "ripple", spark, 10, 0.0, .42, 6 * MM, 19 * MM, bead=.8 * MM, turn=18)
+    m.part("finger", lit, tap, include_in_still=True)
+    ring(m, "ripple", spark, 3, .02, .42, 7 * MM, 19 * MM, .8 * MM, turn=18)
     # A glint off the fingertip at the bottom of each tap. (Twinkles are placed in millimetres; the hand has risen five by then.)
     x, y = side * tip[0] * HAND_SIZE / MM, tip[1] * HAND_SIZE / MM + 8
     twinkles(m, cream, [(x, y, begins + .5 / taps - .08), (x, y, begins + 1.5 / taps - .08)], life=.22, outer=2.6 * MM)
@@ -554,17 +605,17 @@ def strike_finger(right, finger):
 
 def strike_star():
     """A milestone: a level gained, a personal best, the daily goal. Shown around the check."""
-    m = Model("strike_star", 1.04, .34)
+    m = Model("strike_star", 1.04)
     gold, cream, mint = m.colour("Gold spark", GOLD), m.colour("Cream spark", CREAM), m.colour("Mint check", MINT)
     crown = m.mesh("crown", star(5, 6.6 * MM, 2.9 * MM, 1.6 * MM), gold)
 
     def rise(t):
-        size = pop(t, .06, .20, .32, 1.3) * (1 - in_cubic(span(t, .76, .93)))
-        return (0.0, (19 + 6 * out_cubic(span(t, .06, .9))) * MM, 2 * MM), 144 * (1 - out_cubic(span(t, .06, .40))), size
+        size = impact(t, .10, .25, 1.22) * (1 - in_cubic(span(t, .76, .93)))
+        return (0.0, (19 + 6 * out_cubic(span(t, .06, .9))) * MM, 2 * MM), -24 * (1 - out_cubic(span(t, .06, .40))), size
     m.part("crown", crown, rise)
-    ring(m, "gold ripple", gold, 18, 0.0, .62, 8 * MM, 35 * MM, bead=1.05 * MM)
-    ring(m, "mint ripple", mint, 14, .12, .66, 6 * MM, 27 * MM, bead=.9 * MM, turn=12.86)
-    sparks(m, [gold, cream, gold, mint], 16, 23, .02, (27 * MM, 44 * MM), (.60, .84), 12 * MM, length=5 * MM, lean=11)
+    ring(m, "gold ripple", gold, 4, .025, .62, 11 * MM, 34 * MM, 1.1 * MM, turn=15)
+    ring(m, "mint ripple", mint, 3, .12, .66, 10 * MM, 25 * MM, .8 * MM, turn=46)
+    sparks(m, [gold, cream, mint], 12, 23, .02, (27 * MM, 44 * MM), (.60, .84), 12 * MM, length=5 * MM, lean=11)
     twinkles(m, cream, [(24, 14, .16), (-27, 9, .24), (17, -19, .32), (-19, -16, .40), (31, -3, .48), (-8, 30, .56)], life=.32, outer=3.9 * MM)
     m.write()
 

@@ -59,15 +59,9 @@ class PianoStrikeEffectsTest {
     assertEquals(1, clips.size)
     assertFalse(clips[0].isLooping)
     assertEquals(0f, clips[0].seekStartTimeSeconds, 0f)
-    // The model rests as a complete symbol. It stays out of sight for a moment while the device
-    // begins the animation, so that pose never flashes up ahead of the bloom.
-    assertTrue(scene.shown().isEmpty())
-    scene.pass(PianoStrikeEffects.SETTLE_MS - 4)
-    assertTrue(scene.shown().isEmpty())
-    scene.pass(8)
     val glyph = scene.shown().single()
     val placed = glyph.getPose()
-    scene.pass(400 - PianoStrikeEffects.SETTLE_MS - 4)
+    scene.pass(400)
     // Nothing is moved by hand: the animation inside the model does all of it.
     assertEquals(placed, glyph.getPose())
     assertEquals(1f, glyph.getScale(), 0f)
@@ -153,8 +147,8 @@ class PianoStrikeEffectsTest {
     scene.controller.pause().stop().destroy()
   }
 
-  @Test fun theHandMadeMovementStartsSmallOvershootsSettlesAndEndsAtNothing() {
-    assertTrue(PianoStrikeEffects.landing(0, 720) < .6f)
+  @Test fun theHandMadeMovementStartsLegibleOvershootsSettlesAndEndsAtNothing() {
+    assertTrue(PianoStrikeEffects.landing(0, 720) >= .9f)
     assertTrue(PianoStrikeEffects.landing(90, 720) > 1.1f)
     assertEquals(1f, PianoStrikeEffects.landing(300, 720), 0f)
     assertTrue(PianoStrikeEffects.landing(719, 720) < .05f)
@@ -210,7 +204,7 @@ class PianoStrikeEffectsTest {
     scene.controller.pause().stop().destroy()
   }
 
-  @Test fun anEffectTakenOverWhileStillShowingDoesNotFlashItsRestingPoseEither() {
+  @Test fun aRecycledNativeEffectIsVisibleOnTheNewKeyInTheSameCall() {
     val scene = Scene()
     val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
       GltfModelEntity.create(scene.session, model).also { entity ->
@@ -223,11 +217,12 @@ class PianoStrikeEffectsTest {
     effects.show(62, at, Strike.WRONG)
     scene.pass(100)
     assertEquals(2, scene.shown().size)
-    effects.show(64, at, Strike.WRONG)
-    // The one taken over goes out of sight at once and comes back with its animation begun.
-    assertEquals(1, scene.shown().size)
-    scene.pass(PianoStrikeEffects.SETTLE_MS + 4)
+    val next = at.copy(translation = at.translation + Vector3.Right)
+    effects.show(64, next, Strike.WRONG)
     assertEquals(2, scene.shown().size)
+    assertTrue(scene.shown().any { it.getPose() == scene.session.scene.perceptionSpace.transformPoseTo(next, scene.session.scene.activitySpace) })
+    scene.pass(400)
+    assertEquals(1, scene.shown().count { it.getPose() != at })
     scene.controller.pause().stop().destroy()
   }
 

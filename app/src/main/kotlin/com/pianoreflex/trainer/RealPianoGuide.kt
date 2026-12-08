@@ -705,6 +705,9 @@ internal class RealPianoGuide(
     return markers[index]
   }
 
+  /** Snapshot the measured board before the song temporarily puts the drill card away. */
+  fun songSpan(): KeyboardSpan? = if (aligning) null else span
+
   // ---- Practice ----
 
   fun updateCue() {
@@ -773,17 +776,17 @@ internal class RealPianoGuide(
   }
 
   /** Marks the key that was just played: a light on the key itself and a symbol above it. */
-  fun strike(midi: Int, kind: Strike) {
-    if (!visible) return
-    val measured = span ?: return
+  fun strike(midi: Int, kind: Strike): Long? {
+    if (!visible) return null
+    val measured = span ?: return null
     val above = measured.strikePose(midi)
     val on = measured.lightPose(midi)
     if (above == null || on == null) {
       if (!tooFarNoted) DiagLog.log("studio", "note $midi is too far from the two lined-up Cs to be marked")
       tooFarNoted = true
-      return
+      return null
     }
-    try {
+    return try {
       // The light first: it needs no time to start. A milestone is shown around a check that has lit the key already.
       if (kind != Strike.MILESTONE) {
         effects.light(midi, on, measured.keyScale, KeyLight.of(!StudioKeys.isWhite(midi), kind != Strike.WRONG), kind == Strike.STEP)
@@ -791,6 +794,7 @@ internal class RealPianoGuide(
       effects.show(midi, above, kind)
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not show played key: $e")
+      null
     }
   }
 
