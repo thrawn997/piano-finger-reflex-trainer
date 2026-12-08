@@ -203,7 +203,14 @@ class GuideAtTheKeysTest {
   private fun songs() = getField<SpatialSongs>(getField<SpatialStudio>(activity, "studio"), "songs")
   private fun song() = getField<SongRun?>(songs(), "run")
   private fun lanes() = getField<Entity>(getField<SongRunway>(songs(), "runway"), "root")
+  private fun wheel() = getField<SongCarousel>(songs(), "wheel")
   private fun ode() = SongChart.library.single { it.title == "Ode to Joy" }
+  /** The Songs button until Songs are closed: from a song it goes to the wheel of songs first. */
+  private fun closeSongs() {
+    click(R.id.studioSongs)
+    if (songs().active) click(R.id.studioSongs)
+    assertFalse(songs().active)
+  }
 
   @Test fun twoCsHeldDuringASongLineTheKeysUpAgainAndTheSongStartsOverOnThem() {
     atThePiano()
@@ -310,10 +317,36 @@ class GuideAtTheKeysTest {
     pass(RealPianoGuide.TOLD_MS)
     assertSame(fourth, song())
 
-    // Stopped by the player, it stays stopped: lining up afterwards is only lining up.
+    // Stopped by the player, the song gives way to the wheel of songs, on the same keys. Two Cs held
+    // there line the keys up just the same, and it is the wheel that comes back where they are now.
+    click(R.id.studioSongs)
+    assertTrue(songs().active && wheel().open)
+    assertNull(song())
+    assertEquals(.2045f, lanes().getPose().translation.x, .0005f)
+    together(48, 72, 0f, .329f)
+    clock.idle()
+    near(Vector3(0f, .8f, -.5f), span()!!.ends.first.tip)
+    assertTrue(songs().active && wheel().open)
+    assertNull(song())
+    assertEquals(.1645f, lanes().getPose().translation.x, .0005f)
+    assertEquals(text(R.string.song_browse), status())
+    assertTrue(DiagLog.shared().text().contains("two Cs held during the choosing of a song"))
+    assertTrue(DiagLog.shared().text().contains("keys lined up: opening the songs"))
+    // Two Cs tried over at the wheel with one finger, the other hand out of sight, are only being played.
+    val chosen = span()
+    see(false, null)
+    see(true, .329f)
+    midi.onNoteOn(60, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    pass(700)
+    assertSame(chosen, span())
+    assertTrue(songs().active && wheel().open)
+    assertTrue(DiagLog.shared().text().contains("two Cs during the choosing of a song taken as playing"))
+
+    // Closed by the player, Songs stay closed: lining up afterwards is only lining up.
     click(R.id.studioSongs)
     assertFalse(songs().active)
-    together(48, 72, 0f, .329f)
+    together(48, 72, .02f, .349f)
     clock.idle()
     assertFalse(songs().active)
     assertEquals(text(R.string.guide_ready), status())
@@ -335,8 +368,21 @@ class GuideAtTheKeysTest {
     assertTrue(playing.waits)
     assertEquals(0f, lanes().getPose().translation.x, .0005f)
 
-    // Chosen, then a round started instead: the song has been passed over, and lining up later does not bring it back.
+    // The same for Songs opened with no song yet: the wheel opens by itself once the keys are found.
+    closeSongs()
+    click(R.id.studioGuide)
+    assertNull(span())
     click(R.id.studioSongs)
+    assertFalse(songs().active)
+    assertEquals(text(R.string.song_align), status())
+    together(48, 60, 0f, .1645f)
+    clock.idle()
+    assertTrue(songs().active && wheel().open)
+    assertNull(song())
+    assertEquals(text(R.string.song_browse), status())
+
+    // Chosen, then a round started instead: the song has been passed over, and lining up later does not bring it back.
+    closeSongs()
     click(R.id.studioGuide)
     assertNull(span())
     songs().start(ode(), SongPace.FULL)
@@ -374,7 +420,7 @@ class GuideAtTheKeysTest {
 
     // Chosen again with no guide and no hands, and this time they cannot be followed: the promise of
     // starting on two Cs is taken back, and the song is not left to start later out of nowhere.
-    click(R.id.studioSongs)
+    closeSongs()
     click(R.id.studioGuide)
     assertNull(span())
     device.following = false

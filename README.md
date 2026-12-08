@@ -113,14 +113,17 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again. The alignment is not kept from one start of the app to the next: line it up
       with two Cs, or play a few notes and it lines itself up.
-  - **Songs.** Choose one of eight melodies, from *Hot Cross Buns* to Beethoven’s *Ode to Joy*, and
-    play each note as its blue tip reaches the gold line on the key. Gold brackets close over the
-    next landing, and a check or cross appears on the key you press. **Step by step** waits at each
-    note until you play its key; **Practice** and **Full tempo** keep time. A right key played
-    early or late still counts as played; only a key the melody did not ask for gets the cross.
-    The number of the finger for the next note can lie in front of its key, for either hand. Each
-    piece fits on five or six white keys on your aligned MIDI keyboard or the virtual piano. Hold
-    two Cs during a song to line the keys up again; the song starts over on them.
+  - **Songs.** Eight melodies, from *Hot Cross Buns* to Beethoven’s *Ode to Joy*, go round a
+    turning hub above the back of the keys on a wheel of cards. Tap a card, tap an arrow or drag
+    the wheel to choose one, and hear its opening bars; a green button starts it. **Step by step**
+    waits at each note until you play its key; **Practice** and **Full tempo** keep time. The
+    notes fly out of the hub, each down its own string, and you play each key as its note lands on
+    the gold bar at the far end of the key. Gold brackets close over the next landing, and a check
+    or cross appears where you are looking. A right key played early or late still counts as
+    played; only a key the melody did not ask for gets the cross. The number of the finger for the
+    next note can lie on its key, for either hand. Each piece fits on five or six white keys on
+    your aligned MIDI keyboard or the virtual piano. **Adjust** moves the hit line and the whole
+    runway by hand, and holding two Cs, at the wheel or during a song, lines the keys up again.
     [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
@@ -268,7 +271,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.9.1 -->`).
+first line names the version it is for (`<!-- v2.10.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 

@@ -1,0 +1,71 @@
+package com.pianoreflex.trainer
+
+import androidx.xr.runtime.math.Quaternion
+import androidx.xr.runtime.math.Vector3
+import kotlin.math.abs
+import org.junit.Assert.*
+import org.junit.Test
+
+/** The way a note takes from the hub to its key, and where the hit line lies on the keys. */
+class SongLaneTest {
+  private val pitch = KeyboardSpan.FULL_SIZE_PITCH
+  private val forward = Vector3(0f, 0f, 1f)
+
+  private fun near(expected: Vector3, actual: Vector3, within: Float = .0002f) =
+    assertTrue("expected $expected but was $actual", (expected - actual).length <= within)
+
+  @Test fun everyNoteLeavesTheHubAndComesDownOnTheHitLineOfItsOwnKey() {
+    val gate = SongPlacement.GATE
+    val hub = SongLane.hub(0f, gate)
+    // The hub floats over the middle of the keys a melody uses, C to A, behind the hit line and above it.
+    near(Vector3(2.25f * pitch, .100f, -(gate + .165f)), hub)
+    for (white in 0..5) {
+      val lane = SongLane(white.toFloat(), 0f, gate, .012f)
+      // Level with the tops of the black keys, which is what the far end of a key is seen among.
+      near(Vector3(white * pitch, .012f, -gate), lane.landing)
+      near(hub, lane.at(1f).translation)
+      near(lane.landing, lane.at(0f).translation)
+      // The string as it is drawn, a chord's length away along -Z, reaches the hub once turned and scaled for this key.
+      near(hub, lane.landing + lane.turn * Vector3(0f, 0f, -SongLane.CHORD * lane.scale))
+      near((lane.landing - hub) * (1f / lane.length), lane.turn * forward)
+      // Half way it is over the middle of the chord by the height of the arch, as the string is.
+      val middle = lane.at(.5f).translation
+      val under = (hub + lane.landing) * .5f
+      assertEquals(SongLane.ARCH * lane.scale, (middle - under).length, .0002f)
+      assertTrue(middle.y > under.y)
+      // Nose first all the way: up out of the hub, and down towards the key.
+      for (p in listOf(.95f, .75f, .5f, .3f, .2f)) {
+        val ahead = lane.at(p - .005f).translation - lane.at(p + .005f).translation
+        near(ahead * (1f / ahead.length), lane.at(p).rotation * forward, .01f)
+      }
+      assertTrue((lane.at(.97f).rotation * forward).y > (lane.turn * forward).y)
+      assertTrue((lane.at(.2f).rotation * forward).y < (lane.turn * forward).y)
+      // Over the last of the way it comes round to its key, and lands square on it whichever side of the hub the key is.
+      val settling = lane.at(SongLane.SETTLE / 2).rotation * forward
+      assertTrue(abs(settling.x) < abs((lane.turn * forward).x) + .0001f)
+      assertEquals(Quaternion.Identity, lane.at(0f).rotation)
+      near(forward, lane.at(.0001f).rotation * forward, .001f)
+    }
+    // The keys to the left of the hub are come at from the right, and the other way about.
+    assertTrue((SongLane(0f, 0f, gate, .012f).turn * forward).x < 0f)
+    assertTrue((SongLane(5f, 0f, gate, .012f).turn * forward).x > 0f)
+  }
+
+  @Test fun aLateNoteSlidesDownItsKeyTowardsThePlayerAndStaysSquareToIt() {
+    val lane = SongLane(4f, 0f, SongPlacement.GATE, .012f)
+    // An eighth late at most, of five eighths of approach: as far as the rails of the pad go, and no further.
+    val late = lane.at(-.2f)
+    near(lane.landing + Vector3(0f, 0f, .033f), late.translation)
+    assertEquals(Quaternion.Identity, late.rotation)
+    assertEquals(lane.landing.x, lane.at(-.1f).translation.x, 0f)
+    assertEquals(lane.landing.y, lane.at(-.1f).translation.y, 0f)
+  }
+
+  @Test fun theHubAndTheLandingPlacesFollowKeysThatSlopeAndAHitLineThatHasBeenMoved() {
+    // A board that climbs two millimetres a key, with the hit line brought in to three centimetres.
+    val lane = SongLane(5f, .002f, .030f, .012f)
+    near(Vector3(5 * pitch, .022f, -.030f), lane.landing)
+    near(Vector3(2.25f * pitch, .0045f + .100f, -.195f), SongLane.hub(.002f, .030f))
+    near(SongLane.hub(.002f, .030f), lane.at(1f).translation)
+  }
+}

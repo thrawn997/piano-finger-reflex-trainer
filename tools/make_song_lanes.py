@@ -77,14 +77,59 @@ def strip(ax, az, bx, bz, width):
     return quad((ax-x, 0, az-z), (ax+x, 0, az+z), (bx+x, 0, bz+z), (bx-x, 0, bz-z))
 
 
-# Rails tilt up away from the key. Clock-driven note motion follows this exact gradient.
+# Where a note lands: a gold bar across the far end of its key, the hit line. A note that is late slides
+# on down the key towards the player between two short rails. These are the only shapes that have to
+# lie square on a key, and they are short: a few degrees out in how the keys were lined up moves them
+# by a millimetre or two, where a rail the length of a key would visibly run off it.
 # See-through glasses add light to the room and cannot darken it: a rail has to be bright enough,
 # and wide enough, to be seen against white keys.
-rails = []
+SLIDE = 33
+pad = []
 for side in (-1, 1):
     x = side * 9.0
-    rails += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.4, 43, -146), (x-.4, 43, -146))
-mesh('song_lane', [((.09, .52, .68), rails), ((1, .63, .12), strip(-9, 0, 9, 0, 2.4))])
+    pad += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.35, 0, SLIDE), (x-.35, 0, SLIDE))
+mesh('song_pad', [((.09, .52, .68), pad), ((1, .63, .12), strip(-9, 0, 9, 0, 2.4))])
+
+# The way there: one fine string from the landing place back to the hub the notes come out of, a chord
+# of 200 mm running away along -Z with a low arch over it. It is turned and scaled to reach the hub from
+# each key, and the notes ride along it. SpatialSongs' SongRunway uses the same two numbers.
+CHORD, ARCH = 200.0, 16.0
+ray = []
+STEPS = 12
+for i in range(STEPS):
+    p0, p1 = i / STEPS, (i + 1) / STEPS
+    w0, w1 = 1.0 - .5 * p0, 1.0 - .5 * p1
+    y0, y1 = ARCH * math.sin(math.pi * p0), ARCH * math.sin(math.pi * p1)
+    ray += quad((-w0, y0, -CHORD * p0), (w0, y0, -CHORD * p0), (w1, y1, -CHORD * p1), (-w1, y1, -CHORD * p1))
+# Fine as it is, it has to be as bright as anything else here to be seen at all on see-through glasses.
+mesh('song_ray', [((.11, .66, .86), ray)])
+
+# The hub: a cut gem above a gold ring, turning slowly. The song cards go round it, and the notes of a
+# song come out of it. Drawn about its own middle, so that it can spin and swell in place.
+def gem(radius, top, bottom, sides=6):
+    faces = {0: [], 1: [], 2: []}
+    rim = [(radius * math.sin(2 * math.pi * k / sides), 0, radius * math.cos(2 * math.pi * k / sides)) for k in range(sides)]
+    for k in range(sides):
+        a, b = rim[k], rim[(k + 1) % sides]
+        faces[k % 2].append((a, b, (0, top, 0)))
+        faces[2 if k % 2 else 1].append((a, b, (0, -bottom, 0)))
+    return faces
+
+def ring(inner, outer, y, sides=24, gaps=()):
+    tris = []
+    for k in range(sides):
+        if k in gaps:
+            continue
+        a0, a1 = 2 * math.pi * k / sides, 2 * math.pi * (k + 1) / sides
+        tris += quad((inner * math.sin(a0), y, inner * math.cos(a0)), (outer * math.sin(a0), y, outer * math.cos(a0)),
+                     (outer * math.sin(a1), y, outer * math.cos(a1)), (inner * math.sin(a1), y, inner * math.cos(a1)))
+    return tris
+
+facets = gem(11, 15, 11)
+mesh('song_hub', [((.63, 1, 1), facets[0]), ((.12, .91, 1), facets[1]), ((.05, .63, .91), facets[2]),
+                  # Eight gaps in the ring: it is seen to turn.
+                  ((1, .78, .26), ring(19, 22.5, -13, gaps=range(0, 24, 3)))])
+
 # A cut-glass pick points at the key. Its pointed nose is the timestamped end.
 nose, left, right = (0, 1, 0), (-7, 1, -6), (7, 1, -6)
 back_l, back_r, ridge = (-5, 2, -12), (5, 2, -12), (0, 5, -7)

@@ -19,29 +19,44 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Owns song input, clock and scene only while the player is in Songs. */
+/**
+ * Owns song input, clock and scene only while the player is in Songs: first at the wheel of songs that
+ * goes round the hub behind the keys, then playing the one chosen there, and back at the wheel after.
+ */
 internal class SpatialSongs(
   private val activity: MainActivity,
   private val session: Session,
-  /** Where the lanes go, or null with the reason said when they cannot be put anywhere yet. */
-  private val placement: (SongChart, SongPace, SongHand) -> SongPlacement?,
+  /**
+   * Where the keys are for this hand, or null with the reason said when songs cannot be put anywhere
+   * yet. It is told which song was asked for, if one was, so that it can be started when they can.
+   */
+  private val placement: (SongHand, Pair<SongChart, SongPace>?) -> SongPlacement?,
   private val onActive: (Boolean) -> Unit,
   private val status: (Int) -> Unit,
 ) : Choreographer.FrameCallback {
   private val button = activity.findViewById<Button>(R.id.studioSongs)
   private val clock = Choreographer.getInstance()
   private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
+  private val library = SongChart.library
   private val models = mutableMapOf<String, GltfModel>()
   private var runway: SongRunway? = null
+  private var wheel: SongCarousel? = null
+  /** The wheel could not be made on this device: the plain list of songs stands in for it. */
+  private var noWheel = false
+  /** The keys as they were found, and as the player has since moved the hit line on them. */
+  private var found: SongPlacement? = null
+  private var where: SongPlacement? = null
   private var preparing: Job? = null
   private var dialog: DialogInterface? = null
   private var run: SongRun? = null
   private var pace = SongPace.PRACTICE
   private var shownHand = SongHand.NONE
   private var finished = false
+  /** Whether Songs has the keys: at the wheel, or playing. */
   var active = false
     private set
   private var available = false
+  private var front = 0
   private var shownBeat = -1
   private var lastMark: SongRun.Mark? = null
   private var markUntil = 0L
@@ -49,6 +64,9 @@ internal class SpatialSongs(
   private var displayedWaiting = false
   /** When a key was last played in this song, or when it began. */
   private var lastPress = 0L
+  /** When the next note of the tune at the front of the wheel is to sound, or 0 when none is. */
+  private var tuneAt = 0L
+  private var tuneNote = 0
 
   private val originChanged = Runnable {
     try { runway?.refreshPhysicalOrigin() }
@@ -64,7 +82,15 @@ internal class SpatialSongs(
   init {
     try { session.scene.activitySpace.addOriginChangedListener(ContextCompat.getMainExecutor(activity), originChanged) }
     catch (e: RuntimeException) { DiagLog.log("song", "using periodic keyboard position checks: $e") }
-    button.setOnClickListener { if (active) stop() else pickSong() }
+    button.setOnClickListener {
+      when {
+        !active -> if (noWheel) pickSong() else open()
+        run != null && !finished -> toWheel()
+        else -> stop()
+      }
+    }
+    // The plain list the wheel replaced, kept for a device on which the wheel will not show.
+    button.setOnLongClickListener { if (active) false else { pickSong(); true } }
   }
 
   fun available(show: Boolean) {
@@ -74,7 +100,6 @@ internal class SpatialSongs(
   }
 
   private fun pickSong() {
-    val library = SongChart.library
     dialog = MaterialAlertDialogBuilder(activity)
       .setTitle(R.string.song_choose)
       .setItems(library.map { "${it.title} · ${it.composer}" }.toTypedArray()) { _, index -> pickTempo(library[index]) }
@@ -86,6 +111,14 @@ internal class SpatialSongs(
     val stored = settings.getString("fingers", null) ?: return if (settings.getBoolean("openingRightFinger", false)) SongHand.RIGHT else SongHand.NONE
     return SongHand.values().firstOrNull { it.name == stored } ?: SongHand.NONE
   }
+
+  /** How far up the keys the hit line is, and how far the runway has been moved along them, in millimetres. */
+  private var gate
+    get() = settings.getInt("gate", Math.round(SongPlacement.GATE * 1000))
+    set(value) = settings.edit().putInt("gate", value).apply()
+  private var slide
+    get() = settings.getInt("slide", 0)
+    set(value) = settings.edit().putInt("slide", value).apply()
 
   /** The most notes played in a song at this pace, and how many of them on time, or null before the first time through. */
   internal fun best(chart: SongChart, pace: SongPace): Pair<Int, Int>? {
@@ -130,20 +163,25 @@ internal class SpatialSongs(
   /** The song being played or just finished, for starting it again where it has to stop for a moment. */
   fun playing(): Pair<SongChart, SongPace>? = if (active) run?.let { it.chart to pace } else null
 
-  fun start(chart: SongChart, pace: SongPace) {
+  /** Opens Songs at the wheel, or goes back to it from a song. */
+  fun open() {
+    if (active && runway != null && preparing?.isActive != true) toWheel() else enter(null)
+  }
+
+  /** Plays a song straight away, opening Songs for it if need be. */
+  fun start(chart: SongChart, pace: SongPace) = enter(chart to pace)
+
+  private fun enter(song: Pair<SongChart, SongPace>?) {
     if (!available) return
-    val hand = hand()
-    val where = placement(chart, pace, hand) ?: return
-    val bpm = pace.bpm(chart)
+    found = placement(hand(), song) ?: return
     clock.removeFrameCallback(this)
     preparing?.cancel()
     run = null
     finished = false
-    this.pace = pace
-    shownHand = hand
+    tuneAt = 0
     active = true
     onActive(true)
-    button.setText(R.string.song_stop)
+    button.setText(if (song == null) R.string.song_close else R.string.song_stop)
     status(R.string.song_loading)
     preparing = activity.lifecycleScope.launch {
       try {
@@ -151,32 +189,175 @@ internal class SpatialSongs(
           for (asset in ASSETS) {
             if (asset !in models) models[asset] = GltfModel.create(session, Paths.get("studio/$asset.glb"))
           }
-          runway = SongRunway(activity, session, models, {
+          val board = SongRunway(activity, session, models, {
             val previous = run
-            if (finished && previous != null) start(previous.chart, this@SpatialSongs.pace)
-          }, { stop() })
+            if (finished && previous != null) play(previous.chart, pace)
+          }, { if (finished) toWheel() }, { if (run != null && !finished) toWheel() })
+          runway = board
         }
-        runway!!.place(where, chart, hand)
-        button.removeCallbacks(checkOrigin)
-        if (where.parent === session.scene.activitySpace) button.postDelayed(checkOrigin, 1000L)
-        val now = SystemClock.elapsedRealtime()
-        run = SongRun(chart, where.base, bpm, now, pace.waits)
-        shownBeat = -1
-        lastMark = null
-        displayedNext = -1
-        displayedWaiting = false
-        lastPress = now
-        button.keepScreenOn = true
-        status(if (pace.waits) R.string.song_instructions_step else R.string.song_instructions)
-        DiagLog.log("song", "${chart.title}, ${if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${where.base}, " +
-          "${chart.notes.size} notes, fingers ${hand.name.lowercase()}")
-        frame(now)
+        if (wheel == null && !noWheel) {
+          // A song asked for by name can be played without the wheel, so the wheel is not allowed to stop it.
+          try {
+            wheel = SongCarousel(activity, session, runway!!.stage, library, sign) { pick(it) }
+            DiagLog.log("song", "the wheel of ${library.size} songs and its sign are made")
+          } catch (e: RuntimeException) {
+            noWheel = true
+            DiagLog.log("song", "no wheel of songs on this device, the plain list instead: $e")
+          }
+        }
+        lay()
+        when {
+          song != null -> play(song.first, song.second)
+          wheel != null -> toWheel()
+          else -> {
+            stop()
+            pickSong()
+            return@launch
+          }
+        }
+        frame(SystemClock.elapsedRealtime())
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         failed(e)
       }
     }
+  }
+
+  /** Puts the runway and the wheel where the keys are, with the hit line where the player has it. */
+  private fun lay() {
+    val board = runway ?: return
+    val at = (found ?: return).nudged(gate / 1000f, slide / 1000f)
+    where = at
+    board.place(at)
+    wheel?.place(board.hubOnStage)
+    button.removeCallbacks(checkOrigin)
+    if (at.parent === session.scene.activitySpace) button.postDelayed(checkOrigin, 1000L)
+  }
+
+  private fun play(chart: SongChart, pace: SongPace) {
+    val board = runway ?: return
+    val at = where ?: return
+    val hand = hand()
+    val bpm = pace.bpm(chart)
+    this.pace = pace
+    shownHand = hand
+    finished = false
+    tuneAt = 0
+    front = library.indexOf(chart).coerceAtLeast(0)
+    wheel?.fold()
+    board.begin(chart, hand)
+    val now = SystemClock.elapsedRealtime()
+    run = SongRun(chart, at.base, bpm, now, pace.waits)
+    shownBeat = -1
+    lastMark = null
+    displayedNext = -1
+    displayedWaiting = false
+    lastPress = now
+    button.keepScreenOn = true
+    button.setText(R.string.song_stop)
+    status(if (pace.waits) R.string.song_instructions_step else R.string.song_instructions)
+    DiagLog.log("song", "${chart.title}, ${if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
+      "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys" +
+      if (at.adjustable && slide != 0) ", moved $slide mm along them" else "")
+    // The count-in is on the readout from the first, and not what was last there.
+    run?.let { step(it, board, now) }
+  }
+
+  /** To the wheel: on opening Songs, and from a song that is over or has been stopped, with that song still at the front. */
+  private fun toWheel() {
+    val board = runway ?: return
+    // With no wheel to go back to, the song is put away as it was before there was one.
+    val ring = wheel ?: return stop()
+    if (!finished) run?.let { DiagLog.log("song", "${it.chart.title} stopped: ${it.matched}/${it.due.size} played") }
+    run = null
+    finished = false
+    button.keepScreenOn = false
+    button.setText(R.string.song_close)
+    board.browse()
+    ring.show(front)
+    chosen(false)
+    status(R.string.song_browse)
+    DiagLog.log("song", "at the wheel of songs, ${library[front].title} at the front")
+  }
+
+  /** A different song is at the front of the wheel, or something said about it has changed. */
+  private fun chosen(tune: Boolean) {
+    val board = runway ?: return
+    val ring = wheel ?: return
+    front = ring.chosen
+    val chart = library[front]
+    board.lanes(chart)
+    val paces = SongPace.values().map { pace ->
+      val record = best(chart, pace)
+      when {
+        pace.waits -> activity.getString(R.string.song_pace_step) to activity.getString(R.string.song_pace_step_detail)
+        else -> activity.getString(if (pace.full) R.string.song_pace_full else R.string.song_pace_practice) to
+          if (record == null) activity.getString(R.string.song_pace_bpm, pace.bpm(chart))
+          else activity.getString(R.string.song_pace_bpm_best, pace.bpm(chart), record.first, chart.notes.size)
+      }
+    }
+    val fingers = activity.getString(when (hand()) {
+      SongHand.NONE -> R.string.song_fingers_off
+      SongHand.RIGHT -> R.string.song_fingers_right_hand
+      SongHand.LEFT -> R.string.song_fingers_left_hand
+    })
+    ring.deck.show(chart.title, activity.getString(R.string.song_card_detail, chart.composer, front + 1, library.size), paces, fingers,
+      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) })
+    if (tune) {
+      // Its opening bars, once the wheel has come to rest on it.
+      tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
+      tuneNote = 0
+    }
+  }
+
+  private val browsing get() = active && run == null && wheel?.open == true
+
+  /** What the sign above the wheel asks for. */
+  private val sign = object : SongDeck.Listener {
+    override fun turn(by: Int) = this@SpatialSongs.turn(by)
+    override fun play(pace: SongPace) {
+      if (browsing) play(library[wheel?.chosen ?: return], pace)
+    }
+    override fun fingers() = nextFingers()
+    override fun close() = stop()
+    override fun nudge(line: Int, slide: Int) = this@SpatialSongs.nudge(line, slide)
+  }
+
+  private fun turn(by: Int) {
+    if (!browsing) return
+    wheel?.turn(by)
+    runway?.hurry(SystemClock.elapsedRealtime())
+    chosen(true)
+  }
+
+  /** A card on the wheel was tapped: it comes round to the front. Only the buttons on the sign start a song. */
+  private fun pick(index: Int) {
+    if (!browsing || index == wheel?.chosen) return
+    wheel?.choose(index)
+    runway?.hurry(SystemClock.elapsedRealtime())
+    chosen(true)
+  }
+
+  private fun nextFingers() {
+    if (!browsing) return
+    val next = SongHand.values().let { it[(hand().ordinal + 1) % it.size] }
+    settings.edit().putString("fingers", next.name).apply()
+    // With two octaves lined up each hand has its own: the runway goes where that hand plays.
+    placement(next, null)?.let {
+      found = it
+      lay()
+    }
+    chosen(false)
+  }
+
+  private fun nudge(line: Int, slide: Int) {
+    if (!browsing || where?.adjustable != true) return
+    gate = (gate + line * LINE_STEP).coerceIn(Math.round(SongPlacement.GATE_MIN * 1000), Math.round(SongPlacement.GATE_MAX * 1000))
+    this.slide = (this.slide + slide * SLIDE_STEP).coerceIn(-SLIDE_MOST, SLIDE_MOST)
+    lay()
+    chosen(false)
+    DiagLog.log("song", "adjusted by hand: hit line $gate mm up the keys, moved ${this.slide} mm along them")
   }
 
   fun press(midi: Int, eventAt: Long): Boolean {
@@ -216,8 +397,34 @@ internal class SpatialSongs(
   }
 
   private fun frame(now: Long) {
-    val playing = run ?: return
+    if (!active) return
     val board = runway ?: return
+    wheel?.frame(now)
+    tune(now)
+    val playing = run
+    if (playing != null && !finished) step(playing, board, now)
+    // Last, so that the hub swells in the same frame as the note that leaves it.
+    board.spin(now)
+    clock.postFrameCallback(this)
+  }
+
+  /** The opening two bars of the song at the front of the wheel, a note at a time, the hub swelling with each. */
+  private fun tune(now: Long) {
+    if (tuneAt == 0L || now < tuneAt) return
+    val ring = wheel
+    if (ring == null || !browsing) { tuneAt = 0; return }
+    if (ring.turning) { tuneAt = now + TUNE_WAIT_MS; return }
+    val chart = library[ring.chosen]
+    val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < TUNE_EIGHTHS }
+    if (note == null) { tuneAt = 0; return }
+    activity.studioSongTone((where?.base ?: 60) + note.semitone)
+    runway?.swell(now)
+    tuneNote++
+    val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < TUNE_EIGHTHS }
+    tuneAt = if (after == null) 0 else now + (after.eighth - note.eighth) * 30_000L / chart.bpm
+  }
+
+  private fun step(playing: SongRun, board: SongRunway, now: Long) {
     val waiting = playing.hold(now)
     if (waiting && button.keepScreenOn && now - lastPress > IDLE_MS) {
       // A song that waits would otherwise hold the display on for ever. The display may rest now; the song
@@ -264,7 +471,6 @@ internal class SpatialSongs(
         }
       }
     }
-    clock.postFrameCallback(this)
   }
 
   /** What to play next, with its finger where one is shown: "Next E4 · finger 3 · 2/30". */
@@ -286,6 +492,7 @@ internal class SpatialSongs(
     status(R.string.song_unavailable)
   }
 
+  /** Leaves Songs altogether: the wheel and the runway are put away, and the keys are the drills' again. */
   fun stop() {
     dialog?.dismiss()
     dialog = null
@@ -297,9 +504,13 @@ internal class SpatialSongs(
     run = null
     finished = false
     active = false
+    tuneAt = 0
     button.keepScreenOn = false
     button.setText(R.string.song_open)
-    try { runway?.hide() } catch (ignored: IllegalStateException) { }
+    try {
+      wheel?.fold()
+      runway?.hide()
+    } catch (ignored: IllegalStateException) { }
     onActive(false)
   }
 
@@ -307,7 +518,9 @@ internal class SpatialSongs(
     available(false)
     try { session.scene.activitySpace.removeOriginChangedListener(originChanged) } catch (_: RuntimeException) { }
     button.setOnClickListener(null)
+    button.setOnLongClickListener(null)
     runway = null
+    wheel = null
     for (model in models.values) {
       try { model.close() } catch (e: IllegalStateException) { DiagLog.log("song", "song model already unavailable: $e") }
     }
@@ -317,6 +530,13 @@ internal class SpatialSongs(
   companion object {
     /** How long a song that waits keeps the display on with no key played. */
     const val IDLE_MS = 120_000L
-    val ASSETS = listOf("song_lane", "song_note", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
+    /** The hit line moves this many millimetres at a tap, and the runway this many along the keys. */
+    const val LINE_STEP = 5
+    const val SLIDE_STEP = 2
+    const val SLIDE_MOST = 24
+    /** How long the wheel rests on a song before its tune is heard, and how much of the tune. */
+    const val TUNE_WAIT_MS = 450L
+    const val TUNE_EIGHTHS = 16
+    val ASSETS = listOf("song_pad", "song_ray", "song_hub", "song_note", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
   }
 }

@@ -74,8 +74,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
-  /** A song to start once the keys are lined up. One that was [playing] goes back to playing if they are not. */
-  private class SongWaiting(val chart: SongChart, val pace: SongPace, val until: Long, val playing: Boolean = false)
+  /**
+   * Songs to open once the keys are lined up, at this song if one was being played or had been asked
+   * for. Songs that were [open] and made way for two held Cs come back if those line nothing up.
+   */
+  private class SongWaiting(val song: Pair<SongChart, SongPace>?, val until: Long, val open: Boolean = false)
   private var songWaiting: SongWaiting? = null
   private var songResuming: Job? = null
   private var songC = -1
@@ -448,19 +451,19 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
         guide?.onAligned = { songAfterAligning() }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
-        songs = SpatialSongs(activity, current, { chart, pace, hand ->
+        songs = SpatialSongs(activity, current, { hand, song ->
           when {
             !realPiano -> SongPlacement.virtual(board)
             !activity.studioMidiConnected() -> { say(R.string.song_connect); null }
-            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, chart, hand) }
+            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, hand) }
               ?: run {
-                // Chosen before the keys were lined up. It starts by itself once they are.
-                songWaiting = SongWaiting(chart, pace, SystemClock.uptimeMillis() + SONG_WAITS_MS)
+                // Asked for before the keys were lined up. Songs open by themselves once they are.
+                songWaiting = SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS)
                 say(R.string.song_align)
                 if (!activity.handsRunning()) {
                   // Two Cs can only be measured on fingertips that are being followed. Said first:
                   // if they cannot be followed, what the tracker has to say about it stands.
-                  log("${chart.title} chosen before the keys were lined up: starting the hand tracker")
+                  log("songs asked for before the keys were lined up: starting the hand tracker")
                   activity.startStudioHands()
                 }
                 null
@@ -621,26 +624,28 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun songPress(midi: Int, at: Long): Boolean {
     val playing = songs?.takeIf { it.active } ?: return false
     if (realPiano && twoCs(midi)) {
-      // Two Cs held at once mean in a song what they mean between rounds: the lanes are not on the
-      // keys. The song makes way for the guide to measure them, and starts again from where it is found.
+      // Two Cs held at once mean in Songs what they mean between rounds: what is drawn is not on the
+      // keys. Songs make way for the guide to measure them, and come back where they are found: to
+      // the song that was being played, from its start, or to the wheel.
       val first = songC
       val song = playing.playing()
+      val what = song?.first?.title ?: "the choosing of a song"
       val lining = guide
-      if (song != null && lining != null && activity.handsRunning()) {
+      if (lining != null && activity.handsRunning()) {
         // A melody's own C with another C caught beside it is playing. It is only taken for the
         // hold where both index fingers are in view, as far apart as the two keys.
         if (lining.indexFingersSpan(minOf(first, midi), maxOf(first, midi))) {
-          log("two Cs held during ${song.first.title}: lining the keys up again")
+          log("two Cs held during $what: lining the keys up again")
           songC = -1
           playing.stop()
-          songWaiting = SongWaiting(song.first, song.second, SystemClock.uptimeMillis() + SONG_WAITS_MS, true)
+          songWaiting = SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS, true)
           lining.acceptMidi(first)
           lining.acceptMidi(midi)
-          // Nothing is being measured after all: the song is not left stopped for it.
+          // Nothing is being measured after all: Songs are not left closed for it.
           if (!lining.measuringHold) songAfterFailedHold(false)
           return true
         }
-        log("two Cs during ${song.first.title} taken as playing: the index fingers are not both seen on two such keys")
+        log("two Cs during $what taken as playing: the index fingers are not both seen on two such keys")
       }
     }
     return playing.press(midi, at)
@@ -661,29 +666,34 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   /**
-   * Two Cs held at once lined nothing up. A song that had stopped for them goes back to playing, on
-   * the lanes as they were, so that two Cs caught in passing cost no more than a fresh start.
+   * Two Cs held at once lined nothing up. Songs that had made way for them come back, where they
+   * were, so that two Cs caught in passing cost no more than a fresh start.
    */
   private fun songAfterFailedHold(told: Boolean) {
-    val song = songWaiting?.takeIf { it.playing } ?: return
+    val waiting = songWaiting?.takeIf { it.open } ?: return
     songResuming?.cancel()
     songResuming = activity.lifecycleScope.launch {
       // Long enough to read why, and to hold the two Cs again where that is what was meant.
       if (told) delay(RealPianoGuide.TOLD_MS)
-      if (songWaiting !== song || guide?.measuringHold == true || activity.studioRoundRunning()) return@launch
+      if (songWaiting !== waiting || guide?.measuringHold == true || activity.studioRoundRunning()) return@launch
       songWaiting = null
-      log("the two Cs lined nothing up: back to ${song.chart.title}")
-      songs?.start(song.chart, song.pace)
+      log("the two Cs lined nothing up: back to " + (waiting.song?.first?.title ?: "the songs"))
+      songsAgain(waiting)
     }
   }
 
-  /** The keys have just been lined up. A song that was waiting for that starts. */
+  /** The keys have just been lined up. Songs that were waiting for that open. */
   private fun songAfterAligning() {
-    val song = songWaiting ?: return
+    val waiting = songWaiting ?: return
     songWaiting = null
-    if (SystemClock.uptimeMillis() > song.until || activity.studioRoundRunning()) return
-    log("keys lined up: starting ${song.chart.title}")
-    songs?.start(song.chart, song.pace)
+    if (SystemClock.uptimeMillis() > waiting.until || activity.studioRoundRunning()) return
+    log("keys lined up: " + (waiting.song?.let { "starting ${it.first.title}" } ?: "opening the songs"))
+    songsAgain(waiting)
+  }
+
+  private fun songsAgain(waiting: SongWaiting) {
+    val song = waiting.song
+    if (song != null) songs?.start(song.first, song.second) else songs?.open()
   }
 
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
