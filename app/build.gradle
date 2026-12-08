@@ -11,8 +11,8 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 28
-    versionName "2.8.0"
+    versionCode 29
+    versionName "2.9.0"
     manifestPlaceholders = [appLabel: "@string/app_name"]
     // The 3D engine is a large library for each kind of processor; glasses and phones need only these
     // two. Leaving out the two for PC processors takes the download from 44 MB to 25 MB.

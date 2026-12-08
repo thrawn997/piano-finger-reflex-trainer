@@ -5,7 +5,7 @@ import kotlin.math.abs
 /** A monophonic arrangement. Position and duration are in eighth notes, independent of tempo. */
 internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int)
 
-internal class SongChart(val title: String, val composer: String, val bpm: Int, val openingFinger: Int, bars: String) {
+internal class SongChart(val title: String, val composer: String, val bpm: Int, bars: String) {
   val notes: List<SongNote>
   val lanes: List<Int>
   val eighths: Int
@@ -13,33 +13,105 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
   init {
     val pitches = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9)
     var position = 0
-    notes = bars.trim().split(Regex("\\s+")).filter { it != "|" }.map { token ->
-      val pitch = pitches.getValue(token.first())
+    val found = mutableListOf<SongNote>()
+    for (token in bars.trim().split(Regex("\\s+"))) {
+      if (token == "|") {
+        // Every melody here is in four: a bar that does not add up is a slip of the hand in the chart.
+        require(position % BAR == 0) { "$title: the bar ending at eighth $position is not $BAR eighths long" }
+        continue
+      }
+      val pitch = requireNotNull(pitches[token.first()]) { "$title: no key for $token" }
       val length = if (token.length == 1) 2 else token.substring(1).toInt()
-      require(length > 0)
-      SongNote(pitch, position, length).also { position += length }
+      require(length > 0) { "$title: $token has no length" }
+      found += SongNote(pitch, position, length)
+      position += length
     }
+    require(found.isNotEmpty() && position % BAR == 0) { "$title: the last bar is not $BAR eighths long" }
+    notes = found
     eighths = position
     lanes = notes.map { it.semitone }.distinct().sorted()
   }
 
+  /** Whether one hand plays it all without moving: thumb or little finger on C, a finger to each key up to G. */
+  val fiveFinger = lanes.all { it in FINGER_KEYS }
+
+  /**
+   * The finger for a note, 1 for the thumb. Every note has one in a five-finger melody. One that
+   * goes up to A has the hand move along the way, and how is the player's choice: only the finger
+   * it starts on is given.
+   */
+  fun finger(note: Int, right: Boolean): Int? {
+    if (note != 0 && !fiveFinger) return null
+    val key = FINGER_KEYS.indexOf(notes[note].semitone)
+    return if (key < 0) null else if (right) key + 1 else 5 - key
+  }
+
   companion object {
-    // Single-line arrangements of the public-domain themes. An unsuffixed note is a quarter.
+    private const val BAR = 8
+    private val FINGER_KEYS = listOf(0, 2, 4, 5, 7)
+
+    // Single-line arrangements of public-domain melodies, easiest first. An unsuffixed note is a
+    // quarter; a number is its length in eighths.
     val library = listOf(
-      SongChart("Ode to Joy", "Beethoven", 96, 3,
+      SongChart("Hot Cross Buns", "Traditional", 100,
+        "E D C4 | E D C4 | C1 C1 C1 C1 D1 D1 D1 D1 | E D C4"),
+      SongChart("Mary Had a Little Lamb", "Traditional", 104,
+        "E D C D | E E E4 | D D D4 | E G G4 | E D C D | E E E E | D D E D | C8"),
+      SongChart("Au clair de la lune", "Traditional", 104,
+        "C C C D | E4 D4 | C E D D | C8 | C C C D | E4 D4 | C E D D | C8"),
+      SongChart("Ode to Joy", "Beethoven", 96,
         "E E F G | G F E D | C C D E | E3 D1 D4 | E E F G | G F E D | C C D E | D3 C1 C4"),
-      SongChart("Ah, vous dirai-je, maman", "Mozart", 104, 1,
+      // The German folk song, with its own endings on C. In English it is sung as Lightly Row.
+      SongChart("Hänschen klein (Lightly Row)", "Traditional", 108,
+        "G E E4 | F D D4 | C D E F | G G G4 | G E E4 | F D D4 | C E G G | C8 | " +
+        "D D D D | D E F4 | E E E E | E F G4 | G E E4 | F D D4 | C E G G | C8"),
+      SongChart("Jingle Bells", "Pierpont", 112,
+        "E E E4 | E E E4 | E G C3 D1 | E8 | F F F3 F1 | F E E E1 E1 | E D D E | D4 G4 | " +
+        "E E E4 | E E E4 | E G C3 D1 | E8 | F F F3 F1 | F E E E1 E1 | G G F D | C8"),
+      SongChart("Largo, New World Symphony", "Dvořák", 92,
+        "E3 G1 G4 | E3 D1 C4 | D3 E1 G3 E1 | D8 | E3 G1 G4 | E3 D1 C4 | D3 E1 D3 C1 | C8"),
+      SongChart("Ah, vous dirai-je, maman", "Mozart", 104,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
     )
   }
 }
 
-/** All times are on the same elapsed-realtime clock as incoming MIDI, including reconstructed BLE times. */
-internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, val started: Long) {
-  enum class Mark { PERFECT, EARLY, LATE, WRONG, MISSED }
+/** How a song is played: against the clock, or one note at a time with the song waiting. */
+internal enum class SongPace(val waits: Boolean, val full: Boolean) {
+  STEP(true, false), PRACTICE(false, false), FULL(false, true);
+
+  /** Learning the notes and practising both go at three quarters of the tempo. */
+  fun bpm(chart: SongChart) = if (full) chart.bpm else chart.bpm * 3 / 4
+}
+
+/**
+ * One playing of a song. All times are on the same elapsed-realtime clock as incoming MIDI,
+ * including reconstructed BLE times.
+ *
+ * A right key is a right key whenever it comes: close to its time it is on time or slightly off,
+ * further out it is early or late, and it still counts as played. Only a key the melody did not ask
+ * for is a wrong key. Run with [waits], time stands still while the next note sits at its key, so
+ * nothing is ever missed and the notes are taken one at a time, in order.
+ */
+internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, val started: Long, val waits: Boolean = false) {
+  enum class Mark {
+    PERFECT, EARLY, LATE,
+    /** The right key, further from its time than [WINDOW]: played, but not on time. */
+    AHEAD, BEHIND,
+    /** The right key for a note that was waiting for it. */
+    WAITED, WRONG, MISSED;
+    val rightKey get() = this != WRONG && this != MISSED
+  }
+
   val firstBeat = started + timeFor(8)
   val approachMs = timeFor(5)
-  val end = firstBeat + timeFor(chart.eighths)
+  /** How far from its time a right key still belongs to its note: an eighth, within reason. */
+  val reach = timeFor(1).coerceIn(WINDOW, FAR_MS)
+  /** How long before its time a note can be played: while it is on its way, when the song waits for each. */
+  private val ahead = if (waits) approachMs else reach
+  /** Later than first reckoned by however long a waiting song has stood still. */
+  var end = firstBeat + timeFor(chart.eighths)
+    private set
   val due = LongArray(chart.notes.size) { firstBeat + timeFor(chart.notes[it].eighth) }
   private val hits = BooleanArray(due.size)
   var matched = 0
@@ -49,7 +121,13 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   var extra = 0
     private set
   private var passed = 0
+  /** The first note that has neither been played nor gone by for good. */
   val nextExpired get() = passed
+  /** How long the note at the front has been kept waiting, in a song that waits. */
+  private var held = 0L
+  /** Whether the song is standing still for a note, as of the last [hold]. */
+  var waiting = false
+    private set
   // The input callback can be delivered after a frame has already drawn this note as missed.
   fun hit(i: Int) = hits[i]
   fun timeFor(eighths: Int) = (eighths * 30_000L + bpm / 2) / bpm
@@ -57,28 +135,66 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, 4)
 
   fun press(midi: Int, at: Long): Mark? {
-    if (at < firstBeat - WINDOW || at > due.last() + WINDOW) return null
+    if (at < firstBeat - ahead || at > due.last() + reach) return null
     var best = -1
-    var nearest = WINDOW + 1
-    for (i in due.indices) {
-      val offset = at - due[i]
-      if (offset < -WINDOW) break
-      if (!hits[i] && midi == baseMidi + chart.notes[i].semitone && abs(offset) < nearest) {
-        best = i
-        nearest = abs(offset)
+    var offset = 0L
+    if (waits) {
+      while (passed < due.size && hits[passed]) passed++
+      if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone && at >= due[passed] - ahead) {
+        best = passed
+        // The note has been moved back by as long as it has waited; its own time was that much sooner.
+        offset = at - due[passed] + held
+      }
+    } else {
+      var nearest = reach + 1
+      // From the start, not from the cursor: a key press can be delivered after a frame has moved on.
+      for (i in due.indices) {
+        val from = at - due[i]
+        if (from < -reach) break
+        if (!hits[i] && midi == baseMidi + chart.notes[i].semitone && abs(from) < nearest) {
+          best = i
+          nearest = abs(from)
+          offset = from
+        }
       }
     }
     if (best < 0) { extra++; return Mark.WRONG }
     hits[best] = true
     matched++
-    if (nearest <= PERFECT_MS) { perfect++; return Mark.PERFECT }
-    return if (at < due[best]) Mark.EARLY else Mark.LATE
+    if (waits) { held = 0; waiting = false }
+    return when {
+      abs(offset) <= PERFECT_MS -> { perfect++; Mark.PERFECT }
+      abs(offset) <= WINDOW -> if (offset < 0) Mark.EARLY else Mark.LATE
+      offset < 0 -> Mark.AHEAD
+      else -> if (waits) Mark.WAITED else Mark.BEHIND
+    }
+  }
+
+  /**
+   * For a song that waits: holds time still while the next note is at its key and not yet played,
+   * by moving it and everything after it back. Returns whether the song is waiting.
+   */
+  fun hold(now: Long): Boolean {
+    if (!waits) return false
+    while (passed < due.size && hits[passed]) passed++
+    waiting = passed < due.size && now >= due[passed]
+    if (waiting) {
+      val late = now - due[passed]
+      for (i in passed until due.size) due[i] += late
+      end += late
+      held += late
+    }
+    return waiting
   }
 
   /** Advance the visual cursor without throwing away timestamped events still in the UI queue. */
   fun expire(now: Long): Boolean {
     var missed = false
-    while (passed < due.size && now > due[passed] + WINDOW) {
+    if (waits) {
+      while (passed < due.size && hits[passed]) passed++
+      return false
+    }
+    while (passed < due.size && now > due[passed] + reach) {
       if (!hits[passed]) missed = true
       passed++
     }
@@ -86,7 +202,10 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   }
 
   companion object {
+    /** A right key this close to its time is slightly early or late at worst. */
     const val WINDOW = 150L
     const val PERFECT_MS = 65L
+    /** A right key further than this from any note of its own is not that note played late. */
+    const val FAR_MS = 350L
   }
 }

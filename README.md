@@ -113,10 +113,15 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again. The alignment is not kept from one start of the app to the next: line it up
       with two Cs, or play a few notes and it lines itself up.
-  - **Songs.** Choose Beethoven’s *Ode to Joy* or Mozart’s *Ah, vous dirai-je, maman* and play
-    each note as its blue tip reaches the gold line on the key. Gold brackets close over the next
-    landing, and a check or cross appears on the key you press. Both pieces fit on five or six
-    white keys on your aligned MIDI keyboard or the virtual piano. [Playing instructions and rendered preview](docs/songs.md).
+  - **Songs.** Choose one of eight melodies, from *Hot Cross Buns* to Beethoven’s *Ode to Joy*, and
+    play each note as its blue tip reaches the gold line on the key. Gold brackets close over the
+    next landing, and a check or cross appears on the key you press. **Step by step** waits at each
+    note until you play its key; **Practice** and **Full tempo** keep time. A right key played
+    early or late still counts as played; only a key the melody did not ask for gets the cross.
+    The number of the finger for the next note can lie in front of its key, for either hand. Each
+    piece fits on five or six white keys on your aligned MIDI keyboard or the virtual piano. Hold
+    two Cs during a song to line the keys up again; the song starts over on them.
+    [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about
@@ -257,11 +262,15 @@ copy of each symbol, and the lights that lie on the key (plain Python, no other 
 Every shape in a model must come with an index list (`indices` in glTF). The renderer on Android
 XR glasses refuses a model without one ("Invalid index range" in the diagnostic log) and the
 effect silently never appears; `StrikeModelsTest` checks the models for this.
-Run `python3 tools/make_song_lanes.py` to regenerate the indexed song models.
+Run `python3 tools/make_song_lanes.py` to regenerate the song models. They glow in their own
+colours the way the strike symbols do, which is the form known to show on see-through glasses;
+`StrikeModelsTest` checks that too.
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
-`versionCode` and `versionName` in `app/build.gradle` and update `docs/release-notes.md`.
+`versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
+first line names the version it is for (`<!-- v2.9.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
+It refuses to publish notes written for a different version.
 
 Releases are signed with one fixed key, kept in the repository secret `ANDROID_DEBUG_KEYSTORE_B64`
 (a base64-encoded debug keystore), so each version installs over the last. The workflow passes

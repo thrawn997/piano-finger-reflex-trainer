@@ -10,6 +10,7 @@ import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
@@ -65,6 +66,7 @@ class GuideAtTheKeysTest {
   private fun pass(millis: Long) = clock.idleFor(Duration.ofMillis(millis))
   private fun span() = getField<KeyboardSpan?>(guide, "span")
   private fun card() = getField<KeyboardPromptView?>(guide, "cardView")
+  private fun session() = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
   private fun markers() = getField<List<GltfModelEntity>>(guide, "markers").filter { it.isEnabled() }.map { it.getPose().translation }.sortedBy { it.x }
 
   /** One hand as the glasses give it, with the index fingertip at [x] along the keys; null for a hand that is not seen. */
@@ -185,6 +187,102 @@ class GuideAtTheKeysTest {
     together(48, 72, 0f, .329f)
     assertEquals(28 to 42, span()!!.first to span()!!.last)
     assertFalse(activity.studioGuideDismissed())
+    controller.pause().stop().destroy()
+  }
+
+  private fun songs() = getField<SpatialSongs>(getField<SpatialStudio>(activity, "studio"), "songs")
+  private fun song() = getField<SongRun?>(songs(), "run")
+  private fun lanes() = getField<Entity>(getField<SongRunway>(songs(), "runway"), "root")
+  private fun ode() = SongChart.library.single { it.title == "Ode to Joy" }
+
+  @Test fun twoCsHeldDuringASongLineTheKeysUpAgainAndTheSongStartsOverOnThem() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    val before = span()
+    songs().start(ode(), SongPace.PRACTICE)
+    clock.idle()
+    val first = song()!!
+    assertTrue(songs().active)
+    // Two octaves were lined up: the melody is given the C in the middle, under the card.
+    assertEquals(60, first.baseMidi)
+    assertEquals(.1645f, lanes().getPose().translation.x, .0005f)
+    assertFalse(getField<PanelEntity>(guide, "card").isEnabled())
+    // Notes of the song are the song's, two Cs or not, when they do not come together.
+    pass(first.firstBeat - android.os.SystemClock.elapsedRealtime())
+    together(60, 72, .1645f, .329f, gap = 400)
+    assertSame(first, song())
+    assertSame(before, span())
+
+    // The piano has been pushed two centimetres along, and the lanes are off the keys. Both Cs, held, in the middle of the song.
+    together(48, 72, .02f, .349f)
+    clock.idle()
+    assertNotSame(before, span())
+    near(Vector3(.02f, .8f, -.5f), span()!!.ends.first.tip)
+    // The song has started over, at the pace it was being played, on the keys where they are now.
+    val second = song()!!
+    assertNotSame(first, second)
+    assertTrue(songs().active)
+    assertSame(first.chart, second.chart)
+    assertEquals(72, second.bpm)
+    assertEquals(0, second.matched)
+    assertEquals(.1845f, lanes().getPose().translation.x, .0005f)
+    assertSame(session().scene.activitySpace, lanes().parent)
+    assertFalse(getField<PanelEntity>(guide, "card").isEnabled())
+    assertTrue(DiagLog.shared().text().contains("two Cs held during Ode to Joy"))
+
+    // Held again but with the left hand out of view: the guide says so, and the song is not thrown away.
+    see(false, null)
+    midi.onNoteOn(48, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    see(true, .349f)
+    pass(700)
+    assertFalse(songs().active)
+    assertEquals(text(R.string.guide_together_retry), status())
+    // The same again with both hands seen, and it starts.
+    pass(2700)
+    together(48, 72, .02f, .349f)
+    clock.idle()
+    assertTrue(songs().active)
+    assertEquals(0, song()!!.matched)
+
+    // Stopped by the player, it stays stopped: lining up afterwards is only lining up.
+    click(R.id.studioSongs)
+    assertFalse(songs().active)
+    together(48, 72, 0f, .329f)
+    clock.idle()
+    assertFalse(songs().active)
+    assertEquals(text(R.string.guide_ready), status())
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun aSongChosenBeforeTheKeysAreLinedUpStartsByItselfOnceTheyAre() {
+    atThePiano()
+    assertNull(span())
+    songs().start(ode(), SongPace.STEP)
+    clock.idle()
+    assertFalse(songs().active)
+    assertEquals(text(R.string.song_align), status())
+    together(48, 60, 0f, .1645f)
+    clock.idle()
+    assertTrue(songs().active)
+    val playing = song()!!
+    assertEquals(48, playing.baseMidi)
+    assertTrue(playing.waits)
+    assertEquals(0f, lanes().getPose().translation.x, .0005f)
+
+    // Chosen, then a round started instead: the song has been passed over, and lining up later does not bring it back.
+    click(R.id.studioSongs)
+    click(R.id.studioGuide)
+    assertNull(span())
+    songs().start(ode(), SongPace.FULL)
+    clock.idle()
+    assertFalse(songs().active)
+    click(R.id.btnStart)
+    click(R.id.btnStart)
+    together(48, 60, 0f, .1645f)
+    clock.idle()
+    assertNotNull(span())
+    assertFalse(songs().active)
     controller.pause().stop().destroy()
   }
 

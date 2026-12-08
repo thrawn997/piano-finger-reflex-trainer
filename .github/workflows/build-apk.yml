@@ -70,6 +70,11 @@ jobs:
             echo "$TAG is already published."
             exit 0
           fi
+          # The notes go out under this version's name. Their first line says which version they were written for.
+          if [[ "$(head -n 1 docs/release-notes.md)" != "<!-- $TAG -->" ]]; then
+            echo "::error file=docs/release-notes.md,line=1::docs/release-notes.md is not for $TAG. Rewrite it for this version; its first line must be <!-- $TAG -->."
+            exit 1
+          fi
           refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
           if [[ -n "$refs" ]]; then
             git fetch origin "refs/tags/$TAG:refs/tags/$TAG"

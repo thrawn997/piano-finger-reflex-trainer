@@ -442,6 +442,8 @@ internal class RealPianoGuide(
       updateCue()
       cardView?.right()
       effects.prepare()
+      // Once this has returned: what follows may put the guide away, and with it the hold that led here.
+      onAligned?.let { button.post(it) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: RuntimeException) {
@@ -708,6 +710,9 @@ internal class RealPianoGuide(
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
   fun songSpan(): KeyboardSpan? = if (aligning) null else span
 
+  /** Told each time two Cs have lined the guide up, by either way of doing it. */
+  var onAligned: (() -> Unit)? = null
+
   // ---- Practice ----
 
   fun updateCue() {
@@ -908,7 +913,7 @@ internal class RealPianoGuide(
     effects.clear()
   }
 
-  private companion object {
+  companion object {
     const val CARD_WIDTH = .150f
     const val CARD_HEIGHT = CARD_WIDTH * KeyboardPromptView.H / KeyboardPromptView.W
     /** The card catches up once the finger is this far from where the card last joined it. */
