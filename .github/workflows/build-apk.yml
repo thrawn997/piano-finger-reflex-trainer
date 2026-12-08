@@ -48,7 +48,9 @@ jobs:
           [[ "$package" == "com.pianoreflex.trainer" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           want=$(keytool -exportcert -keystore "$TRAINER_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
           "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate.txt"
-          got=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certificate.txt")
+          got=$(awk '/certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certificate.txt" | sort -u)
+          echo "Keystore certificate SHA-256: $want"
+          echo "Verified APK certificate SHA-256: $got"
           [[ "$want" == "$got" && "$got" == "dcff472fc66adfbeed455e26dd0ea237952f0b5ae6c3cd03fde59eb61cf13ddc" ]]
           file="PianoFingerReflexTrainer-v$version.apk"
           cp "$apk" "$file"
