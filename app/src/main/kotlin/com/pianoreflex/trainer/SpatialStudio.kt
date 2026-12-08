@@ -78,7 +78,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var letters: GltfModelEntity? = null
   private val keys = arrayOfNulls<Key>(StudioKeys.KEY_COUNT)
   private val assets = mutableListOf<GltfModel>()
-  private class KeyLight(val model: GltfModel, val entity: GltfModelEntity) {
+  private class VirtualKeyLight(val model: GltfModel, val entity: GltfModelEntity) {
     var key: Key? = null
     var timeout: Job? = null
     fun hide() {
@@ -87,7 +87,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       key = null
     }
   }
-  private val lights = mutableListOf<KeyLight>()
+  private val lights = mutableListOf<VirtualKeyLight>()
   private var flashModels: Map<String, GltfModel> = emptyMap()
   /** For the diagnostic log: how many of the models that mark a played key the device accepted. */
   private var effectsLoaded = ""
@@ -548,11 +548,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     pose(key, key.rest)
   }
 
-  private fun makeLight(current: Session, model: GltfModel, white: Boolean): KeyLight {
+  private fun makeLight(current: Session, model: GltfModel, white: Boolean): VirtualKeyLight {
     val top = if (white) StudioKeys.WHITE_TOP else StudioKeys.BLACK_TOP - StudioKeys.BLACK_DY
     val entity = GltfModelEntity.create(current, model, Pose(Vector3(0f, top + .0004f, 0f)))
     entity.setEnabled(false)
-    return KeyLight(model, entity).also(lights::add)
+    return VirtualKeyLight(model, entity).also(lights::add)
   }
 
   fun flash(whiteIndex: Int, ok: Boolean) {

@@ -1,12 +1,16 @@
 package com.pianoreflex.trainer
 
+import android.content.Context
 import android.content.DialogInterface
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.Session
+import androidx.xr.scenecore.scene
 import androidx.xr.scenecore.GltfModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.nio.file.Paths
@@ -14,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Owns the pilot's input, clock and scene only while the player is in Songs. */
+/** Owns song input, clock and scene only while the player is in Songs. */
 internal class SpatialSongs(
   private val activity: MainActivity,
   private val session: Session,
@@ -24,6 +28,7 @@ internal class SpatialSongs(
 ) : Choreographer.FrameCallback {
   private val button = activity.findViewById<Button>(R.id.studioSongs)
   private val clock = Choreographer.getInstance()
+  private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
   private val models = mutableMapOf<String, GltfModel>()
   private var runway: SongRunway? = null
   private var preparing: Job? = null
@@ -38,7 +43,20 @@ internal class SpatialSongs(
   private var markUntil = 0L
   private var displayedNext = -1
 
+  private val originChanged = Runnable {
+    try { runway?.refreshPhysicalOrigin() }
+    catch (e: RuntimeException) { DiagLog.log("song", "could not refresh the keyboard position: $e") }
+  }
+  private val checkOrigin = object : Runnable {
+    override fun run() {
+      originChanged.run()
+      button.postDelayed(this, 1000L)
+    }
+  }
+
   init {
+    try { session.scene.activitySpace.addOriginChangedListener(ContextCompat.getMainExecutor(activity), originChanged) }
+    catch (e: RuntimeException) { DiagLog.log("song", "using periodic keyboard position checks: $e") }
     button.setOnClickListener { if (active) stop() else pickSong() }
   }
 
@@ -58,9 +76,15 @@ internal class SpatialSongs(
 
   private fun pickTempo(chart: SongChart) {
     val slow = chart.bpm * 3 / 4
-    dialog = MaterialAlertDialogBuilder(activity).setTitle(chart.title)
+    val finger = CheckBox(activity).apply {
+      id = R.id.songFingerHint
+      setText(R.string.song_opening_finger)
+      isChecked = settings.getBoolean("openingRightFinger", false)
+    }
+    dialog = MaterialAlertDialogBuilder(activity).setTitle(chart.title).setView(finger)
       .setItems(arrayOf(activity.getString(R.string.song_practice_tempo, slow),
         activity.getString(R.string.song_full_tempo, chart.bpm))) { _, index ->
+        settings.edit().putBoolean("openingRightFinger", finger.isChecked).apply()
         start(chart, if (index == 0) slow else chart.bpm)
       }.setNegativeButton(android.R.string.cancel, null).show()
   }
@@ -76,7 +100,7 @@ internal class SpatialSongs(
     preparing = activity.lifecycleScope.launch {
       try {
         if (runway == null) {
-          for (asset in listOf("song_lane", "song_note", "song_hit", "song_retry")) {
+          for (asset in ASSETS) {
             if (asset !in models) models[asset] = GltfModel.create(session, Paths.get("studio/$asset.glb"))
           }
           runway = SongRunway(activity, session, models) {
@@ -84,7 +108,9 @@ internal class SpatialSongs(
             if (finished && previous != null) start(previous.chart, previous.bpm)
           }
         }
-        runway!!.place(where, chart)
+        runway!!.place(where, chart, settings.getBoolean("openingRightFinger", false))
+        button.removeCallbacks(checkOrigin)
+        if (where.parent === session.scene.activitySpace) button.postDelayed(checkOrigin, 1000L)
         val now = SystemClock.elapsedRealtime()
         run = SongRun(chart, where.base, bpm, now)
         shownBeat = -1
@@ -109,7 +135,7 @@ internal class SpatialSongs(
     val mark = playing.press(midi, eventAt) ?: return true
     val now = SystemClock.elapsedRealtime()
     try {
-      runway?.feedback(playing, midi, mark != SongRun.Mark.WRONG, now)
+      runway?.feedback(midi, mark != SongRun.Mark.WRONG, now)
       runway?.draw(playing, now)
       showMark(playing, mark, now)
     } catch (e: RuntimeException) { failed(e) }
@@ -154,11 +180,7 @@ internal class SpatialSongs(
       board.label(playing.chart.title, activity.getString(R.string.song_count, count))
       activity.studioSongTone(if (count == 1) 84 else 79)
     } else if (count == 0) {
-      if (missed) {
-        val index = (playing.nextExpired - 1 downTo 0).first { !playing.hit(it) }
-        board.feedback(playing, playing.baseMidi + playing.chart.notes[index].semitone, false, now)
-        showMark(playing, SongRun.Mark.MISSED, now)
-      }
+      if (missed) showMark(playing, SongRun.Mark.MISSED, now)
       if (lastMark == null || now >= markUntil) {
         var next = playing.nextExpired
         while (next < playing.due.size && playing.hit(next)) next++
@@ -190,6 +212,7 @@ internal class SpatialSongs(
     dialog?.dismiss()
     dialog = null
     if (!active) return
+    button.removeCallbacks(checkOrigin)
     clock.removeFrameCallback(this)
     preparing?.cancel()
     if (!finished) run?.let { DiagLog.log("song", "${it.chart.title} stopped: ${it.matched}/${it.due.size} hit") }
@@ -204,11 +227,16 @@ internal class SpatialSongs(
 
   fun close() {
     available(false)
+    try { session.scene.activitySpace.removeOriginChangedListener(originChanged) } catch (_: RuntimeException) { }
     button.setOnClickListener(null)
     runway = null
     for (model in models.values) {
       try { model.close() } catch (e: IllegalStateException) { DiagLog.log("song", "song model already unavailable: $e") }
     }
     models.clear()
+  }
+
+  companion object {
+    val ASSETS = listOf("song_lane", "song_note", "song_hit", "song_retry", "song_brackets", "song_finger_1", "song_finger_3")
   }
 }

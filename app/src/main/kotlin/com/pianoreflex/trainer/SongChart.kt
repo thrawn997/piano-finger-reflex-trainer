@@ -5,7 +5,7 @@ import kotlin.math.abs
 /** A monophonic arrangement. Position and duration are in eighth notes, independent of tempo. */
 internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int)
 
-internal class SongChart(val title: String, val composer: String, val bpm: Int, bars: String) {
+internal class SongChart(val title: String, val composer: String, val bpm: Int, val openingFinger: Int, bars: String) {
   val notes: List<SongNote>
   val lanes: List<Int>
   val eighths: Int
@@ -26,9 +26,9 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
   companion object {
     // Single-line arrangements of the public-domain themes. An unsuffixed note is a quarter.
     val library = listOf(
-      SongChart("Ode to Joy", "Beethoven", 96,
+      SongChart("Ode to Joy", "Beethoven", 96, 3,
         "E E F G | G F E D | C C D E | E3 D1 D4 | E E F G | G F E D | C C D E | D3 C1 C4"),
-      SongChart("Ah, vous dirai-je, maman", "Mozart", 104,
+      SongChart("Ah, vous dirai-je, maman", "Mozart", 104, 1,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
     )
   }

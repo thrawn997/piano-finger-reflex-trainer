@@ -21,4 +21,6 @@
     <string name="song_missed">Missed · %1$d/%2$d</string>
     <string name="song_result">%1$d/%2$d hit · %3$d on time</string>
     <string name="song_replay">%1$d missed · %2$d extra · Tap to replay</string>
+    <item name="songFingerHint" type="id"/>
+    <string name="song_opening_finger">Show starting finger (right hand)</string>
 </resources>

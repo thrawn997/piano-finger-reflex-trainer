@@ -289,17 +289,17 @@ class Model(Glb):
         self.times = [min(duration, i / FPS) for i in range(self.frames)]
         self.time_accessor = self._floats(self.times, "SCALAR", bounds=True)
         # What each mesh was made from, and where the first part rests: enough to write the symbol on its own.
-        self.shapes, self.symbol = [], None
+        self.shapes, self.symbol = [], []
 
     def mesh(self, name, shape, material, accent=None):
         primitives = [self._primitive(shape, material)]
         if accent:
             primitives.append(self._primitive(*accent))
         self.meshes.append({"name": name, "primitives": primitives})
-        self.shapes.append((shape, material))
+        self.shapes.append([(shape, material)] + ([accent] if accent else []))
         return len(self.meshes) - 1
 
-    def part(self, name, mesh, motion):
+    def part(self, name, mesh, motion, include_in_still=False):
         """Adds a part. motion(t) gives (x, y, z), a turn about Z in degrees, and a size."""
         def trs(t):
             at, turn, size = motion(t)
@@ -314,8 +314,8 @@ class Model(Glb):
         node = {"name": name, "mesh": mesh, "translation": rest[0], "rotation": rest[1], "scale": rest[2]}
         self.nodes.append(node)
         index = len(self.nodes) - 1
-        if self.symbol is None:
-            self.symbol = (mesh, motion(0))
+        if not self.symbol or include_in_still:
+            self.symbol.append((mesh, motion(0)))
         for slot, (path, kind) in enumerate((("translation", "VEC3"), ("rotation", "VEC4"), ("scale", "VEC3"))):
             values = [frame[slot] for frame in frames]
             if all(v == values[0] for v in values):
@@ -340,17 +340,19 @@ class Model(Glb):
         self._write_still()
 
     def _write_still(self):
-        """The symbol alone, where it rests, as one shape on one node with nothing that moves."""
-        mesh, (at, turn, size) = self.symbol
-        shape, material = self.shapes[mesh]
-        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-
-        def placed(p, n):
-            return ((at[0] + size * (c * p[0] - s * p[1]), at[1] + size * (s * p[0] + c * p[1]), at[2] + size * p[2]),
-                    (c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]))
+        """Bake the contact pose into one node, keeping the crest or highlighted finger visible."""
         still = Static(self.name + "_still")
-        still.materials.append(self.materials[material])
-        still.mesh(self.meshes[mesh]["name"], [([placed(p, n) for p, n in shape], 0)])
+        pieces = []
+        for mesh, (at, turn, size) in self.symbol:
+            c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+            def placed(p, n):
+                return ((at[0] + size * (c * p[0] - s * p[1]), at[1] + size * (s * p[0] + c * p[1]), at[2] + size * p[2]),
+                        (c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]))
+            for shape, material in self.shapes[mesh]:
+                pieces.append(([placed(p, n) for p, n in shape], len(still.materials)))
+                still.materials.append(self.materials[material])
+        still.mesh(self.name, pieces)
         still.write("the symbol alone")
 
 
@@ -481,7 +483,7 @@ def strike_tick():
     m = Model("strike_tick", .40)
     mint, cream = m.colour("Mint check", MINT), m.colour("Cream spark", CREAM)
     glint = m.mesh("glint", star(4, 5.2 * MM, 1.5 * MM, 1.1 * MM), mint)
-    m.part("glint", glint, lambda t: ((0.0, 3 * MM * out_cubic(span(t, 0, .30)), 0.0), 45 + 80 * out_cubic(span(t, 0, .30)),
+    m.part("glint", glint, lambda t: ((0.0, 3 * MM * out_cubic(span(t, 0, .30)), 0.0), 18 + 80 * out_cubic(span(t, 0, .30)),
                                       impact(t, .05, .14, 1.16) * (1 - in_cubic(span(t, .17, .30)))))
     ring(m, "ripple", cream, 2, .015, .25, 5 * MM, 11 * MM, .65 * MM, turn=18)
     m.write()
@@ -547,8 +549,7 @@ def hand_glyph(right):
 def strike_hand(right):
     """The right note with the wrong hand: the hand that was asked for, as its owner sees it, waving."""
     name = "strike_hand_right" if right else "strike_hand_left"
-    # It wags a little over four times a second once it has landed, and rests upright, half-way through
-    # the first wag, while the ripple is still out around it.
+    # After contact the hand wags a little over four times a second.
     begins, wags = .16, 4.3
     m = Model(name, .90)
     amber, cream = m.colour("Amber hand", AMBER), m.colour("Cream spark", CREAM)
@@ -569,8 +570,7 @@ def strike_hand(right):
 def strike_finger(right, finger):
     """The right note with the wrong finger: the hand that was asked for, held still, with the finger that was asked for lit and tapping."""
     name = "strike_finger_%s_%d" % ("right" if right else "left", finger)
-    # The finger taps twice once the hand has landed. The model rests as the first tap begins: the hand
-    # at full size, the finger at full length and the ripple still out around them.
+    # The finger is lit at contact and taps twice once the hand has landed.
     begins, taps = .18, 3.6
     m = Model(name, .90)
     # The hand is held back so that the one finger is what is seen: on see-through lenses, dimmer is fainter.
@@ -595,7 +595,7 @@ def strike_finger(right, finger):
         press = 0.0 if since < 0 or since > 2 / taps else math.sin(math.pi * taps * since) ** 2
         size = landed(t)
         return (side * root[0] * HAND_SIZE * size, rise(t) + root[1] * HAND_SIZE * size, .5 * MM), 0.0, size * (1 - .30 * press)
-    m.part("finger", lit, tap)
+    m.part("finger", lit, tap, include_in_still=True)
     ring(m, "ripple", spark, 3, .02, .42, 7 * MM, 19 * MM, .8 * MM, turn=18)
     # A glint off the fingertip at the bottom of each tap. (Twinkles are placed in millimetres; the hand has risen five by then.)
     x, y = side * tip[0] * HAND_SIZE / MM, tip[1] * HAND_SIZE / MM + 8

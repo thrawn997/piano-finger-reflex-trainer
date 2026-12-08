@@ -114,9 +114,9 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       playing again. The alignment is not kept from one start of the app to the next: line it up
       with two Cs, or play a few notes and it lines itself up.
   - **Songs.** Choose Beethoven’s *Ode to Joy* or Mozart’s *Ah, vous dirai-je, maman* and play
-    each note as its blue tip reaches the gold line on the key. Choose a slower practice tempo or
-    full speed. The song can use your aligned MIDI keyboard or the virtual piano.
-    [Song pilot and playing instructions](docs/song-pilot.md).
+    each note as its blue tip reaches the gold line on the key. Gold brackets close over the next
+    landing, and a check or cross appears on the key you press. Both pieces fit on five or six
+    white keys on your aligned MIDI keyboard or the virtual piano. [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about
@@ -257,12 +257,11 @@ copy of each symbol, and the lights that lie on the key (plain Python, no other 
 Every shape in a model must come with an index list (`indices` in glTF). The renderer on Android
 XR glasses refuses a model without one ("Invalid index range" in the diagnostic log) and the
 effect silently never appears; `StrikeModelsTest` checks the models for this.
-`gradle -PstudioPreview=7 :app:assembleDebug` builds a separately named copy of the app that
-installs beside the released one, for trying something risky on the glasses.
+Run `python3 tools/make_song_lanes.py` to regenerate the indexed song models.
 
-Pushing to `main` runs `.github/workflows/build-apk.yml`, which builds the APK and attaches it to
-a GitHub release. Bump `versionCode` and `versionName` in `app/build.gradle`, and the version in
-the workflow, for each release.
+Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
+`versionCode` and `versionName` in `app/build.gradle` and update `docs/release-notes.md`.
+The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 
 Releases are signed with one fixed key, kept in the repository secret `ANDROID_DEBUG_KEYSTORE_B64`
 (a base64-encoded debug keystore), so each version installs over the last. The workflow passes

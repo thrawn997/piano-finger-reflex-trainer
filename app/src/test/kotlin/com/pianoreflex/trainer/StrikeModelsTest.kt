@@ -108,7 +108,7 @@ class StrikeModelsTest {
 
   private val studio = File("src/main/assets/studio")
   private val stills = Strike.values().map { it.asset + "_still" }
-  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset }
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + SpatialSongs.ASSETS
 
   /**
    * The glasses' renderer refuses a model whose shapes come without a list of the order to join
@@ -161,7 +161,12 @@ class StrikeModelsTest {
       assertFalse(kind.asset, node.has("scale") || node.has("rotation") || node.has("translation") || node.has("children"))
       assertEquals(kind.asset, 1, model.json.getJSONArray("meshes").length())
       val primitive = model.json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
-      assertEquals(kind.asset, 1, primitive.length())
+      val sculpted = kind == Strike.RIGHT || kind == Strike.WRONG || kind.asset.startsWith("strike_finger_")
+      assertEquals(kind.asset, if (sculpted) 2 else 1, primitive.length())
+      if (kind.asset.startsWith("strike_finger_")) {
+        val lit = model.json.getJSONArray("materials").getJSONObject(primitive.getJSONObject(1).getInt("material"))
+        assertEquals("Cream finger", lit.getString("name"))
+      }
       val bounds = model.json.getJSONArray("accessors").getJSONObject(primitive.getJSONObject(0).getJSONObject("attributes").getInt("POSITION"))
       val wide = bounds.getJSONArray("max").getDouble(0) - bounds.getJSONArray("min").getDouble(0)
       val tall = bounds.getJSONArray("max").getDouble(1) - bounds.getJSONArray("min").getDouble(1)

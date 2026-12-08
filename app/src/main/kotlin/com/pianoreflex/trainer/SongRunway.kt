@@ -19,7 +19,16 @@ import androidx.xr.scenecore.scene
 import kotlin.math.abs
 
 /** The gate's origin is the front of C. Its X axis follows the board and -Z points away from the player. */
-internal data class SongPlacement(val parent: Entity, val origin: Pose, val scale: Float, val base: Int, val risePerKey: Float) {
+internal data class SongPlacement(val parent: Entity, val origin: Pose, val scale: Float, val base: Int, val risePerKey: Float,
+  val midiRange: IntRange, val blackBack: Float, val blackUp: Float) {
+  fun contact(midi: Int): Pose? {
+    if (midi !in midiRange) return null
+    val black = !StudioKeys.isWhite(midi)
+    val white = StudioKeys.whiteIndex(if (black) midi - 1 else midi) - StudioKeys.whiteIndex(base) + if (black) .5f else 0f
+    return Pose(Vector3(white * KeyboardSpan.FULL_SIZE_PITCH, white * risePerKey + .004f + (if (black) blackUp else 0f),
+      if (black) -blackBack else 0f))
+  }
+
   companion object {
     fun physical(session: Session, span: KeyboardSpan, chart: SongChart): SongPlacement {
       val (low, high) = span.ends
@@ -28,13 +37,18 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
       val startWhite = (span.first..span.last - highest step 7).minBy { abs(it + highest / 2f - span.cardAt) }
       val at = span.at(startWhite) + Vector3.Up * (.006f * scale)
       val scene = session.scene
-      val pose = scene.perceptionSpace.transformPoseTo(Pose(at, KeyboardSpan.level(high.tip - low.tip)), scene.activitySpace)
+      val pose = Pose(at, KeyboardSpan.level(high.tip - low.tip))
       return SongPlacement(scene.activitySpace, pose, scale, StudioKeys.semitoneOfWhite(startWhite),
-        (high.tip.y - low.tip.y) / (span.last - span.first) / scale)
+        (high.tip.y - low.tip.y) / (span.last - span.first) / scale, low.midi..high.midi, .060f / scale, .012f / scale)
     }
 
-    fun virtual(board: Entity) = SongPlacement(board, Pose(Vector3(StudioKeys.whiteX(0), StudioKeys.WHITE_TOP + .006f, .053f)),
-      StudioKeys.PITCH / KeyboardSpan.FULL_SIZE_PITCH, 60, 0f)
+    fun virtual(board: Entity): SongPlacement {
+      val scale = StudioKeys.PITCH / KeyboardSpan.FULL_SIZE_PITCH
+      val front = .053f
+      return SongPlacement(board, Pose(Vector3(StudioKeys.whiteX(0), StudioKeys.WHITE_TOP + .006f, front)),
+        scale, 60, 0f, 60 until 60 + StudioKeys.KEY_COUNT, (front - StudioKeys.BLACK_FRONT + .012f) / scale,
+        (StudioKeys.BLACK_TOP - StudioKeys.WHITE_TOP) / scale)
+    }
   }
 }
 
@@ -78,6 +92,11 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   // At most one onset per eighth, with five eighths of lookahead and less than one eighth of tolerance.
   private val chips = Array(7) { mesh("song_note") }
   private val drawn = IntArray(chips.size) { -1 }
+  private val brackets = mesh("song_brackets")
+  private var bracketNote = -1
+  private val fingerBadges = mapOf(1 to mesh("song_finger_1"), 3 to mesh("song_finger_3"))
+  private var openingBadge: GltfModelEntity? = null
+  private lateinit var placement: SongPlacement
   private val success = mesh("song_hit")
   private val retry = mesh("song_retry")
   private var pulse: GltfModelEntity? = null
@@ -89,10 +108,11 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private fun at(white: Int, progress: Float, lift: Float = 0f) = Pose(Vector3(
     white * KeyboardSpan.FULL_SIZE_PITCH, white * rise + progress.coerceAtLeast(0f) * .043f + lift, -progress * .146f))
 
-  fun place(where: SongPlacement, chart: SongChart) {
+  fun place(where: SongPlacement, chart: SongChart, withFinger: Boolean) {
+    placement = where
     root.setEnabled(false)
     root.parent = where.parent
-    root.setPose(where.origin)
+    if (where.parent === session.scene.activitySpace) refreshPhysicalOrigin() else root.setPose(where.origin)
     root.setScale(where.scale)
     rise = where.risePerKey
     rails.forEachIndexed { index, rail ->
@@ -102,6 +122,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     }
     chips.forEach { it.setEnabled(false) }
     drawn.fill(-1)
+    brackets.setEnabled(false)
+    bracketNote = -1
+    fingerBadges.values.forEach { it.setEnabled(false) }
+    openingBadge = if (withFinger) fingerBadges.getValue(chart.openingFinger) else null
+    openingBadge?.apply {
+      val key = StudioKeys.whiteIndex(chart.notes.first().semitone)
+      setPose(Pose(Vector3(key * KeyboardSpan.FULL_SIZE_PITCH, key * rise + .003f, .010f)))
+      setEnabled(true)
+    }
     success.setEnabled(false)
     retry.setEnabled(false)
     pulse = null
@@ -125,10 +154,13 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         drawn[slot] = -1
       }
     }
+    var next = -1
+    val finalBeat = run.timeFor(2)
     for (i in run.nextExpired until run.due.size) {
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
       if (run.hit(i)) continue
+      if (next < 0 && remaining <= finalBeat) next = i
       val slot = i % chips.size
       chips[slot].setPose(at(StudioKeys.whiteIndex(run.chart.notes[i].semitone), remaining.toFloat() / run.approachMs))
       if (drawn[slot] != i) {
@@ -136,22 +168,42 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         drawn[slot] = i
       }
     }
+    if (next != bracketNote) {
+      if (next >= 0) brackets.setPose(at(StudioKeys.whiteIndex(run.chart.notes[next].semitone), 0f, .001f))
+      brackets.setEnabled(next >= 0)
+      bracketNote = next
+    }
+    if (next >= 0) {
+      val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
+      brackets.setScale(.86f + .50f * remaining)
+    }
+    if (openingBadge != null && (run.hit(0) || run.nextExpired > 0)) {
+      openingBadge?.setEnabled(false)
+      openingBadge = null
+    }
     if (pulse != null && now >= pulseUntil) {
       pulse?.setEnabled(false)
       pulse = null
     }
   }
 
-  fun feedback(run: SongRun, midi: Int, good: Boolean, now: Long) {
+  fun feedback(midi: Int, good: Boolean, now: Long) {
     pulse?.setEnabled(false)
     pulse = null
-    val semitone = midi - run.baseMidi
-    if (semitone !in run.chart.lanes) return
+    val contact = placement.contact(midi) ?: return
     val mark = if (good) success else retry
-    mark.setPose(at(StudioKeys.whiteIndex(semitone), 0f, .004f))
+    mark.setPose(contact)
     mark.setEnabled(true)
     pulse = mark
     pulseUntil = now + 210
+  }
+
+  /** Calibration lives in perception space. Moving the parent keeps the entire running phrase aligned. */
+  fun refreshPhysicalOrigin() {
+    val scene = session.scene
+    if (root.parent !== scene.activitySpace || !::placement.isInitialized) return
+    val at = scene.perceptionSpace.transformPoseTo(placement.origin, scene.activitySpace)
+    if (root.getPose() != at) root.setPose(at)
   }
 
   fun hide() { root.parent = null }
