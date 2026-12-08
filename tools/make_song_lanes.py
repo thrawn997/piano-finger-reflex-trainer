@@ -84,11 +84,12 @@ def strip(ax, az, bx, bz, width):
 # See-through glasses add light to the room and cannot darken it: a rail has to be bright enough,
 # and wide enough, to be seen against white keys.
 SLIDE = 33
-pad = []
-for side in (-1, 1):
-    x = side * 9.0
-    pad += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.35, 0, SLIDE), (x-.35, 0, SLIDE))
-mesh('song_pad', [((.09, .52, .68), pad), ((1, .63, .12), strip(-9, 0, 9, 0, 2.4))])
+for name, half_width in [('song_pad', 9.0), ('song_pad_narrow', 4.6)]:
+    pad = []
+    for side in (-1, 1):
+        x = side * half_width
+        pad += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.35, 0, SLIDE), (x-.35, 0, SLIDE))
+    mesh(name, [((.09, .52, .68), pad), ((1, .63, .12), strip(-half_width, 0, half_width, 0, 2.4))])
 
 # The way there: one fine string from the landing place back to the hub the notes come out of, a chord
 # of 200 mm running away along -Z with a low arch over it. It is turned and scaled to reach the hub from

@@ -11,17 +11,16 @@ class SongRunTest {
     assertEquals(30 to 64, song("Ode to Joy").let { it.notes.size to it.eighths })
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
-      // The runway has six lanes, and the lanes run from C up to A at the furthest.
-      assertTrue(song.title, song.lanes.size <= 6 && song.lanes.all { it in 0..9 })
-      assertEquals(song.title, 0, song.eighths % 8)
+      assertTrue(song.title, song.lanes.size <= SongRunway.LANES && song.lanes.all { it in 0..12 })
+      assertEquals(song.title, 0, song.eighths % song.meter.eighths)
       for (pace in SongPace.values()) {
         val bpm = pace.bpm(song)
         val run = SongRun(song, 48, bpm, 12345)
-        assertEquals(4, run.countdown(run.started))
+        assertEquals(song.meter.beats, run.countdown(run.started))
         assertEquals(1, run.countdown(run.firstBeat - 1))
         assertEquals(0, run.countdown(run.firstBeat))
         assertEquals(run.firstBeat, run.due.first())
-        assertEquals(Math.round(song.eighths * 30000.0 / bpm), run.end - run.firstBeat)
+        assertEquals(Math.round(song.eighths * 60000.0 / (bpm * song.meter.eighthsPerBeat)), run.end - run.firstBeat)
         // A right key belongs to its own note for at least as long as it is called slightly late, and never as long as an eighth and a bit.
         assertTrue(song.title, run.reach >= SongRun.WINDOW && run.reach <= run.timeFor(1) + 1)
         for ((i, note) in song.notes.withIndex()) assertEquals(SongRun.Mark.PERFECT, run.press(48 + note.semitone, run.due[i]))
@@ -33,6 +32,19 @@ class SongRunTest {
     assertEquals(72, SongPace.PRACTICE.bpm(song("Ode to Joy")))
     assertEquals(72, SongPace.STEP.bpm(song("Ode to Joy")))
     assertEquals(96, SongPace.FULL.bpm(song("Ode to Joy")))
+  }
+
+  @Test fun aCompoundPickupAndRestKeepTheirPlaceInThePhrase() {
+    val chart = SongChart("Jig", "Test", 80, "G1 | C R1 Eb1 F1 G1 | C+5", SongMeter.JIG, pickup = 1)
+    val run = SongRun(chart, 48, 80, 100)
+    assertEquals(2, run.countdown(100))
+    assertEquals(1, run.countdown(850))
+    assertEquals(1600L, run.firstBeat)
+    // Two dotted quarters per bar. The pickup is one eighth, and the silent third eighth of bar one is skipped.
+    assertEquals(listOf(0, 1, 4, 5, 6, 7), chart.notes.map { it.eighth })
+    assertEquals(listOf(1600L, 1850L, 2600L, 2850L, 3100L, 3350L), run.due.toList())
+    assertEquals(listOf(7, 0, 3, 5, 7, 12), chart.notes.map { it.semitone })
+    assertEquals(4600L, run.end)
   }
 
   @Test fun aChartWithASlipInItSaysWhere() {
@@ -235,6 +247,9 @@ class SongRunTest {
     assertFalse(twinkle.fiveFinger)
     assertEquals(1 to 5, twinkle.finger(0, true) to twinkle.finger(0, false))
     assertTrue((1 until twinkle.notes.size).all { twinkle.finger(it, true) == null })
-    assertEquals(SongChart.library.size - 1, SongChart.library.count { it.fiveFinger })
+    for (chart in SongChart.library) {
+      assertTrue(chart.title, chart.finger(0, true) in 1..5 && chart.finger(0, false) in 1..5)
+      for (i in 1 until chart.notes.size) assertEquals(chart.title, chart.fiveFinger, chart.finger(i, true) != null)
+    }
   }
 }

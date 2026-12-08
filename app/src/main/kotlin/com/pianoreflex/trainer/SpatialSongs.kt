@@ -415,13 +415,14 @@ internal class SpatialSongs(
     if (ring == null || !browsing) { tuneAt = 0; return }
     if (ring.turning) { tuneAt = now + TUNE_WAIT_MS; return }
     val chart = library[ring.chosen]
-    val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < TUNE_EIGHTHS }
+    val previewEnd = chart.pickup + chart.meter.eighths * 2
+    val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
     if (note == null) { tuneAt = 0; return }
     activity.studioSongTone((where?.base ?: 60) + note.semitone)
     runway?.swell(now)
     tuneNote++
-    val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < TUNE_EIGHTHS }
-    tuneAt = if (after == null) 0 else now + (after.eighth - note.eighth) * 30_000L / chart.bpm
+    val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
+    tuneAt = if (after == null) 0 else now + chart.timeFor(after.eighth - note.eighth)
   }
 
   private fun step(playing: SongRun, board: SongRunway, now: Long) {
@@ -482,7 +483,7 @@ internal class SpatialSongs(
   }
 
   private fun noteName(midi: Int): String {
-    val letter = "CDEFGAB"[StudioKeys.whiteIndex(midi) % 7]
+    val letter = PITCH_NAMES[midi % 12]
     return "$letter${midi / 12 - 1}"
   }
 
@@ -536,7 +537,7 @@ internal class SpatialSongs(
     const val SLIDE_MOST = 24
     /** How long the wheel rests on a song before its tune is heard, and how much of the tune. */
     const val TUNE_WAIT_MS = 450L
-    const val TUNE_EIGHTHS = 16
-    val ASSETS = listOf("song_pad", "song_ray", "song_hub", "song_note", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
+    private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+    val ASSETS = listOf("song_pad", "song_pad_narrow", "song_ray", "song_hub", "song_note", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
   }
 }

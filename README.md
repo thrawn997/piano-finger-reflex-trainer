@@ -113,7 +113,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again. The alignment is not kept from one start of the app to the next: line it up
       with two Cs, or play a few notes and it lines itself up.
-  - **Songs.** Eight melodies, from *Hot Cross Buns* to Beethoven’s *Ode to Joy*, go round a
+  - **Songs.** Twenty-two solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
+    *Gymnopédie* and four original miniatures, go round a
     turning hub above the back of the keys on a wheel of cards. Tap a card, tap an arrow or drag
     the wheel to choose one, and hear its opening bars; a green button starts it. **Step by step**
     waits at each note until you play its key; **Practice** and **Full tempo** keep time. The
@@ -121,7 +122,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     the gold bar at the far end of the key. Gold brackets close over the next landing, and a check
     or cross appears where you are looking. A right key played early or late still counts as
     played; only a key the melody did not ask for gets the cross. The number of the finger for the
-    next note can lie on its key, for either hand. Each piece fits on five or six white keys on
+    next note can lie on its key, for either hand. Each piece fits within one C-to-C octave on
     your aligned MIDI keyboard or the virtual piano. **Adjust** moves the hit line and the whole
     runway by hand, and holding two Cs, at the wheel or during a song, lines the keys up again.
     [Playing instructions and rendered preview](docs/songs.md).

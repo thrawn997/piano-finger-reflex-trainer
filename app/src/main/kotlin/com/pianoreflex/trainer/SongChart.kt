@@ -5,31 +5,52 @@ import kotlin.math.abs
 /** A monophonic arrangement. Position and duration are in eighth notes, independent of tempo. */
 internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int)
 
-internal class SongChart(val title: String, val composer: String, val bpm: Int, bars: String) {
+internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
+  COMMON(4, 2), WALTZ(3, 2), JIG(2, 3);
+  val eighths = beats * eighthsPerBeat
+}
+
+internal class SongChart(val title: String, val composer: String, val bpm: Int, bars: String,
+  val meter: SongMeter = SongMeter.COMMON, val pickup: Int = 0, private val opening: Pair<Int, Int>? = null) {
   val notes: List<SongNote>
   val lanes: List<Int>
   val eighths: Int
 
   init {
-    val pitches = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9)
+    require(bpm > 0 && pickup in 0 until meter.eighths)
     var position = 0
     val found = mutableListOf<SongNote>()
-    for (token in bars.trim().split(Regex("\\s+"))) {
-      if (token == "|") {
-        // Every melody here is in four: a bar that does not add up is a slip of the hand in the chart.
-        require(position % BAR == 0) { "$title: the bar ending at eighth $position is not $BAR eighths long" }
-        continue
+    val measures = bars.split('|')
+    for ((i, measure) in measures.withIndex()) {
+      val start = position
+      for (token in measure.trim().split(Regex("\\s+"))) {
+        val symbol = token.takeWhile { !it.isDigit() }
+        val digits = token.drop(symbol.length)
+        val length = if (digits.isEmpty()) 2 else digits.toIntOrNull()
+        require(length != null && length > 0) { "$title: invalid duration in $token" }
+        if (symbol != "R") {
+          val pitch = requireNotNull(PITCHES[symbol]) { "$title: no key for $token" }
+          found += SongNote(pitch, position, length)
+        }
+        position += length
       }
-      val pitch = requireNotNull(pitches[token.first()]) { "$title: no key for $token" }
-      val length = if (token.length == 1) 2 else token.substring(1).toInt()
-      require(length > 0) { "$title: $token has no length" }
-      found += SongNote(pitch, position, length)
-      position += length
+      val expected = when {
+        pickup == 0 -> meter.eighths
+        i == 0 -> pickup
+        i == measures.lastIndex -> meter.eighths - pickup
+        else -> meter.eighths
+      }
+      require(position - start == expected) { "$title: the bar ending at eighth $position needs $expected eighths" }
     }
-    require(found.isNotEmpty() && position % BAR == 0) { "$title: the last bar is not $BAR eighths long" }
+    require(found.isNotEmpty()) { "$title has no notes" }
     notes = found
     eighths = position
     lanes = notes.map { it.semitone }.distinct().sorted()
+  }
+
+  fun timeFor(eighths: Int, tempo: Int = bpm): Long {
+    val rate = tempo * meter.eighthsPerBeat
+    return (eighths * 60_000L + rate / 2) / rate
   }
 
   /** Whether one hand plays it all without moving: thumb or little finger on C, a finger to each key up to G. */
@@ -37,21 +58,24 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
 
   /**
    * The finger for a note, 1 for the thumb. Every note has one in a five-finger melody. One that
-   * goes up to A has the hand move along the way, and how is the player's choice: only the finger
+   * uses keys outside C–G has the hand move along the way, and how is the player's choice: only the finger
    * it starts on is given.
    */
   fun finger(note: Int, right: Boolean): Int? {
     if (note != 0 && !fiveFinger) return null
+    if (note == 0 && opening != null) return if (right) opening.first else opening.second
     val key = FINGER_KEYS.indexOf(notes[note].semitone)
     return if (key < 0) null else if (right) key + 1 else 5 - key
   }
 
   companion object {
-    private const val BAR = 8
+    // C+ is the upper C of the calibrated octave. Every black key has both conventional spellings.
+    private val PITCHES = mapOf("C" to 0, "C#" to 1, "Db" to 1, "D" to 2, "D#" to 3, "Eb" to 3,
+      "E" to 4, "F" to 5, "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8, "Ab" to 8,
+      "A" to 9, "A#" to 10, "Bb" to 10, "B" to 11, "C+" to 12)
     private val FINGER_KEYS = listOf(0, 2, 4, 5, 7)
 
-    // Single-line arrangements of public-domain melodies, easiest first. An unsuffixed note is a
-    // quarter; a number is its length in eighths.
+    // Keep the eight starter tunes in their original wheel order. An unsuffixed note is a quarter.
     val library = listOf(
       SongChart("Hot Cross Buns", "Traditional", 100,
         "E D C4 | E D C4 | C1 C1 C1 C1 D1 D1 D1 D1 | E D C4"),
@@ -72,7 +96,7 @@ internal class SongChart(val title: String, val composer: String, val bpm: Int, 
         "E3 G1 G4 | E3 D1 C4 | D3 E1 G3 E1 | D8 | E3 G1 G4 | E3 D1 C4 | D3 E1 D3 C1 | C8"),
       SongChart("Ah, vous dirai-je, maman", "Mozart", 104,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
-    )
+    ) + concertSongs()
   }
 }
 
@@ -104,7 +128,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     val rightKey get() = this != WRONG && this != MISSED
   }
 
-  val firstBeat = started + timeFor(8)
+  val firstBeat = started + timeFor(chart.meter.eighths)
   val approachMs = timeFor(5)
   /** How far from its time a right key still belongs to its note: an eighth, within reason. */
   val reach = timeFor(1).coerceIn(WINDOW, FAR_MS)
@@ -131,10 +155,10 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     private set
   // The input callback can be delivered after a frame has already drawn this note as missed.
   fun hit(i: Int) = hits[i]
-  fun timeFor(eighths: Int) = (eighths * 30_000L + bpm / 2) / bpm
-  /** The beat of the count-in, 4 down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
+  fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)
+  /** The beat of the count-in, down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
   fun countdown(now: Long): Int = if (now >= firstBeat || (waits && matched > 0)) 0 else
-    ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, 4)
+    ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
     if (at < firstBeat - ahead || at > due.last() + reach) return null

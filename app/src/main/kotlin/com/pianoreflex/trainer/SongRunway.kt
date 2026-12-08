@@ -41,8 +41,7 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
   /** Where the mark for a played key goes: on the hit line, where the player is looking. */
   fun contact(midi: Int): Pose? {
     if (midi !in midiRange) return null
-    val black = !StudioKeys.isWhite(midi)
-    val white = StudioKeys.whiteIndex(if (black) midi - 1 else midi) - StudioKeys.whiteIndex(base) + if (black) .5f else 0f
+    val white = keyPosition(midi) - keyPosition(base)
     return Pose(Vector3(white * KeyboardSpan.FULL_SIZE_PITCH, white * risePerKey + blackUp + .004f, -gate))
   }
 
@@ -51,8 +50,13 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     copy(gate = gate, origin = Pose(origin.translation + origin.rotation * Vector3(slide * scale, 0f, 0f), origin.rotation))
 
   companion object {
-    /** The furthest up from C that any melody goes, in white keys: A. Every song is put on the keys the same way. */
-    private const val REACH = 5
+    /** Pitch in white-key widths, shared by the note path and the result on the key actually played. */
+    fun keyPosition(midi: Int): Float {
+      val white = StudioKeys.whiteIndex(midi)
+      return if (white >= 0) white.toFloat() else StudioKeys.whiteIndex(midi - 1) + .5f
+    }
+
+    private const val REACH = 7
     /**
      * Where the hit line lies on measured keys unless the player has moved it. The keys are measured where
      * two Cs were held, three or four centimetres from their front, and are fourteen long or so: this is
@@ -279,6 +283,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   val stage = Entity.create(session, "Song stage")
   private fun mesh(name: String) = GltfModelEntity.create(session, models.getValue(name), parent = root)
   private val pads = Array(LANES) { mesh("song_pad") }
+  private val narrowPads = Array(LANES) { mesh("song_pad_narrow") }
   private val rays = Array(LANES) { mesh("song_ray") }
   private var lanes = emptyMap<Int, SongLane>()
   private var shown: SongChart? = null
@@ -341,6 +346,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     strung = false
     clear()
     pads.forEach { it.setEnabled(false) }
+    narrowPads.forEach { it.setEnabled(false) }
     rays.forEach { it.setEnabled(false) }
     root.setEnabled(true)
     stage.setEnabled(true)
@@ -364,15 +370,21 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun lanes(chart: SongChart) {
     if (chart === shown) return
     shown = chart
-    lanes = chart.lanes.associateWith { SongLane(StudioKeys.whiteIndex(it).toFloat(), rise, placement.gate, placement.blackUp) }
+    lanes = chart.lanes.associateWith { SongLane(SongPlacement.keyPosition(it), rise, placement.gate, placement.blackUp) }
     for (index in 0 until LANES) {
       val lane = chart.lanes.getOrNull(index)?.let { lanes.getValue(it) }
+      // A white and a black key can be half a white-key width apart. Keep both gold bars distinct.
+      val narrow = lane != null && lanes.values.any {
+        it !== lane && abs(it.landing.x - lane.landing.x) < KeyboardSpan.FULL_SIZE_PITCH * .75f
+      }
       if (lane != null) {
-        pads[index].setPose(Pose(lane.landing))
+        val pad = if (narrow) narrowPads[index] else pads[index]
+        pad.setPose(Pose(lane.landing))
         rays[index].setPose(Pose(lane.landing, lane.turn))
         rays[index].setScale(lane.scale)
       }
-      pads[index].setEnabled(lane != null)
+      pads[index].setEnabled(lane != null && !narrow)
+      narrowPads[index].setEnabled(narrow)
     }
     string()
   }
@@ -434,7 +446,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       }
     }
     var next = -1
-    val finalBeat = run.timeFor(2)
+    val finalBeat = run.timeFor(run.chart.meter.eighthsPerBeat)
     for (i in run.nextExpired until run.due.size) {
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
@@ -519,7 +531,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   companion object {
     /** No melody uses more keys than this. */
-    const val LANES = 6
+    val LANES = SongChart.library.maxOf { it.lanes.size }
     /** The finger number lies this far towards the player from where its note lands, past the rails a late note slides between. */
     const val BADGE = .046f
     /** The readout sits this far above the hub, in metres: wide enough for Again and Songs to be pointed at from the keys. */

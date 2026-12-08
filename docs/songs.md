@@ -1,6 +1,18 @@
 # Songs on Android XR
 
-Open **Practice → Enter spatial studio → Songs** in Piano Finger Reflex Trainer. There are eight melodies, easiest first: *Hot Cross Buns*, *Mary Had a Little Lamb*, *Au clair de la lune*, Beethoven’s *Ode to Joy*, *Hänschen klein* (*Lightly Row*), *Jingle Bells*, the Largo from Dvořák’s *New World Symphony*, and Mozart’s *Ah, vous dirai-je, maman* (the *Twinkle, Twinkle* theme). All are single-note arrangements of public-domain melodies. The first seven lie under one hand without moving it, C to G; the last goes up to A.
+Open **Practice → Enter spatial studio → Songs** in Piano Finger Reflex Trainer. The wheel holds 22 single-note pieces. Every arrangement fits from one C to the next, including its black keys. You can press and hold **Songs** on the practice panel to jump straight to a title in the list.
+
+| If you feel like playing… | Try these |
+| --- | --- |
+| Quiet piano | Satie’s *Gymnopédie No. 1*, Brahms’s *Wiegenlied (Lullaby)*, Pachelbel’s *Canon in D* |
+| A recognizable hook | Beethoven’s *Für Elise*, Joplin’s *The Entertainer*, Grieg’s *In the Hall of the Mountain King* |
+| A familiar tune by ear | *Frère Jacques*, *Greensleeves*, *When the Saints Go Marching In*, *Amazing Grace* |
+| Something written for the keys | *Glasswater* opens on a rippling arpeggio. *Night Ferry* sets a spare tune over a repeating low D. *Lantern Waltz* swings up to the high C. *Switchback* puts the emphasis between the beats. |
+| A warm-up | *Hot Cross Buns*, *Mary Had a Little Lamb*, *Au clair de la lune*, *Ode to Joy*, *Hänschen klein*, *Jingle Bells*, Dvořák’s *Largo*, Mozart’s *Ah, vous dirai-je, maman* |
+
+The concert pieces are short melody arrangements. Some phrases change key or octave to fit the glasses. *Greensleeves* moves in two dotted beats per bar, the waltzes in three, and the rag in four at an accessible tempo.
+
+Hear the four original pieces in wheel order, beginning at 0:00, 0:26, 0:48 and 1:03. [Listen to the piano recording](piano-originals.mp3).
 
 ![The wheel of songs turning, notes on their way down from the hub, and a late note sliding down its key](xr-songs.png)
 
@@ -18,12 +30,12 @@ Songs open on a wheel. A small gem, the hub, turns in the air above the back of 
 - **To start it**, tap one of the three green buttons with the play triangle:
   - **Step by step** follows you. Each note stops at its key until you play that key, so nothing is missed and you can take as long as you like to find it. A wrong key gets a cross and the note goes on waiting. If you know the tune and play ahead of the notes, they close up to keep pace with you.
   - **Practice** keeps time at three-quarters speed, and **Full tempo** at the full speed. Each button shows its tempo and your best time through at it.
-- **Fingers** goes round *off*, *right hand*, *left hand*. With a hand chosen, the number of the finger for the next note lies on its key, just this side of where the note lands, and is named on the readout (“Next E4 · finger 3”). The right hand has its thumb on C and the left its little finger. For the one melody that goes up to A, where the hand has to move, only the finger to start on is shown. With two octaves lined up, the left hand is given the lower one and the right hand the upper.
+- **Fingers** goes round *off*, *right hand*, *left hand*. With a hand chosen, the number of the finger for the next note lies on its key, just this side of where the note lands, and is named on the readout (“Next E4 · finger 3”). For tunes that stay on the five white keys from C to G, each note has a finger. For pieces that move outside that position, the first note has a suggested starting finger and you choose the fingering from there. With two octaves lined up, the left hand is given the lower one and the right hand the upper.
 - **Close songs** puts the wheel away and brings the note guide and drills back. So does the **Close songs** button on the panel.
 
 ## Playing
 
-1. The wheel folds away and a readout takes its place above the hub. Look at the keys through the four-beat count-in.
+1. The wheel folds away and a readout takes its place above the hub. Look at the keys through the one-bar count-in.
 2. Each note comes out of the hub, which swells as it leaves, and flies down its own string to a gold bar across the far end of its key. That bar is the hit line. It floats level with the tops of the black keys, where the far end of a white key is a narrow strip between them.
 3. Press the key as the blue tip of the note lands on the gold bar. On the last beat before each landing, gold brackets close around it. Repeated notes take fresh presses, and are taken in the order they come.
 4. A mint check confirms the right key. When you are keeping time, the readout says how close you were: on time, slightly early or late, or “Right key, early” or “Right key, late” when it was further out. A late note slides on down its key towards you between two short rails for a moment and can still be caught. Only a key the melody did not ask for gets the coral cross and “Wrong key”. A note you do not play at all is counted as missed, and the phrase keeps moving.
@@ -37,4 +49,4 @@ Nothing is drawn along the length of a key, so a keyboard measured a degree or t
 - **Adjust**, on the sign above the wheel when you are at your own piano, moves things by hand. **Line further** and **Line nearer** move the hit line 5 mm up or down the keys, from 20 to 125 mm beyond where the two Cs were held; it starts at 75. **Move left** and **Move right** move everything 2 mm along the keys, up to 24 mm either way. Both are remembered.
 - **Hold two Cs** with your index fingers, at the wheel or during a song, and keep both hands still and in view until the chime. The keys are measured again, and you are back where you were: at the wheel, or at the start of the song you were playing. If they could not be measured, the card says why and Songs come back where they were; hold the two Cs again to have another go.
 
-If the wheel does not show on your device, press and hold **Songs** on the panel for the plain list of songs that it replaced.
+[Arrangement and score credits](../app/src/main/assets/song-credits.txt).

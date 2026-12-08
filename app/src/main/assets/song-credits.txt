@@ -1,0 +1,18 @@
+Piano Finger Reflex Trainer — song credits
+
+Glasswater, Night Ferry, Lantern Waltz and Switchback were composed for Piano Finger Reflex Trainer.
+
+The concert and traditional tunes are single-note arrangements of public-domain compositions. For these short editions, melodies have been transposed, some leaps moved into the playable octave, and some rhythms simplified. The virtual instrument plays the notes as you browse. The app contains no commercial sound recordings.
+
+Historical scores consulted through the Mutopia Project
+• Beethoven, Für Elise, WoO 59 — fur_Elise_WoO59, public-domain edition.
+• Satie, Gymnopédie No. 1 — gymnopedie_1, public-domain edition.
+• Joplin, The Entertainer — reproduction of the original 1902 edition, public-domain transcription.
+• Grieg, In the Hall of the Mountain King, Op. 46 No. 4 — The University Society, 1918, public-domain transcription.
+• Brahms, Wiegenlied, Op. 49 No. 4 — LullabyBrahms-C, public-domain transcription.
+• Greensleeves — traditional English tune, public-domain edition.
+Score collection: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp
+
+Pachelbel, Canon in D — first violin theme from Canon per 3 Violini e Basso, typeset © 2015 Michael Fischer v. Mollard, licensed under Creative Commons Attribution 4.0 International. This app transposes the opening theme, changes its note values and pairs it with a single-note arrangement of the ground bass.
+Source: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp/PachelbelJ/Canon_per_3_Violini_e_Basso
+License: https://creativecommons.org/licenses/by/4.0/

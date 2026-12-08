@@ -53,12 +53,20 @@ internal fun turnByDragging(view: View, once: Boolean, turn: (Int) -> Unit) {
  * One song on the wheel. The card at the front is the song that is chosen; any other comes round when
  * tapped, and a card pulled sideways takes the wheel round with it.
  */
-internal class SongCard(context: Context, val chart: SongChart) : View(context) {
+internal class SongCard(context: Context, initial: SongChart) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   var chosen = false
     set(value) {
       if (field == value) return
       field = value
+      invalidate()
+    }
+
+  var chart = initial
+    set(value) {
+      if (field === value) return
+      field = value
+      contentDescription = "${value.title}, ${value.composer}"
       invalidate()
     }
 
@@ -296,11 +304,12 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
  */
 internal class SongCarousel(context: Context, session: Session, stage: Entity, private val songs: List<SongChart>,
   listener: SongDeck.Listener, pick: (Int) -> Unit) {
-  private val cards = songs.map { SongCard(context, it) }
+  // At most four cards enter the visible arc. Reuse these surfaces even as the library grows.
+  private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
-    card.setOnClickListener { pick(i) }
+    card.setOnClickListener { pick(songs.indexOf(card.chart)) }
     turnByDragging(card, true) { listener.turn(it) }
-    PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song: ${card.chart.title}", parent = stage)
+    PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song card ${i + 1}", parent = stage)
       .apply { setEnabled(false) }
   }
   val deck = SongDeck(context, listener)
@@ -350,7 +359,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   /** Brings a song round to the front, the short way. */
   fun choose(index: Int) = turn(offset(index.toFloat(), chosen.toFloat()).roundToInt())
 
-  private fun mark() = cards.forEachIndexed { i, card -> card.chosen = i == chosen }
+  private fun mark() = cards.forEachIndexed { slot, card -> card.chosen = panels[slot].isEnabled() && card.chart === songs[chosen] }
 
   /** How many cards round from [from] a card is, the short way: negative to the left. */
   private fun offset(card: Float, from: Float): Float {
@@ -370,10 +379,16 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
 
   private fun lay() {
-    for ((i, panel) in panels.withIndex()) {
-      val round = offset(i.toFloat(), position) * STEP
+    val center = position.roundToInt()
+    for (place in center - 2..center + 2) {
+      val slot = Math.floorMod(place, cards.size)
+      val panel = panels[slot]
+      val round = (place - position) * STEP
       val seen = abs(round) <= SEEN
       if (seen) {
+        val index = Math.floorMod(place, songs.size)
+        cards[slot].chart = songs[index]
+        cards[slot].chosen = index == chosen
         val angle = Math.toRadians(round.toDouble()).toFloat()
         panel.setPose(Pose(hub + Vector3(RADIUS * sin(angle), CARD_UP, RADIUS * cos(angle)),
           Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -CARD_TILT)))

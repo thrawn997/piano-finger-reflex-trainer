@@ -1,12 +1,10 @@
-<!-- v2.10.0 -->
-**Songs: a wheel to choose from, notes that fly out of it, and a hit line at the far end of the keys.** The changes asked for after the first songs were played on the glasses.
+<!-- v2.11.0 -->
+**14 new pieces bring the song wheel to 22.** In **Practice → Enter spatial studio → Songs**, turn the wheel to hear the opening of a piece. Press and hold **Songs** on the practice panel to pick a title directly.
 
-- **Choosing a song is not starting it.** Songs now open on a wheel of cards that goes round a turning hub above the back of the keys. Tap a card at the side, tap an arrow on the sign above the wheel, or drag a card or the song’s name sideways: the wheel turns, and the opening bars of the song at the front are played. Nothing starts until you tap one of the three green buttons with a play triangle, **Step by step**, **Practice** or **Full tempo**. Each shows its tempo and your best. **Fingers** on the same sign goes round off, right hand, left hand.
-- **Notes come out of the hub.** Each flies down its own string and lands on a gold bar across the far end of its key, and the hub swells as it leaves.
-- **The hit line is where the notes first reach the keys.** It used to be under your fingertips at the near end, so you had to follow each note the length of its key. In the log of your songs nearly every key was played a quarter to almost half a second before its note got there. It is now 75 mm further up the keys, level with the tops of the black keys, and the check or cross for each key you play appears there too.
-- **Nothing is drawn along the keys any more.** Lanes the length of a key showed every degree that the measured keyboard was out by as a line running off its key. What sits on a key now is one short gold bar and two short rails that a late note slides between. **Adjust** on the sign moves the hit line up or down the keys in 5 mm steps and everything left or right in 2 mm steps, and remembers where you put them. Holding two Cs with your index fingers still measures the keys again, at the wheel as well as during a song.
-- **Stop, Again and Songs above the keys.** The readout has a **Stop** at its right-hand end that goes back to the wheel. When a song is over, **Again** plays it again and **Songs** goes back to the wheel for another. The **Songs** button on the panel says what it will do: **Stop song** during a song, **Close songs** at the wheel.
+- **Concert pieces.** Play Beethoven’s *Für Elise*, Satie’s *Gymnopédie No. 1*, Joplin’s *The Entertainer*, Grieg’s *In the Hall of the Mountain King*, Brahms’s *Wiegenlied (Lullaby)* and Pachelbel’s *Canon in D*.
+- **Traditional tunes.** *Frère Jacques*, *Greensleeves*, *When the Saints Go Marching In* and *Amazing Grace*.
+- **Four originals.** *Glasswater* for a quiet arpeggio, *Night Ferry* for a repeating bass figure, *Lantern Waltz* for a lilting high-C phrase and *Switchback* for syncopation. [Listen to all four](https://raw.githubusercontent.com/thrawn997/piano-finger-reflex-trainer/v2.11.0/docs/piano-originals.mp3).
 
-None of this has been seen through the glasses yet: it was built from your description and the log of your songs, tested on a computer, and rendered over a model keyboard. If the wheel does not show, press and hold **Songs** on the panel for the plain list it replaced, and send the diagnostic log. [Playing instructions and a rendered preview.](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.10.0/docs/songs.md)
+Each tune fits from one C to the next. The new arrangements use rests, pickup notes and black keys. Closely spaced keys get narrower landing marks. The count-in follows each piece’s meter, and every piece is available in **Step by step**, **Practice** and **Full tempo**.
 
-**Install the APK below over your regular trainer to keep your settings and practice history.**
+Install the APK below over your regular Piano Finger Reflex Trainer to keep your settings and scores.
