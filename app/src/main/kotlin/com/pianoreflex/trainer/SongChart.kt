@@ -90,15 +90,16 @@ internal enum class SongPace(val waits: Boolean, val full: Boolean) {
  *
  * A right key is a right key whenever it comes: close to its time it is on time or slightly off,
  * further out it is early or late, and it still counts as played. Only a key the melody did not ask
- * for is a wrong key. Run with [waits], time stands still while the next note sits at its key, so
- * nothing is ever missed and the notes are taken one at a time, in order.
+ * for is a wrong key. Run with [waits], the song follows the player: time stands still while the next
+ * note sits at its key, and a note played before it arrives brings the rest forward with it. Nothing
+ * is ever missed, and the notes are taken one at a time, in order.
  */
 internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, val started: Long, val waits: Boolean = false) {
   enum class Mark {
     PERFECT, EARLY, LATE,
     /** The right key, further from its time than [WINDOW]: played, but not on time. */
     AHEAD, BEHIND,
-    /** The right key for a note that was waiting for it. */
+    /** The right key in a song that waits, played after the note had to wait for it or well before it arrived. */
     WAITED, WRONG, MISSED;
     val rightKey get() = this != WRONG && this != MISSED
   }
@@ -107,7 +108,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   val approachMs = timeFor(5)
   /** How far from its time a right key still belongs to its note: an eighth, within reason. */
   val reach = timeFor(1).coerceIn(WINDOW, FAR_MS)
-  /** How long before its time a note can be played: while it is on its way, when the song waits for each. */
+  /** How long before the first note keys begin to count: from when it is on its way, in a song that waits. */
   private val ahead = if (waits) approachMs else reach
   /** Later than first reckoned by however long a waiting song has stood still. */
   var end = firstBeat + timeFor(chart.eighths)
@@ -140,10 +141,18 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     var offset = 0L
     if (waits) {
       while (passed < due.size && hits[passed]) passed++
-      if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone && at >= due[passed] - ahead) {
+      // The next note's key is right whenever it comes: there is no time to be wrong about, only an order.
+      if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone) {
         best = passed
         // The note has been moved back by as long as it has waited; its own time was that much sooner.
         offset = at - due[passed] + held
+        if (offset < -WINDOW) {
+          // Played well before it arrived. The rest comes forward, so the next note is its own
+          // length away from this one and not that plus the time saved.
+          val saved = due[passed] - at
+          for (i in passed + 1 until due.size) due[i] -= saved
+          end -= saved
+        }
       }
     } else {
       var nearest = reach + 1
@@ -165,8 +174,9 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     return when {
       abs(offset) <= PERFECT_MS -> { perfect++; Mark.PERFECT }
       abs(offset) <= WINDOW -> if (offset < 0) Mark.EARLY else Mark.LATE
+      waits -> Mark.WAITED
       offset < 0 -> Mark.AHEAD
-      else -> if (waits) Mark.WAITED else Mark.BEHIND
+      else -> Mark.BEHIND
     }
   }
 

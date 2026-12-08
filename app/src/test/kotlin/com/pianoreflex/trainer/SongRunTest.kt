@@ -132,10 +132,28 @@ class SongRunTest {
     assertEquals(SongRun.Mark.PERFECT, run.press(64, run.due[1] + 20))
     assertFalse(run.hold(run.due[1] + 30))
     assertEquals(before, run.due[2])
-    // F while it is still on its way down the lane: early, but taken. G before F has been played is not.
-    assertEquals(SongRun.Mark.AHEAD, run.press(65, run.due[2] - run.approachMs + 5))
-    assertEquals(SongRun.Mark.WRONG, run.press(65, run.due[3] - run.approachMs + 5))
-    assertEquals(SongRun.Mark.WRONG, run.press(67, run.due[3] - run.approachMs - 5))
+    // F a second and a half before it arrives. In its turn the right key is right whenever it comes, and
+    // the notes behind close up: G is now one beat after this F, not a beat and the time saved.
+    val beat = run.due[3] - run.due[2]
+    val early = run.due[2] - 1500
+    val endBefore = run.end
+    assertEquals(SongRun.Mark.WAITED, run.press(65, early))
+    assertEquals(early + beat, run.due[3])
+    assertEquals(endBefore - 1500, run.end)
+    assertEquals(2, run.extra)
+    // Out of turn it is a wrong key: F again where G is next, and the A that the melody never asks for.
+    assertEquals(SongRun.Mark.WRONG, run.press(65, early + 10))
+    assertEquals(SongRun.Mark.WRONG, run.press(69, early + 20))
+    // A player who knows the tune and plays at twice the speed is followed all the way, with no key called wrong.
+    val quick = SongRun(song, 60, 72, 0, waits = true)
+    var at = quick.firstBeat - 200
+    for (note in song.notes) {
+      assertTrue(quick.press(60 + note.semitone, at)!!.rightKey)
+      at += quick.timeFor(note.length) / 2
+      quick.hold(at - 1)
+    }
+    assertEquals(song.notes.size to 0, quick.matched to quick.extra)
+    assertTrue(quick.end < quick.firstBeat + quick.timeFor(song.eighths) * 3 / 4)
     // A note that waited only a moment is slightly late, not a note the song had to stop for.
     val g = run.due[3]
     assertTrue(run.hold(g + 100))
