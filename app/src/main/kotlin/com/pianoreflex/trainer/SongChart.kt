@@ -30,23 +30,28 @@ internal class SongChart private constructor(val title: String, val composer: St
 
   /**
    * The song in phrases of four bars, to be practised one at a time: none for a song no longer than one
-   * phrase, or for what is itself a part. A phrase of a song with an upbeat begins on its own upbeat.
-   * Fewer than two bars left over at the end belong to the last phrase.
+   * phrase, or for what is itself a part. The cuts are four bars on from the song's first eighth, so with
+   * an upbeat each is as far ahead of its bar line as the song's own beginning. Fewer than two bars left
+   * over at the end belong to the last phrase.
+   *
+   * A part begins at its first note, as a song does. What comes before that in its four bars is silence:
+   * a rest, or the end of a note held over from the part before, which is that part's to play.
    */
   val parts: List<SongChart> by lazy {
     val phrase = PHRASE_BARS * meter.eighths
     val count = eighths / phrase + if (eighths % phrase >= phrase / 2) 1 else 0
-    if (whole != null || count < 2) emptyList() else {
-      val cut = (0 until count).map { index ->
-        val from = index * phrase
-        val to = if (index == count - 1) eighths else from + phrase
-        val inside = notes.filter { it.eighth in from until to }
-          .map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) }
-        SongChart(title, composer, bpm, meter, pickup, opening.takeIf { index == 0 }, inside, to - from, this, index,
-          index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS)
-      }
-      // A phrase of nothing but rests is no phrase to practise: such a song is played whole.
-      if (cut.any { it.notes.isEmpty() }) emptyList() else cut
+    val cuts = if (whole != null || count < 2) emptyList() else (0 until count).map { index ->
+      val from = index * phrase
+      from until if (index == count - 1) eighths else from + phrase
+    }
+    val inside = cuts.map { cut -> notes.filter { it.eighth in cut } }
+    // A phrase of nothing but rests is no phrase to practise: such a song is played whole.
+    if (inside.any { it.isEmpty() }) emptyList() else cuts.mapIndexed { index, cut ->
+      val from = inside[index].first().eighth
+      val to = cut.last + 1
+      SongChart(title, composer, bpm, meter, (pickup - from).mod(meter.eighths), opening.takeIf { index == 0 },
+        inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) }, to - from, this, index,
+        index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS)
     }
   }
 

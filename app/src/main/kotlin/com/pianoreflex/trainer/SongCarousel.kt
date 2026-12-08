@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -192,6 +193,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   private var adjustLine = ""
   private var adjustable = false
   private var page = Page.MAIN
+  /** When the page was last turned: long ago, before the first time. */
+  private var turnedAt = -PAGE_GUARD_MS
   val adjusting get() = page == Page.ADJUST
   /** Whether the page of things to set is the one showing. */
   val setting get() = page == Page.OPTIONS
@@ -230,13 +233,16 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
 
   private fun target(label: Int, l: Float, t: Float, r: Float, b: Float, act: () -> Unit) = View(context).also {
     it.contentDescription = context.getString(label)
-    it.setOnClickListener { act() }
+    // A second tap that comes with the one that turned the page is not for what the new page has put under it.
+    it.setOnClickListener { if (SystemClock.elapsedRealtime() - turnedAt >= PAGE_GUARD_MS) act() }
     places[it] = RectF(l, t, r, b)
     addView(it)
   }
 
   private fun page(to: Page) {
-    page = if (to == Page.ADJUST && !adjustable) Page.OPTIONS else to
+    val shown = if (to == Page.ADJUST && !adjustable) Page.OPTIONS else to
+    if (shown != page) turnedAt = SystemClock.elapsedRealtime()
+    page = shown
     for ((which, views) in pages) for (view in views) view.visibility = if (which == page) VISIBLE else GONE
     if (!adjustable) adjust.visibility = GONE
     if (partLine == null) part.visibility = GONE
@@ -408,6 +414,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   companion object {
     const val W = 480f
     const val H = 216f
+    /** For this long after the page is turned, nothing on the new one is taken to have been tapped. */
+    const val PAGE_GUARD_MS = 350L
     private val BRIGHT = Color.rgb(104, 229, 238)
     private val QUIET = Color.rgb(160, 186, 196)
     private val GO = Color.rgb(96, 232, 176)

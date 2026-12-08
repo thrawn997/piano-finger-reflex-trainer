@@ -121,6 +121,19 @@ class SpatialSongsTest {
       advanceTo(game.end + 40)
     }
     fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    /**
+     * A tap on the panel at the keys that is meant: the panel has been there long enough to be read, and
+     * no key has just been played.
+     */
+    fun tap(view: View): Boolean {
+      advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.LAID_OUT_GUARD_MS)
+      return view.performClick()
+    }
+    /** A tap on the sign that turns its page, and the moment after it in which the new page takes no tap. */
+    fun turnPage(view: View) {
+      view.performClick()
+      advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
+    }
     fun advanceTo(at: Long) {
       ShadowSystemClock.advanceBy(Duration.ofMillis((at - SystemClock.elapsedRealtime()).coerceAtLeast(0)))
       clock.idle()
@@ -328,7 +341,7 @@ class SpatialSongsTest {
     assertSame(game, s.run)
     // Stop, at the end of the readout, goes back to the wheel with that song still at the front.
     s.advanceTo(game.firstBeat + 200)
-    assertTrue(s.stop.performClick())
+    assertTrue(s.tap(s.stop))
     assertNull(getField<SongRun?>(s.songs, "run"))
     assertTrue(s.songs.active && s.wheel.open)
     assertEquals(0, s.wheel.chosen)
@@ -384,7 +397,7 @@ class SpatialSongsTest {
     // practice goes. On the virtual piano there is nothing to adjust: the keys are where they are drawn.
     assertFalse(s.deck.setting)
     assertEquals(View.GONE, s.deck.fingers.visibility)
-    s.deck.options.performClick()
+    s.turnPage(s.deck.options)
     assertTrue(s.deck.setting)
     assertFalse(s.where.adjustable)
     val setting = places.filterKeys { it.visibility == View.VISIBLE }
@@ -410,13 +423,13 @@ class SpatialSongsTest {
     repeat(2) { s.deck.speed.performClick() }
     assertEquals("Practice" to "75 BPM", s.paceLines[1])
     // Done goes back to the page a song is started from.
-    s.deck.done.performClick()
+    s.turnPage(s.deck.done)
     assertFalse(s.deck.setting)
     assertEquals(listOf(View.VISIBLE, View.GONE), listOf(s.deck.paces[0].visibility, s.deck.fingers.visibility))
     s.play(SongPace.STEP)
     // E D C: the left hand has its little finger on C, so it starts on its third.
     assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
-    s.stop.performClick()
+    s.tap(s.stop)
     s.deck.fingers.performClick()
     assertEquals(SongHand.NONE, s.hand)
     s.play(SongPace.STEP)
@@ -438,7 +451,7 @@ class SpatialSongsTest {
     assertEquals(SongHand.RIGHT, s.hand)
     assertFalse(s.wheel.open)
     // Stopped, it is at the front of the wheel like any other.
-    s.stop.performClick()
+    s.tap(s.stop)
     assertEquals("Ode to Joy. Beethoven · 4 of ${SongChart.library.size}", s.deck.contentDescription.toString())
     // With Songs open the long press does nothing of its own.
     assertFalse(s.button.performLongClick())
@@ -459,7 +472,7 @@ class SpatialSongsTest {
     assertNull(getField<SongCarousel?>(s.songs, "wheel"))
     assertEquals(3 to 3, shown(s.pads) to shown(s.rays))
     // Stop has no wheel to go back to: the song is put away, as it was before there was a wheel.
-    assertTrue(s.stop.performClick())
+    assertTrue(s.tap(s.stop))
     assertFalse(s.songs.active)
     assertNull(s.root.parent)
     assertEquals(s.text(R.string.song_open), s.button.text.toString())
@@ -470,7 +483,7 @@ class SpatialSongsTest {
     s.ready()
     s.playThrough()
     assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
-    assertTrue(s.done.performClick())
+    assertTrue(s.tap(s.done))
     assertFalse(s.songs.active)
     s.controller.pause().stop().destroy()
   }
@@ -578,9 +591,9 @@ class SpatialSongsTest {
     assertEquals(2 to 1, s.songs.best(game.chart, SongPace.PRACTICE))
     assertNull(s.songs.best(game.chart, SongPace.FULL))
     // The place where Stop was is not one any more.
-    s.stop.performClick()
+    s.tap(s.stop)
     assertSame(game, s.run)
-    assertTrue(s.again.performClick())
+    assertTrue(s.tap(s.again))
     assertNotSame(game, s.run)
     assertEquals(0, s.run.matched)
     assertEquals(72, s.run.bpm)
@@ -656,7 +669,7 @@ class SpatialSongsTest {
     assertTrue(tiles.any { it.isEnabled() && kotlin.math.abs(it.getPose().translation.x - x) < .001f })
     s.advanceTo(run.ribbonEnd(0) + 20)
     assertTrue(tiles.none { it.isEnabled() && kotlin.math.abs(it.getPose().translation.x - x) < .001f })
-    s.stop.performClick()
+    s.tap(s.stop)
     assertTrue(s.hub.isEnabled())
     assertEquals(0, shown(tiles) + shown(caps))
     s.click(R.id.studioSongs)
@@ -796,7 +809,7 @@ class SpatialSongsTest {
     assertNull(s.songs.best(game.chart, SongPace.STEP))
     assertEquals(1, s.songs.stars(game.chart, SongPace.STEP))
     // Songs, tapped above the keys, goes back to the wheel for another, with no trip to the panel.
-    assertTrue(s.done.performClick())
+    assertTrue(s.tap(s.done))
     s.clock.idle()
     assertTrue(s.songs.active && s.wheel.open)
     assertNull(getField<SongRun?>(s.songs, "run"))
@@ -821,20 +834,20 @@ class SpatialSongsTest {
     assertEquals(15 to 15, s.songs.best(chart, SongPace.FULL))
     assertEquals(2, s.songs.stars(chart, SongPace.FULL))
     // Worse the second time: the best stands, with its stars, and nothing is made of it.
-    s.again.performClick()
+    s.tap(s.again)
     s.ready()
     s.playThrough(skip = setOf(0, 1, 2))
     assertEquals("1 star. Hot Cross Buns. 14/17 played · 14 in time · 14 in a row", s.readout.contentDescription.toString())
     assertEquals(15 to 15, s.songs.best(chart, SongPace.FULL))
     assertEquals(2, s.songs.stars(chart, SongPace.FULL))
     // Better the third.
-    s.again.performClick()
+    s.tap(s.again)
     s.ready()
     s.playThrough()
     assertEquals("3 stars. Best yet. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
     assertEquals(17 to 17, s.songs.best(chart, SongPace.FULL))
     assertEquals(3, s.songs.stars(chart, SongPace.FULL))
-    s.done.performClick()
+    s.tap(s.done)
     s.clock.idle()
     assertEquals(listOf("Step by step" to "waits for each note", "Practice" to "75 BPM", "Full tempo" to "100 BPM · best 17/17"), s.paceLines)
     // The stars are on the button that was played at, and the most of them on the song's card.
@@ -843,6 +856,93 @@ class SpatialSongsTest {
     // The best is the song's own: the next one round has none.
     s.deck.next.performClick()
     assertEquals("Full tempo" to "104 BPM", s.paceLines[2])
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aBestKeptBeforeThereWereStarsIsBeatenOnlyByABetterTimeThrough() {
+    val s = Studio()
+    val chart = s.song("Hot Cross Buns")
+    val kept = s.activity.getSharedPreferences("songs", 0)
+    // As an earlier version kept it: the notes played, and how many of them exactly on time. It kept no stars.
+    kept.edit().putString("best/Hot Cross Buns/FULL", "17/16").commit()
+    fun through(late: Int? = null) {
+      val game = s.run
+      for ((i, note) in game.chart.notes.withIndex()) {
+        s.advanceTo(game.due[i] + if (i == late) 100 else 0)
+        s.activity.playStudioKey(note.semitone, StudioKeys.whiteIndex(note.semitone))
+      }
+      s.advanceTo(game.end + 40)
+    }
+    s.start(chart.title, SongHand.NONE, SongPace.FULL)
+    assertEquals("Full tempo" to "100 BPM · best 17/17", s.paceLines[2])
+    // Every note in time, and sixteen of them exactly on time, as before: the best is not beaten by being
+    // counted another way, and the first stars there are for the song are not more than it had.
+    through(late = 0)
+    assertEquals(17 to 16, s.run.close to s.run.perfect)
+    assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
+    assertEquals("17/16", kept.getString("best/Hot Cross Buns/FULL", null))
+    assertEquals(3, s.songs.stars(chart, SongPace.FULL))
+    assertFalse(DiagLog.shared().text().contains("the best yet"))
+    // One more exactly on time is better, and from then on the best counts notes in time.
+    s.tap(s.again)
+    s.ready()
+    through()
+    assertEquals("3 stars. Best yet. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
+    assertEquals("17/17/t", kept.getString("best/Hot Cross Buns/FULL", null))
+    assertEquals(17 to 17, s.songs.best(chart, SongPace.FULL))
+    // Fewer notes than the best of an earlier version, and its first star: no best either.
+    kept.edit().putString("best/Mary Had a Little Lamb/FULL", "26/20").commit()
+    s.tap(s.next)
+    s.ready()
+    assertEquals("Mary Had a Little Lamb", s.run.chart.title)
+    s.playThrough(skip = (0..7).toSet())
+    assertEquals("1 star. Mary Had a Little Lamb. 18/26 played · 18 in time · 18 in a row", s.readout.contentDescription.toString())
+    assertEquals(26 to 20, s.songs.best(s.run.chart, SongPace.FULL))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun starsAndTheBestTimeThroughAreKeptForEachPracticeSpeed() {
+    val s = Studio()
+    val chart = s.song("Hot Cross Buns")
+    val kept = s.activity.getSharedPreferences("songs", 0)
+    s.start(chart.title, SongHand.NONE, SongPace.PRACTICE)
+    assertEquals(75, s.run.bpm)
+    s.playThrough()
+    assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
+    s.tap(s.done)
+    s.clock.idle()
+    assertEquals("Practice" to "75 BPM · best 17/17", s.paceLines[1])
+    assertEquals(listOf(0, 3, 0), getField<List<Int>>(s.deck, "paceStars"))
+    // Nine tenths of the tempo is another thing to have played it at: no stars there yet, and no best.
+    s.turnPage(s.deck.options)
+    s.deck.speed.performClick()
+    assertEquals(90, kept.getInt("practiceSpeed", 0))
+    assertEquals("Practice" to "90 BPM", s.paceLines[1])
+    assertEquals(listOf(0, 0, 0), getField<List<Int>>(s.deck, "paceStars"))
+    // The song's card has the most it has been played for at any speed.
+    assertEquals(3, s.cards.single { it.chosen }.stars)
+    s.turnPage(s.deck.done)
+    s.play(SongPace.PRACTICE)
+    assertEquals(90, s.run.bpm)
+    s.playThrough(skip = setOf(3, 4))
+    // The first time at this speed: there was nothing to beat.
+    assertEquals("2 stars. Hot Cross Buns. 15/17 played · 15 in time · 12 in a row", s.readout.contentDescription.toString())
+    assertEquals(15 to 15, s.songs.best(chart, SongPace.PRACTICE))
+    assertEquals("15/15/t", kept.getString("best/Hot Cross Buns/PRACTICE@90", null))
+    assertEquals(2, kept.getInt("stars/Hot Cross Buns/PRACTICE@90", -1))
+    // What it was played for at three quarters is where it always was, and is there again at that speed.
+    assertEquals("17/17/t", kept.getString("best/Hot Cross Buns/PRACTICE", null))
+    assertEquals(3, kept.getInt("stars/Hot Cross Buns/PRACTICE", -1))
+    s.tap(s.done)
+    s.clock.idle()
+    assertEquals(listOf(0, 2, 0), getField<List<Int>>(s.deck, "paceStars"))
+    s.turnPage(s.deck.options)
+    repeat(3) { s.deck.speed.performClick() }
+    assertEquals(75, kept.getInt("practiceSpeed", 0))
+    assertEquals("Practice" to "75 BPM · best 17/17", s.paceLines[1])
+    assertEquals(listOf(0, 3, 0), getField<List<Int>>(s.deck, "paceStars"))
+    // Full tempo is one speed, whatever practice is set to.
+    assertEquals(0, s.songs.stars(chart, SongPace.FULL))
     s.controller.pause().stop().destroy()
   }
 
@@ -879,11 +979,11 @@ class SpatialSongsTest {
     // On measured keys the sign has a page for putting the hit line and the runway where the player sees them belong.
     val settings = s.activity.getSharedPreferences("songs", 0)
     assertEquals(View.GONE, s.deck.adjust.visibility)
-    s.deck.options.performClick()
+    s.turnPage(s.deck.options)
     assertEquals(View.VISIBLE, s.deck.adjust.visibility)
     assertEquals(View.GONE, s.deck.further.visibility)
     assertFalse(s.deck.adjusting)
-    s.deck.adjust.performClick()
+    s.turnPage(s.deck.adjust)
     assertTrue(s.deck.adjusting)
     assertEquals(listOf(View.GONE, View.GONE, View.VISIBLE, View.VISIBLE),
       listOf(s.deck.paces[0], s.deck.close, s.deck.further, s.deck.adjusted).map { it.visibility })
@@ -916,7 +1016,7 @@ class SpatialSongsTest {
     assertEquals(-24, settings.getInt("slide", 0))
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
     // It is all remembered: closed and opened again, the line is where it was put.
-    s.deck.adjusted.performClick()
+    s.turnPage(s.deck.adjusted)
     assertFalse(s.deck.adjusting)
     assertEquals(View.VISIBLE, s.deck.paces[0].visibility)
     s.click(R.id.studioSongs)
@@ -925,11 +1025,11 @@ class SpatialSongsTest {
     assertEquals(.125f, s.where.gate, 0f)
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
     // Back to where it was measured.
-    s.deck.options.performClick()
-    s.deck.adjust.performClick()
+    s.turnPage(s.deck.options)
+    s.turnPage(s.deck.adjust)
     repeat(10) { s.deck.nearer.performClick() }
     repeat(12) { s.deck.right.performClick() }
-    s.deck.adjusted.performClick()
+    s.turnPage(s.deck.adjusted)
     assertEquals(.075f, s.where.gate, 0f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     // A key of the piano played at the wheel is nothing to the wheel, and nothing to a round.
@@ -1032,7 +1132,7 @@ class SpatialSongsTest {
 
     // Again waits in the same way. Left laid out with nobody at the keys, it lets the display rest, and
     // the Songs button puts it away.
-    s.again.performClick()
+    s.tap(s.again)
     assertTrue(s.armed)
     assertEquals("Ode to Joy · 72 BPM. Play any key to start", s.readout.contentDescription.toString())
     assertTrue(s.button.keepScreenOn)
@@ -1049,7 +1149,7 @@ class SpatialSongsTest {
     assertFalse(s.armed)
     assertTrue(s.readout.contentDescription.toString().startsWith("Count in"))
     // In the other way of showing the notes it is the same, and the mark on the first key goes when the song begins.
-    s.stop.performClick()
+    s.tap(s.stop)
     s.deck.path.performClick()
     s.play(SongPace.FULL, ready = false)
     assertTrue(s.armed && brackets.isEnabled())
@@ -1107,7 +1207,7 @@ class SpatialSongsTest {
     s.deck.listen.performClick()
     s.clock.idle()
     s.advanceTo(s.run.firstBeat + 500)
-    assertTrue(s.stop.performClick())
+    assertTrue(s.tap(s.stop))
     assertTrue(s.wheel.open)
     assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb stopped while listening"))
     s.controller.pause().stop().destroy()
@@ -1144,7 +1244,7 @@ class SpatialSongsTest {
     assertEquals("Next part", s.next.contentDescription.toString())
     assertFalse(kept.contains("stars/Ode to Joy/STEP"))
     // On to the second part, at the same pace, with the finger its first note is played with.
-    assertTrue(s.next.performClick())
+    assertTrue(s.tap(s.next))
     val second = s.run
     assertSame(ode.parts[1], second.chart)
     assertTrue(second.waits)
@@ -1153,14 +1253,14 @@ class SpatialSongsTest {
     assertEquals("Part 2 of 2. 15/15 played · 15 in time · 15 in a row", s.readout.contentDescription.toString())
     // After the last part comes the whole song.
     assertEquals("Whole song", s.next.contentDescription.toString())
-    s.next.performClick()
+    s.tap(s.next)
     assertSame(ode, s.run.chart)
-    s.stop.performClick()
+    s.tap(s.stop)
     assertEquals("Whole song", s.deck.part.contentDescription.toString())
     // A part stopped is still the part chosen at the wheel. It is that song's: another song comes round whole.
     s.deck.part.performClick()
     s.play(SongPace.STEP)
-    s.stop.performClick()
+    s.tap(s.stop)
     assertEquals("Part 1 of 2, bars 1–4", s.deck.part.contentDescription.toString())
     s.deck.next.performClick()
     s.settle()
@@ -1172,14 +1272,20 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun nextGoesOnToTheNextSongAndAHandThatHasJustPlayedAKeyDoesNotTapThePanel() {
+  @Test fun nextGoesOnToTheNextSongAndAHandOnItsWayToOrFromTheKeysDoesNotTapThePanel() {
     val s = Studio()
     s.start("Hot Cross Buns", SongHand.NONE, SongPace.STEP)
     val game = s.run
-    s.advanceTo(game.due[0])
+    // The panel is at the front of the keys, where the hands are. The song has just been laid out, and the
+    // hand that asked for it goes to the keys past where Stop is.
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.LAID_OUT_GUARD_MS - 100)
+    s.stop.performClick()
+    assertSame(game, s.run)
+    assertFalse(s.wheel.open)
+    assertTrue(DiagLog.shared().text().contains("Stop tapped 100 ms before the panel had been there long enough to be read: taken for a hand on its way and ignored"))
+    s.advanceTo(maxOf(game.due[0], SystemClock.elapsedRealtime() + 100))
     s.activity.playStudioKey(4, 2)
-    // The panel is at the front of the keys, where the hands are. A touch of Stop a fifth of a second after a
-    // key is the hand that played it, and the song goes on.
+    // A touch of Stop a fifth of a second after a key is the hand that played it, and the song goes on.
     s.advanceTo(SystemClock.elapsedRealtime() + 200)
     s.stop.performClick()
     assertSame(game, s.run)
@@ -1187,7 +1293,18 @@ class SpatialSongsTest {
     assertTrue(DiagLog.shared().text().contains("Stop tapped 200 ms after a key was played: taken for the playing hand and ignored"))
     s.playThrough()
     assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
-    // The same when it is over, for a key still being played about with.
+    // The result goes up where Stop was as the hands are lifted from the last note, which may have been
+    // held for seconds. What they touch on their way is no choice of what to do next.
+    assertTrue(SystemClock.elapsedRealtime() - game.due.last() > SpatialSongs.TAP_GUARD_MS)
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.RESULT_GUARD_MS - 100)
+    s.again.performClick()
+    s.next.performClick()
+    s.done.performClick()
+    assertSame(game, s.run)
+    assertFalse(s.wheel.open)
+    assertTrue(DiagLog.shared().text().contains("Again tapped 100 ms before the panel had been there long enough to be read: taken for a hand on its way and ignored"))
+    // The same later, for a key still being played about with.
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.RESULT_GUARD_MS)
     s.activity.playStudioKey(0, 0)
     s.advanceTo(SystemClock.elapsedRealtime() + 100)
     s.again.performClick()
@@ -1195,6 +1312,7 @@ class SpatialSongsTest {
     s.done.performClick()
     assertSame(game, s.run)
     assertFalse(s.wheel.open)
+    assertTrue(DiagLog.shared().text().contains("Again tapped 100 ms after a key was played: taken for the playing hand and ignored"))
     // A tap that is meant: Next is the next song round the wheel, at the pace this one was played at.
     s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TAP_GUARD_MS)
     assertEquals("Next song", s.next.contentDescription.toString())
@@ -1203,7 +1321,7 @@ class SpatialSongsTest {
     assertTrue(s.run.waits)
     assertEquals(4, shown(s.pads))
     // And it is that song which is at the front of the wheel afterwards.
-    s.stop.performClick()
+    s.tap(s.stop)
     assertEquals(1, s.wheel.chosen)
     // From the last song Next goes round to the first.
     s.deck.previous.performClick()
@@ -1213,8 +1331,35 @@ class SpatialSongsTest {
     val last = s.run
     assertSame(SongChart.library.last(), last.chart)
     s.playThrough()
-    s.next.performClick()
+    s.tap(s.next)
     assertSame(SongChart.library.first(), s.run.chart)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theSignDoesNotTakeTheSecondOfTwoTapsForWhatTheNewPageHasPutUnderIt() {
+    val s = Studio()
+    s.choose("Hot Cross Buns", SongHand.NONE)
+    // Done is where Close is on the page it goes back to. A tap that comes twice does not close Songs.
+    s.turnPage(s.deck.options)
+    assertTrue(s.deck.setting)
+    s.deck.done.performClick()
+    s.deck.close.performClick()
+    assertFalse(s.deck.setting)
+    assertTrue(s.songs.active)
+    assertTrue(s.wheel.open)
+    // Nor does one on Options go on to Done, which its right edge is under.
+    s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
+    s.deck.options.performClick()
+    s.deck.done.performClick()
+    assertTrue(s.deck.setting)
+    // A moment later each is a tap of its own.
+    s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
+    s.deck.done.performClick()
+    assertFalse(s.deck.setting)
+    s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
+    s.deck.close.performClick()
+    s.clock.idle()
+    assertFalse(s.songs.active)
     s.controller.pause().stop().destroy()
   }
 

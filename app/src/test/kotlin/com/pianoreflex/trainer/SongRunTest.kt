@@ -294,11 +294,20 @@ class SongRunTest {
     assertEquals(ode.notes.drop(15).map { SongNote(it.semitone, it.eighth - 32, it.length) }, second.notes)
     assertTrue(first.parts.isEmpty())
     assertEquals(3, song("Ah, vous dirai-je, maman").parts.size)
-    // Eleven bars of three with an upbeat: each part begins on its own upbeat, and the three bars left over are the last of them.
+    // Eleven bars of three with an upbeat, cut four bars on from it, and the three bars left over are the last part.
     val satie = song("Gymnopédie No. 1")
     assertEquals(listOf(1..4, 5..8, 9..11), satie.parts.map { it.bars })
-    assertEquals(listOf(24, 24, 18), satie.parts.map { it.eighths })
     assertEquals(satie.notes.first(), satie.parts[0].notes.first())
+    // The note held over the end of the first part and the rest after it are not the second part's to
+    // sit through: it begins at its first note, the same upbeat of two notes that the song begins with.
+    // The third begins on its bar line, with no upbeat, since the note before it is held up to there.
+    assertEquals(listOf(24, 18, 14), satie.parts.map { it.eighths })
+    assertEquals(listOf(4, 4, 0), satie.parts.map { it.pickup })
+    assertEquals(listOf(9 to 0, 12 to 2), satie.parts[1].notes.take(2).map { it.semitone to it.eighth })
+    // A song that is silent for a whole phrase has no part there to practise: it is played whole.
+    val phrase = "C D E F | C D E F | C D E F | C D E F"
+    assertEquals(2, SongChart("Two phrases", "Test", 100, "$phrase | $phrase").parts.size)
+    assertTrue(SongChart("A long rest", "Test", 100, "$phrase | R8 | R8 | R8 | R8 | $phrase").parts.isEmpty())
     // One bar left over is not a part: it belongs to the phrase before it.
     assertEquals(listOf(1..4, 5..9), song("Canon in D").parts.map { it.bars })
     for (chart in SongChart.library) {
@@ -307,13 +316,26 @@ class SongRunTest {
         assertTrue(chart.title, chart.eighths < 6 * chart.meter.eighths)
         continue
       }
-      // Every note of the song is in one part and only one, in order, and the parts end to end are the song.
+      // Every note of the song is in one part and only one, in order.
       assertEquals(chart.title, chart.notes.map { it.semitone }, parts.flatMap { part -> part.notes.map { it.semitone } })
-      assertEquals(chart.title, chart.eighths, parts.sumOf { it.eighths })
       assertEquals(chart.title, chart.bars.last, parts.last().bars.last)
+      val bar = chart.meter.eighths
+      var note = 0
       for (part in parts) {
-        assertTrue(chart.title, part.notes.all { it.eighth >= 0 && it.eighth + it.length <= part.eighths })
-        assertEquals(chart.title, 0, part.eighths % chart.meter.eighths)
+        // It begins at its first note, with nothing to sit through, and is no longer than its four bars
+        // (or the few more that end the song).
+        assertEquals(chart.title, 0, part.notes.first().eighth)
+        assertTrue(chart.title, part.notes.all { it.eighth + it.length <= part.eighths })
+        assertTrue(chart.title, part.eighths <= (part.bars.last - part.bars.first + 1) * bar)
+        assertTrue(chart.title, part.pickup in 0 until bar)
+        // Every note is where it was against the bar lines, and as far after the one before it.
+        val shift = chart.notes[note].eighth
+        for (played in part.notes) {
+          val written = chart.notes[note++]
+          assertEquals(chart.title, written.eighth - shift, played.eighth)
+          assertEquals(chart.title, (written.eighth - chart.pickup).mod(bar), (played.eighth - part.pickup).mod(bar))
+          assertTrue(chart.title, played.length <= written.length)
+        }
         assertTrue(chart.title, part.lanes.all { it in chart.lanes })
         // It is played like any song: counted in, and over at its own end.
         val run = SongRun(part, 60, SongPace.PRACTICE.bpm(part), 0)

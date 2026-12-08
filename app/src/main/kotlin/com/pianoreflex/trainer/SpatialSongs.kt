@@ -70,6 +70,11 @@ internal class SpatialSongs(
   private var armed = false
   /** When a key was last played, whatever came of it: long ago, before the first. */
   private var lastKey = -TAP_GUARD_MS
+  /**
+   * Until when the panel at the keys takes no tap, having just changed under the player's hands: a song
+   * laid out as they go to the keys, or its result put up as they lift them from its last note.
+   */
+  private var quietUntil = 0L
   private var ignoredTaps = 0
   private var shownBeat = -1
   private var lastMark: SongRun.Mark? = null
@@ -154,13 +159,23 @@ internal class SpatialSongs(
     get() = settings.getInt("practiceSpeed", SongPace.PRACTICE_SPEED).let { if (it in SongPace.PRACTICE_SPEEDS) it else SongPace.PRACTICE_SPEED }
     set(value) = settings.edit().putInt("practiceSpeed", value).apply()
 
-  /** The most stars a song has been played for at this pace. A part of a song keeps none: -1. */
-  internal fun stars(chart: SongChart, pace: SongPace): Int =
-    if (chart.whole != null) -1 else settings.getInt("stars/${chart.title}/${pace.name}", 0)
+  /**
+   * Under which name what a song has been played for is kept: one for each pace, and for practice and step
+   * by step one for each speed they can be set to, so that stars at half the tempo are not stars at nine
+   * tenths of it. Three quarters is the speed there used to be, and has the name there always was.
+   */
+  private fun slot(chart: SongChart, pace: SongPace, at: Int = speed) =
+    "${chart.title}/${pace.name}" + if (pace.full || at == SongPace.PRACTICE_SPEED) "" else "@$at"
 
-  /** The most stars a song has at any pace, for its card. Kept, since the cards ask at every frame of a turn. */
+  /** The most stars a song has been played for at this pace, at the practice speed that is set. A part of a song keeps none: -1. */
+  internal fun stars(chart: SongChart, pace: SongPace): Int =
+    if (chart.whole != null) -1 else settings.getInt("stars/" + slot(chart, pace), 0)
+
+  /** The most stars a song has at any pace and speed, for its card. Kept, since the cards ask at every frame of a turn. */
   private val most = HashMap<SongChart, Int>()
-  private fun mostStars(chart: SongChart) = most.getOrPut(chart) { SongPace.values().maxOf { stars(chart, it) } }
+  private fun mostStars(chart: SongChart) = most.getOrPut(chart) {
+    SongPace.values().maxOf { pace -> SongPace.PRACTICE_SPEEDS.maxOf { settings.getInt("stars/" + slot(chart, pace, it), 0) } }
+  }
 
   /** What is at the front of the wheel to be played: the song there, or the part of it that has been chosen. */
   private fun chosenChart(): SongChart = library[front].let { it.parts.getOrNull(part) ?: it }
@@ -169,14 +184,22 @@ internal class SpatialSongs(
   private fun named(chart: SongChart) = chart.whole?.let { "${chart.title}, part ${chart.part + 1} of ${it.parts.size}" } ?: chart.title
 
   /**
-   * The most notes played in a song at this pace, and how many of them in time, or null before the first
-   * time through. An earlier version kept how many were exactly on time: never more than were in time.
+   * The best time through a song: how many notes were played, and how many of them [timed]. That is those
+   * [inTime], or as an earlier version kept it, only those exactly on time.
    */
-  internal fun best(chart: SongChart, pace: SongPace): Pair<Int, Int>? {
-    val parts = settings.getString("best/${chart.title}/${pace.name}", null)?.split('/') ?: return null
+  private class Record(val played: Int, val timed: Int, val inTime: Boolean)
+
+  private fun record(chart: SongChart, pace: SongPace): Record? {
+    val parts = settings.getString("best/" + slot(chart, pace), null)?.split('/') ?: return null
     val played = parts.getOrNull(0)?.toIntOrNull() ?: return null
-    return played to (parts.getOrNull(1)?.toIntOrNull() ?: 0)
+    return Record(played, parts.getOrNull(1)?.toIntOrNull() ?: 0, parts.getOrNull(2) == IN_TIME)
   }
+
+  /**
+   * The most notes played in a song at this pace and the practice speed that is set, and how many of them
+   * in time, or null before the first time through.
+   */
+  internal fun best(chart: SongChart, pace: SongPace): Pair<Int, Int>? = record(chart, pace)?.let { it.played to it.timed }
 
   private fun pickTempo(chart: SongChart) {
     val shown = hand()
@@ -309,9 +332,11 @@ internal class SpatialSongs(
    * brushing the panel on its way, and not for a tap that was meant.
    */
   private fun meant(what: String): Boolean {
-    val since = SystemClock.elapsedRealtime() - lastKey
-    if (since >= TAP_GUARD_MS) return true
-    if (ignoredTaps++ < 5) DiagLog.log("song", "$what tapped $since ms after a key was played: taken for the playing hand and ignored")
+    val now = SystemClock.elapsedRealtime()
+    val since = now - lastKey
+    if (since >= TAP_GUARD_MS && now >= quietUntil) return true
+    if (ignoredTaps++ < 5) DiagLog.log("song", if (since < TAP_GUARD_MS) "$what tapped $since ms after a key was played: taken for the playing hand and ignored"
+      else "$what tapped ${quietUntil - now} ms before the panel had been there long enough to be read: taken for a hand on its way and ignored")
     return false
   }
 
@@ -349,6 +374,7 @@ internal class SpatialSongs(
     displayedWaiting = false
     lastPress = now
     ignoredTaps = 0
+    quietUntil = now + LAID_OUT_GUARD_MS
     button.keepScreenOn = true
     button.setText(R.string.song_stop)
     status(when {
@@ -651,24 +677,30 @@ internal class SpatialSongs(
     var result = if (playing.extra == 0) activity.getString(R.string.song_result, playing.matched, playing.due.size, playing.close)
       else activity.getString(R.string.song_result_wrong, playing.matched, playing.due.size, playing.close, playing.extra)
     if (playing.longest >= STREAK_SHOWN) result = activity.getString(R.string.song_streak, result, playing.longest)
-    val before = best(chart, pace)
+    quietUntil = SystemClock.elapsedRealtime() + RESULT_GUARD_MS
+    ignoredTaps = 0
+    val before = record(chart, pace)
     // A song that waits is always played through: there the stars are what there is to beat. A part is not kept at all.
-    val better = song == null && !pace.waits && playing.matched > 0 &&
-      (before == null || playing.matched > before.first || (playing.matched == before.first && playing.close > before.second))
-    val starsKey = "stars/${chart.title}/${pace.name}"
-    val playedBefore = before != null || settings.contains(starsKey)
+    // A best kept by an earlier version is beaten by more notes exactly on time, which is what it counted.
+    val better = song == null && !pace.waits && playing.matched > 0 && (before == null || playing.matched > before.played ||
+      (playing.matched == before.played && (if (before.inTime) playing.close else playing.perfect) > before.timed))
+    val starsKey = "stars/" + slot(chart, pace)
+    val starred = settings.contains(starsKey)
+    val playedBefore = before != null || starred
     val earned = if (song == null) playing.stars else -1
     val more = song == null && earned > stars(chart, pace)
-    if (better || more || (song == null && !playedBefore)) settings.edit().apply {
-      if (better) putString("best/${chart.title}/${pace.name}", "${playing.matched}/${playing.close}")
-      if (more || !playedBefore) putInt(starsKey, earned)
+    if (better || (song == null && (more || !starred))) settings.edit().apply {
+      if (better) putString("best/" + slot(chart, pace), "${playing.matched}/${playing.close}/$IN_TIME")
+      if (more || !starred) putInt(starsKey, earned)
     }.apply()
     most.remove(chart)
+    // Stars were not kept before there were any: the first earned for a song played before then are not more than it had.
+    val beaten = playedBefore && (better || (more && starred))
     // Told only for a song against the clock: one that waits is late by its nature.
     val bias = playing.bias?.takeIf { !pace.waits && abs(it) >= SongRun.BIAS_MS }
     val headline = listOfNotNull(when {
       song != null -> activity.getString(R.string.song_part_of, chart.part + 1, song.parts.size)
-      playedBefore && (better || more) -> activity.getString(R.string.song_best_yet)
+      beaten -> activity.getString(R.string.song_best_yet)
       else -> chart.title
     }, bias?.let { activity.getString(if (it > 0) R.string.song_mostly_late else R.string.song_mostly_early) }).joinToString(" · ")
     board.finished(headline, result, earned, activity.getString(when {
@@ -681,7 +713,7 @@ internal class SpatialSongs(
     if (earned == 3) for ((i, tone) in listOf(72, 76, 79, 84).withIndex()) button.postDelayed({ if (finished && run === playing) activity.studioSongTone(tone) }, 120L * i)
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
       "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys, longest run ${playing.longest}" +
-      (if (earned >= 0) ", $earned stars" else "") + (if (playedBefore && (better || more)) ", the best yet" else "") +
+      (if (earned >= 0) ", $earned stars" else "") + (if (beaten) ", the best yet" else "") +
       (playing.bias?.let { ", typically ${abs(it)} ms ${if (it < 0) "early" else "late"} (half within ${playing.spread} ms of that)" } ?: ""))
     activity.updateLogCopy()
   }
@@ -777,6 +809,12 @@ internal class SpatialSongs(
     const val SLIDE_MOST = 24
     /** A tap on the panel at the keys within this long of a key played is the playing hand, not a tap. */
     const val TAP_GUARD_MS = 400L
+    /** Nor is one this soon after a song is laid out, while the hands are on their way to the keys, */
+    const val LAID_OUT_GUARD_MS = 1500L
+    /** or this soon after its result is put up, as they are lifted from its last note. */
+    const val RESULT_GUARD_MS = 700L
+    /** Marks a best time through as counting the notes in time. */
+    private const val IN_TIME = "t"
     /** A run of right keys is worth a word from this many on, and the hub leaps at every so many more. */
     const val STREAK_SHOWN = 5
     const val CHEER_EVERY = 10

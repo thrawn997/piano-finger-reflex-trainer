@@ -31,7 +31,7 @@ Songs open on a wheel. A small gem, the hub, turns in the air above the back of 
   - **Step by step** follows you. Each note stops at its key until you play that key, so nothing is missed and you can take as long as you like to find it. A wrong key gets a cross and the note goes on waiting. If you know the tune and play ahead of the notes, they close up to keep pace with you.
   - **Practice** keeps time at three-quarters speed, and **Full tempo** at the full speed. Each button shows its tempo, your best time through at it and the stars you have earned at it.
 - **Listen** plays the song by itself, at the practice speed: the notes come down, each is sounded as it lands and its key gets a check. Nothing you play along is judged. At the end you are back at the wheel with the song still at the front. (The tones are the trainer's own, so **Key sounds** has to be on in Settings to hear them.)
-- **Whole song** goes round the song's parts, four bars at a time: *Part 1 of 2*, *Part 2 of 2*, and the whole song again. The green buttons and **Listen** then play just that part, and the gold bars mark just its keys. A song of four bars has no parts. Another song always comes round whole.
+- **Whole song** goes round the song's parts, four bars at a time: *Part 1 of 2*, *Part 2 of 2*, and the whole song again. The green buttons and **Listen** then play just that part, and the gold bars mark just its keys. A part begins at its first note: a rest before it, or the end of a note held over from the part before, is left out. A song of four bars has no parts. Another song always comes round whole.
 - **Options** opens the things you set once:
   - **Finger numbers** goes round *off*, *right hand*, *left hand*. With a hand chosen, the number of the finger for the next note lies on its key, just this side of where the note lands, and is named on the readout (“Next E4 · right 3”). For tunes that stay on the five white keys from C to G, each note has a finger. For pieces that move outside that position, the first note has a suggested starting finger. The cue then shows just your chosen hand and the pitch. With two octaves lined up, the left hand is given the lower one and the right hand the upper.
   - **Note path** switches between **Hub path** and **Parallel lanes**.
@@ -44,6 +44,8 @@ Songs open on a wheel. A small gem, the hub, turns in the air above the back of 
 ### Stars
 
 Each song can earn three stars at each pace. They are on the green button for that pace, and the most you have at any pace are on the song's card and beside its name in the list.
+
+**Step by step** and **Practice** keep their stars and their best time through separately for each **Practice speed**. Three stars at 50 per cent leave three more to earn at 60, and the green button shows the ones for the speed that is set. **Full tempo** is one speed, so it has one set.
 
 | Stars | What they are for |
 | --- | --- |
@@ -63,7 +65,7 @@ Each song can earn three stars at each pace. They are on the green button for th
 6. **Stop**, at the right-hand end of the readout, goes back to the wheel with that song still at the front. So does the **Stop song** button on the panel.
 7. When the song is over, the readout shows its stars and how it went: how many notes you played, how many of them in time, and your longest run. *Best yet* is said when you have beaten yourself, and *mostly late* or *mostly early* when most of your notes were more than 70 ms off the same way at a timed pace. Under that are three things to tap: **Again**, **Next song** (the next one round the wheel, at the same pace) and **Songs**, which goes back to the wheel. After a part, the middle one is **Next part**, and after the last part **Whole song**. Song results are separate from your finger-practice stats.
 
-The readout is at the front of the keys, where your hands are. A touch of it within 400 ms of a key being played is taken for the hand that played the key, and ignored.
+The readout is at the front of the keys, where your hands are, so three kinds of touch are taken for a passing hand and ignored: one within 400 ms of a key being played, one in the first 1.5 s after a song is laid out (while your hands are going to the keys), and one in the first 0.7 s after a result goes up (while they are lifted from the last note). Tap again a moment later if you meant it. The sign above the wheel likewise ignores a tap in the first third of a second after its page changes, so a double tap on **Done** does not go on to **Close**.
 
 ## If it is not on the keys
 
