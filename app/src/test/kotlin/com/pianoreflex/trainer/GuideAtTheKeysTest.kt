@@ -35,7 +35,15 @@ import org.robolectric.util.ReflectionHelpers.getField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GuideAtTheKeysTest {
-  private lateinit var controller: ActivityController<RealPianoGuideTest.MidiActivity>
+  /** A device where the hands are not being followed until that is asked for. */
+  class HandsOffActivity : MainActivity() {
+    var following = false
+    var asked = 0
+    override fun handsRunning() = following
+    override fun startStudioHands() { asked++ }
+  }
+
+  private lateinit var controller: ActivityController<out MainActivity>
   private lateinit var activity: MainActivity
   private lateinit var clock: ShadowLooper
   private lateinit var midi: NativeMidiController.Listener
@@ -43,13 +51,13 @@ class GuideAtTheKeysTest {
   private lateinit var guide: RealPianoGuide
 
   /** On the glasses, in the studio, at a real piano that is connected, with the hands being followed and no guide yet. */
-  private fun atThePiano() {
+  private fun atThePiano(device: Class<out MainActivity> = RealPianoGuideTest.MidiActivity::class.java) {
     shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
     // Animations take their frames from the test's clock, so a wait is as long as it says: how soon
     // one note follows another, and how long two keys are held, is what these tests are about.
     ShadowChoreographer.setPaused(true)
     ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-    controller = Robolectric.buildActivity(RealPianoGuideTest.MidiActivity::class.java).setup()
+    controller = Robolectric.buildActivity(device).setup()
     activity = controller.get()
     clock = shadowOf(Looper.getMainLooper())
     midi = getField(getField<NativeMidiController>(activity, "midi"), "listener")
@@ -81,8 +89,10 @@ class GuideAtTheKeysTest {
     hands.handListener!!.onHand(right, x != null, joints)
   }
 
-  /** Two keys going down [gap] ms apart, with the index fingers where they are said to be, held for [held] ms. */
+  /** Two keys going down [gap] ms apart, with the index fingers where they are said to be as they go down and after, held for [held] ms. */
   private fun together(lower: Int, higher: Int, left: Float?, right: Float?, gap: Long = 60, held: Long = 700) {
+    see(false, left)
+    see(true, right)
     midi.onNoteOn(lower, 90, "Test piano")
     pass(gap)
     midi.onNoteOn(higher, 90, "Test piano")
@@ -230,20 +240,75 @@ class GuideAtTheKeysTest {
     assertFalse(getField<PanelEntity>(guide, "card").isEnabled())
     assertTrue(DiagLog.shared().text().contains("two Cs held during Ode to Joy"))
 
-    // Held again but with the left hand out of view: the guide says so, and the song is not thrown away.
+    // The melody's own C with another C caught beside it, and no left index finger anywhere near: that is
+    // playing. The song goes on, and the keys stay where they were measured.
+    val measured = span()
     see(false, null)
+    see(true, .349f)
+    midi.onNoteOn(60, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    pass(700)
+    assertSame(second, song())
+    assertTrue(songs().active)
+    assertSame(measured, span())
+    assertTrue(DiagLog.shared().text().contains("two Cs during Ode to Joy taken as playing"))
+    // The same with both index fingers in view, but a hand's width apart and not two octaves.
+    together(48, 72, .02f, .12f)
+    assertSame(second, song())
+    assertSame(measured, span())
+
+    // Both fingers on the two Cs, and the left hand is lost from view while they are held. The guide says
+    // why nothing was measured, and then the song starts again by itself, on the lanes as they were.
+    see(false, .02f)
+    see(true, .349f)
     midi.onNoteOn(48, 90, "Test piano")
     midi.onNoteOn(72, 90, "Test piano")
-    see(true, .349f)
+    see(false, null)
     pass(700)
     assertFalse(songs().active)
     assertEquals(text(R.string.guide_together_retry), status())
-    // The same again with both hands seen, and it starts.
-    pass(2700)
-    together(48, 72, .02f, .349f)
+    pass(RealPianoGuide.TOLD_MS)
     clock.idle()
     assertTrue(songs().active)
-    assertEquals(0, song()!!.matched)
+    val third = song()!!
+    assertNotSame(second, third)
+    assertEquals(first.chart to 72, third.chart to third.bpm)
+    assertSame(measured, span())
+    assertEquals(.1845f, lanes().getPose().translation.x, .0005f)
+
+    // Two Cs with the fingers an octave apart each, and then straight on to another key: playing
+    // after all. The song has lost its place, and starts again at once without a word.
+    see(false, .02f)
+    see(true, .349f)
+    midi.onNoteOn(48, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    pass(120)
+    assertFalse(songs().active)
+    midi.onNoteOn(64, 90, "Test piano")
+    clock.idle()
+    assertTrue(songs().active)
+    assertNotSame(third, song())
+    assertSame(measured, span())
+    assertTrue(DiagLog.shared().text().contains("back to Ode to Joy"))
+
+    // Held a second time while the guide is still saying why the first did not do: that lines the keys up, and the song starts once.
+    see(false, .02f)
+    see(true, .349f)
+    midi.onNoteOn(48, 90, "Test piano")
+    midi.onNoteOn(72, 90, "Test piano")
+    see(true, null)
+    pass(700)
+    assertFalse(songs().active)
+    // The song would be starting again in the middle of this second hold. It waits for what the hold has to say.
+    pass(RealPianoGuide.TOLD_MS - 500)
+    together(48, 72, .04f, .369f)
+    clock.idle()
+    assertTrue(songs().active)
+    near(Vector3(.04f, .8f, -.5f), span()!!.ends.first.tip)
+    val fourth = song()!!
+    assertEquals(.2045f, lanes().getPose().translation.x, .0005f)
+    pass(RealPianoGuide.TOLD_MS)
+    assertSame(fourth, song())
 
     // Stopped by the player, it stays stopped: lining up afterwards is only lining up.
     click(R.id.studioSongs)
@@ -279,6 +344,47 @@ class GuideAtTheKeysTest {
     assertFalse(songs().active)
     click(R.id.btnStart)
     click(R.id.btnStart)
+    together(48, 60, 0f, .1645f)
+    clock.idle()
+    assertNotNull(span())
+    assertFalse(songs().active)
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun aSongChosenWithTheHandsNotFollowedHasThemFollowedAndSaysSoIfTheyCannotBe() {
+    atThePiano(HandsOffActivity::class.java)
+    val device = activity as HandsOffActivity
+    val studio = getField<SpatialStudio>(activity, "studio")
+    assertNull(span())
+    // Two Cs can only be measured on fingertips. Choosing the song is what starts them being followed.
+    val asked = device.asked
+    songs().start(ode(), SongPace.STEP)
+    clock.idle()
+    assertEquals(asked + 1, device.asked)
+    assertFalse(songs().active)
+    assertEquals(text(R.string.song_align), status())
+    // The tracker starting up says nothing against the song.
+    studio.onHandsStatus(text(R.string.hands_starting), false)
+    assertEquals(text(R.string.song_align), status())
+    device.following = true
+    together(48, 60, 0f, .1645f)
+    clock.idle()
+    assertTrue(songs().active)
+    assertEquals(48, song()!!.baseMidi)
+
+    // Chosen again with no guide and no hands, and this time they cannot be followed: the promise of
+    // starting on two Cs is taken back, and the song is not left to start later out of nowhere.
+    click(R.id.studioSongs)
+    click(R.id.studioGuide)
+    assertNull(span())
+    device.following = false
+    songs().start(ode(), SongPace.STEP)
+    clock.idle()
+    assertEquals(asked + 2, device.asked)
+    assertEquals(text(R.string.song_align), status())
+    studio.onHandsStatus(text(R.string.hands_denied), false)
+    assertEquals(text(R.string.song_hands), status())
+    device.following = true
     together(48, 60, 0f, .1645f)
     clock.idle()
     assertNotNull(span())

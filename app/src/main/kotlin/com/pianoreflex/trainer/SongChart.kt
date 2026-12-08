@@ -132,7 +132,8 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   // The input callback can be delivered after a frame has already drawn this note as missed.
   fun hit(i: Int) = hits[i]
   fun timeFor(eighths: Int) = (eighths * 30_000L + bpm / 2) / bpm
-  fun countdown(now: Long): Int = if (now >= firstBeat) 0 else
+  /** The beat of the count-in, 4 down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
+  fun countdown(now: Long): Int = if (now >= firstBeat || (waits && matched > 0)) 0 else
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, 4)
 
   fun press(midi: Int, at: Long): Mark? {
@@ -155,17 +156,21 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
         }
       }
     } else {
-      var nearest = reach + 1
+      // The same key twice in a row has two notes within reach of one press. They are played in
+      // order, so it is the first of them not yet played that the press is for: the one it is on time
+      // for if there is one, else one it is late for, and only then one still to come.
+      var late = -1
+      var coming = -1
       // From the start, not from the cursor: a key press can be delivered after a frame has moved on.
       for (i in due.indices) {
         val from = at - due[i]
         if (from < -reach) break
-        if (!hits[i] && midi == baseMidi + chart.notes[i].semitone && abs(from) < nearest) {
-          best = i
-          nearest = abs(from)
-          offset = from
-        }
+        if (from > reach || hits[i] || midi != baseMidi + chart.notes[i].semitone) continue
+        if (abs(from) <= WINDOW) { best = i; break }
+        if (from > 0) { if (late < 0) late = i } else if (coming < 0) coming = i
       }
+      if (best < 0) best = if (late >= 0) late else coming
+      if (best >= 0) offset = at - due[best]
     }
     if (best < 0) { extra++; return Mark.WRONG }
     hits[best] = true

@@ -220,7 +220,8 @@ internal class SpatialSongs(
     val board = runway ?: return
     val waiting = playing.hold(now)
     if (waiting && button.keepScreenOn && now - lastPress > IDLE_MS) {
-      // A song that waits would otherwise wait for ever with the display held on. It goes on waiting, but the display may rest.
+      // A song that waits would otherwise hold the display on for ever. The display may rest now; the song
+      // waits on for as long as the device keeps the app in view, and ends with it if it is put away.
       button.keepScreenOn = false
       DiagLog.log("song", "${playing.chart.title} has waited ${IDLE_MS / 1000} s for a key: no longer keeping the display on")
     }

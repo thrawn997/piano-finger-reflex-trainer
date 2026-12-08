@@ -74,8 +74,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
-  private class SongWaiting(val chart: SongChart, val pace: SongPace, val until: Long)
+  /** A song to start once the keys are lined up. One that was [playing] goes back to playing if they are not. */
+  private class SongWaiting(val chart: SongChart, val pace: SongPace, val until: Long, val playing: Boolean = false)
   private var songWaiting: SongWaiting? = null
+  private var songResuming: Job? = null
   private var songC = -1
   private var songCAt = 0L
   private var piano: GltfModelEntity? = null
@@ -445,6 +447,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         }
         if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
         guide?.onAligned = { songAfterAligning() }
+        guide?.onNotAligned = { told -> songAfterFailedHold(told) }
         songs = SpatialSongs(activity, current, { chart, pace, hand ->
           when {
             !realPiano -> SongPlacement.virtual(board)
@@ -454,6 +457,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
                 // Chosen before the keys were lined up. It starts by itself once they are.
                 songWaiting = SongWaiting(chart, pace, SystemClock.uptimeMillis() + SONG_WAITS_MS)
                 say(R.string.song_align)
+                if (!activity.handsRunning()) {
+                  // Two Cs can only be measured on fingertips that are being followed. Said first:
+                  // if they cannot be followed, what the tracker has to say about it stands.
+                  log("${chart.title} chosen before the keys were lined up: starting the hand tracker")
+                  activity.startStudioHands()
+                }
                 null
               }
           }
@@ -618,13 +627,20 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       val song = playing.playing()
       val lining = guide
       if (song != null && lining != null && activity.handsRunning()) {
-        log("two Cs held during ${song.first.title}: lining the keys up again")
-        songC = -1
-        playing.stop()
-        songWaiting = SongWaiting(song.first, song.second, SystemClock.uptimeMillis() + SONG_WAITS_MS)
-        lining.acceptMidi(first)
-        lining.acceptMidi(midi)
-        return true
+        // A melody's own C with another C caught beside it is playing. It is only taken for the
+        // hold where both index fingers are in view, as far apart as the two keys.
+        if (lining.indexFingersSpan(minOf(first, midi), maxOf(first, midi))) {
+          log("two Cs held during ${song.first.title}: lining the keys up again")
+          songC = -1
+          playing.stop()
+          songWaiting = SongWaiting(song.first, song.second, SystemClock.uptimeMillis() + SONG_WAITS_MS, true)
+          lining.acceptMidi(first)
+          lining.acceptMidi(midi)
+          // Nothing is being measured after all: the song is not left stopped for it.
+          if (!lining.measuringHold) songAfterFailedHold(false)
+          return true
+        }
+        log("two Cs during ${song.first.title} taken as playing: the index fingers are not both seen on two such keys")
       }
     }
     return playing.press(midi, at)
@@ -642,6 +658,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (apart != 12 && apart != 24) return false
     songC = before
     return true
+  }
+
+  /**
+   * Two Cs held at once lined nothing up. A song that had stopped for them goes back to playing, on
+   * the lanes as they were, so that two Cs caught in passing cost no more than a fresh start.
+   */
+  private fun songAfterFailedHold(told: Boolean) {
+    val song = songWaiting?.takeIf { it.playing } ?: return
+    songResuming?.cancel()
+    songResuming = activity.lifecycleScope.launch {
+      // Long enough to read why, and to hold the two Cs again where that is what was meant.
+      if (told) delay(RealPianoGuide.TOLD_MS)
+      if (songWaiting !== song || guide?.measuringHold == true || activity.studioRoundRunning()) return@launch
+      songWaiting = null
+      log("the two Cs lined nothing up: back to ${song.chart.title}")
+      songs?.start(song.chart, song.pace)
+    }
   }
 
   /** The keys have just been lined up. A song that was waiting for that starts. */
@@ -701,6 +734,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (running) return
     handsMessage = message
     guide?.trackingStopped(message)
+    if (songWaiting != null && message != activity.getString(R.string.hands_starting)) {
+      // A song was waiting for two Cs to be held, and there are no fingertips to measure them on.
+      songWaiting = null
+      log("the song waiting for the keys to be lined up is let go: hand tracking is not running")
+      say(R.string.song_hands)
+    }
     // Tracking stopped with fingers on the keys: nothing will say they lifted, so let go now.
     inView.fill(false)
     touch.releaseAll(touched)

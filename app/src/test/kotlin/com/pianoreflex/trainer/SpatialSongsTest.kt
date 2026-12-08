@@ -175,6 +175,27 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun theCountInOfASongThatWaitsIsOverOnceItsFirstNoteIsPlayed() {
+    val s = Studio()
+    s.choose("Hot Cross Buns", SongHand.NONE)
+    s.pick(0)
+    val game = s.run
+    val beat = game.firstBeat
+    // Two beats of the count-in to go, the first note on its way down its lane, and its key is played already.
+    s.advanceTo(beat - game.timeFor(3))
+    assertEquals("Hot Cross Buns. Count in · 2", s.readout.contentDescription.toString())
+    s.activity.playStudioKey(4, 2)
+    assertEquals("Hot Cross Buns. Right key · 1/17", s.readout.contentDescription.toString())
+    assertTrue(game.due[1] < beat)
+    // Where the last beat of the count-in would have been, the readout is on the next note and not counting.
+    s.advanceTo(beat - game.timeFor(3) + 500)
+    assertEquals(0, game.countdown(SystemClock.elapsedRealtime()))
+    assertEquals("Hot Cross Buns. Next D4 · 1/17", s.readout.contentDescription.toString())
+    s.advanceTo(beat - 20)
+    assertEquals("Hot Cross Buns. Play D4 · 1/17", s.readout.contentDescription.toString())
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun stepByStepWaitsAtEachNoteForItsKeyAndNothingIsMissed() {
     val s = Studio()
     s.choose("Hot Cross Buns", SongHand.LEFT)

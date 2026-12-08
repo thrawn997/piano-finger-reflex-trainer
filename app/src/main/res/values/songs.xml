@@ -10,6 +10,7 @@
     <string name="song_best">%1$s · best %2$d/%3$d</string>
     <string name="song_connect">Connect your MIDI piano to play a song, or choose the virtual piano.</string>
     <string name="song_align">Line the keys up first: hold two Cs an octave apart with your index fingers. The song starts by itself once they are found.</string>
+    <string name="song_hands">The song needs hand tracking to find your piano\'s keys, and it is not running. Choose Align note guide to start it again, or play the song on the virtual piano.</string>
     <string name="song_loading">Preparing the song lanes…</string>
     <string name="song_instructions">Play the key when the tip of the blue note meets its gold line.</string>
     <string name="song_instructions_step">Play each key as its blue note arrives. The song waits for you.</string>

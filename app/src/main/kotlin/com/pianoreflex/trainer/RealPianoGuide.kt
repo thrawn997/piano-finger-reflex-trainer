@@ -528,6 +528,7 @@ internal class RealPianoGuide(
    */
   private fun notTogether(why: Int, told: Boolean) {
     DiagLog.log("studio", "two Cs played together did not line the guide up: " + if (told) activity.getString(why) else "another note followed, so it was playing")
+    onNotAligned?.let { after -> button.post { after(told) } }
     if (told) {
       say(why)
       val card = cardView
@@ -712,6 +713,24 @@ internal class RealPianoGuide(
 
   /** Told each time two Cs have lined the guide up, by either way of doing it. */
   var onAligned: (() -> Unit)? = null
+
+  /** Told each time two Cs held at once did not line the guide up, and whether the player has been told why. */
+  var onNotAligned: ((Boolean) -> Unit)? = null
+
+  /** Whether two Cs held at once are being measured at this moment. */
+  val measuringHold get() = together?.isActive == true
+
+  /**
+   * Whether two Cs just played can be the index fingers holding them: both fingertips in view, and
+   * as far apart as two such keys can be. Where the keys are thought to be is left out of it, since
+   * two Cs are held when that is no longer right.
+   */
+  fun indexFingersSpan(lower: Int, higher: Int): Boolean {
+    val now = SystemClock.uptimeMillis()
+    val left = index[0]?.takeIf { now - indexAt[0] <= SEEN_MS } ?: return false
+    val right = index[1]?.takeIf { now - indexAt[1] <= SEEN_MS } ?: return false
+    return KeyboardSpan.measure(GuidePoint(lower, left), GuidePoint(higher, right)) != null
+  }
 
   // ---- Practice ----
 
@@ -927,6 +946,8 @@ internal class RealPianoGuide(
     const val TOGETHER_SAMPLES = 9
     /** How long the card says why two Cs held together did not line the guide up. */
     const val TOLD_MS = 2600L
+    /** How lately a fingertip has to have been seen to say where a hand is as a key goes down. */
+    private const val SEEN_MS = 500L
     /** Metres at the keys: the guide is drawn again once the device has moved its space this far. Less is its own unsteadiness. */
     const val SPACE_MOVED = .003f
     const val SPACE_CHECK_MS = 1000L

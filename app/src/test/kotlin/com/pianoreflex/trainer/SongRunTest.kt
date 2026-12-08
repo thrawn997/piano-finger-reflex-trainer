@@ -51,6 +51,8 @@ class SongRunTest {
     assertEquals(SongRun.Mark.WRONG, run.press(76, start))
     assertEquals(SongRun.Mark.WRONG, run.press(63, start))
     assertEquals(SongRun.Mark.EARLY, run.press(64, start - 150))
+    // A song that keeps time counts in to its beat, whatever is played before it.
+    assertEquals(1, run.countdown(start - 100))
     // The same key again straight away is not the next E, which is most of a beat off.
     assertEquals(SongRun.Mark.WRONG, run.press(64, start))
     assertEquals(SongRun.Mark.LATE, run.press(64, run.due[1] + 150))
@@ -82,6 +84,53 @@ class SongRunTest {
     assertEquals(3 to 1, run.matched to run.perfect)
     assertEquals(1, run.extra)
     assertFalse(SongRun.Mark.WRONG.rightKey || SongRun.Mark.MISSED.rightKey)
+  }
+
+  @Test fun theSameKeyTwiceInARowIsTakenInOrderHoweverLateItIsPlayed() {
+    // Ode to Joy at practice speed, the end of its fourth bar: a short D and then a long one, an eighth apart.
+    val ode = song("Ode to Joy")
+    val run = SongRun(ode, 60, 72, 0)
+    val short = ode.notes.indexOfFirst { it.eighth == 27 }
+    assertEquals(listOf(2, 2), listOf(ode.notes[short].semitone, ode.notes[short + 1].semitone))
+    for (i in 0 until short) assertEquals(SongRun.Mark.PERFECT, run.press(60 + ode.notes[i].semitone, run.due[i]))
+    // Both a fifth of a second late. The first is nearer the long D's time than its own, and is the short D all the same.
+    assertTrue(run.due[short] + 220 > (run.due[short] + run.due[short + 1]) / 2)
+    assertEquals(SongRun.Mark.BEHIND, run.press(62, run.due[short] + 220))
+    assertTrue(run.hit(short) && !run.hit(short + 1))
+    assertEquals(SongRun.Mark.BEHIND, run.press(62, run.due[short + 1] + 220))
+    assertTrue(run.hit(short + 1))
+    assertFalse(run.expire(run.due[short + 1] + run.reach + 1))
+    assertEquals(short + 2 to 0, run.matched to run.extra)
+
+    // Jingle Bells at full speed: three Es an eighth apart, each slightly late and nearer the next E than its own.
+    val jingle = song("Jingle Bells")
+    val bells = SongRun(jingle, 60, 112, 0)
+    val e = jingle.notes.indexOfFirst { it.eighth == 46 }
+    assertEquals(listOf(4, 4, 4), (e..e + 2).map { jingle.notes[it].semitone })
+    assertEquals(listOf(46, 47, 48), (e..e + 2).map { jingle.notes[it].eighth })
+    for (i in 0 until e) assertEquals(SongRun.Mark.PERFECT, bells.press(60 + jingle.notes[i].semitone, bells.due[i]))
+    for (i in e..e + 2) {
+      if (i < e + 2) assertTrue(bells.due[i] + 140 > (bells.due[i] + bells.due[i + 1]) / 2)
+      assertEquals(SongRun.Mark.LATE, bells.press(64, bells.due[i] + 140))
+      assertTrue(bells.hit(i) && !bells.hit(i + 1))
+    }
+    assertFalse(bells.expire(bells.due[e + 2] + bells.reach + 1))
+    assertEquals(e + 3 to 0, bells.matched to bells.extra)
+
+    // Hot Cross Buns at full speed. The first of its four quick Cs is left out and the second played on
+    // its beat: that is the second on time, not the first an eighth late.
+    val buns = song("Hot Cross Buns")
+    val quick = SongRun(buns, 60, 100, 0)
+    val c = buns.notes.indexOfFirst { it.length == 1 }
+    assertEquals(quick.reach, quick.due[c + 1] - quick.due[c])
+    assertEquals(SongRun.Mark.PERFECT, quick.press(60, quick.due[c + 1]))
+    assertTrue(quick.hit(c + 1) && !quick.hit(c))
+    assertTrue(quick.expire(quick.due[c] + quick.reach + 1))
+    assertEquals(SongRun.Mark.PERFECT, quick.press(60, quick.due[c + 2]))
+    assertEquals(SongRun.Mark.PERFECT, quick.press(60, quick.due[c + 3]))
+    // A fifth C is not asked for, and the first is long gone.
+    assertEquals(SongRun.Mark.WRONG, quick.press(60, quick.due[c + 3] + 200))
+    assertEquals(3 to 1, quick.matched to quick.extra)
   }
 
   @Test fun aDroppedFrameAndADelayedMidiCallbackKeepTheirMusicalTimes() {
@@ -147,8 +196,11 @@ class SongRunTest {
     // A player who knows the tune and plays at twice the speed is followed all the way, with no key called wrong.
     val quick = SongRun(song, 60, 72, 0, waits = true)
     var at = quick.firstBeat - 200
+    // The count-in is for getting ready. It is over as soon as the first note has been played.
+    assertEquals(1, quick.countdown(at))
     for (note in song.notes) {
       assertTrue(quick.press(60 + note.semitone, at)!!.rightKey)
+      assertEquals(0, quick.countdown(at))
       at += quick.timeFor(note.length) / 2
       quick.hold(at - 1)
     }
