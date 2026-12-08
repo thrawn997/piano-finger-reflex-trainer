@@ -138,7 +138,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   var end = firstBeat + timeFor(chart.eighths)
     private set
   val due = LongArray(chart.notes.size) { firstBeat + timeFor(chart.notes[it].eighth) }
-  private val hits = BooleanArray(due.size)
+  private val pressedAt = LongArray(due.size) { Long.MIN_VALUE }
   var matched = 0
     private set
   var perfect = 0
@@ -154,7 +154,20 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   var waiting = false
     private set
   // The input callback can be delivered after a frame has already drawn this note as missed.
-  fun hit(i: Int) = hits[i]
+  fun hit(i: Int) = pressedAt[i] != Long.MIN_VALUE
+
+  /** Early input brings the ribbon to the gate immediately. A step held at the gate starts on the press. */
+  fun ribbonStart(i: Int): Long = when {
+    !hit(i) -> due[i]
+    waits -> pressedAt[i]
+    else -> minOf(due[i], pressedAt[i])
+  }
+
+  /** The release stays on score in timed play, or follows the player when a step waits or starts early. */
+  fun ribbonEnd(i: Int): Long {
+    val release = (if (waits) ribbonStart(i) else due[i]) + timeFor(chart.notes[i].length)
+    return if (i == due.lastIndex) release else minOf(release, ribbonStart(i + 1))
+  }
   fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)
   /** The beat of the count-in, down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
   fun countdown(now: Long): Int = if (now >= firstBeat || (waits && matched > 0)) 0 else
@@ -165,7 +178,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     var best = -1
     var offset = 0L
     if (waits) {
-      while (passed < due.size && hits[passed]) passed++
+      while (passed < due.size && hit(passed)) passed++
       // The next note's key is right whenever it comes: there is no time to be wrong about, only an order.
       if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone) {
         best = passed
@@ -189,7 +202,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       for (i in due.indices) {
         val from = at - due[i]
         if (from < -reach) break
-        if (from > reach || hits[i] || midi != baseMidi + chart.notes[i].semitone) continue
+        if (from > reach || hit(i) || midi != baseMidi + chart.notes[i].semitone) continue
         if (abs(from) <= WINDOW) { best = i; break }
         if (from > 0) { if (late < 0) late = i } else if (coming < 0) coming = i
       }
@@ -197,7 +210,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       if (best >= 0) offset = at - due[best]
     }
     if (best < 0) { extra++; return Mark.WRONG }
-    hits[best] = true
+    pressedAt[best] = at
     matched++
     if (waits) { held = 0; waiting = false }
     return when {
@@ -215,7 +228,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
    */
   fun hold(now: Long): Boolean {
     if (!waits) return false
-    while (passed < due.size && hits[passed]) passed++
+    while (passed < due.size && hit(passed)) passed++
     waiting = passed < due.size && now >= due[passed]
     if (waiting) {
       val late = now - due[passed]
@@ -230,11 +243,11 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   fun expire(now: Long): Boolean {
     var missed = false
     if (waits) {
-      while (passed < due.size && hits[passed]) passed++
+      while (passed < due.size && hit(passed)) passed++
       return false
     }
     while (passed < due.size && now > due[passed] + reach) {
-      if (!hits[passed]) missed = true
+      if (!hit(passed)) missed = true
       passed++
     }
     return missed

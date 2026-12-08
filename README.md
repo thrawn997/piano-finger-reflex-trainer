@@ -115,16 +115,14 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       with two Cs, or play a few notes and it lines itself up.
   - **Songs.** Twenty-two solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
     *Gymnopédie* and four original miniatures, go round a
-    turning hub above the back of the keys on a wheel of cards. Tap a card, tap an arrow or drag
-    the wheel to choose one, and hear its opening bars; a green button starts it. **Step by step**
-    waits at each note until you play its key; **Practice** and **Full tempo** keep time. The
-    notes fly out of the hub, each down its own string, and you play each key as its note lands on
-    the gold bar at the far end of the key. Gold brackets close over the next landing, and a check
-    or cross appears where you are looking. A right key played early or late still counts as
-    played; only a key the melody did not ask for gets the cross. The number of the finger for the
-    next note can lie on its key, for either hand. Each piece fits within one C-to-C octave on
-    your aligned MIDI keyboard or the virtual piano. **Adjust** moves the hit line and the whole
-    runway by hand, and holding two Cs, at the wheel or during a song, lines the keys up again.
+    turning hub above the back of the keys. Tap the title to choose from the full list, or swipe
+    to browse and hear the opening bars. Choose **Step by step** to wait for each press,
+    **Practice** for a slower tempo, or **Full tempo**. **Hub path** switches to **Parallel lanes**,
+    where each note travels straight toward its key. Play the leading tip on the gold line.
+    The length of the ribbon shows how long the note lasts. A cue at the front of the active octave
+    gives the next pitch and optional finger while a check or cross marks the key you played.
+    Each piece fits within one C-to-C octave on your aligned MIDI keyboard or the virtual piano.
+    **Adjust** moves the hit line and the whole runway by hand. Holding two Cs aligns the keys again.
     [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the

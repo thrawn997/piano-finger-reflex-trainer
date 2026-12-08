@@ -136,7 +136,12 @@ internal class SongLane(white: Float, rise: Float, gate: Float, lift: Float) {
     return Pose(landing + turn * Vector3(0f, arch * sin(angle), -p * length), turned(yaw * settling, (pitch + dive) * settling))
   }
 
+  /** The centerline stays over the same pitch from the far end of the parallel path to the gate. */
+  fun parallelAt(progress: Float) = Pose(landing + PARALLEL_TRAVEL * progress.coerceIn(0f, 1f), PARALLEL_TILT)
+
   companion object {
+    private val PARALLEL_TRAVEL = Vector3(0f, .040f, -.140f)
+    private val PARALLEL_TILT = turned(0f, atan2(PARALLEL_TRAVEL.y, -PARALLEL_TRAVEL.z))
     /** The string as tools/make_song_lanes.py draws it: its chord, and the height of the arch over it. */
     const val CHORD = .200f
     const val ARCH = .016f
@@ -254,8 +259,14 @@ private class SongReadout(context: Context, again: () -> Unit, done: () -> Unit,
       }
     } else {
       ink.color = Color.WHITE
-      fit(bottom, 31f, room)
-      canvas.drawText(bottom, 16f, 81f, ink)
+      fit(bottom, 39f, room)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 3.5f
+      ink.color = Color.rgb(22, 117, 154)
+      canvas.drawText(bottom, 16f, 83f, ink)
+      ink.style = Paint.Style.FILL
+      ink.color = Color.WHITE
+      canvas.drawText(bottom, 16f, 83f, ink)
       // Stop: an outlined square at the right-hand end, the size of the place that is tapped.
       ink.style = Paint.Style.STROKE
       ink.strokeWidth = 2.5f
@@ -291,9 +302,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   // At most one onset per eighth, with five eighths of lookahead and up to one eighth of grace after: seven
   // at once, and one to spare.
   private val chips = Array(8) { mesh("song_note") }
+  private var parallel = false
+  // Five eighths fit in the window. Allow an extra partial tile for every visible note.
+  private var ribbons = emptyArray<GltfModelEntity>()
+  private var releases = emptyArray<GltfModelEntity>()
+  private var usedTiles = 0
+  private var usedReleases = 0
   private val drawn = IntArray(chips.size) { -1 }
   private val brackets = mesh("song_brackets")
   private var bracketNote = -1
+  private var parkedNote = -1
+  private var parkedMotion = false
   private val fingerBadges = (1..5).associateWith { mesh("song_finger_$it") }
   /** The finger for each note, where the melody and the player's choice of hand give one. */
   private var fingers: List<Int?> = emptyList()
@@ -338,8 +357,13 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     rise = where.risePerKey
     hubAt = SongLane.hub(rise, where.gate)
     hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
-    val over = hubOnStage
-    panel.setPose(Pose(Vector3(over.x, over.y + READOUT_UP, over.z - .012f), Quaternion.fromEulerAngles(-36f, 0f, 0f)))
+    // At the player’s edge of the active octave, below the line of sight to the incoming notes.
+    val middle = 3.5f
+    val front = if (where.adjustable) MEASURED_FRONT * where.scale
+      else StudioKeys.WHITE_HALF_LENGTH - where.origin.translation.z
+    val cue = Vector3(middle * KeyboardSpan.FULL_SIZE_PITCH * where.scale,
+      middle * rise * where.scale, front + CUE_CLEARANCE)
+    panel.setPose(Pose(cue, Quaternion.fromEulerAngles(-45f, 0f, 0f)))
     panel.setEnabled(false)
     shown = null
     lanes = emptyMap()
@@ -354,7 +378,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   private fun clear() {
     chips.forEach { it.setEnabled(false) }
+    parkedNote = -1
     drawn.fill(-1)
+    ribbons.forEach { it.setEnabled(false) }
+    releases.forEach { it.setEnabled(false) }
+    usedTiles = 0
+    usedReleases = 0
     brackets.setEnabled(false)
     bracketNote = -1
     fingerBadges.values.forEach { it.setEnabled(false) }
@@ -397,9 +426,19 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     for (index in 0 until LANES) rays[index].setEnabled(strung && index < lanes.size)
   }
 
-  /** A song is about to be played: its keys laid out, its first finger shown, and the readout above the hub. */
-  fun begin(chart: SongChart, hand: SongHand) {
-    strung = true
+  /** Allocate the optional path once, while the player is choosing a pace. */
+  fun prepareParallel() {
+    if (ribbons.isNotEmpty()) return
+    ribbons = Array(5 + chips.size) { mesh("song_ribbon").apply { setEnabled(false) } }
+    releases = Array(chips.size) { mesh("song_release").apply { setEnabled(false) } }
+  }
+
+  /** A song is about to be played: its keys laid out, its first finger shown, and the cue at the player’s edge. */
+  fun begin(chart: SongChart, hand: SongHand, parallel: Boolean) {
+    if (parallel) prepareParallel()
+    this.parallel = parallel
+    hub.setEnabled(!parallel)
+    strung = !parallel
     lanes(chart)
     string()
     clear()
@@ -411,6 +450,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   /** Back to choosing: the keys of the chosen melody stay laid out, and everything of the song that was played goes. */
   fun browse() {
+    parallel = false
+    hub.setEnabled(true)
     strung = false
     string()
     clear()
@@ -420,7 +461,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun label(title: String, detail: String) = readout.show(title, detail)
 
   /** The song is over: shows how it went, with Again and Songs to tap. */
-  fun finished(result: String) = readout.ask(result)
+  fun finished(result: String) {
+    clear()
+    readout.ask(result)
+  }
 
   private fun lane(note: SongNote) = lanes.getValue(note.semitone)
 
@@ -437,7 +481,58 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     }
   }
 
-  fun draw(run: SongRun, now: Long) {
+  /** Fill the visible interval with at most five eighths of reusable geometry plus partial end tiles. */
+  private fun drawRibbons(run: SongRun, now: Long) {
+    var tiles = 0
+    var caps = 0
+    val window = run.approachMs.toFloat()
+    for (i in (run.nextExpired - 1).coerceAtLeast(0) until run.due.size) {
+      val start = (run.ribbonStart(i) - now) / window
+      if (start >= 1f) break
+      if (i < run.nextExpired && !run.hit(i)) continue
+      val release = run.ribbonEnd(i)
+      val end = (release - now) / window
+      val note = run.chart.notes[i]
+      val joinsRepeat = run.chart.notes.getOrNull(i + 1)?.semitone == note.semitone && release >= run.ribbonStart(i + 1) - 1L
+      // Cut a notch in the body where two strikes on the same lane meet. Keep the cap exactly on time.
+      val far = (if (joinsRepeat) end - TILE / 6f else end).coerceAtMost(1f)
+      var near = if (run.hit(i)) 0f else start.coerceAtLeast(0f)
+      if (end <= near) continue
+      val lane = lane(note)
+      while (far - near > .0001f && tiles < ribbons.size) {
+        val span = minOf(TILE, far - near)
+        val tile = ribbons[tiles]
+        tile.setPose(lane.parallelAt(near))
+        tile.setScale(span / TILE)
+        if (tiles >= usedTiles) tile.setEnabled(true)
+        tiles++
+        near += span
+      }
+      // A note that extends beyond the horizon has no visible release edge yet.
+      if (end <= 1f && caps < releases.size) {
+        val cap = releases[caps]
+        val edge = lane.parallelAt(end)
+        cap.setPose(Pose(edge.translation + Vector3(0f, .0007f, 0f), edge.rotation))
+        if (caps >= usedReleases) cap.setEnabled(true)
+        caps++
+      }
+    }
+    for (i in tiles until usedTiles) ribbons[i].setEnabled(false)
+    for (i in caps until usedReleases) releases[i].setEnabled(false)
+    usedTiles = tiles
+    usedReleases = caps
+  }
+
+  fun draw(run: SongRun, now: Long, animate: Boolean) {
+    if (pulse != null && now >= pulseUntil) {
+      pulse?.setEnabled(false)
+      pulse = null
+    }
+    // The clock keeps time and accepts input while Step waits. The notes stay put on the compositor.
+    if (run.waiting && parkedNote == run.nextExpired && parkedMotion == animate) return
+    parkedNote = if (run.waiting) run.nextExpired else -1
+    parkedMotion = animate
+    if (parallel) drawRibbons(run, now)
     for (slot in chips.indices) {
       val i = drawn[slot]
       if (i >= 0 && (run.hit(i) || i < run.nextExpired)) {
@@ -451,12 +546,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
       if (run.hit(i)) continue
-      if (next < 0 && remaining <= finalBeat) next = i
+      if (!parallel && next < 0 && remaining <= finalBeat) next = i
       val slot = i % chips.size
       val progress = remaining.toFloat() / run.approachMs
-      chips[slot].setPose(lane(run.chart.notes[i]).at(progress))
+      val lane = lane(run.chart.notes[i])
+      chips[slot].setPose(if (parallel) lane.parallelAt(progress) else lane.at(progress))
       // A note grows as it comes out of the hub.
-      chips[slot].setScale(if (progress > EMERGING) .3f + .7f * (1f - progress) / (1f - EMERGING) else 1f)
+      chips[slot].setScale(when {
+        parallel -> .70f
+        animate && progress > EMERGING -> .3f + .7f * (1f - progress) / (1f - EMERGING)
+        else -> 1f
+      })
       if (drawn[slot] != i) {
         chips[slot].setEnabled(true)
         drawn[slot] = i
@@ -471,25 +571,24 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     }
     if (next >= 0) {
       val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
-      brackets.setScale(.86f + .50f * remaining)
+      brackets.setScale(if (animate) .86f + .50f * remaining else 1f)
     }
     // The finger number moves on as soon as its note has been played or has gone by.
     var upcoming = run.nextExpired
     while (upcoming < run.due.size && run.hit(upcoming)) upcoming++
     showFinger(run.chart, upcoming)
-    if (pulse != null && now >= pulseUntil) {
-      pulse?.setEnabled(false)
-      pulse = null
-    }
+
   }
 
   /** The hub turns all the while, faster for a moment when [hurry] is called, and swells as a note leaves it. */
-  fun spin(now: Long) {
+  fun spin(now: Long, animate: Boolean) {
     val passed = (now - spunAt).coerceIn(0, 100)
     spunAt = now
-    turned = (turned + passed * (if (now < hurryUntil) HURRY else TURN)) % 360f
-    val swell = if (now < swellUntil) 1f + .3f * (swellUntil - now) / SWELL_MS else 1f
-    hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
+    if (animate && !parallel) {
+      turned = (turned + passed * (if (now < hurryUntil) HURRY else TURN)) % 360f
+      hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
+    }
+    val swell = if (animate && !parallel && now < swellUntil) 1f + .3f * (swellUntil - now) / SWELL_MS else 1f
     if (swell != hubSwell) {
       hubSwell = swell
       hub.setScale(swell)
@@ -534,9 +633,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     val LANES = SongChart.library.maxOf { it.lanes.size }
     /** The finger number lies this far towards the player from where its note lands, past the rails a late note slides between. */
     const val BADGE = .046f
-    /** The readout sits this far above the hub, in metres: wide enough for Again and Songs to be pointed at from the keys. */
-    const val READOUT_UP = .062f
-    const val READOUT_WIDTH = .200f
+    const val READOUT_WIDTH = .168f
+    private const val TILE = 1f / 5f
+    // At a 30° downward gaze the high edge of the tilted panel still projects in front of the
+    // playable keys. Keep it at white-key height so the player can see and point at the key fronts.
+    private const val MEASURED_FRONT = .040f
+    private const val CUE_CLEARANCE = .055f
     /** The part of its way that a note spends growing out of the hub. */
     private const val EMERGING = .88f
     private const val SWELL_MS = 180L

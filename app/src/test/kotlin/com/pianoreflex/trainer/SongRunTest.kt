@@ -234,6 +234,27 @@ class SongRunTest {
     assertFalse(run.waiting)
   }
 
+  @Test fun ribbonsKeepScoredDurationsAndFollowAnEarlyStep() {
+    for (chart in SongChart.library) for (pace in SongPace.values()) {
+      val run = SongRun(chart, 60, pace.bpm(chart), 0, pace.waits)
+      for ((i, note) in chart.notes.withIndex()) {
+        assertEquals(run.due[i], run.ribbonStart(i))
+        // Independent rounded timestamps can differ by 1 ms at a beat boundary.
+        assertTrue(kotlin.math.abs(run.timeFor(note.length) - (run.ribbonEnd(i) - run.due[i])) <= 1)
+      }
+    }
+    val chart = SongChart.library.first()
+    val step = SongRun(chart, 60, 75, 0, true)
+    val early = step.firstBeat - step.timeFor(2)
+    step.press(64, early)
+    assertEquals(early, step.ribbonStart(0))
+    assertEquals(step.due[1], step.ribbonEnd(0))
+    val timed = SongRun(chart, 60, 100, 0)
+    timed.press(64, timed.firstBeat - 90)
+    assertEquals(timed.firstBeat - 90, timed.ribbonStart(0))
+    assertEquals(timed.due[1], timed.ribbonEnd(0))
+  }
+
   @Test fun fingersAreGivenWhereOneHandPlaysTheWholeMelodyWithoutMoving() {
     val ode = song("Ode to Joy")
     assertTrue(ode.fiveFinger)

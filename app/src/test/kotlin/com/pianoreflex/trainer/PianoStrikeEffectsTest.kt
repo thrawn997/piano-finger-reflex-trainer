@@ -72,6 +72,26 @@ class PianoStrikeEffectsTest {
     scene.controller.pause().stop().destroy()
   }
 
+  @Test fun reducedMotionKeepsTheWrongKeyAndItsCrossSteadyThroughTheBlink() {
+    val scene = Scene()
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models, scene.lights)
+    withReducedMotion {
+      effects.show(60, at, Strike.WRONG)
+      effects.light(60, onKey, 1f, KeyLight.WHITE_BAD)
+      val marks = scene.shown().associateWith { it.getPose() }
+      assertEquals(2, marks.size)
+      scene.pass(PianoStrikeEffects.BLINK_MS + 15)
+      assertEquals(marks.keys, scene.shown().toSet())
+      for ((entity, pose) in marks) {
+        assertEquals(pose, entity.getPose())
+        assertEquals(1f, entity.getScale(), 0f)
+      }
+      scene.pass(1000)
+      assertTrue(scene.shown().isEmpty())
+    }
+    scene.controller.pause().stop().destroy()
+  }
+
   @Test fun withoutAnAnimationTheSymbolLandsLiftsAndShrinksAwayByHand() {
     val scene = Scene()
     val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models)

@@ -136,6 +136,11 @@ nose, left, right = (0, 1, 0), (-7, 1, -6), (7, 1, -6)
 back_l, back_r, ridge = (-5, 2, -12), (5, 2, -12), (0, 5, -7)
 mesh('song_note', [((.12, .91, 1), [(nose, left, ridge)]), ((.63, 1, 1), [(ridge, right, nose)]),
                    ((.02, .42, .72), quad(left, back_l, back_r, ridge)), ((.05, .63, .91), [(ridge, back_r, right)])])
+# One eighth of a parallel ribbon. Repeating full tiles keeps the bar the same width
+# on short and long notes. Only the final partial tile tapers as it reaches the horizon or gate.
+tile = math.hypot(140, 40) / 5
+mesh('song_ribbon', [((.08, .60, .88), quad((-3.2, 0, 0), (3.2, 0, 0), (3.2, 0, -tile), (-3.2, 0, -tile)))])
+mesh('song_release', [((.68, 1, 1), strip(-3.8, 0, 3.8, 0, 1.7))])
 mesh('song_hit', [((.16, 1, .42), strip(-6, -1, -2, 3, 2.7) + strip(-2, 3, 6, -5, 2.7))])
 mesh('song_retry', [((1, .15, .09), strip(-4, -4, 4, 4, 2.5) + strip(-4, 4, 4, -4, 2.5))])
 

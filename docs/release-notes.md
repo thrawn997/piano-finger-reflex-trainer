@@ -1,10 +1,10 @@
-<!-- v2.11.0 -->
-**14 new pieces bring the song wheel to 22.** In **Practice → Enter spatial studio → Songs**, turn the wheel to hear the opening of a piece. Press and hold **Songs** on the practice panel to pick a title directly.
+<!-- v2.12.0 -->
+**See what to play next while looking at the keys.** The cue sits at the front of the active octave. It shows the next pitch and optional hand and finger, even while the previous strike’s timing and score are visible. A check or cross marks the key you actually pressed.
 
-- **Concert pieces.** Play Beethoven’s *Für Elise*, Satie’s *Gymnopédie No. 1*, Joplin’s *The Entertainer*, Grieg’s *In the Hall of the Mountain King*, Brahms’s *Wiegenlied (Lullaby)* and Pachelbel’s *Canon in D*.
-- **Traditional tunes.** *Frère Jacques*, *Greensleeves*, *When the Saints Go Marching In* and *Amazing Grace*.
-- **Four originals.** *Glasswater* for a quiet arpeggio, *Night Ferry* for a repeating bass figure, *Lantern Waltz* for a lilting high-C phrase and *Switchback* for syncopation. [Listen to all four](https://raw.githubusercontent.com/thrawn997/piano-finger-reflex-trainer/v2.11.0/docs/piano-originals.mp3).
+- Open **Practice → Enter spatial studio → Songs**. Tap the song title to pick from all 22 pieces, or swipe it to browse. Choose a pace when you’re ready.
+- Tap **Hub path** to switch to **Parallel lanes**. Play the pointed front when it reaches the gold line. Follow the bright trailing edge for the note’s length. Repeated presses have a visible break. Songs remembers your path choice.
+- The hub rests when a step waits or a song ends. With Android’s **Remove animations** enabled, the song wheel snaps into place and drill feedback stays steady. The musical timing continues.
 
-Each tune fits from one C to the next. The new arrangements use rests, pickup notes and black keys. Closely spaced keys get narrower landing marks. The count-in follows each piece’s meter, and every piece is available in **Step by step**, **Practice** and **Full tempo**.
+[See the opening of Glasswater in parallel lanes](https://raw.githubusercontent.com/thrawn997/piano-finger-reflex-trainer/v2.12.0/docs/xr-parallel-lanes.webp).
 
-Install the APK below over your regular Piano Finger Reflex Trainer to keep your settings and scores.
+Install the APK below over your existing trainer to keep calibration preferences and song scores.

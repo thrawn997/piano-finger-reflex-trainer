@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.animation.ValueAnimator
 import android.os.SystemClock
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.Session
@@ -179,14 +180,19 @@ internal class PianoStrikeEffects(
     if (noted.add(kind)) DiagLog.log("studio", "key light ${kind.asset} shown on note $midi, keys at %.2f of full size".format(scale))
     slab.showing = activity.lifecycleScope.launch {
       try {
-        if (kind.wrong) {
+        if (kind.wrong && ValueAnimator.areAnimatorsEnabled()) {
           delay(BLINK_MS)
           entity.setEnabled(false)
           delay(BLINK_GAP_MS)
           entity.setEnabled(true)
           delay(WRONG_LIGHT_MS - BLINK_MS - BLINK_GAP_MS)
         } else {
-          delay(if (kind == KeyLight.WHITE_HAND) HAND_LIGHT_MS else if (brief) STEP_LIGHT_MS else RIGHT_LIGHT_MS)
+          delay(when {
+            kind.wrong -> WRONG_LIGHT_MS
+            kind == KeyLight.WHITE_HAND -> HAND_LIGHT_MS
+            brief -> STEP_LIGHT_MS
+            else -> RIGHT_LIGHT_MS
+          })
         }
         entity.setEnabled(false)
       } catch (e: CancellationException) {
@@ -220,7 +226,8 @@ internal class PianoStrikeEffects(
     val entity = glyph.entity
     entity.setPose(base)
     entity.setScale(1f)
-    val clip = try {
+    val animate = ValueAnimator.areAnimatorsEnabled()
+    val clip = if (!animate) null else try {
       glyph.clip?.also { it.start(PLAY_ONCE) }
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "strike animation would not start: $e")
@@ -232,12 +239,18 @@ internal class PianoStrikeEffects(
     entity.setEnabled(true)
     val submittedAt = SystemClock.elapsedRealtime()
     if (noted.add(kind)) {
-      DiagLog.log("studio", if (clip != null) "${kind.asset} shown on note $midi, playing its own animation of ${clip.duration.toMillis()} ms"
-        else "${kind.asset} shown on note $midi, moved by hand: the model offers no animation here")
+      val effect = when {
+        !animate -> "steady symbol"
+        clip != null -> "model animation, ${clip.duration.toMillis()} ms"
+        else -> "fallback animation"
+      }
+      DiagLog.log("studio", "${kind.asset} shown on note $midi, $effect")
     }
     glyph.showing = activity.lifecycleScope.launch {
       try {
-        if (clip != null) {
+        if (!animate) {
+          delay(kind.millis - TAIL_MS)
+        } else if (clip != null) {
           delay((clip.duration.toMillis().takeIf { it > 0 } ?: kind.millis) - TAIL_MS)
         } else {
           fun offset(v: Vector3) = scene.perceptionSpace.transformPoseTo(at.copy(translation = at.translation + v), scene.activitySpace).translation - base.translation

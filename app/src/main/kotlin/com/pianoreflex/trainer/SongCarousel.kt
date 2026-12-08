@@ -112,6 +112,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   interface Listener {
     /** One song on, or one back. */
     fun turn(by: Int)
+    fun choose()
+    fun path()
     fun play(pace: SongPace)
     /** The next choice of whose fingers to show. */
     fun fingers()
@@ -134,19 +136,20 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
 
   val previous = target(R.string.song_previous, 0f, 0f, 64f, 76f) { listener.turn(-1) }
   val next = target(R.string.song_next_song, 416f, 0f, 480f, 76f) { listener.turn(1) }
-  private val strip = target(R.string.song_choose, 64f, 0f, 416f, 76f) { }
+  val strip = target(R.string.song_choose, 64f, 0f, 416f, 76f) { listener.choose() }
   val paces = SongPace.values().mapIndexed { i, pace ->
     target(R.string.song_play, 8f + i * 156f, 82f, 158f + i * 156f, 144f) { listener.play(pace) }
   }
-  val fingers = target(R.string.song_fingers, 8f, 152f, 206f, 194f) { listener.fingers() }
-  val adjust = target(R.string.song_adjust, 214f, 152f, 336f, 194f) { page(true) }
-  val close = target(R.string.song_close, 344f, 152f, 472f, 194f) { listener.close() }
+  val fingers = target(R.string.song_fingers, 8f, 152f, 152f, 194f) { listener.fingers() }
+  val path = target(R.string.song_parallel, 158f, 152f, 293f, 194f) { listener.path() }
+  val adjust = target(R.string.song_adjust, 299f, 152f, 378f, 194f) { page(true) }
+  val close = target(R.string.song_close, 384f, 152f, 472f, 194f) { listener.close() }
   val further = target(R.string.song_line_further, 8f, 82f, 122f, 144f) { listener.nudge(1, 0) }
   val nearer = target(R.string.song_line_nearer, 126f, 82f, 240f, 144f) { listener.nudge(-1, 0) }
   val left = target(R.string.song_slide_left, 244f, 82f, 354f, 144f) { listener.nudge(0, -1) }
   val right = target(R.string.song_slide_right, 358f, 82f, 472f, 144f) { listener.nudge(0, 1) }
   val adjusted = target(R.string.song_adjust_done, 344f, 152f, 472f, 194f) { page(false) }
-  private val browsing = paces + listOf(fingers, adjust, close)
+  private val browsing = paces + listOf(fingers, path, adjust, close)
   private val nudging = listOf(further, nearer, left, right, adjusted)
 
   init {
@@ -175,7 +178,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
    * @param paceLines for each way of playing, what it is and what there is to say about it.
    * @param adjustLine where the hit line is, for the page that moves it, or null on keys that were not measured.
    */
-  fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, fingerLine: String, adjustLine: String?) {
+  fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, fingerLine: String, adjustLine: String?, parallel: Boolean) {
     this.title = title
     this.detail = detail
     this.paceLines = paceLines
@@ -183,6 +186,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     this.adjustLine = adjustLine ?: ""
     adjustable = adjustLine != null
     contentDescription = "$title. $detail"
+    strip.contentDescription = context.getString(R.string.song_open_list, title)
+    path.contentDescription = context.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path)
     for ((i, view) in paces.withIndex()) view.contentDescription = context.getString(R.string.song_play_as, paceLines[i].first, title)
     fingers.contentDescription = fingerLine
     page(adjusting)
@@ -249,8 +254,11 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.DEFAULT_BOLD
     ink.color = Color.WHITE
-    fit(title, 31f, 340f)
+    fit(title, 31f, 276f)
     canvas.drawText(title, W / 2, 36f, ink)
+    ink.strokeWidth = 3f
+    ink.color = BRIGHT
+    for (y in 17..29 step 6) canvas.drawLine(75f, y.toFloat(), 91f, y.toFloat(), ink)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     ink.color = BRIGHT
     fit(detail, 20f, 340f)
@@ -282,8 +290,9 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         canvas.drawText(paceLines[i].second, at.left + 10f, at.top + 52f, ink)
       }
       button(canvas, fingers, fingerLine)
+      button(canvas, path, path.contentDescription.toString())
       if (adjustable) button(canvas, adjust, context.getString(R.string.song_adjust))
-      button(canvas, close, context.getString(R.string.song_close))
+      button(canvas, close, context.getString(R.string.song_close_short))
     }
     canvas.restore()
   }
@@ -368,12 +377,12 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
 
   /** Moves the wheel on towards the chosen song. Returns whether it is still turning. */
-  fun frame(now: Long): Boolean {
+  fun frame(now: Long, animate: Boolean): Boolean {
     val passed = (now - movedAt).coerceIn(0, 100)
     movedAt = now
     if (!open || !turning) return false
     val left = target - position
-    position = if (abs(left) < .004f) target.toFloat() else position + left * (1f - exp(-passed / EASE_MS))
+    position = if (!animate || abs(left) < .004f) target.toFloat() else position + left * (1f - exp(-passed / EASE_MS))
     lay()
     return turning
   }
