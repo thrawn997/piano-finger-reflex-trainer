@@ -55,9 +55,6 @@ import kotlinx.coroutines.launch
  */
 class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserver {
   private class Key(val entity: GltfModelEntity, val rest: Pose, val down: Pose, val hover: Pose, val white: Boolean) {
-    var ok: GltfModelEntity? = null
-    var bad: GltfModelEntity? = null
-    var flashing: Job? = null
     var dipped: Job? = null
     /** Held down by a pinch. */
     var pinched = false
@@ -81,6 +78,16 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var letters: GltfModelEntity? = null
   private val keys = arrayOfNulls<Key>(StudioKeys.KEY_COUNT)
   private val assets = mutableListOf<GltfModel>()
+  private class KeyLight(val model: GltfModel, val entity: GltfModelEntity) {
+    var key: Key? = null
+    var timeout: Job? = null
+    fun hide() {
+      timeout?.cancel()
+      entity.setEnabled(false)
+      key = null
+    }
+  }
+  private val lights = mutableListOf<KeyLight>()
   private var flashModels: Map<String, GltfModel> = emptyMap()
   /** For the diagnostic log: how many of the models that mark a played key the device accepted. */
   private var effectsLoaded = ""
@@ -121,6 +128,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private class RoundInput(val downs: Int, val pinches: Int, val hands: Int, val taps: Int) {
     var used = false
     var placed = false
+    var timedStrikes = 0
+    var totalSubmitMs = 0L
+    var worstSubmitMs = 0L
   }
   private var heightNotes = 0
   private var heightNoteAt = 0L
@@ -441,6 +451,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           guide?.show(showGuide)
           if (showGuide) guide?.keysChanged()
         }, { say(it) })
+        attempt("preparing key lights") {
+          for ((name, model) in flashModels) makeLight(current, model, name.startsWith("flash_white"))
+        }
         step = "showing the keyboard"
         board.parent = stand
         placed = false
@@ -506,6 +519,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   // A hidden or moved entity may never receive the UP for the pinch that held it.
   private fun releaseVirtualKeys() {
+    for (light in lights) if (light.key != null) light.hide()
     touch.releaseAll(touched)
     for (key in keys.filterNotNull()) {
       key.pinched = false
@@ -534,29 +548,41 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     pose(key, key.rest)
   }
 
-  /** Colours a key green or red for a moment. @param whiteIndex the white key, counted from the left. */
+  private fun makeLight(current: Session, model: GltfModel, white: Boolean): KeyLight {
+    val top = if (white) StudioKeys.WHITE_TOP else StudioKeys.BLACK_TOP - StudioKeys.BLACK_DY
+    val entity = GltfModelEntity.create(current, model, Pose(Vector3(0f, top + .0004f, 0f)))
+    entity.setEnabled(false)
+    return KeyLight(model, entity).also(lights::add)
+  }
+
   fun flash(whiteIndex: Int, ok: Boolean) {
+    if (whiteIndex in 0 until StudioKeys.WHITE_COUNT) flashSemitone(StudioKeys.semitoneOfWhite(whiteIndex), ok)
+  }
+
+  fun flashSemitone(semitone: Int, ok: Boolean) {
     val current = session ?: return
-    if (!inStudio || realPiano || whiteIndex !in 0 until StudioKeys.WHITE_COUNT) return
-    val key = keys[StudioKeys.semitoneOfWhite(whiteIndex)] ?: return
+    if (!virtualVisible) return
+    val key = keys.getOrNull(semitone) ?: return
+    val model = flashModels["flash_" + (if (key.white) "white" else "black") + (if (ok) "_ok" else "_bad")] ?: return
     try {
-      var slab = if (ok) key.ok else key.bad
-      if (slab == null) {
-        val model = flashModels["flash_" + (if (key.white) "white" else "black") + (if (ok) "_ok" else "_bad")] ?: return
-        val top = if (key.white) StudioKeys.WHITE_TOP else StudioKeys.BLACK_TOP - StudioKeys.BLACK_DY
-        slab = GltfModelEntity.create(current, model, Pose(Vector3(0f, top + .0004f, 0f)), key.entity)
-        if (ok) key.ok = slab else key.bad = slab
+      val previous = lights.firstOrNull { it.key === key }
+      if (previous != null && previous.model !== model) previous.hide()
+      val light = lights.firstOrNull { it.key === key }
+        ?: lights.firstOrNull { it.key == null && it.model === model }
+        ?: makeLight(current, model, key.white)
+      light.timeout?.cancel()
+      if (light.key !== key) {
+        light.entity.parent = key.entity
+        light.entity.setEnabled(true)
+        light.key = key
       }
-      key.ok?.setEnabled(ok)
-      key.bad?.setEnabled(!ok)
-      key.flashing?.cancel()
-      key.flashing = activity.lifecycleScope.launch {
+      light.timeout = activity.lifecycleScope.launch {
         delay(FLASH_MS)
-        key.ok?.setEnabled(false)
-        key.bad?.setEnabled(false)
+        light.entity.setEnabled(false)
+        light.key = null
       }
-    } catch (t: Throwable) {
-      log("could not flash a key: $t")
+    } catch (e: RuntimeException) {
+      log("could not flash a key: $e")
     }
   }
 
@@ -573,7 +599,16 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
 
-  fun showGuideStrike(midi: Int, kind: Strike) { guide?.strike(midi, kind) }
+  @JvmOverloads
+  fun showGuideStrike(midi: Int, kind: Strike, eventAt: Long = -1) {
+    val submittedAt = guide?.strike(midi, kind) ?: return
+    val round = roundInput ?: return
+    if (eventAt < 0) return
+    val ms = (submittedAt - eventAt).coerceAtLeast(0)
+    round.timedStrikes++
+    round.totalSubmitMs += ms
+    round.worstSubmitMs = maxOf(round.worstSubmitMs, ms)
+  }
 
   /** A scored press on a real piano, for the card above its keys. */
   fun guideAnswered(right: Boolean, time: String?, quick: Boolean) { guide?.answered(right, time, quick) }
@@ -799,6 +834,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     songs?.available(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     val input = roundInput ?: return
     roundInput = null
+    if (input.timedStrikes > 0) {
+      log("MIDI event to XR strike submitted: ${input.timedStrikes} notes, " +
+        "mean ${input.totalSubmitMs / input.timedStrikes} ms, max ${input.worstSubmitMs} ms")
+    }
     if (input.used) {
       log("virtual keyboard this round: $pointerKeys/${keys.size} keys accept pointer input, " +
         "${pointerDowns - input.downs} pointer downs, ${pinches - input.pinches} played; " +
@@ -839,6 +878,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     virtualVisible = false
     placed = false
     mapScale = 0f
+    for (light in lights) {
+      light.timeout?.cancel()
+      try { light.entity.parent = null } catch (ignored: IllegalStateException) { }
+    }
+    lights.clear()
     flashModels = emptyMap()
     assets.forEach {
       try {

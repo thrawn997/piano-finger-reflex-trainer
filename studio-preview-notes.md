@@ -1,12 +1,12 @@
-Download **PianoStudioPreview-6.apk** under **Assets**. It installs over Studio Preview 5. If you already chose a diagnostic file, its next automatic update includes the recordings.
+### Install on your Aura
 
-### One file for troubleshooting
+- If the app on your glasses is **Piano Finger Reflex Trainer**, download **PianoFingerReflexTrainer-v2.6.1.apk**. It updates v2.6.0 and keeps that app’s practice history.
+- If it is **Piano Studio preview**, download **PianoStudioPreview-7.apk**. It updates earlier Studio previews and keeps their history and diagnostic file selection.
 
-The diagnostic text file opens with the latest 1,500 app, XR and MIDI events. Two labeled CSV sections follow.
+### At the keys
 
-- **history.csv** contains all saved scored presses, including the requested note and finger, timing and result.
-- **hands.csv** contains the retained XR hand-joint samples around MIDI presses, with timestamps and the prompt for each press. Enable **Finger check** to collect new samples. If the device has no recording, the section contains only its column names.
+A mint check appears over the key you played, then a three-part ripple and a handful of gold and ivory sparks peel away. A run step gets a smaller glint. A wrong key gets a coral cross with falling embers. A personal best, level or daily goal adds a gold star and a second ripple. The two-octave guide still reveals the target only when you tap for a hint.
 
-Choose **Settings → Troubleshooting → Diagnostic log → Keep a copy in Drive or Files** once. The app updates that file after each round, when you switch off the virtual keyboard and when you leave the app. It waits for the final press’s hand samples before writing. The file is a snapshot of the data the app currently retains. The hand recorder starts a fresh recording when its local file passes 6 MB.
+The native effect now starts with a readable symbol in the same app call that handles the result. This removes the previous 24 ms wait. The four strike models together use 44% fewer bytes. On virtual keys, a pair of narrow light strips and a check or cross leave the key face and its letter visible.
 
-**Share full log** sends the same combined report on demand. **Copy events** copies recent diagnostic text for a quick message.
+With automatic logging enabled, the usual end-of-round file now includes the count, mean and maximum time from the MIDI event timestamp to submission of the key effect. This measures the app side of the response. Display scanout and physical keyboard travel require a headset measurement.

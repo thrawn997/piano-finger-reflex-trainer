@@ -80,7 +80,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       with a burst of sparks for a right note, a glint for each step of a run or the first hand of
       two, a coral cross that shakes for a wrong one, and a gold star for a personal best, a level
       gained or the daily goal. Keys outside the two Cs are marked too, as far again past each C
-      as the Cs are apart.
+      as the Cs are apart. [See the strike effects.](docs/xr-strike-feedback.gif)
     - With the finger check on, the right note played with the wrong hand is told apart from a
       wrong note, and has to be played again. About a third of a second after the note the key
       turns amber, the hand that was asked for waves above it, the card shakes and says "Wrong
@@ -121,8 +121,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the
     air or resting on a table, and after a count of three it is placed under them, flat, at about
     1.3 times real key size. Then tap the keys with your fingertips. Placement needs one visible
-    wrist and one visible non-thumb fingertip on that hand. A key dips when played and flashes
-    green or red with the answer; notes from a real MIDI keyboard dip the matching key too.
+    wrist and one visible non-thumb fingertip on that hand. A played key dips and its edges light up. A mint check or coral cross sits behind the letter.
+    Notes from a real MIDI keyboard dip the matching key too.
   - Glasses you see the room through cannot show dark colours, so everything is drawn in light,
     softly glowing colours on black. Every step is written to the diagnostic log under `studio`.
     **Back to Home Space** returns to the window layout. On phones the studio buttons are hidden.
@@ -190,7 +190,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   your choosing after each round, when you switch to your own piano, and when you leave the app. The file picker lists Google Drive
   when its provider is available. Settings shows the last successful write or a failure. Virtual
   rounds include pointer presses received, keys played, tracked hand updates, placement and fingertip
-  presses, including rounds with zero notes. The event section holds the newest 1,500 lines, followed
+  presses, including rounds with zero notes. Aligned real-piano rounds report the count, mean and maximum time from the MIDI event timestamp to submission of the XR strike effect. The event section holds the newest 1,500 lines, followed
   by labeled `history.csv` and `hands.csv` sections. Finger check records joint positions around MIDI
   presses while active. Each report includes the hand samples still on the device. The log contains no
   Bluetooth addresses. If a paired keyboard connects and then never answers, forget it in the

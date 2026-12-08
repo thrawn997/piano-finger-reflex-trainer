@@ -43,6 +43,33 @@ class VirtualStudioInputTest {
     }
   }
 
+  @Test fun keyLightsFollowRepeatedOverlappingAndBlackKeyPresses() {
+    shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+    val controller = Robolectric.buildActivity(TestActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    activity.findViewById<Button>(R.id.studioSpace).performClick()
+    clock.idle()
+    val studio = getField<SpatialStudio>(activity, "studio")
+    val board = getField<GltfModelEntity>(studio, "piano")
+    fun lights(note: String) = board.children.single { it.contentDescription == note }.children.filter { it.isEnabled() }
+    studio.flash(0, true)
+    val first = lights("C4").single()
+    studio.flash(1, true)
+    assertTrue(first.isEnabled())
+    assertEquals(1, lights("D4").size)
+    studio.flash(0, false)
+    assertFalse(first.isEnabled())
+    assertEquals(1, lights("C4").size)
+    studio.flash(2, true)
+    assertSame(first, lights("E4").single())
+    studio.flashSemitone(1, false)
+    assertEquals(1, lights("C sharp4").size)
+    clock.idleFor(Duration.ofMillis(400))
+    for (note in listOf("C4", "D4", "E4", "C sharp4")) assertTrue(lights(note).isEmpty())
+    controller.pause().stop().destroy()
+  }
+
   @Test fun partialHandCanPlaceAndPlayAKeyAfterHidingItMidPinch() {
     shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
     val controller = Robolectric.buildActivity(TestActivity::class.java).setup()

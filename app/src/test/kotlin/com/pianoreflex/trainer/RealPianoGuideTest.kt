@@ -157,7 +157,7 @@ class RealPianoGuideTest {
     assertEquals(.0235f * 21.5f, lights().single().getPose().translation.x, .0001f)
     clock.idleFor(Duration.ofMillis(600))
     assertTrue(effects().isEmpty())
-    press(61) // A black key is still a retry and sits behind and between the two white keys.
+    midi.onNoteOn(61, 90, "Test piano", android.os.SystemClock.elapsedRealtime() - 37) // A black key is still a retry and sits behind and between the two white keys.
     val miss = strikes().single()
     assertEquals(.0235f * 7.5f, miss.getPose().translation.x, .0001f)
     assertTrue(miss.getPose().translation.z < -.5f)
@@ -197,6 +197,10 @@ class RealPianoGuideTest {
     assertEquals(0, visibleMarkers())
     assertTrue(strikes().isEmpty())
     click(R.id.btnStart)
+    val timing = Regex("""MIDI event to XR strike submitted: 4 notes, mean (\d+) ms, max (\d+) ms""")
+      .find(DiagLog.shared().text()) ?: error("Missing timings for the four strikes within reach of the guide")
+    assertTrue(timing.groupValues[2].toLong() >= 37)
+
     expect(R.string.guide_ready)
     assertTrue(label.offersStart)
     says(R.string.guide_card_ready)
