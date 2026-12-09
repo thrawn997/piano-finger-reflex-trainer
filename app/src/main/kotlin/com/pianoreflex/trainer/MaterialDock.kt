@@ -155,7 +155,8 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
         failure = e.toString()
       }
       sync()
-      if (shown && !proven) {
+      if (!proven && (shown || shownAt != 0L)) {
+        // What it draws it drew when it was first shown: put away since, it is no less proven.
         val now = SystemClock.elapsedRealtime()
         if (shownAt == 0L) shownAt = now
         proven = now - shownAt >= PROVEN_MS
