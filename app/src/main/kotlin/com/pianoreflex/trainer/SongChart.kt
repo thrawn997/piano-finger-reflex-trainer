@@ -14,19 +14,20 @@ internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
  * A melody, or a few bars of one. Only a whole song is written out: [parts] cuts it into phrases to
  * practise one at a time, each a chart of its own that begins at its own beginning.
  */
-internal class SongChart private constructor(val title: String, val composer: String, val bpm: Int, val meter: SongMeter,
-  val pickup: Int, private val opening: Pair<Int, Int>?, val notes: List<SongNote>, val eighths: Int,
-  /** The song this is a part of, which part of it counted from 0, and the bars it runs over counted from 1. */
-  val whole: SongChart?, val part: Int, val bars: IntRange) {
+internal class SongChart private constructor(val id: String, val title: String, val composer: String, val bpm: Int, val meter: SongMeter,
+  val pickup: Int, private val opening: Pair<Int, Int>?, loadScore: () -> Pair<List<SongNote>, Int>,
+  val whole: SongChart?, val part: Int, partBars: IntRange?) {
 
-  constructor(title: String, composer: String, bpm: Int, bars: String, meter: SongMeter = SongMeter.COMMON, pickup: Int = 0,
-    opening: Pair<Int, Int>? = null) : this(title, composer, bpm, meter, pickup, opening, parse(title, bpm, bars, meter, pickup))
+  constructor(id: String, title: String, composer: String, bpm: Int, bars: String, meter: SongMeter = SongMeter.COMMON,
+    pickup: Int = 0, opening: Pair<Int, Int>? = null) : this(id, title, composer, bpm, meter, pickup, opening,
+      { parse(title, bpm, bars, meter, pickup) }, null, 0, null)
 
-  private constructor(title: String, composer: String, bpm: Int, meter: SongMeter, pickup: Int, opening: Pair<Int, Int>?,
-    parsed: Pair<List<SongNote>, Int>) :
-    this(title, composer, bpm, meter, pickup, opening, parsed.first, parsed.second, null, 0, 1..parsed.second / meter.eighths)
-
-  val lanes: List<Int> = notes.map { it.semitone }.distinct().sorted()
+  // Browsing the library needs only the metadata. Decode a score once when its notes are first needed.
+  private val score by lazy(loadScore)
+  val notes get() = score.first
+  val eighths get() = score.second
+  val bars by lazy { partBars ?: (1..eighths / meter.eighths) }
+  val lanes by lazy { notes.map { it.semitone }.distinct().sorted() }
 
   /**
    * The song in phrases of four bars, to be practised one at a time: none for a song no longer than one
@@ -49,8 +50,8 @@ internal class SongChart private constructor(val title: String, val composer: St
     if (inside.any { it.isEmpty() }) emptyList() else cuts.mapIndexed { index, cut ->
       val from = inside[index].first().eighth
       val to = cut.last + 1
-      SongChart(title, composer, bpm, meter, (pickup - from).mod(meter.eighths), opening.takeIf { index == 0 },
-        inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) }, to - from, this, index,
+      SongChart(id, title, composer, bpm, meter, (pickup - from).mod(meter.eighths), opening.takeIf { index == 0 },
+        { inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) } to (to - from) }, this, index,
         index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS)
     }
   }
@@ -61,7 +62,7 @@ internal class SongChart private constructor(val title: String, val composer: St
   }
 
   /** Whether one hand plays the song all through without moving: thumb or little finger on C, a finger to each key up to G. */
-  val fiveFinger: Boolean = whole?.fiveFinger ?: lanes.all { it in FINGER_KEYS }
+  val fiveFinger: Boolean by lazy { whole?.fiveFinger ?: lanes.all { it in FINGER_KEYS } }
 
   /**
    * The finger for a note, 1 for the thumb. Every note has one in a five-finger melody. One that
@@ -77,7 +78,7 @@ internal class SongChart private constructor(val title: String, val composer: St
 
   init {
     require(bpm > 0 && pickup in 0 until meter.eighths)
-    require(notes.isNotEmpty()) { "$title has no notes" }
+    require(ID.matches(id)) { "Invalid arrangement ID: $id" }
   }
 
   companion object {
@@ -118,30 +119,31 @@ internal class SongChart private constructor(val title: String, val composer: St
     private val PITCHES = mapOf("C" to 0, "C#" to 1, "Db" to 1, "D" to 2, "D#" to 3, "Eb" to 3,
       "E" to 4, "F" to 5, "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8, "Ab" to 8,
       "A" to 9, "A#" to 10, "Bb" to 10, "B" to 11, "C+" to 12)
+    private val ID = Regex("[a-z0-9]+(?:-[a-z0-9]+)*")
     private val FINGER_KEYS = listOf(0, 2, 4, 5, 7)
 
     // Keep the eight starter tunes in their original wheel order. An unsuffixed note is a quarter.
     val library = listOf(
-      SongChart("Hot Cross Buns", "Traditional", 100,
+      SongChart("hot-cross-buns", "Hot Cross Buns", "Traditional", 100,
         "E D C4 | E D C4 | C1 C1 C1 C1 D1 D1 D1 D1 | E D C4"),
-      SongChart("Mary Had a Little Lamb", "Traditional", 104,
+      SongChart("mary-had-a-little-lamb", "Mary Had a Little Lamb", "Traditional", 104,
         "E D C D | E E E4 | D D D4 | E G G4 | E D C D | E E E E | D D E D | C8"),
-      SongChart("Au clair de la lune", "Traditional", 104,
+      SongChart("au-clair-de-la-lune", "Au clair de la lune", "Traditional", 104,
         "C C C D | E4 D4 | C E D D | C8 | C C C D | E4 D4 | C E D D | C8"),
-      SongChart("Ode to Joy", "Beethoven", 96,
+      SongChart("ode-to-joy", "Ode to Joy", "Beethoven", 96,
         "E E F G | G F E D | C C D E | E3 D1 D4 | E E F G | G F E D | C C D E | D3 C1 C4"),
       // The German folk song, with its own endings on C. In English it is sung as Lightly Row.
-      SongChart("Hänschen klein (Lightly Row)", "Traditional", 108,
+      SongChart("hanschen-klein-lightly-row", "Hänschen klein (Lightly Row)", "Traditional", 108,
         "G E E4 | F D D4 | C D E F | G G G4 | G E E4 | F D D4 | C E G G | C8 | " +
         "D D D D | D E F4 | E E E E | E F G4 | G E E4 | F D D4 | C E G G | C8"),
-      SongChart("Jingle Bells", "Pierpont", 112,
+      SongChart("jingle-bells", "Jingle Bells", "Pierpont", 112,
         "E E E4 | E E E4 | E G C3 D1 | E8 | F F F3 F1 | F E E E1 E1 | E D D E | D4 G4 | " +
         "E E E4 | E E E4 | E G C3 D1 | E8 | F F F3 F1 | F E E E1 E1 | G G F D | C8"),
-      SongChart("Largo, New World Symphony", "Dvořák", 92,
+      SongChart("largo-new-world-symphony", "Largo, New World Symphony", "Dvořák", 92,
         "E3 G1 G4 | E3 D1 C4 | D3 E1 G3 E1 | D8 | E3 G1 G4 | E3 D1 C4 | D3 E1 D3 C1 | C8"),
-      SongChart("Ah, vous dirai-je, maman", "Mozart", 104,
+      SongChart("ah-vous-dirai-je-maman", "Ah, vous dirai-je, maman", "Mozart", 104,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
-    ) + concertSongs()
+    ).plus(concertSongs()).also { songs -> require(songs.distinctBy { it.id }.size == songs.size) { "Duplicate arrangement ID" } }
   }
 }
 

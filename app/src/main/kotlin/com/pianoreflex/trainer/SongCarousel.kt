@@ -171,6 +171,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun part()
     fun path()
     /** The next choice of whose fingers to show. */
+    fun keyMap()
     fun fingers()
     /** The next choice of how fast practice goes. */
     fun speed()
@@ -216,6 +217,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val path = target(R.string.song_parallel, 190f, 6f, 370f, 78f) { listener.path() }
   val speed = target(R.string.song_speed, 374f, 6f, 554f, 78f) { listener.speed() }
   val adjust = target(R.string.song_adjust, 6f, 86f, 150f, 126f) { page(Page.ADJUST) }
+  val keyMap = target(R.string.song_key_map, 156f, 86f, 404f, 126f) { listener.keyMap() }
   val done = target(R.string.song_adjust_done, 410f, 86f, 554f, 126f) { page(Page.MAIN) }
   val further = target(R.string.song_line_further, 6f, 6f, 140f, 78f) { listener.nudge(1, 0) }
   val nearer = target(R.string.song_line_nearer, 144f, 6f, 278f, 78f) { listener.nudge(-1, 0) }
@@ -224,7 +226,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val adjusted = target(R.string.song_adjust_done, 430f, 86f, 554f, 126f) { page(Page.MAIN) }
   private val pages = mapOf(
     Page.MAIN to paces + listOf(previous, next, all, part, listen, options, close),
-    Page.OPTIONS to listOf(fingers, path, speed, adjust, done),
+    Page.OPTIONS to listOf(fingers, path, speed, adjust, keyMap, done),
     Page.ADJUST to listOf(further, nearer, left, right, adjusted))
 
   init {
@@ -266,7 +268,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
    * @param adjustLine where the hit line is, for the page that moves it, or null on keys that were not measured.
    */
   fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, paceStars: List<Int>, partLine: String?,
-    fingerLine: String, pathLine: String, speedLine: String, adjustLine: String?) {
+    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?) {
     this.title = title
     this.detail = detail
     this.paceLines = paceLines
@@ -274,6 +276,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     this.partLine = partLine
     this.fingerLine = fingerLine
     this.pathLine = pathLine
+    keyMap.contentDescription = context.getString(if (showMap) R.string.song_key_map_on else R.string.song_key_map_off)
     this.speedLine = speedLine
     this.adjustLine = adjustLine ?: ""
     adjustable = adjustLine != null
@@ -380,6 +383,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         choice(canvas, fingers, R.string.song_fingers, fingerLine.substringAfter(": ").replaceFirstChar { it.uppercase() })
         choice(canvas, path, R.string.song_path, pathLine)
         choice(canvas, speed, R.string.song_speed, speedLine.substringAfter(": "))
+        button(canvas, keyMap, keyMap.contentDescription.toString())
         if (adjustable) button(canvas, adjust, context.getString(R.string.song_adjust))
         button(canvas, done, context.getString(R.string.song_adjust_done), GO, Color.rgb(24, 92, 78))
       }
@@ -434,175 +438,6 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
 }
 
 /**
- * Every song at once, to go straight to one: its name, whose it is and the stars it has been played for.
- * It stands where the wheel does while it is up, in the room with the keys, and not on a window of the
- * app somewhere else. The song at the front of the wheel is the one marked. More songs than fit are on
- * further pages.
- */
-internal class SongIndex(context: Context, private val songs: List<SongChart>, private val stars: (SongChart) -> Int,
-  pick: (Int) -> Unit, back: () -> Unit) : ViewGroup(context) {
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val shape = Path()
-  private val places = mutableMapOf<View, RectF>()
-  private var chosen = 0
-  private var shownAt = -SongDeck.PAGE_GUARD_MS
-  var page = 0
-    private set
-  val pages = (songs.size + PER_PAGE - 1) / PER_PAGE
-
-  // A tap that comes with the one that put the list up is not for what the list has put under it.
-  private fun target(label: String, at: RectF, act: () -> Unit) = View(context).also {
-    it.contentDescription = label
-    it.setOnClickListener {
-      val taps = PanelTaps.of(context)
-      if (SystemClock.elapsedRealtime() - shownAt >= SongDeck.PAGE_GUARD_MS && !taps.stray(this)) {
-        taps.taken(this)
-        act()
-      }
-    }
-    places[it] = at
-    addView(it)
-  }
-
-  /** The places of the songs, down each column in turn. */
-  val cells = List(PER_PAGE) { slot ->
-    val left = 8f + (slot / ROWS) * 236f
-    val top = 54f + (slot % ROWS) * 42f
-    target("", RectF(left, top, left + 232f, top + 40f)) { songs.getOrNull(page * PER_PAGE + slot)?.let { pick(songs.indexOf(it)) } }
-  }
-  val back = target(context.getString(R.string.song_list_back), RectF(W - 134f, 7f, W - 8f, 47f), back)
-  val earlier = target(context.getString(R.string.song_list_earlier), RectF(W - 330f, 7f, W - 274f, 47f)) { turn(-1) }
-  val later = target(context.getString(R.string.song_list_later), RectF(W - 198f, 7f, W - 142f, 47f)) { turn(1) }
-
-  init {
-    setWillNotDraw(false)
-    contentDescription = context.getString(R.string.song_all)
-    lay()
-  }
-
-  /** Puts the list up at the page that has the song at the front of the wheel on it. */
-  fun show(chosen: Int) {
-    this.chosen = chosen
-    page = (chosen / PER_PAGE).coerceIn(0, pages - 1)
-    shownAt = SystemClock.elapsedRealtime()
-    lay()
-  }
-
-  private fun turn(by: Int) {
-    page = Math.floorMod(page + by, pages)
-    shownAt = SystemClock.elapsedRealtime()
-    lay()
-  }
-
-  private fun lay() {
-    for ((slot, cell) in cells.withIndex()) {
-      val song = songs.getOrNull(page * PER_PAGE + slot)
-      cell.visibility = if (song == null) GONE else VISIBLE
-      cell.contentDescription = song?.let { "${it.title}, ${it.composer}" } ?: ""
-    }
-    earlier.visibility = if (pages > 1) VISIBLE else GONE
-    later.visibility = earlier.visibility
-    invalidate()
-  }
-
-  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    val sx = (r - l) / W
-    val sy = (b - t) / H
-    for ((view, at) in places) {
-      view.layout((at.left * sx).roundToInt(), (at.top * sy).roundToInt(), (at.right * sx).roundToInt(), (at.bottom * sy).roundToInt())
-    }
-  }
-
-  override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-    setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
-
-  private fun fit(text: String, size: Float, room: Float) {
-    ink.textSize = size
-    while (ink.measureText(text) > room && ink.textSize > 10f) ink.textSize -= .5f
-  }
-
-  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, width: Float = 2f) {
-    ink.style = Paint.Style.FILL
-    ink.color = fill
-    canvas.drawRoundRect(at, 9f, 9f, ink)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = width
-    ink.color = colour
-    canvas.drawRoundRect(at.left + 1f, at.top + 1f, at.right - 1f, at.bottom - 1f, 8f, 8f, ink)
-    ink.style = Paint.Style.FILL
-  }
-
-  private fun arrow(canvas: Canvas, at: RectF, way: Int) {
-    shape.rewind()
-    shape.moveTo(at.centerX() + way * 8f, at.centerY())
-    shape.lineTo(at.centerX() - way * 8f, at.centerY() - 10f)
-    shape.lineTo(at.centerX() - way * 8f, at.centerY() + 10f)
-    shape.close()
-    ink.color = BRIGHT
-    canvas.drawPath(shape, ink)
-  }
-
-  override fun onDraw(canvas: Canvas) {
-    canvas.save()
-    canvas.scale(width / W, height / H)
-    ink.style = Paint.Style.FILL
-    ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 18f, 18f, ink)
-    ink.textAlign = Paint.Align.LEFT
-    ink.typeface = Typeface.DEFAULT_BOLD
-    ink.color = Color.WHITE
-    ink.textSize = 25f
-    canvas.drawText(context.getString(R.string.song_list_title, songs.size), 16f, 36f, ink)
-    if (pages > 1) {
-      edge(canvas, places.getValue(earlier), BRIGHT, Color.rgb(18, 50, 62))
-      arrow(canvas, places.getValue(earlier), -1)
-      edge(canvas, places.getValue(later), BRIGHT, Color.rgb(18, 50, 62))
-      arrow(canvas, places.getValue(later), 1)
-      ink.textAlign = Paint.Align.CENTER
-      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      ink.color = BRIGHT
-      ink.textSize = 20f
-      canvas.drawText("${page + 1} / $pages", W - 236f, 34f, ink)
-    }
-    places.getValue(back).let { at ->
-      edge(canvas, at, QUIET, Color.rgb(30, 46, 54), 2.5f)
-      ink.textAlign = Paint.Align.CENTER
-      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      ink.color = Color.WHITE
-      fit(context.getString(R.string.song_list_back), 21f, at.width() - 16f)
-      canvas.drawText(context.getString(R.string.song_list_back), at.centerX(), at.centerY() + ink.textSize * .36f, ink)
-    }
-    for ((slot, cell) in cells.withIndex()) {
-      val index = page * PER_PAGE + slot
-      val song = songs.getOrNull(index) ?: continue
-      val at = places.getValue(cell)
-      val front = index == chosen
-      edge(canvas, at, if (front) STAR_GOLD else Color.rgb(60, 150, 176), if (front) Color.rgb(20, 44, 52) else Color.rgb(13, 28, 34), if (front) 3f else 1.6f)
-      ink.textAlign = Paint.Align.LEFT
-      ink.typeface = Typeface.DEFAULT_BOLD
-      ink.color = if (front) Color.WHITE else Color.rgb(200, 238, 244)
-      fit(song.title, 17.5f, at.width() - 66f)
-      canvas.drawText(song.title, at.left + 10f, at.top + 18f, ink)
-      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      ink.color = if (front) Color.rgb(255, 214, 120) else Color.rgb(104, 180, 196)
-      fit(song.composer, 13f, at.width() - 20f)
-      canvas.drawText(song.composer, at.left + 10f, at.top + 33.5f, ink)
-      drawStars(canvas, ink, shape, at.right - 10f - 7f * 5.5f, at.top + 13f, 5.5f, stars(song))
-    }
-    canvas.restore()
-  }
-
-  companion object {
-    const val W = 720f
-    const val H = 392f
-    const val ROWS = 8
-    const val PER_PAGE = 3 * ROWS
-    private val BRIGHT = Color.rgb(104, 229, 238)
-    private val QUIET = Color.rgb(160, 186, 196)
-  }
-}
-
-/**
  * The songs, going round the hub on a wheel of cards. Three are seen at a time: the one at the front is
  * the song chosen, and the console right under the wheel is about that one. Tap an arrow at an end of the
  * console or a card at the side, or drag a card sideways, and the wheel turns. All of it is in one small
@@ -611,8 +446,10 @@ internal class SongIndex(context: Context, private val songs: List<SongChart>, p
  * @param pick a card was tapped.
  * @param listed a song was chosen from the list of them all.
  */
-internal class SongCarousel(context: Context, session: Session, stage: Entity, private val songs: List<SongChart>,
+internal class SongCarousel(context: Context, session: Session, stage: Entity, private val catalog: SongCatalog, private val history: SongHistory,
   listener: SongDeck.Listener, private val stars: (SongChart) -> Int, pick: (Int) -> Unit, listed: (Int) -> Unit) {
+  private val songs get() = catalog.songs
+  private var order = songs.indices.toList()
   // At most four cards enter the visible arc. Reuse these surfaces even as the library grows.
   private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
@@ -621,7 +458,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       val taps = PanelTaps.of(context)
       if (!taps.stray(card)) {
         taps.taken(card)
-        pick(songs.indexOf(card.chart))
+        catalog.indexOf(card.chart.id)?.let(pick)
       }
     }
     turnByDragging(card, true) { listener.turn(it) }
@@ -632,8 +469,8 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   private val sign = PanelEntity.create(session, deck, FloatSize2d(DECK_WIDTH, DECK_WIDTH * SongDeck.H / SongDeck.W), "Songs", parent = stage)
     .apply { setEnabled(false) }
   /** Every song at once. It takes the place of the wheel and its console while it is up. */
-  val index = SongIndex(context, songs, stars, listed) { unlist() }
-  private val list = PanelEntity.create(session, index, FloatSize2d(INDEX_WIDTH, INDEX_WIDTH * SongIndex.H / SongIndex.W), "All songs", parent = stage)
+  val index = SongBrowser(context, catalog, history, stars, true, listed) { unlist() }
+  private val list = PanelEntity.create(session, index, FloatSize2d(INDEX_WIDTH, INDEX_WIDTH * SongBrowser.H / SongBrowser.W), "All songs", parent = stage)
     .apply { setEnabled(false) }
   var listing = false
     private set
@@ -646,7 +483,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     private set
 
   /** The song at the front, or the one coming to it. */
-  val chosen get() = Math.floorMod(target, songs.size)
+  val chosen get() = order[Math.floorMod(target, songs.size)]
   val turning get() = position != target.toFloat()
 
   /** Sets the wheel about the hub, given where that is on the stage. */
@@ -659,8 +496,9 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** Opens the wheel with a song at the front. */
   fun show(index: Int) {
-    target = index
-    position = index.toFloat()
+    order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
+    target = order.indexOf(index)
+    position = target.toFloat()
     open = true
     listing = false
     list.setEnabled(false)
@@ -672,6 +510,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** Folds the wheel away while a song is played. */
   fun fold() {
+    if (listing) index.hideKeyboard()
     open = false
     listing = false
     panels.forEach { it.setEnabled(false) }
@@ -694,6 +533,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   /** Back from the list to the wheel as it was. */
   fun unlist() {
     if (!listing) return
+    index.hideKeyboard()
     listing = false
     list.setEnabled(false)
     if (!open) return
@@ -708,7 +548,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
 
   /** Brings a song round to the front, the short way. */
-  fun choose(index: Int) = turn(offset(index.toFloat(), chosen.toFloat()).roundToInt())
+  fun choose(index: Int) = turn(offset(order.indexOf(index).toFloat(), Math.floorMod(target, songs.size).toFloat()).roundToInt())
 
   private fun mark() = cards.forEachIndexed { slot, card -> card.chosen = panels[slot].isEnabled() && card.chart === songs[chosen] }
 
@@ -737,7 +577,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       val round = (place - position) * STEP
       val seen = !listing && abs(round) <= SEEN
       if (seen) {
-        val index = Math.floorMod(place, songs.size)
+        val index = order[Math.floorMod(place, songs.size)]
         cards[slot].chart = songs[index]
         cards[slot].stars = stars(songs[index])
         cards[slot].chosen = index == chosen

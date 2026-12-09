@@ -160,7 +160,7 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
   fun parallelAt(progress: Float) = Pose(landing + PARALLEL_TRAVEL * progress.coerceIn(0f, 1f), PARALLEL_TILT)
 
   companion object {
-    private val PARALLEL_TRAVEL = Vector3(0f, .040f, -.140f)
+    val PARALLEL_TRAVEL = Vector3(0f, .040f, -.140f)
     private val PARALLEL_TILT = turned(0f, atan2(PARALLEL_TRAVEL.y, -PARALLEL_TRAVEL.z))
     /** The string as tools/make_song_lanes.py draws it: its chord, and the height of the arch over it. */
     const val CHORD = .200f
@@ -206,13 +206,26 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     }
   }
 
+  private var showMap = false
+  private val units get() = if (showMap) W else COMPACT_W
+  private val stopLeft get() = units - STOP_WIDTH
+  private val spacer = View(context)
+
   init {
     setWillNotDraw(false)
-    // The right-hand end of the panel, its whole height: easier to point at than a button the size of its word.
     addView(LinearLayout(context).apply {
-      addView(View(context), LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, STOP_LEFT))
-      addView(this@SongReadout.stop, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, W - STOP_LEFT))
+      addView(spacer, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, stopLeft))
+      addView(this@SongReadout.stop, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, STOP_WIDTH))
     }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  fun keyMap(visible: Boolean) {
+    if (visible == showMap) return
+    showMap = visible
+    val params = spacer.layoutParams as LinearLayout.LayoutParams
+    params.weight = stopLeft
+    spacer.layoutParams = params
+    invalidate()
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
@@ -262,16 +275,16 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     canvas.save()
-    canvas.scale(width / W, height / H)
+    canvas.scale(width / units, height / H)
     ink.textAlign = Paint.Align.LEFT
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 16f, 16f, ink)
-    drawKeys(canvas)
+    canvas.drawRoundRect(0f, 0f, units, H, 16f, 16f, ink)
+    if (showMap) drawKeys(canvas)
     ink.color = Color.rgb(104, 229, 238)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val from = 150f
-    val room = STOP_LEFT - 14f - from
+    val from = if (showMap) 150f else 12f
+    val room = stopLeft - 14f - from
     fit(top, 26f, room)
     canvas.drawText(top, from, 36f, ink)
     ink.typeface = Typeface.DEFAULT_BOLD
@@ -287,9 +300,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2.5f
     ink.color = Color.rgb(160, 186, 196)
-    canvas.drawRoundRect(STOP_LEFT, 10f, W - 10f, 94f, 11f, 11f, ink)
+    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 11f, 11f, ink)
     ink.style = Paint.Style.FILL
-    val middle = (STOP_LEFT + W - 10f) / 2
+    val middle = (stopLeft + units - 10f) / 2
     canvas.drawRect(middle - 10f, 28f, middle + 10f, 48f, ink)
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -302,7 +315,8 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     const val W = 520f
     const val H = 104f
     const val NO_KEY = -1
-    private const val STOP_LEFT = 452f
+    const val COMPACT_W = 382f
+    private const val STOP_WIDTH = 68f
     /** The colours of the bars on the keys, as tools/make_song_lanes.py has them. */
     val GOLD = Color.rgb(255, 161, 31)
     val VIOLET = Color.rgb(255, 102, 235)
@@ -541,15 +555,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     rise = where.risePerKey
     hubAt = SongLane.hub(rise, where.gate)
     hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
-    // What is read while playing stands beside the keys of the song, to the right of the last of them and
-    // just beyond the hit line: in sight while the eyes are on the notes, and out of the way of both hands
-    // and notes. The player's edge of the keys, where it used to lie, is out of sight from the hit line on
-    // glasses that show only what is straight ahead.
     val scale = where.scale
     val level = where.blackUp * scale
     val line = where.gate * scale
-    panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale + CUE_GAP + READOUT_WIDTH / 2,
-      CUE_WHITE * rise * scale + level + CUE_UP, -(line + CUE_BACK)), FACING))
     panel.setEnabled(false)
     // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
     card.setPose(Pose(Vector3(hubAt.x * scale, SongLane.HUB_WHITE * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), FACING))
@@ -629,7 +637,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   /** A song is about to be played: its keys laid out, its first finger shown, and the cue at the player’s edge. */
-  fun begin(chart: SongChart, hand: SongHand, parallel: Boolean) {
+  fun begin(chart: SongChart, hand: SongHand, parallel: Boolean, showMap: Boolean = false) {
     if (parallel) prepareParallel()
     this.parallel = parallel
     hub.setEnabled(!parallel)
@@ -641,6 +649,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     // The finger to start on is there through the count-in.
     showFinger(chart, 0)
     card.setEnabled(false)
+    readout.keyMap(showMap)
+    val width = if (showMap) READOUT_WIDTH else COMPACT_WIDTH
+    panel.size = FloatSize2d(width, READOUT_WIDTH * SongReadout.H / SongReadout.W)
+    val scale = placement.scale
+    // Center the cue across the octave, beyond and above the launch point, keeping the hit line clear.
+    val far = if (parallel) SongLane.PARALLEL_TRAVEL else Vector3(0f, SongLane.HUB_UP, -SongLane.HUB_BACK)
+    panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
+      (CUE_WHITE * rise + placement.blackUp + far.y) * scale + CUE_UP,
+      (far.z - placement.gate) * scale - CUE_BACK), FACING))
     panel.setEnabled(true)
   }
 
@@ -865,22 +882,22 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   companion object {
     /** No melody uses more keys than this, nor more white keys or black keys than these. */
-    val LANES = SongChart.library.maxOf { it.lanes.size }
-    val WHITE_LANES = SongChart.library.maxOf { song -> song.lanes.count { !KeyShape.isBlack(it) } }
-    val BLACK_LANES = SongChart.library.maxOf { song -> song.lanes.count { KeyShape.isBlack(it) } }
+    const val WHITE_LANES = 8 // C through the next C
+    const val BLACK_LANES = 5
+    const val LANES = WHITE_LANES + BLACK_LANES
     /** The black keys of an octave, in semitones from its C. */
     private val BLACKS = intArrayOf(1, 3, 6, 8, 10)
     private const val BLACK_BRACKETS = .8f
     /** The finger number lies this far towards the player from where its note lands, past the rails a late note slides between. */
     const val BADGE = .046f
     const val READOUT_WIDTH = .208f
+    const val COMPACT_WIDTH = READOUT_WIDTH * SongReadout.COMPACT_W / SongReadout.W
     const val RESULT_WIDTH = .220f
     /** What is read is turned up to face a player who looks down on the keys. */
     val FACING: Quaternion = Quaternion.fromEulerAngles(-42f, 0f, 0f)
-    /** The cue begins this many white keys along, past the B of the song's octave, and a little clear of it. */
-    const val CUE_WHITE = 7f
-    const val CUE_GAP = .010f
-    /** Its middle is this far above the tops of the black keys, and this far beyond the hit line. */
+    /** Halfway across the eight white keys from C through the next C. */
+    const val CUE_WHITE = 3.5f
+    /** Clearance from the far end of the approach. */
     const val CUE_UP = .033f
     const val CUE_BACK = .030f
     const val RESULT_UP = .050f

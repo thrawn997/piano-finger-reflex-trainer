@@ -7,7 +7,7 @@ class SongRunTest {
   private fun song(title: String) = SongChart.library.single { it.title == title }
 
   @Test fun everyMelodyFitsItsLanesAndEndsOnItsBarlineAtBothSpeeds() {
-    assertEquals(SongChart.library.size, SongChart.library.map { it.title }.toSet().size)
+    assertEquals(SongChart.library.size, SongChart.library.map { it.id }.toSet().size)
     assertEquals(30 to 64, song("Ode to Joy").let { it.notes.size to it.eighths })
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
@@ -35,7 +35,7 @@ class SongRunTest {
   }
 
   @Test fun aCompoundPickupAndRestKeepTheirPlaceInThePhrase() {
-    val chart = SongChart("Jig", "Test", 80, "G1 | C R1 Eb1 F1 G1 | C+5", SongMeter.JIG, pickup = 1)
+    val chart = SongChart("jig", "Jig", "Test", 80, "G1 | C R1 Eb1 F1 G1 | C+5", SongMeter.JIG, pickup = 1)
     val run = SongRun(chart, 48, 80, 100)
     assertEquals(2, run.countdown(100))
     assertEquals(1, run.countdown(850))
@@ -48,11 +48,11 @@ class SongRunTest {
   }
 
   @Test fun aChartWithASlipInItSaysWhere() {
-    val short = assertThrows(IllegalArgumentException::class.java) { SongChart("Slip", "Nobody", 100, "C D E | C D E F") }
+    val short = assertThrows(IllegalArgumentException::class.java) { SongChart("slip", "Slip", "Nobody", 100, "C D E | C D E F").notes }
     assertTrue(short.message, short.message!!.contains("Slip") && short.message!!.contains("eighth 6"))
-    val key = assertThrows(IllegalArgumentException::class.java) { SongChart("Slip", "Nobody", 100, "C D E H") }
+    val key = assertThrows(IllegalArgumentException::class.java) { SongChart("slip", "Slip", "Nobody", 100, "C D E H").notes }
     assertTrue(key.message, key.message!!.contains("H"))
-    assertThrows(IllegalArgumentException::class.java) { SongChart("Slip", "Nobody", 100, "C D E") }
+    assertThrows(IllegalArgumentException::class.java) { SongChart("slip", "Slip", "Nobody", 100, "C D E").notes }
   }
 
   @Test fun aWrongKeyIsWrongAndOneAttackCannotScoreTwice() {
@@ -306,8 +306,8 @@ class SongRunTest {
     assertEquals(listOf(9 to 0, 12 to 2), satie.parts[1].notes.take(2).map { it.semitone to it.eighth })
     // A song that is silent for a whole phrase has no part there to practise: it is played whole.
     val phrase = "C D E F | C D E F | C D E F | C D E F"
-    assertEquals(2, SongChart("Two phrases", "Test", 100, "$phrase | $phrase").parts.size)
-    assertTrue(SongChart("A long rest", "Test", 100, "$phrase | R8 | R8 | R8 | R8 | $phrase").parts.isEmpty())
+    assertEquals(2, SongChart("two-phrases", "Two phrases", "Test", 100, "$phrase | $phrase").parts.size)
+    assertTrue(SongChart("a-long-rest", "A long rest", "Test", 100, "$phrase | R8 | R8 | R8 | R8 | $phrase").parts.isEmpty())
     // One bar left over is not a part: it belongs to the phrase before it.
     assertEquals(listOf(1..4, 5..9), song("Canon in D").parts.map { it.bars })
     for (chart in SongChart.library) {

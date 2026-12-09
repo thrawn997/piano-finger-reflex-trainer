@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <item name="songBrowser" type="id" />
+    <string name="song_search">Search title or composer</string>
+    <string name="song_recent">Recent</string>
+    <string name="song_alphabet">A–Z</string>
+    <string name="song_no_results">No matching songs</string>
+    <string name="song_selected">Selected</string>
+    <string name="song_key_map">Show miniature key map</string>
+    <string name="song_key_map_on">Key map on</string>
+    <string name="song_key_map_off">Key map off</string>
     <string name="song_open">Songs</string>
     <string name="song_stop">Stop song</string>
     <string name="song_close">Close songs</string>

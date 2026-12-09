@@ -155,15 +155,23 @@ class SpatialSongsTest {
       clock.idle()
     }
     fun pick(index: Int) {
-      val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
-      list.performItemClick(null, index, list.adapter.getItemId(index))
+      val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+      val browser = dialog.findViewById<SongBrowser>(R.id.songBrowser)
+      if (browser != null) select(browser, index) else {
+        val list = dialog.listView
+        list.performItemClick(null, index, list.adapter.getItemId(index))
+      }
       clock.idle()
     }
-    /** All songs on the console, and then one of them tapped on the list that goes up in place of the wheel. */
+    fun select(browser: SongBrowser, index: Int) {
+      val grid = browser.grid
+      val row = (0 until grid.count).first { grid.getItemAtPosition(it) === SongChart.library[index] }
+      grid.performItemClick(null, row, grid.adapter.getItemId(row))
+    }
     fun pickFromList(index: Int) {
       turnPage(deck.all)
-      check(wheel.listing && wheel.index.page == index / SongIndex.PER_PAGE)
-      wheel.index.cells[index % SongIndex.PER_PAGE].performClick()
+      check(wheel.listing)
+      select(wheel.index, index)
       clock.idle()
     }
     init { click(R.id.studioSpace) }
@@ -661,26 +669,18 @@ class SpatialSongsTest {
     assertFalse(s.sign.isEnabled() || s.panels.any { it.isEnabled() })
     assertTrue(s.songs.active && s.wheel.open)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.INDEX_UP, SongCarousel.INDEX_FRONT), list.getPose().translation)
-    // Every song has a place on it, and they are apart and big enough to point at.
     val index = s.wheel.index
-    assertEquals(1, index.pages)
-    val shown = index.cells.filter { it.visibility == View.VISIBLE }
-    assertEquals(SongChart.library.map { "${it.title}, ${it.composer}" }, shown.map { it.contentDescription.toString() })
-    val places = getField<Map<View, android.graphics.RectF>>(index, "places").filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(SongChart.library.size + 1, places.size)
-    for ((view, at) in places) {
-      assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongIndex.W && at.bottom <= SongIndex.H)
-      assertTrue(at.width() >= 100f && at.height() >= 40f)
-      for ((other, there) in places) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
-    }
-    // A tap that came with the one that put the list up is not for the song the list has put under it.
+    assertEquals(SongChart.library.size, index.grid.count)
     val elise = SongChart.library.indexOf(s.song("Für Elise"))
-    index.cells[elise].performClick()
+    index.search.setText("fur elise")
+    assertEquals(1, index.grid.count)
+    // Opening the library and tapping through to the row in the same gesture leaves it open.
+    s.select(index, elise)
     assertTrue(s.wheel.listing)
     assertEquals(0, s.wheel.chosen)
     // Back puts the wheel up again as it was.
     s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
-    index.back.performClick()
+    index.close.performClick()
     assertFalse(s.wheel.listing || list.isEnabled())
     assertTrue(s.sign.isEnabled())
     assertEquals(listOf(0, 1, SongChart.library.lastIndex), s.visibleSongs())
@@ -695,6 +695,29 @@ class SpatialSongsTest {
     assertNull(getField<SongRun?>(s.songs, "run"))
     s.play(SongPace.PRACTICE)
     assertEquals("Für Elise", s.run.chart.title)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun keyMapCanBeEnabledAndHiddenWithoutMovingTheCueOrChangingTheSong() {
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    s.turnPage(s.deck.options)
+    assertEquals("Key map off", s.deck.keyMap.contentDescription)
+    s.deck.keyMap.performClick()
+    s.turnPage(s.deck.done)
+    s.play(SongPace.STEP)
+    assertTrue(s.activity.getSharedPreferences("songs", 0).getBoolean("keyMap", false))
+    assertEquals(SongRunway.READOUT_WIDTH, s.panel.size.width, .0001f)
+    val mappedPose = s.panel.getPose()
+    s.tap(s.stop)
+    s.turnPage(s.deck.options)
+    assertEquals("Key map on", s.deck.keyMap.contentDescription)
+    s.deck.keyMap.performClick()
+    s.turnPage(s.deck.done)
+    s.play(SongPace.STEP)
+    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0001f)
+    assertEquals(mappedPose, s.panel.getPose())
+    assertEquals("Hot Cross Buns", s.run.chart.title)
     s.controller.pause().stop().destroy()
   }
 
@@ -718,12 +741,11 @@ class SpatialSongsTest {
     assertTrue(shown(tiles) > 0 && shown(caps) > 0)
     val gate = -s.where.gate
     assertTrue(head.getPose().translation.z < gate - .04f)
-    // What is read while playing stands beside the keys of the song, to the right of its last key, and just
-    // beyond the hit line: in sight while the eyes are on the notes, and clear of the notes and the hands.
     val cue = s.panel.getPose().translation
-    assertTrue(cue.x - SongRunway.READOUT_WIDTH / 2 > s.along(11) * s.where.scale + .02f)
-    assertTrue(cue.y < s.view.hubOnStage.y && cue.y > s.where.blackUp * s.where.scale + .02f)
-    assertTrue(cue.z < -s.where.gate * s.where.scale && cue.z > -(s.where.gate + SongPlacement.BLACK_BACK) * s.where.scale - .05f)
+    assertEquals(SongRunway.CUE_WHITE * pitch * s.where.scale, cue.x, .0001f)
+    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0001f)
+    assertTrue(cue.y > (s.where.blackUp + SongLane.PARALLEL_TRAVEL.y) * s.where.scale)
+    assertTrue(cue.z < (-s.where.gate + SongLane.PARALLEL_TRAVEL.z) * s.where.scale)
     assertEquals(SongRunway.FACING, s.panel.getPose().rotation)
     s.advanceTo(run.firstBeat)
     s.activity.playStudioKey(4, 2)
@@ -931,7 +953,7 @@ class SpatialSongsTest {
     val chart = s.song("Hot Cross Buns")
     val kept = s.activity.getSharedPreferences("songs", 0)
     // As an earlier version kept it: the notes played, and how many of them exactly on time. It kept no stars.
-    kept.edit().putString("best/Hot Cross Buns/FULL", "17/16").commit()
+    kept.edit().putString("best/hot-cross-buns/FULL", "17/16").commit()
     fun through(late: Int? = null) {
       val game = s.run
       for ((i, note) in game.chart.notes.withIndex()) {
@@ -947,7 +969,7 @@ class SpatialSongsTest {
     through(late = 0)
     assertEquals(17 to 16, s.run.close to s.run.perfect)
     assertEquals("3 stars. Hot Cross Buns. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
-    assertEquals("17/16", kept.getString("best/Hot Cross Buns/FULL", null))
+    assertEquals("17/16", kept.getString("best/hot-cross-buns/FULL", null))
     assertEquals(3, s.songs.stars(chart, SongPace.FULL))
     assertFalse(DiagLog.shared().text().contains("the best yet"))
     // One more exactly on time is better, and from then on the best counts notes in time.
@@ -955,10 +977,10 @@ class SpatialSongsTest {
     s.ready()
     through()
     assertEquals("3 stars. Best yet. 17/17 played · 17 in time · 17 in a row", s.readout.contentDescription.toString())
-    assertEquals("17/17/t", kept.getString("best/Hot Cross Buns/FULL", null))
+    assertEquals("17/17/t", kept.getString("best/hot-cross-buns/FULL", null))
     assertEquals(17 to 17, s.songs.best(chart, SongPace.FULL))
     // Fewer notes than the best of an earlier version, and its first star: no best either.
-    kept.edit().putString("best/Mary Had a Little Lamb/FULL", "26/20").commit()
+    kept.edit().putString("best/mary-had-a-little-lamb/FULL", "26/20").commit()
     s.tap(s.next)
     s.ready()
     assertEquals("Mary Had a Little Lamb", s.run.chart.title)
@@ -995,11 +1017,11 @@ class SpatialSongsTest {
     // The first time at this speed: there was nothing to beat.
     assertEquals("2 stars. Hot Cross Buns. 15/17 played · 15 in time · 12 in a row", s.readout.contentDescription.toString())
     assertEquals(15 to 15, s.songs.best(chart, SongPace.PRACTICE))
-    assertEquals("15/15/t", kept.getString("best/Hot Cross Buns/PRACTICE@90", null))
-    assertEquals(2, kept.getInt("stars/Hot Cross Buns/PRACTICE@90", -1))
+    assertEquals("15/15/t", kept.getString("best/hot-cross-buns/PRACTICE@90", null))
+    assertEquals(2, kept.getInt("stars/hot-cross-buns/PRACTICE@90", -1))
     // What it was played for at three quarters is where it always was, and is there again at that speed.
-    assertEquals("17/17/t", kept.getString("best/Hot Cross Buns/PRACTICE", null))
-    assertEquals(3, kept.getInt("stars/Hot Cross Buns/PRACTICE", -1))
+    assertEquals("17/17/t", kept.getString("best/hot-cross-buns/PRACTICE", null))
+    assertEquals(3, kept.getInt("stars/hot-cross-buns/PRACTICE", -1))
     s.tap(s.done)
     s.clock.idle()
     assertEquals(listOf(0, 2, 0), getField<List<Int>>(s.deck, "paceStars"))
@@ -1119,9 +1141,9 @@ class SpatialSongsTest {
     assertEquals(104, game.bpm)
     assertEquals(48, game.baseMidi)
     val cue = s.panel.getPose().translation
-    assertEquals(7 * pitch + SongRunway.CUE_GAP + SongRunway.READOUT_WIDTH / 2, cue.x, .0001f)
-    assertEquals(-(.060f + SongRunway.CUE_BACK), cue.z, .0001f)
-    assertTrue(cue.y < s.view.hubOnStage.y && cue.y > .03f)
+    assertEquals(SongRunway.CUE_WHITE * pitch, cue.x, .0001f)
+    assertEquals(-(.060f + SongLane.HUB_BACK + SongRunway.CUE_BACK), cue.z, .0001f)
+    assertTrue(cue.y > s.view.hubOnStage.y)
     assertNull(getField<GltfModelEntity?>(s.view, "badge"))
     assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 60 mm up the keys"))
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
@@ -1278,7 +1300,7 @@ class SpatialSongsTest {
     assertTrue(s.songs.active && s.wheel.open)
     assertEquals(1, s.wheel.chosen)
     assertNull(s.songs.best(game.chart, SongPace.PRACTICE))
-    assertFalse(s.activity.getSharedPreferences("songs", 0).contains("stars/Mary Had a Little Lamb/PRACTICE"))
+    assertFalse(s.activity.getSharedPreferences("songs", 0).contains("stars/mary-had-a-little-lamb/PRACTICE"))
     assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb, listening at 78 BPM"))
     assertTrue(DiagLog.shared().text().contains("Mary Had a Little Lamb heard through"))
     // Stop ends it sooner.
@@ -1320,7 +1342,7 @@ class SpatialSongsTest {
     s.playThrough()
     assertEquals("Part 1 of 2. 15/15 played · 15 in time · 15 in a row", s.readout.contentDescription.toString())
     assertEquals("Next part", s.next.contentDescription.toString())
-    assertFalse(kept.contains("stars/Ode to Joy/STEP"))
+    assertFalse(kept.contains("stars/ode-to-joy/STEP"))
     // On to the second part, at the same pace, with the finger its first note is played with.
     assertTrue(s.tap(s.next))
     val second = s.run
@@ -1497,7 +1519,7 @@ class SpatialSongsTest {
     s.turnPage(s.deck.all)
     val stars = getField<Function1<SongChart, Int>>(s.wheel.index, "stars")
     assertEquals(listOf(0, 0, 0, 3), SongChart.library.take(4).map { stars(it) })
-    assertEquals(3, getField<Int>(s.wheel.index, "chosen"))
+    assertEquals(3, getField<Int>(s.wheel.index, "selected"))
     s.controller.pause().stop().destroy()
   }
 }

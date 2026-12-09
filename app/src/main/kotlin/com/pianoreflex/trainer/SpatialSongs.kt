@@ -41,7 +41,9 @@ internal class SpatialSongs(
   private val button = activity.findViewById<Button>(R.id.studioSongs)
   private val clock = Choreographer.getInstance()
   private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
+  private val history = SongHistory(settings)
   private val library = SongChart.library
+  private val catalog by lazy { SongCatalog(library) }
   private val models = mutableMapOf<String, GltfModel>()
   private var runway: SongRunway? = null
   private var wheel: SongCarousel? = null
@@ -67,7 +69,7 @@ internal class SpatialSongs(
     private set
   private var available = false
   /** The song at the front of the wheel: the one last played, from one day to the next. */
-  private var front = library.indexOfFirst { it.title == settings.getString("last", null) }.coerceAtLeast(0)
+  private var front = history.recentIds.firstOrNull()?.let { id -> library.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
   /** Which part of that song is chosen to practise by itself, or -1 for the whole of it. */
   private var part = -1
   /** The song is playing itself, to be heard and watched: nothing played is judged. */
@@ -132,13 +134,18 @@ internal class SpatialSongs(
   private fun pickSong() {
     tuneAt = 0
     activity.studioPanelNeeded("for the plain list of songs")
-    dialog = MaterialAlertDialogBuilder(activity)
-      .setTitle(R.string.song_choose)
-      .setItems(library.map { chart ->
-        val earned = mostStars(chart)
-        "${chart.title} · ${chart.composer}" + if (earned > 0) "  " + "★".repeat(earned) else ""
-      }.toTypedArray()) { _, index -> pickTempo(library[index]) }
-      .setNegativeButton(android.R.string.cancel, null).show()
+    val picker = SongBrowser(activity, catalog, history, ::mostStars, false, { index ->
+      dialog?.dismiss()
+      front = index
+      part = -1
+      pickTempo(library[index])
+    }) { dialog?.dismiss() }
+    dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.song_choose).setView(picker).create().also {
+      it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+      it.show()
+      picker.show(front)
+    }
   }
 
   /** Whose finger numbers to show. An earlier version kept only whether to show the right hand's first one. */
@@ -146,6 +153,10 @@ internal class SpatialSongs(
     val stored = settings.getString("fingers", null) ?: return if (settings.getBoolean("openingRightFinger", false)) SongHand.RIGHT else SongHand.NONE
     return SongHand.values().firstOrNull { it.name == stored } ?: SongHand.NONE
   }
+
+  private var showMap
+    get() = settings.getBoolean("keyMap", false)
+    set(value) = settings.edit().putBoolean("keyMap", value).apply()
 
   private var parallel
     get() = settings.getBoolean("parallelLanes", false)
@@ -171,7 +182,7 @@ internal class SpatialSongs(
    * tenths of it. Three quarters is the speed there used to be, and has the name there always was.
    */
   private fun slot(chart: SongChart, pace: SongPace, at: Int = speed) =
-    "${chart.title}/${pace.name}" + if (pace.full || at == SongPace.PRACTICE_SPEED) "" else "@$at"
+    "${chart.id}/${pace.name}" + if (pace.full || at == SongPace.PRACTICE_SPEED) "" else "@$at"
 
   /** The most stars a song has been played for at this pace, at the practice speed that is set. A part of a song keeps none: -1. */
   internal fun stars(chart: SongChart, pace: SongPace): Int =
@@ -184,7 +195,7 @@ internal class SpatialSongs(
   }
 
   /** What is at the front of the wheel to be played: the song there, or the part of it that has been chosen. */
-  private fun chosenChart(): SongChart = library[front].let { it.parts.getOrNull(part) ?: it }
+  private fun chosenChart(): SongChart = library[front].let { if (part < 0) it else it.parts.getOrNull(part) ?: it }
 
   /** A song by name, and which part of it where it is one. */
   private fun named(chart: SongChart) = chart.whole?.let { "${chart.title}, part ${chart.part + 1} of ${it.parts.size}" } ?: chart.title
@@ -224,10 +235,12 @@ internal class SpatialSongs(
       check(findViewWithTag<View>(shown).id)
     }
     val path = CheckBox(activity).apply { setText(R.string.song_parallel); isChecked = parallel }
+    val map = CheckBox(activity).apply { setText(R.string.song_key_map); isChecked = showMap }
     val options = LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
       addView(fingers)
       addView(path)
+      addView(map)
     }
     activity.studioPanelNeeded("to choose how a song is played")
     val paces = SongPace.values()
@@ -244,6 +257,7 @@ internal class SpatialSongs(
         val chosen = fingers.findViewById<View>(fingers.checkedRadioButtonId)?.tag as? SongHand ?: SongHand.NONE
         settings.edit().putString("fingers", chosen.name).apply()
         parallel = path.isChecked
+        showMap = map.isChecked
         start(chart, paces[index])
       }.setNegativeButton(android.R.string.cancel, null).show()
   }
@@ -297,7 +311,7 @@ internal class SpatialSongs(
         if (wheel == null && !noWheel) {
           // A song asked for by name can be played without the wheel, so the wheel is not allowed to stop it.
           try {
-            wheel = SongCarousel(activity, session, runway!!.stage, library, sign, { mostStars(it) }, { pick(it) }) { listed(it) }
+            wheel = SongCarousel(activity, session, runway!!.stage, catalog, history, sign, { mostStars(it) }, { pick(it) }) { listed(it) }
             DiagLog.log("song", "the wheel of ${library.size} songs and its sign are made")
           } catch (e: RuntimeException) {
             noWheel = true
@@ -368,9 +382,9 @@ internal class SpatialSongs(
     tuneAt = 0
     front = library.indexOf(song).coerceAtLeast(0)
     part = if (chart.whole != null) chart.part else -1
-    settings.edit().putString("last", song.title).apply()
+    history.remember(song.id)
     wheel?.fold()
-    board.begin(chart, hand, parallel)
+    board.begin(chart, hand, parallel, showMap)
     val now = SystemClock.elapsedRealtime()
     run = SongRun(chart, at.base, bpm, now, pace.waits)
     // A song that waits waits at its first note anyway, and one that plays itself needs no hands.
@@ -465,7 +479,7 @@ internal class SpatialSongs(
       SongHand.LEFT -> R.string.song_fingers_left_hand
     })
     ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
-      activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed),
+      activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed), showMap,
       where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) })
     if (tune) {
       // Its opening bars, once the wheel has come to rest on it.
@@ -507,6 +521,11 @@ internal class SpatialSongs(
         parallel = !parallel
         chosen(false)
       }
+    }
+    override fun keyMap() {
+      if (!browsing) return
+      showMap = !showMap
+      chosen(false)
     }
     override fun fingers() = nextFingers()
     override fun close() = stop()
