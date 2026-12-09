@@ -1,8 +1,17 @@
-<!-- v2.16.0 -->
-**Your keyboard is where you left it.** The first time you sit at your own piano in the spatial studio, the glasses ask for permission to recognise the room. Say yes, line the note guide up once, and the next time you open the studio the guide comes back at your keys with “Keyboard found” on the card. Check the two amber tips above your Cs. Holding two Cs together lines the guide up at once, and with **Find my keys from my playing** on it settles onto the keys as you play, the way it does on any day. Glasses find a place again to within a centimetre or two, so the hand and finger check waits until your playing has found the keys. **Remove note guide** forgets the place, and **Settings → Remember where my keyboard is** switches all of this off. Say no to the permission and the switch goes off by itself; switching it on asks again.
+<!-- v2.17.0 -->
+**A trial console made of Material 3 components, placed by Compose for XR.** Switch on **Settings → Try the Material console** and the console in the spatial studio is rebuilt from Google's own components: the four drills are filter chips, Start is a filled button, and Songs, the note guide, the other piano, Menu and Exit sit in an orbiter under the panel, with the note to play in an orbiter above it. Buttons show pointer, pressed and disabled states the way Material components do. It has the same buttons doing the same things, in the same places in the room, as the usual console.
 
-**The studio opens on your own piano when one is connected.** With your MIDI keyboard connected, the virtual keyboard stays out of the way from the start, and a keyboard that connects while you are in the studio takes over between rounds. **Use virtual piano** brings the virtual one back; it then stays until you choose **Use my piano**, even if the Bluetooth connection drops and returns.
+![The trial console between rounds and during a round](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.17.0/docs/material-console.png?raw=true)
 
-**Panels checked against Google’s design guide for XR.** The song cards, the console under the wheel, the song list, the cue and the result card now tell the glasses how their corners are rounded. Until now they were left to the device’s default, the rounding it gives a full app window, which is wider than the corners drawn on them and reaches into the buttons at those corners. The buttons on the console and under the wheel take a tap across a larger area than is drawn, 25 to 28 mm tall instead of 20 to 24, and Stop on the cue takes one from a little further left. Nothing moves or looks different apart from the corners.
+*Drawn by the app's own code; not a photograph through the glasses.*
 
-Install the APK below over your existing trainer. Your statistics, stars and settings carry over. [Playing guide and views drawn by the app](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.16.0/docs/songs.md)
+It is off unless you switch it on, and the usual console is untouched. Things to know before you try it:
+
+- It has not been run on glasses. If it cannot be made, the usual console is used and the diagnostic log says why under `studio`.
+- If the app closes while it is coming up, the switch goes off by itself at the next start and the status line says so.
+- It cannot be taken hold of and moved, which the usual console can.
+- Compose for XR hides the app's own window when it first puts something in the room. The trainer puts the window back whenever it is wanted (the virtual piano, Menu), but this is the part most likely to behave differently on a real device.
+
+The trial needed no change of build tools: Compose for XR 1.0.0-rc01 builds with what the trainer already uses. Only the separate Material 3 for XR library, still an alpha, needs the newer SDK, and it is not used.
+
+Install the APK below over your existing trainer. Your statistics, stars and settings carry over. [Playing guide and views drawn by the app](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.17.0/docs/songs.md)

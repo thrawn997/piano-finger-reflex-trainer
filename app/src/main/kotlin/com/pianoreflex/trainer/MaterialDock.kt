@@ -362,7 +362,7 @@ private fun Console(face: DockFace, tap: (String) -> Unit, card: View, session: 
 }
 
 @Composable
-private fun Inside(density: Density, content: @Composable () -> Unit) {
+internal fun Inside(density: Density, content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalDensity provides density) { MaterialTheme(colorScheme = Palette, content = content) }
 }
 
@@ -380,7 +380,7 @@ internal fun Panel(face: DockFace, tap: (String) -> Unit) {
         for (button in face.upper) {
           if (!button.shown) continue
           if (button.look == DockControl.Look.MODE) {
-            FilterChip(button.checked, { tap(button.name) }, { Text(button.text, Modifier.fillMaxWidth(), fontSize = 17.sp, maxLines = 1,
+            FilterChip(button.checked, { tap(button.name) }, { Text(button.text, Modifier.fillMaxWidth(), fontSize = 14.5.sp, maxLines = 1, softWrap = false,
               textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium) },
               Modifier.weight(1f).height(48.dp), enabled = button.usable,
               colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, labelColor = Color.White,
@@ -388,7 +388,8 @@ internal fun Panel(face: DockFace, tap: (String) -> Unit) {
               border = FilterChipDefaults.filterChipBorder(button.usable, button.checked, borderColor = QUIET, selectedBorderColor = GOLD,
                 borderWidth = 2.dp, selectedBorderWidth = 3.dp))
           } else if (button.stopping) {
-            FilledTonalButton({ tap(button.name) }, Modifier.weight(1.15f).height(48.dp), enabled = button.usable, contentPadding = PaddingValues(6.dp)) {
+            FilledTonalButton({ tap(button.name) }, Modifier.weight(1.15f).height(48.dp), enabled = button.usable, contentPadding = PaddingValues(6.dp),
+              colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(40, 58, 66), contentColor = Color.White), border = BorderStroke(2.5.dp, QUIET)) {
               Text(button.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
           } else {

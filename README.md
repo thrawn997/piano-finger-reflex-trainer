@@ -127,6 +127,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       open the app too, until you hold two Cs at once or choose **Align note guide**. From there,
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again.
+    - **A trial console made of Material 3 components.** **Settings > Try the Material console**
+      rebuilds the console with Compose for XR: the drills as filter chips, Start as a filled
+      button, and Songs, the note guide, the other piano, Menu and Exit in an orbiter under the
+      panel. It does what the usual console does, in the same places, but cannot be moved by
+      hand. It is off unless asked for; if it cannot be made the usual console is used, and if
+      the app closed while it was coming up the switch goes off by itself.
     - **Where your keyboard is, is remembered from one day to the next.** The first time you are
       at your own piano the glasses ask for permission to recognise the room. With it, a few
       seconds after the guide is lined up the app asks the device to keep a place at the middle
@@ -314,7 +320,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.16.0 -->`).
+first line names the version it is for (`<!-- v2.17.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 
