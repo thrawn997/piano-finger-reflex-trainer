@@ -16,7 +16,7 @@ Hear the four original pieces in wheel order, beginning at 0:00, 0:26, 0:48 and 
 
 ![A check at C4, the next G4 approaching its gold line, and a longer E4 ribbon farther back](xr-parallel-lanes.webp)
 
-*The opening of Glasswater, just after the first C. This scene uses the app’s note models and Android cue on a model keyboard. The short G and longer E have distinct release edges.*
+*The opening of Glasswater in parallel lanes, just after the first C, as it was drawn for 2.12 from the app’s note models on a model keyboard. The short G and longer E have distinct release edges. Since then the cue has moved beside the octave, the bars are drawn on the part of each white key that shows between the black keys, and notes for black keys are violet and land in a row of their own.*
 
 ## Before you start
 
@@ -25,6 +25,10 @@ To use your MIDI keyboard, choose **Use my piano** in the studio and line the no
 ## Choosing a song
 
 Songs open on a wheel. A small gem, the hub, turns in the air above the back of the keys, and the songs go round it on cards. The card at the front, with the gold edge, is the song that is chosen, and the console under the wheel is about that one. Wheel and console together are about 16° tall from where you sit, so the glasses show all of it at once, with the keys.
+
+![The trainer's console with the note to play above it, the console under the wheel of songs, the cue with a black key next and the result card](xr-console.png)
+
+*From the top: the note to play and the trainer's console in the studio, the console under the wheel of songs, and the cue and result card at the keys. These are drawn by the app's own code; they are not photographs through the glasses.*
 
 - **To choose a different song**, tap the arrow at either end of the console, or a card to one side. The wheel turns, the opening bars of the song at the front are played, and bars mark the keys it uses: gold for white keys, violet for black. Choosing a song does not start it.
 - **All songs** puts the list up in place of the wheel, eight to a column with the stars you have for each. Tap a song and it is at the front of the wheel; **Back** leaves the wheel as it was.
