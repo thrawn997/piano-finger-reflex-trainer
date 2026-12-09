@@ -715,9 +715,11 @@ internal class RealPianoGuide(
     val at = cardFor(line)
     val measured = line.span(at) ?: return
     val first = span == null
+    val before = span.takeIf { recalled }
     try {
       // A guide lined up by hand that is giving way: the hands are checked against what the playing found from here on.
-      if (span != null && learnt == null) activity.studioKeyLine(null)
+      // One that was only remembered never had the hands checked against it.
+      if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
       span = measured
       learnt = line
       recalled = false
@@ -730,6 +732,11 @@ internal class RealPianoGuide(
       if (announce != 0) {
         DiagLog.log("studio", (if (first) "real key guide lined itself up from the playing" else "real key guide moved to where the playing says the keys are") +
           ": $line, drawn between MIDI ${measured.ends.first.midi} and ${measured.ends.second.midi}, keys at %.2f of full size".format(java.util.Locale.US, measured.keyScale))
+      } else if (before != null) {
+        // How far out the device's memory of the room was, which is the one thing about it that cannot be tried anywhere else.
+        val off = intArrayOf(line.low, line.high).maxOf { white -> (measured.at(white) - before.at(white)).length }
+        DiagLog.log("studio", "real key guide remembered from last time settled onto the keys the playing found, %.0f mm from where they were remembered: $line"
+          .format(java.util.Locale.US, off * 1000))
       }
       updateCue()
       // Drawing it failed and has said so: there is no guide to announce.
@@ -937,8 +944,8 @@ internal class RealPianoGuide(
 
   fun runNeedsRoom(white: Int, direction: Int): Boolean {
     // A guide that is out of sight (the virtual piano, another tab) has no say in where a run may start.
-    // Nor has one that lined itself up: its two Cs are not ones the player chose to play between.
-    if (!visible || learnt != null || span?.needsOtherOctave(white, direction) != true) return false
+    // Nor has one that lined itself up, or that came back from last time: its two Cs are not ones the player chose to play between now.
+    if (!visible || learnt != null || recalled || span?.needsOtherOctave(white, direction) != true) return false
     octaveAdvice = if (direction > 0) R.string.guide_octave_lower else R.string.guide_octave_higher
     return true
   }
@@ -960,7 +967,7 @@ internal class RealPianoGuide(
     drawnAt = null
     audition = null
     low = null
-    if (span != null && learnt == null) activity.studioKeyLine(null)
+    if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
     span = null
     learnt = null
     recalled = false

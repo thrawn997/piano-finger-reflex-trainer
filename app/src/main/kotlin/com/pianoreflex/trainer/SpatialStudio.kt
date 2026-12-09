@@ -88,8 +88,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var awayProven = false
   /** Where the player's own keyboard is, from one day to the next. */
   // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
-  private val memory = KeyboardMemory(activity, { session }, { say(it) }) { refresh() }
-  /** The player asked for the studio's own keyboard with theirs connected: it stays until theirs is connected afresh. */
+  private val memory = KeyboardMemory(activity, { session }, { say(it) }, { activity.studioRoundRunning() || songs?.active == true }) { refresh() }
+  /** The player asked for the studio's own keyboard with theirs connected: it stays, whatever the connection does, until they ask for their own. */
   private var virtualAsked = false
   private var midiWas = false
   /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
@@ -448,7 +448,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     reach.setText(if (placed) R.string.studio_reach_back else R.string.studio_reach)
     if (inStudio) {
       if (placing?.isActive != true) {
-        say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
+        // The question about the room stays up for as long as the device's own is, and what came of it for long enough to read.
+        say(if (realPiano) memory.notice ?: activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
       }
     } else if (was) {
       // Anything said while outside the studio is a reason it did not open, and stays.
@@ -1214,6 +1215,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     placing?.cancel()
     inView.fill(false)
     guide?.show(false)
+    memory.pause()
     if (virtualVisible) releaseVirtualKeys()
     virtualVisible = false
   }

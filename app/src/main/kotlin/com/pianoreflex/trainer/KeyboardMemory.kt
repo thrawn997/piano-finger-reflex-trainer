@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -40,10 +41,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Not every pair of glasses keeps places, and this cannot be tried here. Whatever the device answers is
  * written in the log, anything it refuses leaves the trainer as it was before, and an app that was
- * closed in the middle of asking the device does not ask it again until the player says so in Settings.
+ * closed in the middle of asking the device, or while the device was at what it was asked, does not ask
+ * it again until the player says so in Settings.
  */
 internal class KeyboardMemory(private val activity: MainActivity, private val session: () -> Session?, private val say: (Int) -> Unit,
-  private val answered: () -> Unit) {
+  private val busy: () -> Boolean, private val answered: () -> Unit) {
   private val prefs = activity.getSharedPreferences("keys", Context.MODE_PRIVATE)
   private val clock = Handler(Looper.getMainLooper())
   /** The place in the room the keys are written down from, once it has been made or found this time. */
@@ -54,35 +56,65 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   private var opened = false
   private var finding: Job? = null
   private var saving: Job? = null
+  /** The keys waiting to be written down, and the ones a place is being made for. */
   private var pending: KeyboardSpan? = null
+  private var inHand: KeyboardSpan? = null
   private var noted: Pair<Vector3, Vector3>? = null
   private var found: ((GuidePoint, GuidePoint) -> Boolean)? = null
+  /** Places the device kept that the trainer has lost track of have been given up, once for each time the app is open. */
+  private var tidied = false
+  /** The app was out of view, and what was waiting on the device was put off until it is back. */
+  private var paused = false
+  /** Remembering was switched off because the app closed in the middle of it. The player is told once. */
+  private var stopped = false
+  private var askedAt = 0L
+  private var told = 0
+  private var toldUntil = 0L
   /** The device's own question about the room is up. What it does to the app meanwhile is not the app's doing. */
   var asking = false
     private set
+  /**
+   * What there is to say to the player about their keyboard being remembered, while it is worth saying:
+   * the question for as long as the device's own is up, and what came of it for a while after. The
+   * studio says it in place of what it would say of the piano, so that it is not gone before it is read.
+   */
+  val notice: Int?
+    get() = if (asking) R.string.keys_memory_ask else told.takeIf { it != 0 && SystemClock.uptimeMillis() < toldUntil }
 
   private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // Answered sooner than anyone could: the device did not ask. It was refused before, or is not the device's to give.
+    val unasked = !granted && SystemClock.uptimeMillis() - askedAt < NO_QUESTION_MS
     asking = false
-    log("permission to know the room again " + if (granted) "given" else "refused")
+    log("permission to know the room again " + if (granted) "given" else if (unasked) "refused without the device asking" else "refused")
+    // The setting says what is so. Switched on again in Settings, the question is asked again.
+    if (!granted) activity.studioRememberKeys(false)
+    if (!granted) tell(if (unasked) R.string.keys_memory_blocked else R.string.keys_memory_denied)
     answered()
-    if (granted) begin() else say(R.string.keys_memory_denied)
+    if (granted) begin()
   }
 
   init {
-    // Asking the device was begun and never came back: the app was closed by it, or while it was at it.
-    prefs.getString(TRYING, null)?.let { what ->
-      prefs.edit().remove(TRYING).apply()
+    // Something was asked of the device, or the device was at it, and the app never heard: it was closed by it, or meanwhile.
+    (prefs.getString(TRYING, null) ?: prefs.getString(WAITING, null))?.let { what ->
+      prefs.edit().remove(TRYING).remove(WAITING).remove(DROP).apply()
       activity.studioRememberKeys(false)
+      stopped = true
       log("the app closed while $what last time: remembering the keyboard is switched off. Settings switches it on again")
     }
   }
 
   private fun log(line: String) = DiagLog.log("keys", line)
 
+  private fun tell(text: Int) {
+    told = text
+    toldUntil = SystemClock.uptimeMillis() + NOTICE_MS
+    say(text)
+  }
+
   private val granted get() = ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED
   private val wanted get() = activity.studioRememberKeys() && failed == null
   /** Whether the device has been told to keep places. Told once, it stays told for as long as the app is open. */
-  private val keeping get() = try { session()?.config?.anchorPersistence == AnchorPersistenceMode.LOCAL } catch (e: RuntimeException) { false }
+  private val keeping get() = try { session()?.config?.anchorPersistence == AnchorPersistenceMode.LOCAL } catch (t: Throwable) { false }
 
   private fun fail(why: String) {
     failed = why
@@ -90,6 +122,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   }
 
   /** Something asked of the device that it may not survive: written down first, so that next time it is not asked again. */
+  @SuppressLint("ApplySharedPref")
   private fun <T> guarded(what: String, ask: () -> T): T? {
     prefs.edit().putString(TRYING, what).commit()
     return try {
@@ -100,6 +133,24 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     } finally {
       prefs.edit().remove(TRYING).commit()
     }
+  }
+
+  /** The device is at something it was asked for, and the app waits to hear. Written down for as long as it does. */
+  @SuppressLint("ApplySharedPref")
+  private fun waiting(what: String) {
+    prefs.edit().putString(WAITING, what).commit()
+  }
+
+  private fun settled() {
+    if (prefs.contains(WAITING)) prefs.edit().remove(WAITING).apply()
+  }
+
+  private fun giveUp(current: Session, id: UUID, what: String) {
+    try { Anchor.unpersist(current, id) } catch (t: Throwable) { log("$what could not be given up: $t") }
+  }
+
+  private fun letGo(place: Anchor?) {
+    try { place?.detach() } catch (ignored: Throwable) { }
   }
 
   private fun stored(): Triple<UUID, GuidePoint, GuidePoint>? {
@@ -117,6 +168,15 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
    */
   fun open(found: (GuidePoint, GuidePoint) -> Boolean) {
     this.found = found
+    if (stopped) {
+      stopped = false
+      tell(R.string.keys_memory_stopped)
+    }
+    dropLeft()
+    if (paused) {
+      paused = false
+      pending?.let { keep(it) }
+    }
     if (opened || !wanted) return
     if (granted) {
       opened = true
@@ -128,6 +188,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       log("asking for permission to know the room again")
       try {
         asking = true
+        askedAt = SystemClock.uptimeMillis()
         say(R.string.keys_memory_ask)
         permission.launch(PERMISSION)
       } catch (e: RuntimeException) {
@@ -137,9 +198,20 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     }
   }
 
-  private fun ready(): Boolean {
-    val current = session() ?: return false
-    if (!wanted || !granted) return false
+  /**
+   * A place given up while there was no asking the device to give it up (the setting switched off
+   * outside the studio) is given up now. Tried once: whatever comes of it, it is not tried again.
+   */
+  private fun dropLeft() {
+    val left = prefs.getString(DROP, null) ?: return
+    val current = session() ?: return
+    prefs.edit().remove(DROP).apply()
+    val id = try { UUID.fromString(left) } catch (e: IllegalArgumentException) { return }
+    if (granted && keeps(current)) giveUp(current, id, "the place kept before the keys were given up")
+  }
+
+  /** Tells the device to keep places, if it has not been told. Returns whether it is keeping them. */
+  private fun keeps(current: Session): Boolean {
     if (keeping) return true
     guarded("asking the device to keep places") {
       // Added to whatever else the device has been asked for, the hands among it: nothing else is changed.
@@ -150,24 +222,43 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
         fail("the device answered " + answer.javaClass.simpleName + " when asked to keep places")
       }
     }
-    return failed == null && keeping
+    return keeping
+  }
+
+  private fun ready(): Boolean {
+    val current = session() ?: return false
+    return wanted && granted && keeps(current) && failed == null
   }
 
   private fun begin() {
     if (!ready() || finding?.isActive == true || anchor != null) return
-    val (id, low, high) = stored() ?: run {
+    val current = session() ?: return
+    val kept = stored()
+    val there = guarded("asking the device which places it keeps") {
+      val all = Anchor.getPersistedAnchorUuids(current)
+      // A place whose name never reached the trainer, or that could not be given up when its keys were: the device keeps only so many.
+      if (!tidied && saving?.isActive != true) {
+        tidied = true
+        val strays = all.filter { it != kept?.first }
+        for (stray in strays) giveUp(current, stray, "a place the trainer no longer uses")
+        if (strays.isNotEmpty()) log("the device kept ${strays.size} more than the trainer uses: given up")
+      }
+      kept != null && kept.first in all
+    } ?: return
+    if (kept == null) {
       log("no keys kept from before")
       return
     }
-    val current = session() ?: return
+    if (!there) {
+      log("the device no longer has the place kept for the keys: they are lined up afresh")
+      prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
+      return
+    }
+    val (id, low, high) = kept
     finding = activity.lifecycleScope.launch {
       try {
-        val kept = guarded("looking for the place kept for the keys") {
-          if (id !in Anchor.getPersistedAnchorUuids(current)) {
-            log("the device no longer has the place kept for the keys: they are lined up afresh")
-            prefs.edit().remove(ANCHOR).remove(SPAN).apply()
-            null
-          } else when (val answer = Anchor.load(current, id)) {
+        val place = guarded("asking the device for the place kept for the keys") {
+          when (val answer = Anchor.load(current, id)) {
             is AnchorCreateSuccess -> answer.anchor
             else -> {
               log("the device answered " + answer.javaClass.simpleName + " when asked for the place kept for the keys")
@@ -175,16 +266,22 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
             }
           }
         } ?: return@launch
-        anchor = kept
+        anchor = place
         anchorId = id
+        waiting("the device was looking for the place kept for the keys")
         val began = SystemClock.uptimeMillis()
-        val pose = tracked(kept, FIND_MS)
+        val pose = tracked(place, FIND_MS)
+        settled()
         if (pose == null) {
           log("the place kept for the keys was not found in ${FIND_MS / 1000} s: the keys are lined up afresh")
           return@launch
         }
         val first = GuidePoint(low.midi, pose.transformPoint(low.tip))
         val second = GuidePoint(high.midi, pose.transformPoint(high.tip))
+        if (!sound(first.tip) || !sound(second.tip)) {
+          log("the place kept for the keys was found after ${SystemClock.uptimeMillis() - began} ms, but where it puts them makes no sense: the keys are lined up afresh")
+          return@launch
+        }
         val taken = found?.invoke(first, second) == true
         log(String.format(Locale.US, "the place kept for the keys found after %d ms: MIDI %d at %.3f %.3f %.3f and MIDI %d at %.3f %.3f %.3f m, %s",
           SystemClock.uptimeMillis() - began, first.midi, first.tip.x, first.tip.y, first.tip.z, second.midi, second.tip.x, second.tip.y, second.tip.z,
@@ -193,9 +290,13 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
         throw e
       } catch (t: Throwable) {
         fail("looking for the keys kept from before: $t")
+      } finally {
+        settled()
       }
     }
   }
+
+  private fun sound(at: Vector3) = at.x.isFinite() && at.y.isFinite() && at.z.isFinite()
 
   /** Where the place is, once the device is following it. It may take a look round the room first. */
   private suspend fun tracked(kept: Anchor, within: Long): Pose? {
@@ -215,19 +316,28 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   fun keep(span: KeyboardSpan) {
     if (!wanted || !granted) return
     pending = span
+    again(SAVE_AFTER_MS)
+  }
+
+  private fun again(after: Long) {
     clock.removeCallbacks(save)
-    clock.postDelayed(save, SAVE_AFTER_MS)
+    clock.postDelayed(save, after)
   }
 
   private val save = Runnable {
     val span = pending ?: return@Runnable
-    pending = null
-    if (!ready()) return@Runnable
-    // One at a time: a place is asked for once, however often the keys settle while the device makes up its mind.
-    if (saving?.isActive == true) {
-      keep(span)
+    if (!ready()) {
+      pending = null
       return@Runnable
     }
+    // One at a time: a place is asked for once, however often the keys settle while the device makes up its mind.
+    // And a new place is not asked of the device in the middle of a round or a song, where a moment's wait would be felt.
+    if (saving?.isActive == true || (place(span) == null && busy())) {
+      again(BUSY_MS)
+      return@Runnable
+    }
+    pending = null
+    inHand = span
     saving = activity.lifecycleScope.launch {
       try {
         store(span)
@@ -235,54 +345,95 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
         throw e
       } catch (t: Throwable) {
         fail("keeping the place of the keys: $t")
+      } finally {
+        if (inHand === span) inHand = null
       }
     }
+  }
+
+  /** Where the place kept is, if the device is following it and it is one these keys can be written down from. */
+  private fun place(span: KeyboardSpan): Pose? {
+    if (anchorId == null) return null
+    val pose = try {
+      anchor?.state?.value?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose
+    } catch (t: Throwable) {
+      null
+    } ?: return null
+    val (low, high) = span.ends
+    // A place is good for what is near it. A keyboard across the room from where it was has a place of its own.
+    return pose.takeIf { sound(it.translation) && (it.translation - (low.tip + high.tip) * .5f).length <= NEAR_M }
   }
 
   private suspend fun store(span: KeyboardSpan) {
     val current = session() ?: return
     val (low, high) = span.ends
-    val middle = (low.tip + high.tip) * .5f
-    var kept = anchor
-    var id = anchorId
-    var pose = kept?.state?.value?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose
-    // A place is good for what is near it. A keyboard across the room from where it was has a place of its own.
-    if (pose != null && (pose.translation - middle).length > NEAR_M) pose = null
-    if (kept == null || id == null || pose == null) {
-      val made = guarded("asking the device for a place at the keys") {
-        when (val answer = Anchor.create(current, Pose(middle))) {
-          is AnchorCreateSuccess -> answer.anchor
-          else -> {
-            log("the device answered " + answer.javaClass.simpleName + " when asked for a place at the keys")
-            null
-          }
+    val pose = place(span) ?: make(current, (low.tip + high.tip) * .5f) ?: return
+    write(span, pose)
+  }
+
+  /**
+   * A new place at the middle of the keys, kept by the device. Returns where the device says it is, or
+   * null where it would not make one, would not keep it, or has it somewhere other than where it was
+   * asked for: keys written down from a place the device is not sure of would come back somewhere else.
+   */
+  private suspend fun make(current: Session, middle: Vector3): Pose? {
+    val made = guarded("asking the device for a place at the keys") {
+      when (val answer = Anchor.create(current, Pose(middle))) {
+        is AnchorCreateSuccess -> answer.anchor
+        else -> {
+          log("the device answered " + answer.javaClass.simpleName + " when asked for a place at the keys")
+          null
         }
-      } ?: return
+      }
+    } ?: return null
+    var named: UUID? = null
+    var taken = false
+    try {
+      waiting("the device was keeping a place at the keys")
       val began = SystemClock.uptimeMillis()
-      val named = withTimeoutOrNull(PERSIST_MS) { made.persist() }
+      named = withTimeoutOrNull(PERSIST_MS) { made.persist() }
       if (named == null) {
         log("the device did not keep the place at the keys within ${PERSIST_MS / 1000} s: nothing is kept of them this time")
-        try { made.detach() } catch (ignored: RuntimeException) { }
-        return
+        return null
+      }
+      val pose = tracked(made, MADE_MS)
+      if (pose == null) {
+        log("the device kept a place at the keys but was not following it ${MADE_MS / 1000} s later: nothing is kept of them this time")
+        return null
+      }
+      val off = (pose.translation - middle).length
+      if (!(off <= MADE_M)) {
+        log(String.format(Locale.US, "the device has the place it kept %.0f cm from the keys it was asked for at: nothing is kept of them this time", off * 100))
+        return null
       }
       log("the device keeps a place at the keys, after ${SystemClock.uptimeMillis() - began} ms")
-      val old = id
-      val before = kept
-      kept = made
-      id = named
+      // The place before it is of no more use, whether or not it was found this time, and the device keeps only so many.
+      val old = anchorId ?: stored()?.first
+      val before = anchor
+      finding?.cancel()
       anchor = made
       anchorId = named
-      if (old != null && old != named) {
-        // The place before it is of no more use, and the device keeps only so many.
-        try { Anchor.unpersist(current, old) } catch (e: RuntimeException) { log("the place kept before could not be given up: $e") }
-      }
-      if (before != null && before !== made) try { before.detach() } catch (ignored: RuntimeException) { }
-      pose = made.state.value.pose
+      taken = true
       noted = null
+      if (old != null && old != named) giveUp(current, old, "the place kept before")
+      if (before !== made) letGo(before)
+      return pose
+    } finally {
+      settled()
+      if (!taken) {
+        named?.let { giveUp(current, it, "the place that was not used") }
+        letGo(made)
+      }
     }
+  }
+
+  private fun write(span: KeyboardSpan, pose: Pose) {
+    val id = anchorId ?: return
+    val (low, high) = span.ends
     val from = pose.inverse
     val a = from.transformPoint(low.tip)
     val b = from.transformPoint(high.tip)
+    if (!sound(a) || !sound(b)) return
     prefs.edit().putString(ANCHOR, id.toString())
       .putString(SPAN, listOf(low.midi.toFloat(), a.x, a.y, a.z, high.midi.toFloat(), b.x, b.y, b.z).joinToString(",") { it.toString() })
       .putLong(AT, System.currentTimeMillis()).apply()
@@ -291,8 +442,34 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     if (last == null || (last.first - low.tip).length > NOTE_M || (last.second - high.tip).length > NOTE_M) {
       noted = low.tip to high.tip
       log(String.format(Locale.US, "the keys are kept for next time: MIDI %d and %d, %.0f cm apart, %.0f cm from the place the device keeps",
-        low.midi, high.midi, (high.tip - low.tip).length * 100, (pose.translation - middle).length * 100))
+        low.midi, high.midi, (high.tip - low.tip).length * 100, (pose.translation - (low.tip + high.tip) * .5f).length * 100))
     }
+  }
+
+  /**
+   * The app is out of view, and the device stops looking at the room: nothing is left waiting on it,
+   * and an app closed while it is away has not closed in the middle of anything. What was waiting is
+   * taken up again when the app is back.
+   */
+  fun pause() {
+    clock.removeCallbacks(save)
+    val unsaved = pending ?: inHand.takeIf { saving?.isActive == true }
+    saving?.cancel()
+    pending = null
+    if (unsaved != null) {
+      // Keys that only want writing down, from a place already kept, are written down now. Others wait.
+      val pose = if (wanted && granted) place(unsaved) else null
+      if (pose != null) write(unsaved, pose) else pending = unsaved
+    }
+    if (finding?.isActive == true) {
+      finding?.cancel()
+      letGo(anchor)
+      anchor = null
+      anchorId = null
+      opened = false
+    }
+    settled()
+    paused = true
   }
 
   /** The player does not want the keys kept, or has taken the guide away: what was kept is given up. */
@@ -301,14 +478,20 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     pending = null
     finding?.cancel()
     saving?.cancel()
+    settled()
     val id = anchorId ?: stored()?.first
-    if (id != null) log("the keys kept for next time are given up: $why")
     prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
-    val current = session()
-    if (id != null && current != null && keeping) {
-      try { Anchor.unpersist(current, id) } catch (e: RuntimeException) { log("the place kept for the keys could not be given up: $e") }
+    if (id != null) {
+      log("the keys kept for next time are given up: $why")
+      val current = session()
+      if (current != null && granted && keeps(current)) {
+        giveUp(current, id, "the place kept for the keys")
+      } else {
+        // The device cannot be asked now. It is asked the next time the player is at their piano in the studio.
+        prefs.edit().putString(DROP, id.toString()).apply()
+      }
     }
-    try { anchor?.detach() } catch (ignored: RuntimeException) { }
+    letGo(anchor)
     anchor = null
     anchorId = null
     noted = null
@@ -320,6 +503,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     if (on) {
       failed = null
       opened = false
+      stopped = false
+      told = 0
       prefs.edit().remove(ASKED).apply()
     } else {
       forget("switched off in Settings")
@@ -332,7 +517,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     pending = null
     finding?.cancel()
     saving?.cancel()
-    try { anchor?.detach() } catch (ignored: RuntimeException) { }
+    settled()
+    letGo(anchor)
     anchor = null
     anchorId = null
     opened = false
@@ -352,16 +538,27 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     const val PERMISSION = "android.permission.SCENE_UNDERSTANDING_COARSE"
     /** How long after the keys settle they are written down. */
     const val SAVE_AFTER_MS = 3000L
+    /** How long a place that has to be made waits for a round or a song before it looks again. */
+    const val BUSY_MS = 1000L
     /** How long the device is given to know the room again, and to keep a new place in it. */
     const val FIND_MS = 60_000L
     const val PERSIST_MS = 20_000L
+    /** How long the device is given to say where a place it has just kept is, and how near the keys it has to be. */
+    const val MADE_MS = 5000L
+    const val MADE_M = .10f
     /** A place is used for keys within this far of it. */
     const val NEAR_M = 1.5f
+    /** An answer to the question about the room that comes sooner than this was not the player's. */
+    const val NO_QUESTION_MS = 400L
+    /** How long what came of the question, or of the app closing in the middle of it, is said for. */
+    const val NOTICE_MS = 20_000L
     private const val NOTE_M = .02f
     private const val ANCHOR = "anchor"
     private const val SPAN = "span"
     private const val AT = "at"
     private const val ASKED = "asked"
     private const val TRYING = "trying"
+    private const val WAITING = "waiting"
+    private const val DROP = "drop"
   }
 }

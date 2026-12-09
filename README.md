@@ -134,13 +134,17 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       the studio, once the glasses know the room again, the guide is drawn where the keys were,
       with "Keyboard found" on the card and nothing to line up. It is a head start: glasses find
       a place again to a centimetre or two and a key is 23 mm wide, so the hand and finger check
-      waits for the keys to be found from your playing, or for two Cs held together, and the
-      guide settles onto the keys as you play, as it does on any day. A keyboard moved more than
-      1.5 m gets a place of its own. **Remove note guide** gives up what was kept.
-      **Settings > Remember where my keyboard is** switches it off, and is switched off by the
-      app itself if it was closed in the middle of asking the device; the diagnostic log says
-      what the device answered under `keys`. Without the permission, or on glasses that do not
-      keep places, the keys are lined up afresh each time, as before.
+      waits for the keys to be found from your playing, or for two Cs held together, and with
+      **Find my keys from my playing** on the guide settles onto the keys as you play, as it
+      does on any day. A place is only used if the device reports it where it was asked for and
+      is following it; a keyboard moved more than 1.5 m gets a place of its own, and a new place
+      is not asked for in the middle of a round or a song. **Remove note guide** gives up what
+      was kept. **Settings > Remember where my keyboard is** switches it off. The app switches
+      it off itself if you refuse the permission (switching it on again asks again) or if the
+      app closed while the device was being asked or was looking for the place, and says so in
+      the status line. The diagnostic log says what the device answered under `keys`. Without
+      the permission, or on glasses that do not keep places, the keys are lined up afresh each
+      time, as before.
   - **Songs.** Twenty-five solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
     *Gymnopédie* and four original miniatures, go round a
     turning hub above the back of the keys, with one console under them. The arrows at its ends

@@ -7,11 +7,14 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.xr.arcore.Anchor
 import androidx.xr.arcore.testing.FakePerceptionRuntime
+import androidx.xr.arcore.testing.FakeRuntimeAnchor
 import androidx.xr.runtime.AnchorPersistenceMode
 import androidx.xr.runtime.Session
+import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.scene
 import java.time.Duration
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.*
 import org.junit.Test
@@ -48,12 +51,22 @@ class KeyboardMemoryTest {
     val own get() = getField<Boolean>(studio, "realPiano")
     val window get() = session.scene.mainPanelEntity
     val kept: android.content.SharedPreferences get() = activity.getSharedPreferences("keys", Context.MODE_PRIVATE)
+    val settings get() = getField<android.content.SharedPreferences>(activity, "prefs")
     val status get() = activity.findViewById<TextView>(R.id.studioStatus).text.toString()
     val piano get() = activity.findViewById<Button>(R.id.studioInstrument).text.toString()
     fun text(id: Int) = activity.getString(id)
     fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
     /** The device's own view of the room, which in these tests looks again only when it is told to. */
-    private val device get() = ReflectionHelpers.callInstanceMethod<List<Any>>(session, "getRuntimes").filterIsInstance<FakePerceptionRuntime>().single()
+    val device get() = ReflectionHelpers.callInstanceMethod<List<Any>>(session, "getRuntimes").filterIsInstance<FakePerceptionRuntime>().single()
+    /** The places the device has in hand, as the device has them. */
+    val places get() = device.perceptionManager.anchors.filterIsInstance<FakeRuntimeAnchor>()
+    val log get() = DiagLog.shared().text()
+    fun refresh() { ReflectionHelpers.callInstanceMethod<Unit>(studio, "refresh"); clock.idle() }
+    /** Time passes with the device not looking at the room. */
+    fun rest(ms: Long) {
+      ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+      clock.idle()
+    }
     private val looking get() = getField<Boolean>(session, "isConfigured") && device.state == FakePerceptionRuntime.State.RESUMED
     private fun await(what: String, done: () -> Boolean) {
       val until = System.nanoTime() + 10_000_000_000L
@@ -73,8 +86,7 @@ class KeyboardMemoryTest {
       clock.idle()
     }
     fun pass(ms: Long) {
-      ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
-      clock.idle()
+      rest(ms)
       look()
     }
     /**
@@ -166,16 +178,21 @@ class KeyboardMemoryTest {
     assertArrayEquals(arrayOf(KeyboardMemory.PERMISSION), asked.requestedPermissions)
     assertEquals(s.text(R.string.keys_memory_ask), s.status)
     assertTrue(s.window.isEnabled())
-    // Whatever the device does with the app while its question is up is not taken for what putting the window away does.
-    s.pass(200)
+    // Whatever the device does with the app while its question is up is not taken for what putting the window away does,
+    // and the question stays said for as long as the device's own is up.
+    s.pass(2000)
     s.controller.pause().stop()
     s.controller.restart().resume()
     s.clock.idle()
     assertFalse(getField<Boolean>(s.studio, "keepPanel"))
+    assertEquals(s.text(R.string.keys_memory_ask), s.status)
     s.activity.onRequestPermissionsResult(asked.requestCode, arrayOf(KeyboardMemory.PERMISSION), intArrayOf(PackageManager.PERMISSION_DENIED))
     s.clock.idle()
     assertFalse(s.memory.asking)
     assertEquals(s.text(R.string.keys_memory_denied), s.status)
+    // The setting says what is so: off, where switching it on asks again.
+    assertFalse(s.activity.studioRememberKeys())
+    assertTrue(DiagLog.shared().text().contains("permission to know the room again refused\n"))
     // Answered, the console stands in for the window as it does.
     assertFalse(s.window.isEnabled())
     // Nothing is asked of the device, and nothing kept.
@@ -191,13 +208,23 @@ class KeyboardMemoryTest {
     s.close()
     val next = Studio()
     assertFalse(next.memory.asking)
+    assertTrue(next.studio.summary().contains("keys not remembered (switched off)"))
     // Asked for in Settings, it is tried from the start.
+    next.settings.edit().putBoolean("rememberKeys", true).commit()
     next.studio.rememberKeysChanged(true)
     next.clock.idle()
     assertTrue(next.memory.asking)
+    // Refused before the player could have read the question, the device never asked: it was refused before, and
+    // the place to allow it now is the device's own settings.
+    val again = shadowOf(next.activity).lastRequestedPermission
+    next.activity.onRequestPermissionsResult(again.requestCode, arrayOf(KeyboardMemory.PERMISSION), intArrayOf(PackageManager.PERMISSION_DENIED))
+    next.clock.idle()
+    assertEquals(next.text(R.string.keys_memory_blocked), next.status)
+    assertFalse(next.activity.studioRememberKeys())
+    assertTrue(DiagLog.shared().text().contains("refused without the device asking"))
     // And switched off, nothing is asked at all.
     next.close()
-    getField<android.content.SharedPreferences>(next.activity, "prefs").edit().putBoolean("rememberKeys", false).commit()
+    next.settings.edit().putBoolean("rememberKeys", false).commit()
     RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit().clear().commit()
     val off = Studio()
     assertFalse(off.memory.asking)
@@ -217,10 +244,149 @@ class KeyboardMemoryTest {
     assertNull(s.kept.getString("anchor", null))
     assertEquals(emptyList<java.util.UUID>(), try { Anchor.getPersistedAnchorUuids(s.session) } catch (e: IllegalStateException) { emptyList() })
     // The player switches it on again in Settings, and it is tried again.
-    getField<android.content.SharedPreferences>(s.activity, "prefs").edit().putBoolean("rememberKeys", true).commit()
+    s.settings.edit().putBoolean("rememberKeys", true).commit()
     s.studio.rememberKeysChanged(true)
     s.lineUp(low, high)
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    assertNotNull(s.kept.getString("anchor", null))
+    s.close()
+  }
+
+  @Test fun anAppThatClosedWhileTheDeviceWasAtWhatItWasAskedDoesNotAskItAgainAndSaysSo() {
+    allowed()
+    RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit()
+      .putString("waiting", "the device was looking for the place kept for the keys").commit()
+    val s = Studio()
+    assertFalse(s.activity.studioRememberKeys())
+    assertNull(s.kept.getString("waiting", null))
+    assertTrue(s.log.contains("the app closed while the device was looking for the place kept for the keys last time: remembering the keyboard is switched off"))
+    // Said where the player is looking, and still said after the studio has said its piece again.
+    assertEquals(s.text(R.string.keys_memory_stopped), s.status)
+    s.refresh()
+    assertEquals(s.text(R.string.keys_memory_stopped), s.status)
+    assertEquals(AnchorPersistenceMode.DISABLED, s.session.config.anchorPersistence)
+    // For long enough to read, and no longer.
+    s.rest(KeyboardMemory.NOTICE_MS + 1000)
+    s.refresh()
+    assertNotEquals(s.text(R.string.keys_memory_stopped), s.status)
+    s.close()
+  }
+
+  @Test fun aNewPlaceTheDeviceHasSomewhereElseOrIsNotFollowingIsNotWrittenDownFrom() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    // The place is asked for, and the device has yet to say that it keeps it. An app that closed now closed in the middle of that.
+    s.rest(KeyboardMemory.SAVE_AFTER_MS + 500)
+    assertEquals("the device was keeping a place at the keys", s.kept.getString("waiting", null))
+    // Asked for at the middle of the keys, the device has it a third of a metre along: the hands and the place are not in one space.
+    s.places.single().pose = Pose(Vector3(.5f, .80f, -.50f))
+    s.look()
+    assertNull(s.kept.getString("anchor", null))
+    assertNull(s.kept.getString("span", null))
+    assertNull(s.kept.getString("waiting", null))
+    assertEquals(emptyList<UUID>(), Anchor.getPersistedAnchorUuids(s.session))
+    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
+    assertTrue(s.log.contains("the device has the place it kept 32 cm from the keys it was asked for at: nothing is kept of them this time"))
+
+    // Kept, but not followed: where it is, is not known.
+    s.lineUp(GuidePoint(48, low.tip + Vector3(.03f, 0f, 0f)), GuidePoint(60, high.tip + Vector3(.03f, 0f, 0f)))
+    s.rest(KeyboardMemory.SAVE_AFTER_MS + 500)
+    s.places.single().trackingState = androidx.xr.arcore.runtime.TrackingState.PAUSED
+    s.look()
+    assertNotNull(s.kept.getString("waiting", null))
+    s.pass(KeyboardMemory.MADE_MS + 500)
+    assertNull(s.kept.getString("anchor", null))
+    assertNull(s.kept.getString("waiting", null))
+    assertEquals(emptyList<UUID>(), Anchor.getPersistedAnchorUuids(s.session))
+    assertTrue(s.log.contains("the device kept a place at the keys but was not following it 5 s later"))
+
+    // Nothing of that stops the next one, where the device has it where it was asked for.
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    assertNotNull(s.kept.getString("anchor", null))
+    assertTrue(s.activity.studioRememberKeys())
+    s.close()
+  }
+
+  @Test fun placesTheDeviceKeepsThatTheTrainerHasLostTrackOfAreGivenUp() {
+    allowed()
+    val s = Studio(connected = false)
+    // Kept by the device for an app that closed before it heard the place's name, or that could not give it up at the time.
+    getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids").add(UUID.randomUUID())
+    s.connect("MIDI piano")
+    assertTrue(s.own)
+    assertEquals(emptyList<UUID>(), Anchor.getPersistedAnchorUuids(s.session))
+    assertTrue(s.log.contains("the device kept 1 more than the trainer uses: given up"))
+    // The one the keys are written down from is not one of those.
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val id = UUID.fromString(s.kept.getString("anchor", null))
+    s.guide.clear()
+    s.memory.close()
+    ReflectionHelpers.setField(s.memory, "tidied", false)
+    getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids").add(UUID.randomUUID())
+    s.refresh()
+    s.pass(500)
+    assertEquals(listOf(id), Anchor.getPersistedAnchorUuids(s.session))
+    assertNotNull(s.guide.songSpan())
+    s.close()
+  }
+
+  @Test fun anAppPutAwayWhileTheDeviceLooksForThePlaceHasNotClosedInTheMiddleOfAnythingAndLooksAgainWhenItIsBack() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val id = s.kept.getString("anchor", null)
+    assertNotNull(id)
+    // Next time, in a room the device does not know at a glance.
+    s.guide.clear()
+    s.memory.close()
+    s.device.perceptionManager.isTrackingAvailable = false
+    s.refresh()
+    assertEquals("the device was looking for the place kept for the keys", s.kept.getString("waiting", null))
+    assertNull(s.guide.songSpan())
+    // The glasses come off. The device stops looking, and nothing is left waiting on it.
+    s.memory.pause()
+    s.clock.idle()
+    assertNull(s.kept.getString("waiting", null))
+    assertNull(getField<Anchor?>(s.memory, "anchor"))
+    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
+    // Back on, it is looked for again, and the guide is drawn when the device has had its look round the room.
+    s.refresh()
+    assertNotNull(s.kept.getString("waiting", null))
+    s.pass(1000)
+    assertNull(s.guide.songSpan())
+    s.places.single().trackingState = androidx.xr.arcore.runtime.TrackingState.TRACKING
+    s.pass(300)
+    s.pass(300)
+    assertNotNull(s.guide.songSpan())
+    assertNull(s.kept.getString("waiting", null))
+    assertEquals(id, s.kept.getString("anchor", null))
+    // Keys that settle while the app is being put away are written down from the place already kept, there and then.
+    val before = s.kept.getString("span", null)
+    s.lineUp(GuidePoint(48, low.tip + Vector3(.01f, 0f, 0f)), GuidePoint(60, high.tip + Vector3(.01f, 0f, 0f)))
+    s.memory.pause()
+    assertNotEquals(before, s.kept.getString("span", null))
+    assertEquals(id, s.kept.getString("anchor", null))
+    s.close()
+  }
+
+  @Test fun aNewPlaceIsNotAskedOfTheDeviceInTheMiddleOfARound() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.click(R.id.btnStart)
+    assertTrue(s.activity.studioRoundRunning())
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    s.pass(KeyboardMemory.BUSY_MS + 500)
+    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
+    assertNull(s.kept.getString("anchor", null))
+    // The round over, it is.
+    s.click(R.id.btnStart)
+    assertFalse(s.activity.studioRoundRunning())
+    s.pass(KeyboardMemory.BUSY_MS + 500)
     assertNotNull(s.kept.getString("anchor", null))
     s.close()
   }

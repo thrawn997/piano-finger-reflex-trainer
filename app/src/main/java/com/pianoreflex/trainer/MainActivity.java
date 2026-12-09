@@ -150,6 +150,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
   private HandTracker hands;
   private SpatialStudio studio;
+  /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
+  private MaterialSwitch rememberKeysSwitch;
   private boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
@@ -815,7 +817,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether the place of the player's own keyboard is kept from one day to the next. */
   boolean studioRememberKeys() { return prefs.getBoolean("rememberKeys", true); }
 
-  void studioRememberKeys(boolean on) { prefs.edit().putBoolean("rememberKeys", on).apply(); }
+  void studioRememberKeys(boolean on) {
+    prefs.edit().putBoolean("rememberKeys", on).apply();
+    if (rememberKeysSwitch != null) rememberKeysSwitch.setChecked(on);
+  }
 
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
 
@@ -2253,7 +2258,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         save("spatialConsole", on);
         studio.consoleChanged();
       });
-      addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
+      rememberKeysSwitch = addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
         save("rememberKeys", on);
         studio.rememberKeysChanged(on);
       });
@@ -2363,7 +2368,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void save(String key, boolean value) { prefs.edit().putBoolean(key, value).apply(); }
 
-  private void addSwitch(LayoutInflater inf, LinearLayout group, int title, int summary, boolean checked, Toggle onChange) {
+  private MaterialSwitch addSwitch(LayoutInflater inf, LinearLayout group, int title, int summary, boolean checked, Toggle onChange) {
     View row = inf.inflate(R.layout.row_switch, group, false);
     ((TextView) row.findViewById(R.id.rowTitle)).setText(title);
     ((TextView) row.findViewById(R.id.rowSummary)).setText(summary);
@@ -2382,6 +2387,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
     });
     group.addView(row);
+    return sw;
   }
 
   /** Gives a settings group the segmented look: large outer corners, small inner ones, hairline gaps. */
