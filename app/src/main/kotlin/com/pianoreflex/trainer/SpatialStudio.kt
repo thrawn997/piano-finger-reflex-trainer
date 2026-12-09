@@ -1129,7 +1129,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         keepPanel = true
         log("the app was stopped $after ms after its window was put away: on this device the window stays, and the console is not used")
       }
-      dock?.show(false)
+      // By itself, so that whatever becomes of the console the window is asked for.
+      try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
       try { session?.scene?.mainPanelEntity?.let { putAway(it, false) } } catch (t: Throwable) { log("could not show the app's window again: $t") }
     }
     songs?.available(false)

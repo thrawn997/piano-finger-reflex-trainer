@@ -78,6 +78,9 @@ internal class SpatialSongs(
   private var ignoredTaps = 0
   private var shownBeat = -1
   private var lastMark: SongRun.Mark? = null
+  /** Wrong keys of the run they were counted in, by where they lay from the key wanted: next down, next up, further off. */
+  private var strayFor: SongRun? = null
+  private val stray = IntArray(3)
   private var markUntil = 0L
   private var displayedNext = -1
   private var displayedWaiting = false
@@ -569,6 +572,7 @@ internal class SpatialSongs(
     // A song that plays itself is only to be heard: playing along with it is neither right nor wrong.
     if (listening) return true
     val mark = playing.press(midi, eventAt) ?: return true
+    if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
       runway?.feedback(midi, mark.rightKey, now)
       if (mark.rightKey && playing.streak % CHEER_EVERY == 0) runway?.cheer(now)
@@ -577,6 +581,23 @@ internal class SpatialSongs(
       runway?.draw(playing, now, ValueAnimator.areAnimatorsEnabled())
     } catch (e: RuntimeException) { failed(e) }
     return true
+  }
+
+  /**
+   * Counts which way a wrong key lay from the key that was wanted. A wrong key now and then says
+   * nothing; the next key down nearly every time says the marks are not sitting on the keys, which
+   * only the log of a session on the glasses can show.
+   */
+  private fun strayed(playing: SongRun, midi: Int) {
+    if (strayFor !== playing) {
+      strayFor = playing
+      stray.fill(0)
+    }
+    var next = playing.nextExpired
+    while (next < playing.due.size && playing.hit(next)) next++
+    if (next >= playing.due.size) return
+    val from = midi - (playing.baseMidi + playing.chart.notes[next].semitone)
+    stray[if (from in -2..-1) 0 else if (from in 1..2) 1 else 2]++
   }
 
   private fun showMark(mark: SongRun.Mark, now: Long) {
@@ -724,6 +745,7 @@ internal class SpatialSongs(
     if (earned == 3) for ((i, tone) in listOf(72, 76, 79, 84).withIndex()) button.postDelayed({ if (finished && run === playing) activity.studioSongTone(tone) }, 120L * i)
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
       "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys, longest run ${playing.longest}" +
+      (if (strayFor === playing && playing.extra > 0) " (${stray[0]} the next key down from the one wanted, ${stray[1]} the next key up, ${stray[2]} further off)" else "") +
       (if (earned >= 0) ", $earned stars" else "") + (if (beaten) ", the best yet" else "") +
       (playing.bias?.let { ", typically ${abs(it)} ms ${if (it < 0) "early" else "late"} (half within ${playing.spread} ms of that)" } ?: ""))
     activity.updateLogCopy()

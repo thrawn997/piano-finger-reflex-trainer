@@ -395,9 +395,9 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
       }
       return
     }
-    shown = show
     clock.removeCallbacks(watch)
     panel.setEnabled(show)
+    shown = show
     cue()
     // The app's buttons change under their own steam: a round ends, a guide lines itself up.
     if (show) watch.run()
@@ -410,7 +410,9 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     try {
       prompt.parent = null
       panel.parent = null
-    } catch (e: IllegalStateException) { DiagLog.log("studio", "console already unavailable: $e") }
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "console already unavailable: $e")
+    }
   }
 
   companion object {

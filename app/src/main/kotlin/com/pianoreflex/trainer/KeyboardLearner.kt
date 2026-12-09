@@ -47,8 +47,8 @@ internal class KeyboardLearner {
 
     /** The same measure as [KeyboardSpan.keysFrom]: how far along the keyboard a point is from a key, in white keys. */
     fun keysFrom(midi: Int, x: Float, z: Float): Float {
-      val white = StudioKeys.whiteIndex(midi)
-      val key = at(if (white >= 0) white.toFloat() else StudioKeys.whiteIndex(midi - 1) + .5f)
+      // A black key where it is between its white neighbours, which is not over the crack: see [KeyShape].
+      val key = at(Math.floorDiv(midi, 12) * 7 + KeyShape.PIANO.front(Math.floorMod(midi, 12)))
       return ((x - key.x) * step.x + (z - key.z) * step.z) / (pitch * pitch)
     }
 
