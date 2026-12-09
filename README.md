@@ -31,7 +31,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
 - **Spatial studio (Android XR glasses and headsets)**. In Practice, choose **Enter spatial
-  studio**. With the virtual piano the prompt stays on the app's panel, with a movable stats
+  studio**. With a MIDI keyboard connected the studio opens on your own piano, and a keyboard
+  that connects while you are in the studio takes over from the virtual one (not in the middle of
+  a round or a song). **Use virtual piano** brings the virtual one back; asked for with a
+  keyboard connected, it stays until you choose **Use my piano**, whatever the connection does
+  meanwhile. With the virtual piano the prompt stays on the app's panel, with a movable stats
   panel beside it.
   - **A console in the room, not an app window.** With your own piano, the app's window is put
     away and a small console takes its place: what the trainer is telling you, the four drills,
@@ -42,7 +46,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     cannot be lost. **Menu** brings the app's window back for statistics and settings, and puts
     it away again; it also comes back by itself on any page but Practice and with the virtual
     piano. **Settings > Console in the spatial studio** keeps the window instead.
-  - **On your own piano.** Choose **Use my piano** with a MIDI keyboard connected. With the finger
+  - **On your own piano.** This is where the studio opens with a MIDI keyboard connected; without
+    one, choose **Use my piano**. With the finger
     check on, the note guide lines itself up: play a few notes, in a round or before one, and the
     app finds your keys from the playing. Each white key played on its own, with one finger (not a
     thumb) plainly seen going down, marks where that key is; five such marks on three or more
@@ -121,8 +126,21 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       app. **Remove note guide** clears it, and a guide you removed stays away, the next time you
       open the app too, until you hold two Cs at once or choose **Align note guide**. From there,
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
-      playing again. The alignment is not kept from one start of the app to the next: line it up
-      with two Cs, or play a few notes and it lines itself up.
+      playing again.
+    - **Where your keyboard is, is remembered from one day to the next.** The first time you are
+      at your own piano the glasses ask for permission to recognise the room. With it, a few
+      seconds after the guide is lined up the app asks the device to keep a place at the middle
+      of your keys, and writes down where the two Cs are from that place. The next time you open
+      the studio, once the glasses know the room again, the guide is drawn where the keys were,
+      with "Keyboard found" on the card and nothing to line up. It is a head start: glasses find
+      a place again to a centimetre or two and a key is 23 mm wide, so the hand and finger check
+      waits for the keys to be found from your playing, or for two Cs held together, and the
+      guide settles onto the keys as you play, as it does on any day. A keyboard moved more than
+      1.5 m gets a place of its own. **Remove note guide** gives up what was kept.
+      **Settings > Remember where my keyboard is** switches it off, and is switched off by the
+      app itself if it was closed in the middle of asking the device; the diagnostic log says
+      what the device answered under `keys`. Without the permission, or on glasses that do not
+      keep places, the keys are lined up afresh each time, as before.
   - **Songs.** Twenty-five solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
     *Gymnopédie* and four original miniatures, go round a
     turning hub above the back of the keys, with one console under them. The arrows at its ends

@@ -87,7 +87,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** The window has been away for a good while with the app left running: this device does not mind, and is not watched for it any more. */
   private var awayProven = false
   /** Where the player's own keyboard is, from one day to the next. */
-  private val memory = KeyboardMemory(activity, { session }, { say(it) }) { home() }
+  // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
+  private val memory = KeyboardMemory(activity, { session }, { say(it) }) { refresh() }
   /** The player asked for the studio's own keyboard with theirs connected: it stays until theirs is connected afresh. */
   private var virtualAsked = false
   private var midiWas = false
@@ -235,8 +236,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       songs?.stop()
       songWaiting = null
       realPiano = !realPiano
-      // Asked for, the studio's own keyboard stays, whatever is connected.
-      virtualAsked = !realPiano
+      // Asked for with a keyboard of their own connected, the studio's keyboard is the one the player would
+      // rather play, and it stays whatever that connection does. Asked for with none, it says nothing of the kind.
+      virtualAsked = !realPiano && activity.studioMidiConnected()
       log(if (realPiano) "virtual keyboard switched off; " + summary() else "virtual piano chosen")
       refresh()
       if (realPiano) activity.updateLogCopy()
@@ -763,11 +765,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     val fresh = connected && !midiWas
     midiWas = connected
-    if (fresh) {
-      // A keyboard connected is a keyboard meant to be played: what was asked for before it was is forgotten.
-      virtualAsked = false
-      if (inStudio && ownPiano("a keyboard was connected")) refresh()
-    }
+    // A keyboard connected is a keyboard meant to be played, unless the studio's was asked for over it.
+    if (fresh && inStudio && ownPiano("a keyboard was connected")) refresh()
   }
 
   /**

@@ -16,6 +16,7 @@ import androidx.xr.scenecore.testing.InteractableComponentTester
 import androidx.xr.scenecore.testing.SceneCoreTestRule
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +31,8 @@ import org.robolectric.util.ReflectionHelpers.getField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class VirtualStudioInputTest {
+  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+
   @get:Rule val sceneTest = SceneCoreTestRule()
 
   class TestActivity : MainActivity() {

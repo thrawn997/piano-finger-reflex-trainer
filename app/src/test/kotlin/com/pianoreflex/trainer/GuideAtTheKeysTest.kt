@@ -16,6 +16,7 @@ import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,8 @@ import org.robolectric.util.ReflectionHelpers.getField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GuideAtTheKeysTest {
+  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+
   /** A device where the hands are not being followed until that is asked for. */
   class HandsOffActivity : MainActivity() {
     var following = false

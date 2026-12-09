@@ -14,6 +14,7 @@ import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +32,8 @@ import org.robolectric.util.ReflectionHelpers.setField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RealPianoGuideTest {
+  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+
   class MidiActivity : MainActivity() {
     override fun handsRunning() = true
   }

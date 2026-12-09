@@ -13,6 +13,7 @@ import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.PanelEntity
 import java.time.Duration
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,8 @@ internal fun withReducedMotion(test: () -> Unit) {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SpatialSongsTest {
+  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+
   private class Studio {
     val controller = kotlin.run {
       ShadowChoreographer.setPaused(true)

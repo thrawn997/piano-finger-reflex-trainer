@@ -15,6 +15,7 @@ import androidx.xr.scenecore.testing.FakeGltfEntity
 import java.nio.file.Paths
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +29,8 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class PianoStrikeEffectsTest {
+  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+
   private val at = Pose(Vector3(.2f, .8f, -.5f), Quaternion.fromEulerAngles(-38f, 0f, 0f))
   private val onKey = Pose(Vector3(.2f, .775f, -.5f), Quaternion.fromEulerAngles(0f, 20f, 0f))
 

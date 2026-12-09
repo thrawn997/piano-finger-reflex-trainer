@@ -49,7 +49,6 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   /** The place in the room the keys are written down from, once it has been made or found this time. */
   private var anchor: Anchor? = null
   private var anchorId: UUID? = null
-  private var configured = false
   /** Why nothing is kept for the rest of this visit, where something went wrong. */
   private var failed: String? = null
   private var opened = false
@@ -82,6 +81,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
 
   private val granted get() = ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED
   private val wanted get() = activity.studioRememberKeys() && failed == null
+  /** Whether the device has been told to keep places. Told once, it stays told for as long as the app is open. */
+  private val keeping get() = try { session()?.config?.anchorPersistence == AnchorPersistenceMode.LOCAL } catch (e: RuntimeException) { false }
 
   private fun fail(why: String) {
     failed = why
@@ -137,19 +138,19 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   }
 
   private fun ready(): Boolean {
-    if (configured) return true
     val current = session() ?: return false
     if (!wanted || !granted) return false
+    if (keeping) return true
     guarded("asking the device to keep places") {
+      // Added to whatever else the device has been asked for, the hands among it: nothing else is changed.
       val answer = current.configure(Config.Builder(current.config).setAnchorPersistence(AnchorPersistenceMode.LOCAL).build())
       if (answer is SessionConfigureSuccess) {
-        configured = true
         log("the device says it keeps places from one day to the next")
       } else {
         fail("the device answered " + answer.javaClass.simpleName + " when asked to keep places")
       }
     }
-    return configured
+    return failed == null && keeping
   }
 
   private fun begin() {
@@ -304,7 +305,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     if (id != null) log("the keys kept for next time are given up: $why")
     prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
     val current = session()
-    if (id != null && current != null && configured) {
+    if (id != null && current != null && keeping) {
       try { Anchor.unpersist(current, id) } catch (e: RuntimeException) { log("the place kept for the keys could not be given up: $e") }
     }
     try { anchor?.detach() } catch (ignored: RuntimeException) { }
@@ -335,7 +336,6 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     anchor = null
     anchorId = null
     opened = false
-    configured = false
     found = null
   }
 

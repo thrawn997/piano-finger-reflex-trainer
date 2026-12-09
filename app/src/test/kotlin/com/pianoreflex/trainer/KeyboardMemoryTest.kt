@@ -6,10 +6,13 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.TextView
 import androidx.xr.arcore.Anchor
+import androidx.xr.arcore.testing.FakePerceptionRuntime
+import androidx.xr.runtime.AnchorPersistenceMode
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.scene
 import java.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,9 +52,40 @@ class KeyboardMemoryTest {
     val piano get() = activity.findViewById<Button>(R.id.studioInstrument).text.toString()
     fun text(id: Int) = activity.getString(id)
     fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    /** The device's own view of the room, which in these tests looks again only when it is told to. */
+    private val device get() = ReflectionHelpers.callInstanceMethod<List<Any>>(session, "getRuntimes").filterIsInstance<FakePerceptionRuntime>().single()
+    private val looking get() = getField<Boolean>(session, "isConfigured") && device.state == FakePerceptionRuntime.State.RESUMED
+    private fun await(what: String, done: () -> Boolean) {
+      val until = System.nanoTime() + 10_000_000_000L
+      while (!done()) {
+        if (System.nanoTime() > until) fail("waited ten seconds for $what")
+        Thread.sleep(2)
+        clock.idle()
+      }
+    }
+    /** The device looks at the room once more, and whatever was waiting on what it sees hears of it. */
+    fun look() {
+      if (!looking) return
+      val before = session.state.value.timeMark
+      device.timeSource += 20.milliseconds
+      device.allowOneMoreCallToUpdate()
+      await("the device to look at the room") { session.state.value.timeMark != before }
+      clock.idle()
+    }
     fun pass(ms: Long) {
       ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
       clock.idle()
+      look()
+    }
+    /**
+     * The app is closed. These fakes do not finish pausing a device that was in the middle of a look at
+     * the room, and then refuse to be closed: so the pause they left undone is done for them.
+     */
+    fun close() {
+      controller.pause()
+      clock.idle()
+      if (device.state == FakePerceptionRuntime.State.RESUMED) device.pause()
+      controller.stop().destroy()
     }
     fun connect(vararg names: String) { midi.onDevicesChanged(names.toList()); clock.idle() }
     /** Two Cs held down and measured, as the note guide has them when it is lined up by hand. */
@@ -121,7 +155,7 @@ class KeyboardMemoryTest {
     assertNull(s.kept.getString("anchor", null))
     assertNull(s.kept.getString("span", null))
     assertEquals(emptyList<java.util.UUID>(), Anchor.getPersistedAnchorUuids(s.session))
-    s.controller.pause().stop().destroy()
+    s.close()
   }
 
   @Test fun thePlayerIsAskedOnceToLetTheRoomBeKnownAndNothingIsKeptIfTheySayNo() {
@@ -148,13 +182,13 @@ class KeyboardMemoryTest {
     s.lineUp(low, high)
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
     assertNull(s.kept.getString("anchor", null))
-    assertFalse(DiagLog.shared().text().contains("the device says it keeps places"))
+    assertEquals(AnchorPersistenceMode.DISABLED, s.session.config.anchorPersistence)
     // Said no, the player is not asked again by itself: not on coming back to the app, and not the next day.
     s.controller.pause().stop()
     s.controller.restart().resume()
     s.clock.idle()
     assertFalse(s.memory.asking)
-    s.controller.pause().stop().destroy()
+    s.close()
     val next = Studio()
     assertFalse(next.memory.asking)
     // Asked for in Settings, it is tried from the start.
@@ -162,13 +196,13 @@ class KeyboardMemoryTest {
     next.clock.idle()
     assertTrue(next.memory.asking)
     // And switched off, nothing is asked at all.
-    next.controller.pause().stop().destroy()
+    next.close()
     getField<android.content.SharedPreferences>(next.activity, "prefs").edit().putBoolean("rememberKeys", false).commit()
     RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit().clear().commit()
     val off = Studio()
     assertFalse(off.memory.asking)
     assertTrue(off.studio.summary().contains("keys not remembered (switched off)"))
-    off.controller.pause().stop().destroy()
+    off.close()
   }
 
   @Test fun anAppThatClosedWhileTheDeviceWasBeingAskedDoesNotAskItAgain() {
@@ -188,7 +222,7 @@ class KeyboardMemoryTest {
     s.lineUp(low, high)
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
     assertNotNull(s.kept.getString("anchor", null))
-    s.controller.pause().stop().destroy()
+    s.close()
   }
 
   @Test fun withAKeyboardConnectedTheStudioOpensOnThePlayersOwnPiano() {
@@ -206,13 +240,17 @@ class KeyboardMemoryTest {
     s.connect("MIDI piano")
     s.connect("MIDI piano", "Another")
     assertFalse(s.own)
-    // Connected afresh, a keyboard is a keyboard meant to be played.
+    // A connection that drops and comes back is not the player changing their mind.
     s.connect()
     assertFalse(s.own)
     s.connect("MIDI piano")
+    assertFalse(s.own)
+    assertTrue(getField<Boolean>(s.studio, "virtualVisible"))
+    // Their own piano is one tap away, as it always was.
+    s.click(R.id.studioInstrument)
     assertTrue(s.own)
     assertFalse(getField<Boolean>(s.studio, "virtualVisible"))
-    s.controller.pause().stop().destroy()
+    s.close()
   }
 
   @Test fun withNoKeyboardConnectedTheStudioOpensOnItsOwnAndGivesWayWhenOneIsExceptInARound() {
@@ -221,6 +259,11 @@ class KeyboardMemoryTest {
     assertFalse(s.own)
     assertTrue(getField<Boolean>(s.studio, "virtualVisible"))
     assertEquals(s.text(R.string.studio_real_piano), s.piano)
+    // A look at the other piano and back, with no keyboard to play, is not asking for the studio's over their own.
+    s.click(R.id.studioInstrument)
+    assertTrue(s.own)
+    s.click(R.id.studioInstrument)
+    assertFalse(s.own)
     // A round on the studio's keyboard is the player's to finish.
     s.click(R.id.btnStart)
     assertTrue(s.activity.studioRoundRunning())
@@ -233,6 +276,6 @@ class KeyboardMemoryTest {
     s.connect("MIDI piano")
     assertTrue(s.own)
     assertFalse(getField<Boolean>(s.studio, "virtualVisible"))
-    s.controller.pause().stop().destroy()
+    s.close()
   }
 }
