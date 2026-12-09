@@ -103,6 +103,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var menuOpen = false
   /** The app's own window is put away, and since when. */
   private var panelHidden = false
+  private var window: StudioWindow? = null
   private var hiddenAt = 0L
   /** Putting the window away did not go well on this device: it stays, and there is no console to double it. */
   private var keepPanel = false
@@ -360,6 +361,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     try {
       val stand = current.scene.mainPanelEntity
+      // At a real piano the window stands over the console, on whichever page it is: asked for from there, it is read there.
+      try {
+        window?.stand(console != null && inStudio && realPiano && activity.studioConsole() && !keepPanel)
+      } catch (t: Throwable) {
+        log("the app's window could not be put in its place: $t")
+      }
       if (wanted) {
         // Where it stands is looked at again four times a second: not being able to say so now is no reason to do without it.
         try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
@@ -697,6 +704,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           home()
         }, { say(it) })
         // Last, and done without: with no console the app's window simply stays where it is.
+        attempt("making the app's window movable") { window = StudioWindow(current) { guide?.songSpan() } }
         attempt("making the console") {
           dock = makeConsole(current)
           dock?.say(brief(status.text.toString()))
@@ -1226,6 +1234,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     songs = null
     dock?.close()
     dock = null
+    try { window?.close() } catch (t: Throwable) { log("could not put the app's window back: $t") }
+    window = null
     memory.close()
     menuOpen = false
     if (panelHidden) {
@@ -1305,6 +1315,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     // Wherever the console was left, it is back in its own place when the app comes back: with the app's
     // window put away there is no other way to a console that is out of sight.
     dock?.home()
+    window?.home()
     // A trial console that had not yet shown what it draws is still on trial when the app comes back.
     if ((dock as? MaterialDock)?.proven == false) {
       trialMine = true

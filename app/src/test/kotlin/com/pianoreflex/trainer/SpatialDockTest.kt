@@ -404,6 +404,61 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun atTheLinedUpPianoTheAppsWindowStandsOverTheConsoleAndCanBeMovedByHand() {
+    val s = Studio()
+    val scene = s.session.scene
+    val own = s.window.getPose()
+    val ownScale = s.window.getScale()
+    // It can be taken hold of, wherever it is.
+    assertEquals(1, s.window.getComponentsOfType(MovableComponent::class.java).size)
+    s.click(R.id.studioInstrument)
+    // Until the keys are lined up there is nowhere at the piano to put it: it is where the device had it.
+    s.pass(600)
+    assertEquals(own, s.window.getPose())
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!
+    setField(guide, "span", span)
+    s.pass(600)
+    s.tap("Menu")
+    assertTrue(s.window.isEnabled() && s.console.isEnabled())
+    // Just over the console, leaning as it leans, and a little wider than it: not the size of something across the room.
+    val console = s.console.getPose()
+    val scale = StudioWindow.WIDTH / s.window.size.width
+    val up = SpatialDock.HEIGHT / 2 + StudioWindow.GAP + s.window.size.height * scale / 2
+    val there = s.window.getPose()
+    assertEquals(0f, (there.translation - (console.translation + console.rotation * Vector3(0f, up, 0f))).length, .001f)
+    assertEquals(console.rotation, there.rotation)
+    assertEquals(scale, s.window.getScale(), .001f)
+    assertTrue(DiagLog.shared().text().contains("the app's window over the console at the piano"))
+    // On another page it is still there: what was asked for from the console is read where the console is.
+    val pages = s.activity.findViewById<com.google.android.material.navigation.NavigationBarView>(R.id.nav)
+    pages.selectedItemId = R.id.nav_settings
+    s.pass(600)
+    assertEquals(there, s.window.getPose())
+    pages.selectedItemId = R.id.nav_practice
+    s.pass(600)
+    // Taken hold of and put somewhere else, it is left there.
+    val mine = Pose(Vector3(.4f, 1.1f, -.3f), there.rotation)
+    s.window.setPose(mine)
+    s.pass(1200)
+    assertEquals(mine, s.window.getPose())
+    // When the app comes back into view it is back over the console.
+    s.pass(2000)
+    s.controller.pause().stop()
+    s.controller.restart().resume()
+    s.clock.idle()
+    s.pass(600)
+    assertEquals(0f, (s.window.getPose().translation - there.translation).length, .001f)
+    assertTrue(DiagLog.shared().text().contains("the app's window back in its own place"))
+    // With the studio's own keyboard, which hangs from it, it is back where the device had it and as large.
+    s.click(R.id.studioInstrument)
+    s.pass(600)
+    assertEquals(own, s.window.getPose())
+    assertEquals(ownScale, s.window.getScale(), 0f)
+    assertTrue(s.window.isEnabled())
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun aConsoleThePlayerHasHoldOfIsLeftWhereTheyPutIt() {
     val s = Studio()
     s.click(R.id.studioInstrument)
