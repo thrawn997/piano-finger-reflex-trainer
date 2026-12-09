@@ -232,7 +232,7 @@ class SpatialDockTest {
     s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     assertFalse(s.window.isEnabled())
     assertTrue(s.console.isEnabled())
@@ -242,16 +242,18 @@ class SpatialDockTest {
     s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled() || s.dock!!.shown)
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
-    // Exit on the console is the way out of the studio: the app has its window, and there is no console in the room.
+    // Exit on the console is the app's own way out of the studio. What the device then does is not played here:
+    // the studio's end, below, is what brings the window back and takes the console out of the room.
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
     s.tap("Leave")
+    assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
+    s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
-    assertTrue(s.dock?.shown != true)
-    s.controller.pause().stop().destroy()
+    s.controller.destroy()
     assertNull(s.dock)
   }
 
@@ -264,7 +266,7 @@ class SpatialDockTest {
     s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
     assertTrue(DiagLog.shared().text().contains("ms after its window was put away: on this device the window stays"))
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     // As it was before there was a console: the window, and nothing that says the same things beside it.
     assertTrue(s.window.isEnabled())
@@ -281,12 +283,12 @@ class SpatialDockTest {
     // Twice running within ten seconds is taken the same way as once at once.
     s.pass(3000)
     s.controller.pause().stop()
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     assertFalse(s.window.isEnabled())
     s.pass(3000)
     s.controller.pause().stop()
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
@@ -309,12 +311,12 @@ class SpatialDockTest {
       s.pass(200)
       s.controller.pause().stop()
       assertTrue(s.window.isEnabled())
-      s.controller.start().resume()
+      s.controller.restart().resume()
       s.clock.idle()
       assertFalse(s.window.isEnabled())
       assertTrue(s.console.isEnabled())
     }
-    assertFalse(DiagLog.shared().text().contains("on this device the window stays"))
+    assertFalse(getField<Boolean>(s.studio, "keepPanel"))
     s.controller.pause().stop().destroy()
   }
 
@@ -386,7 +388,7 @@ class SpatialDockTest {
     // It is not lost for good wherever it was left: when the app comes back into view it is back at the keys.
     s.pass(2000)
     s.controller.pause().stop()
-    s.controller.start().resume()
+    s.controller.restart().resume()
     s.clock.idle()
     val back = scene.perceptionSpace.transformPoseTo(shifted.standPose, scene.activitySpace)
     assertEquals(back, s.console.getPose())
