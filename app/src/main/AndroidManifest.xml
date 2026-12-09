@@ -14,6 +14,8 @@
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <!-- Android XR only: lets the experimental finger recorder follow the hands. Phones ignore it. -->
   <uses-permission android:name="android.permission.HAND_TRACKING" />
+  <!-- To know the room again, so that the note guide comes back where the keys were last time. Asked for in the spatial studio only. -->
+  <uses-permission android:name="android.permission.SCENE_UNDERSTANDING_COARSE" />
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />

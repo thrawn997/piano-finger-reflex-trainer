@@ -63,6 +63,12 @@ internal class RealPianoGuide(
   private var span: KeyboardSpan? = null
   /** The line the guide is drawn by when it lined itself up from the playing; null while lined up by hand, or not at all. */
   private var learnt: KeyboardLearner.Line? = null
+  /**
+   * The guide is drawn where the keys were the last time the app was used, by a place the device kept in
+   * the room. That is right to a centimetre or two at best, so it stands only until the playing says
+   * where the keys are, and the hands are not checked against it.
+   */
+  private var recalled = false
   /** The white key the card floats above on a guide that lined itself up, kept so that it does not wander as the line settles. */
   private var cardWhite: Float? = null
   /** The player took the guide away. It does not come back by itself, this time or the next, until the player asks for a guide again. */
@@ -114,10 +120,11 @@ internal class RealPianoGuide(
         }
         span != null -> {
           clear()
-          // Taken away on purpose: it is not for the playing to bring it back.
+          // Taken away on purpose: it is not for the playing to bring it back, nor for next time to.
           dismissed = true
           DiagLog.log("studio", "real key guide removed by the player")
           say(R.string.guide_removed)
+          onRemoved?.invoke()
         }
         activity.studioRoundRunning() -> say(R.string.guide_between_rounds)
         !activity.studioMidiConnected() -> say(R.string.guide_connect)
@@ -412,6 +419,7 @@ internal class RealPianoGuide(
     try {
       span = measured
       learnt = null
+      recalled = false
       cardWhite = null
       dismissed = false
       tooFarNoted = false
@@ -442,12 +450,58 @@ internal class RealPianoGuide(
       updateCue()
       cardView?.right()
       effects.prepare()
+      onKeys?.invoke(measured)
       // Once this has returned: what follows may put the guide away, and with it the hold that led here.
       onAligned?.let { button.post(it) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: RuntimeException) {
       failed(e)
+    }
+  }
+
+  /**
+   * The two Cs as they were the last time the app was used, by the place the device kept for them in the
+   * room. The guide is drawn between them with nothing lined up. It is a head start: the playing moves it
+   * as soon as the playing has found the keys, two Cs held together line it up by hand, and until one or
+   * the other the hands are not checked against it. Returns whether the guide took them.
+   */
+  fun remembered(first: GuidePoint, second: GuidePoint): Boolean {
+    if (span != null || aligning || dismissed) return false
+    val measured = KeyboardSpan.measure(first, second) ?: return false
+    try {
+      span = measured
+      learnt = null
+      recalled = true
+      cardWhite = null
+      tooFarNoted = false
+      low = null
+      pointer((measured.last - measured.first) / 7)
+      cardView()
+      lastCue = null
+      putCard(measured.promptPose)
+      cardNear = null
+      updateButton()
+      DiagLog.log("studio", "real key guide drawn where the keys were last time, between MIDI ${first.midi} and ${second.midi}, at " +
+        "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
+          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + spaces())
+      updateCue()
+      // Drawing it failed and has said so: there is no guide to announce.
+      if (span !== measured) return false
+      // Out of sight (the virtual piano, another tab) it is there without a word, as a guide that lines itself up is.
+      if (visible) {
+        say(R.string.guide_remembered)
+        if (!activity.studioRoundRunning()) {
+          activity.studioChime(2)
+          activity.studioSpeak(activity.getString(R.string.guide_card_remembered))
+        }
+      }
+      effects.prepare()
+      onAligned?.let { button.post(it) }
+      return true
+    } catch (e: RuntimeException) {
+      failed(e)
+      return false
     }
   }
 
@@ -628,6 +682,8 @@ internal class RealPianoGuide(
       }
       line == null -> if (drawnBy != null) lostKeys()
       current == null -> if (visible && !dismissed && !gaveUp) lineUp(line, R.string.guide_found)
+      // Where the keys were last time was a head start. The playing has found them now, and that is where they are.
+      recalled -> lineUp(line, if (elsewhere(current, line)) R.string.guide_moved else 0)
       drawnBy != null -> {
         val next = line.span(cardFor(line))
         if (next != null && (line.differsFrom(drawnBy) || next.first != current.first || next.last != current.last)) lineUp(line, 0)
@@ -664,6 +720,7 @@ internal class RealPianoGuide(
       if (span != null && learnt == null) activity.studioKeyLine(null)
       span = measured
       learnt = line
+      recalled = false
       cardWhite = at
       tooFarNoted = false
       pointer((measured.last - measured.first) / 7)
@@ -677,6 +734,7 @@ internal class RealPianoGuide(
       updateCue()
       // Drawing it failed and has said so: there is no guide to announce.
       if (span !== measured) return
+      onKeys?.invoke(measured)
       if (first) effects.prepare()
       // Out of sight (the virtual piano, another tab) it moves without a word; the status line is not the guide's then.
       if (announce != 0 && visible) {
@@ -716,6 +774,12 @@ internal class RealPianoGuide(
 
   /** Told each time two Cs have lined the guide up, by either way of doing it. */
   var onAligned: (() -> Unit)? = null
+
+  /** The keys are lined up, by hand or from the playing, or have settled somewhere a little different. */
+  var onKeys: ((KeyboardSpan) -> Unit)? = null
+
+  /** The player took the guide away. */
+  var onRemoved: (() -> Unit)? = null
 
   /** Told each time two Cs held at once did not line the guide up, and whether the player has been told why. */
   var onNotAligned: ((Boolean) -> Unit)? = null
@@ -899,6 +963,7 @@ internal class RealPianoGuide(
     if (span != null && learnt == null) activity.studioKeyLine(null)
     span = null
     learnt = null
+    recalled = false
     cardWhite = null
     tip = null
     wrist = null

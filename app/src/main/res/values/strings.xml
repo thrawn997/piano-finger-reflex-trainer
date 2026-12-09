@@ -422,6 +422,12 @@
     <item quantity="other">%1$d runs.\nTap here to go again</item>
   </plurals>
   <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, hold two Cs at once with an index finger on each to line it up by hand.</string>
+  <string name="guide_remembered">Your keys are where they were last time. Check the two amber tips above your Cs. As you play, the guide settles onto the keys by itself; to line it up at once, hold two Cs together with an index finger on each.</string>
+  <string name="guide_card_remembered">Keyboard found</string>
+  <string name="keys_memory_ask">To find your keyboard again next time, the trainer asks to recognise this room. Say no and the keys are lined up afresh each time, as before.</string>
+  <string name="keys_memory_denied">The keys will be lined up afresh each time. To have them remembered, switch on Remember where my keyboard is in Settings.</string>
+  <string name="pref_remember_keys">Remember where my keyboard is</string>
+  <string name="pref_remember_keys_summary">In the spatial studio, the note guide comes back where your keys were last time once the glasses know the room again. It then settles onto the keys as you play. Needs permission to recognise the room.</string>
   <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
   <string name="guide_removed">Note guide removed. It stays away until you hold two Cs at once with an index finger on each, or choose Align note guide; cancel that to have it line itself up again.</string>

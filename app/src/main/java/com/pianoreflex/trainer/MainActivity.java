@@ -812,6 +812,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether the player took the note guide away, so that it does not come back by itself, this time or the next. */
   boolean studioGuideDismissed() { return prefs.getBoolean("guideDismissed", false); }
 
+  /** Whether the place of the player's own keyboard is kept from one day to the next. */
+  boolean studioRememberKeys() { return prefs.getBoolean("rememberKeys", true); }
+
+  void studioRememberKeys(boolean on) { prefs.edit().putBoolean("rememberKeys", on).apply(); }
+
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
 
   /** What the studio says of playing on a real piano: that the note guide lines itself up, unless that is switched off or the player took the guide away. */
@@ -1832,6 +1837,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .append(", spatial ").append(yes(pm.hasSystemFeature("android.software.xr.api.spatial")))
         .append(", hand tracking ").append(yes(pm.hasSystemFeature("android.hardware.xr.input.hand_tracking")))
         .append(", permission to follow hands ").append(yes(ContextCompat.checkSelfPermission(this, HandTracker.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED))
+        .append(", permission to know the room again ").append(yes(ContextCompat.checkSelfPermission(this, KeyboardMemory.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED))
         .append('\n');
     sb.append("Bluetooth: low energy ").append(yes(pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE)))
         .append(", switched on ").append(yes(BluetoothMidi.on(this)))
@@ -2246,6 +2252,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       addSwitch(inf, practice, R.string.pref_console, R.string.pref_console_summary, studioConsole(), on -> {
         save("spatialConsole", on);
         studio.consoleChanged();
+      });
+      addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
+        save("rememberKeys", on);
+        studio.rememberKeysChanged(on);
       });
     }
     shapeGroup(practice);

@@ -597,6 +597,36 @@ class RealPianoGuideTest {
     }
   }
 
+  @Test fun aGuideDrawnWhereTheKeysWereLastTimeIsAHeadStartThatGivesWayToThePlaying() {
+    onGlasses()
+    with(Played()) {
+      open()
+      // The device knows the room again, and has the two Cs a centimetre and a half from where they are: as near as it can tell.
+      val off = .015f
+      assertTrue(guide.remembered(GuidePoint(48, Vector3(keyX(48) + off, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) + off, .8f, -.5f))))
+      expect(R.string.guide_remembered)
+      assertTrue(card!!.isEnabled())
+      assertEquals(activity.getString(R.string.guide_hide), button.text.toString())
+      fun tips() = markers.filter { it.isEnabled() }.map { it.getPose().translation.x }.sorted().map { Math.round(it * 10000f) / 10000f }
+      assertEquals(listOf(keyX(48) + off, keyX(72) + off).map { Math.round(it * 10000f) / 10000f }, tips())
+      // The hands are not checked against keys that are only about there, and a guide that is there is not drawn over.
+      assertNull(hands.keyLine)
+      assertFalse(guide.remembered(GuidePoint(48, Vector3(0f, .8f, -.5f)), GuidePoint(60, Vector3(.1645f, .8f, -.5f))))
+      // Four notes are not enough for the playing to say where the keys are: the guide stays where it was drawn.
+      for (note in listOf(48, 52, 55, 59)) play(note, right = false)
+      assertNull(hands.learner.line)
+      assertTrue(getField<Boolean>(guide, "recalled"))
+      // The fifth is, and the guide is on the keys, without a word: it was nearly there.
+      play(62)
+      assertNotNull(hands.learner.line)
+      assertFalse(getField<Boolean>(guide, "recalled"))
+      clock.idleFor(Duration.ofMillis(700))
+      assertEquals(listOf(keyX(48), keyX(60)), tips())
+      assertTrue(card!!.isEnabled())
+      controller.pause().stop().destroy()
+    }
+  }
+
   @Test fun whenTheKeysTurnUpSomewhereElseTheGuideIsPutAwayAndComesBackOnThem() {
     onGlasses()
     with(Played()) {
