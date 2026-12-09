@@ -235,7 +235,13 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   private fun target(label: Int, l: Float, t: Float, r: Float, b: Float, act: () -> Unit) = View(context).also {
     it.contentDescription = context.getString(label)
     // A second tap that comes with the one that turned the page is not for what the new page has put under it.
-    it.setOnClickListener { if (SystemClock.elapsedRealtime() - turnedAt >= PAGE_GUARD_MS) act() }
+    it.setOnClickListener {
+      val taps = PanelTaps.of(context)
+      if (SystemClock.elapsedRealtime() - turnedAt >= PAGE_GUARD_MS && !taps.stray(this)) {
+        taps.taken(this)
+        act()
+      }
+    }
     places[it] = RectF(l, t, r, b)
     addView(it)
   }
@@ -447,7 +453,13 @@ internal class SongIndex(context: Context, private val songs: List<SongChart>, p
   // A tap that comes with the one that put the list up is not for what the list has put under it.
   private fun target(label: String, at: RectF, act: () -> Unit) = View(context).also {
     it.contentDescription = label
-    it.setOnClickListener { if (SystemClock.elapsedRealtime() - shownAt >= SongDeck.PAGE_GUARD_MS) act() }
+    it.setOnClickListener {
+      val taps = PanelTaps.of(context)
+      if (SystemClock.elapsedRealtime() - shownAt >= SongDeck.PAGE_GUARD_MS && !taps.stray(this)) {
+        taps.taken(this)
+        act()
+      }
+    }
     places[it] = at
     addView(it)
   }
@@ -604,7 +616,14 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   // At most four cards enter the visible arc. Reuse these surfaces even as the library grows.
   private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
-    card.setOnClickListener { pick(songs.indexOf(card.chart)) }
+    card.setOnClickListener {
+      // Each card is a panel of its own, and the wheel turns them under a tap.
+      val taps = PanelTaps.of(context)
+      if (!taps.stray(card)) {
+        taps.taken(card)
+        pick(songs.indexOf(card.chart))
+      }
+    }
     turnByDragging(card, true) { listener.turn(it) }
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song card ${i + 1}", parent = stage)
       .apply { setEnabled(false) }

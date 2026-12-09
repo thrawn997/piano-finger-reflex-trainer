@@ -59,6 +59,12 @@ internal class SpatialSongs(
   /** Whether Songs has the keys: at the wheel, or playing. */
   var active = false
     private set
+  /**
+   * Songs have something of their own up at the keys: the wheel, or a song. Not yet while they are
+   * being opened, which takes a moment the first time, and until then whatever was there stays.
+   */
+  var showing = false
+    private set
   private var available = false
   /** The song at the front of the wheel: the one last played, from one day to the next. */
   private var front = library.indexOfFirst { it.title == settings.getString("last", null) }.coerceAtLeast(0)
@@ -308,6 +314,8 @@ internal class SpatialSongs(
             return@launch
           }
         }
+        showing = true
+        onActive(true)
         frame(SystemClock.elapsedRealtime())
       } catch (e: CancellationException) {
         throw e
@@ -811,6 +819,7 @@ internal class SpatialSongs(
     armed = false
     listening = false
     active = false
+    showing = false
     tuneAt = 0
     button.keepScreenOn = false
     button.setText(R.string.song_open)

@@ -38,7 +38,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     **Start**, **Songs**, the note guide and the way out. The note to play is on a card above it
     until the note guide is lined up at your keys; from then on the card is at the keys and the
     console stands over the back of the piano, where a music stand would be. Take hold of it to
-    put it anywhere. **Menu** brings the app's window back for statistics and settings, and puts
+    put it anywhere; it is back in its own place the next time the app comes into view, so it
+    cannot be lost. **Menu** brings the app's window back for statistics and settings, and puts
     it away again; it also comes back by itself on any page but Practice and with the virtual
     piano. **Settings > Console in the spatial studio** keeps the window instead.
   - **On your own piano.** Choose **Use my piano** with a MIDI keyboard connected. With the finger

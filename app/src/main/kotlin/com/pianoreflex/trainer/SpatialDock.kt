@@ -21,7 +21,10 @@ import android.widget.TextView
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Ray
 import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.Entity
+import androidx.xr.scenecore.EntityMoveListener
 import androidx.xr.scenecore.MovableComponent
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.Space
@@ -40,7 +43,12 @@ internal class DockControl(val name: String, val source: View?, val at: RectF, v
   val act: (() -> Unit)? = null) {
   enum class Look { MODE, GO, BRIGHT, QUIET }
 
-  val shown get() = source == null || generateSequence(source) { it.parent as? View }.all { it.visibility == View.VISIBLE }
+  /**
+   * Whether the button is there to be used: itself and everything it is in, as far up as the app's own
+   * content. Not further: what the system does with the frame of a window that is put away is its own affair.
+   */
+  val shown get() = source == null ||
+    generateSequence(source) { it.parent as? View }.takeWhile { it.id != android.R.id.content }.all { it.visibility == View.VISIBLE }
   val usable get() = shown && source?.isEnabled != false
   val checked get() = (source as? Checkable)?.isChecked == true
   /** A button too narrow for its words has only an icon in the app's window, and says what it is for those who cannot see it. */
@@ -80,9 +88,11 @@ internal class DockView(context: Context, private val controls: List<DockControl
 
   private fun tap(control: DockControl) {
     val now = SystemClock.elapsedRealtime()
+    val taps = PanelTaps.of(context)
     // One tap can arrive as two. Start would then be Stop, and Menu would open and shut.
-    if (now - tappedAt < TAP_GAP_MS || !control.usable) return
+    if (now - tappedAt < TAP_GAP_MS || !control.usable || taps.stray(this)) return
     tappedAt = now
+    taps.taken(this)
     DiagLog.log("studio", "console: ${control.name} tapped")
     control.act?.invoke() ?: control.source?.performClick()
     sync()
@@ -222,7 +232,9 @@ internal class DockView(context: Context, private val controls: List<DockControl
  *
  * It starts under where the app's window was. Once the keys are lined up it stands over the back of the
  * piano, where a music stand would be and where Songs then opens, unless the player has moved it: it can
- * be taken hold of and put anywhere.
+ * be taken hold of and put anywhere. It goes back to its own place when the app comes back into view, so
+ * that a console left somewhere out of sight is never lost for good: without the app's window there
+ * would be no other way to it.
  *
  * @param keys where the piano's keys are, once they have been lined up.
  * @param cardAtKeys whether the note to play is shown on a card at the keys, or that card is busy with the steps of lining up.
@@ -263,10 +275,16 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     isFocusable = false
   }
   /** Above the console and part of it: where the console is taken, the card goes. */
-  private val prompt = PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note",
-    Pose(Vector3(0f, HEIGHT / 2 + CARD_GAP + CARD_HEIGHT / 2, 0f)), panel).apply {
-    cornerRadius = .010f
-    setEnabled(false)
+  private val prompt = try {
+    PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note",
+      Pose(Vector3(0f, HEIGHT / 2 + CARD_GAP + CARD_HEIGHT / 2, 0f)), panel).apply {
+      cornerRadius = .010f
+      setEnabled(false)
+    }
+  } catch (e: RuntimeException) {
+    // No console without its card: and none of it left behind in the room.
+    try { panel.parent = null } catch (ignored: RuntimeException) { }
+    throw e
   }
   private var prompting = false
   private val clock = Handler(Looper.getMainLooper())
@@ -276,27 +294,65 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
       // The card at the keys comes and goes with the note guide, which lines itself up when it can.
       if (prompting != promptWanted) cue()
       // The keys may have been lined up since, or the space they are drawn in moved.
-      try { stand?.let { settle(it) } } catch (e: RuntimeException) { DiagLog.log("studio", "the console could not be put at the keys: $e") }
+      try {
+        stand?.let { settle(it) }
+        failure = null
+      } catch (e: RuntimeException) {
+        // Four times a second: said once for each thing that goes wrong, not each time it does.
+        if (failure != e.toString()) DiagLog.log("studio", "the console could not be put in its place: $e")
+        failure = e.toString()
+      }
       clock.postDelayed(this, WATCH_MS)
     }
   }
-  /** Where the console was last put by the app, and whether that was at the keys. Somewhere else since, the player has moved it. */
+  private var failure: String? = null
+  /** Where the console was last put by the app, at what size, and whether that was at the keys. */
   private var put: Pose? = null
+  private var putScale = 1f
   private var atKeys = false
+  /** Where the console stands over the piano, in the space the keys were measured in: kept once the keys themselves are forgotten. */
+  private var overKeys: Pose? = null
+  /** The player has hold of the console, or has put it somewhere of their own. */
+  private var held = false
+  private var byHand = false
   private var stand: PanelEntity? = null
   var shown = false
     private set
 
   init {
     try {
-      panel.addComponent(MovableComponent.createSystemMovable(session, scaleInZ = false))
+      val grip = MovableComponent.createSystemMovable(session, scaleInZ = false)
+      grip.addMoveListener(object : EntityMoveListener {
+        override fun onMoveStart(entity: Entity, initialInputRay: Ray, initialPose: Pose, initialScale: Float, initialParent: Entity) {
+          held = true
+        }
+
+        override fun onMoveEnd(entity: Entity, finalInputRay: Ray, finalPose: Pose, finalScale: Float, updatedParent: Entity?) {
+          held = false
+          byHand = true
+          DiagLog.log("studio", String.format(java.util.Locale.US, "console moved by hand to %.2f %.2f %.2f m: it is left there until the app comes back into view",
+            finalPose.translation.x, finalPose.translation.y, finalPose.translation.z))
+        }
+      })
+      panel.addComponent(grip)
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "the console cannot be moved by hand on this device: $e")
     }
   }
 
-  /** Whether the player has taken the console somewhere of their own. It is left there. */
-  private val moved get() = put?.let { (panel.getPose().translation - it.translation).length > MOVED } == true
+  /**
+   * Whether the player has taken the console somewhere of their own. It is left there. The device says
+   * so when it will; where it does not, the console turning up somewhere the app did not put it says the same.
+   */
+  private val moved get() = held || byHand || put?.let { (panel.getPose().translation - it.translation).length > MOVED } == true
+
+  /** Forgets where the player put the console: the next time it is settled it is back in its own place. */
+  fun home() {
+    if (byHand || put != null && moved) DiagLog.log("studio", "console back in its own place")
+    held = false
+    byHand = false
+    put = null
+  }
 
   /**
    * Puts the console where it belongs now: over the keys once they are lined up, and until then where the
@@ -307,11 +363,14 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   fun settle(stand: PanelEntity) {
     this.stand = stand
     if (put != null && moved) return
-    val span = keys()
     val scene = session.scene
-    if (span != null) {
+    // Kept in the space the keys were measured in: the device moves that against the space things are
+    // drawn in now and then, and the piano has not moved.
+    keys()?.let { overKeys = it.standPose }
+    val over = overKeys
+    if (over != null && (keys() != null || atKeys)) {
       // Over the back of the piano, facing the player, at its own size: what is at the keys is seen from half a metre.
-      place(scene.perceptionSpace.transformPoseTo(span.standPose, scene.activitySpace), 1f, true)
+      place(scene.perceptionSpace.transformPoseTo(over, scene.activitySpace), 1f, true)
     } else if (put == null || !atKeys) {
       // Under the app's window and a little nearer, so that the two can be seen together when the window is
       // asked for, and as much larger than drawn as that window is: it is as far away.
@@ -329,10 +388,12 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   private fun place(at: Pose, scale: Float, keys: Boolean) {
     // Worked out afresh each time, the same place comes out a hair different: that is not a reason to move.
     val was = put
-    if (was != null && atKeys == keys && (was.translation - at.translation).length < SAME && was.rotation.dot(at.rotation).let { it * it } > .9999f) return
+    if (was != null && atKeys == keys && putScale == scale && (was.translation - at.translation).length < SAME &&
+      was.rotation.dot(at.rotation).let { it * it } > .9999f) return
     panel.setPose(at)
     panel.setScale(scale)
     put = at
+    putScale = scale
     if (atKeys != keys || !shown) DiagLog.log("studio", "console " + (if (keys) "over the back of the piano" else "where the app's window was") +
       String.format(java.util.Locale.US, ": %.2f %.2f %.2f m, scale %.2f", at.translation.x, at.translation.y, at.translation.z, scale))
     atKeys = keys
@@ -396,6 +457,8 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
       return
     }
     clock.removeCallbacks(watch)
+    // Put away, it is no longer kept up, whatever the device makes of being asked.
+    if (!show) shown = false
     panel.setEnabled(show)
     shown = show
     cue()

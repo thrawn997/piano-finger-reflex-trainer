@@ -84,6 +84,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var keepPanel = false
   /** How many times running the app has been stopped soon after its window was put away. */
   private var stoppedHidden = 0
+  /** The window has been away for a good while with the app left running: this device does not mind, and is not watched for it any more. */
+  private var awayProven = false
   /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
   private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
@@ -325,27 +327,52 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     try {
       val stand = current.scene.mainPanelEntity
-      if (wanted) console?.settle(stand)
-      console?.show(wanted && songs?.active != true)
+      if (wanted) {
+        // Where it stands is looked at again four times a second: not being able to say so now is no reason to do without it.
+        try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
+      }
+      // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
+      console?.show(wanted && songs?.showing != true)
       putAway(stand, wanted && !menuOpen)
     } catch (t: Throwable) {
       log("the console could not stand in for the app's window: $t")
       keepPanel = true
-      try {
-        console?.show(false)
-        putAway(current.scene.mainPanelEntity, false)
-      } catch (again: Throwable) {
-        log("nor could the window be shown again: $again")
-      }
+      // The window first, and by itself: whatever becomes of the console, the app is not left without one or the other.
+      windowBack()
+      try { console?.show(false) } catch (again: Throwable) { log("nor could the console be put away: $again") }
     }
   }
 
   private fun putAway(stand: PanelEntity, away: Boolean) {
     if (away == panelHidden) return
+    if (!away) stayedAway()
     stand.setEnabled(!away)
     panelHidden = away
     hiddenAt = if (away) SystemClock.uptimeMillis() else 0L
     log(if (away) "the app's window is put away: the console stands in for it" else "the app's window is shown again")
+  }
+
+  /** Asks for the app's window whatever is thought to have become of it: for when something has gone wrong. */
+  private fun windowBack() {
+    try {
+      session?.scene?.mainPanelEntity?.setEnabled(true)
+      if (panelHidden) log("the app's window is shown again")
+    } catch (t: Throwable) {
+      log("could not show the app's window again: $t")
+    }
+    panelHidden = false
+    hiddenAt = 0L
+  }
+
+  /** The window is coming back, or the app is being stopped: whether it had been away long enough to say this device does not mind. */
+  private fun stayedAway(): Long {
+    val after = SystemClock.uptimeMillis() - hiddenAt
+    if (panelHidden && after >= PUT_AWAY_WATCH_MS && !awayProven) {
+      awayProven = true
+      stoppedHidden = 0
+      log("the app's window has been away ${after / 1000} s with the app left running: this device does not mind")
+    }
+    return after
   }
 
   /** Something is about to be shown in the app's own window, which has to be there to show it. */
@@ -356,9 +383,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     home()
   }
 
-  /** The setting for the console was changed. */
+  /** The setting for the console was changed. Asked for again, it is tried again, whatever came of it before. */
   fun consoleChanged() {
     menuOpen = false
+    if (keepPanel) log("the console is asked for again: it is tried again")
+    keepPanel = false
+    stoppedHidden = 0
     home()
   }
 
@@ -567,7 +597,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         }, { say(it) })
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the console") {
-          dock = SpatialDock(activity, current, { guide?.songSpan() }, { guide?.cardUp == true }, { menuOpen }) {
+          dock = SpatialDock(activity, current, { guide?.songSpan() }, { guide?.cardUp == true || songs?.active == true }, { menuOpen }) {
             menuOpen = !menuOpen
             log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
             home()
@@ -1121,18 +1151,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   override fun onStop(owner: LifecycleOwner) {
     if (panelHidden) {
       // A device that takes the app out of view because its window was put away cannot have the window put
-      // away: stopped at once, or twice running a little later, that is taken to be why. The app is not left
-      // without its window while it is out of view, either.
-      val after = SystemClock.uptimeMillis() - hiddenAt
-      stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
-      if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
-        keepPanel = true
-        log("the app was stopped $after ms after its window was put away: on this device the window stays, and the console is not used")
+      // away: stopped at once, or twice running a little later, that is taken to be why. Only until the
+      // window has once been away for a good while with the app left running: after that the player
+      // leaving the app a moment after closing the menu is only that.
+      val after = stayedAway()
+      if (!awayProven) {
+        stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
+        if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
+          keepPanel = true
+          log("the app was stopped $after ms after its window was put away: on this device the window stays, and the console is not used. " +
+            "Turning the console off and on again in Settings tries it again")
+        }
       }
-      // By itself, so that whatever becomes of the console the window is asked for.
-      try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
-      try { session?.scene?.mainPanelEntity?.let { putAway(it, false) } } catch (t: Throwable) { log("could not show the app's window again: $t") }
     }
+    // Nothing of the console is kept going while the app is out of view, and the app is not left without
+    // its window. Each by itself, so that whatever becomes of the one the other is asked for.
+    try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
+    if (panelHidden) windowBack()
     songs?.available(false)
     placing?.cancel()
     inView.fill(false)
@@ -1142,6 +1177,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   override fun onStart(owner: LifecycleOwner) {
+    // Wherever the console was left, it is back in its own place when the app comes back: with the app's
+    // window put away there is no other way to a console that is out of sight.
+    dock?.home()
     if (inStudio) refresh()
   }
 

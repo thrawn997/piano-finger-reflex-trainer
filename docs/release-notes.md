@@ -18,14 +18,15 @@
 
 **In the spatial studio, with your own piano**
 
-- **A console in the room takes the place of the app's window.** It has what you want at the piano and nothing else: what the trainer is telling you, the four drills, **Start**, **Songs**, the note guide, and the way out. The note to play is on a card above it until the note guide is lined up at your keys; after that the card is at the keys, as before, and the console stands over the back of the piano where a music stand would be. Take hold of it to put it anywhere.
+- **A console in the room takes the place of the app's window.** It has what you want at the piano and nothing else: what the trainer is telling you, the four drills, **Start**, **Songs**, the note guide, and the way out. The note to play is on a card above it until the note guide is lined up at your keys; after that the card is at the keys, as before, and the console stands over the back of the piano where a music stand would be. Take hold of it to put it anywhere; it goes back to its own place the next time the app comes into view, so a console left somewhere out of sight is never lost.
 - **Menu** on the console brings the app's window back for statistics, settings and everything else, and puts it away again. The window also comes back by itself on any page but Practice, and with the studio's own virtual keyboard.
+- **One tap, one panel.** A tap in the room can arrive as two a moment apart, and where the first half swapped one panel for another the second half used to land on the new one: choosing a song from the list could play it, and closing the songs could open them again. A tap taken by one panel now holds the others off for a third of a second.
 - If you would sooner keep the window, switch off **Console in the spatial studio** in Settings.
 
 ![The trainer's console with the note to play above it, the song picker's console, the cue with a black key next and the result card](https://raw.githubusercontent.com/thrawn997/piano-finger-reflex-trainer/v2.14.0/docs/xr-console.png)
 
 *From the top: the note to play and the trainer's console, the console under the wheel of songs, and the cue and result card at the keys. These are drawn by the app's own code; they are not photographs through the glasses.*
 
-None of this round has been seen through the glasses yet: it is built from your description and from the measurements of the keyboard and the field of view, and checked by the app's tests and by pictures drawn by its own code. If the app's window does not go away, or goes away and takes the app with it, the trainer falls back to the window and says so in the log (Settings → Diagnostics).
+None of this round has been seen through the glasses yet: it is built from your description and from the measurements of the keyboard and the field of view, and checked by the app's tests and by pictures drawn by its own code. If the app's window does not go away, or goes away and takes the app with it, the trainer falls back to the window and says so in the log (Settings → Diagnostics); switching the console off and on again in Settings tries it once more. The log also says, for each song, whether your wrong keys were the next key down, the next key up or further off, which will show whether the marks are still sitting to one side of your keys.
 
 [How Songs work](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.14.0/docs/songs.md). Install the APK below over your existing trainer to keep calibration preferences and song scores.

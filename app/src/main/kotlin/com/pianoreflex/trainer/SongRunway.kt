@@ -197,7 +197,13 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private val stopLabel = context.getString(R.string.song_stop_short)
   val stop = View(context).apply {
     contentDescription = context.getString(R.string.song_stop)
-    setOnClickListener { stop() }
+    setOnClickListener {
+      val taps = PanelTaps.of(context)
+      if (!taps.stray(this@SongReadout)) {
+        taps.taken(this@SongReadout)
+        stop()
+      }
+    }
   }
 
   init {
@@ -327,7 +333,13 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   // Each third of the lower half is one target: easier to point at than a button the size of its word.
   private fun target(place: Int, label: String, act: () -> Unit) = View(context).also {
     it.contentDescription = label
-    it.setOnClickListener { act() }
+    it.setOnClickListener {
+      val taps = PanelTaps.of(context)
+      if (!taps.stray(this)) {
+        taps.taken(this)
+        act()
+      }
+    }
     it.tag = place
     addView(it)
   }
