@@ -137,9 +137,11 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   override var shown = false
     private set
   private var shownAt = 0L
-  /** It has been in the room long enough to have drawn all it draws. */
-  var proven = false
-    private set
+  /**
+   * It was put in the room long enough ago to have drawn all it draws. What it draws it drew when it was first
+   * shown: put away since, it is no less proven.
+   */
+  val proven get() = shownAt != 0L && SystemClock.elapsedRealtime() - shownAt >= PROVEN_MS
   var face by mutableStateOf(read())
     private set
 
@@ -155,12 +157,6 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
         failure = e.toString()
       }
       sync()
-      if (!proven && (shown || shownAt != 0L)) {
-        // What it draws it drew when it was first shown: put away since, it is no less proven.
-        val now = SystemClock.elapsedRealtime()
-        if (shownAt == 0L) shownAt = now
-        proven = now - shownAt >= PROVEN_MS
-      }
       clock.postDelayed(this, WATCH_MS)
     }
   }
@@ -298,6 +294,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     }
     clock.removeCallbacks(watch)
     shown = show
+    if (show && shownAt == 0L) shownAt = SystemClock.elapsedRealtime()
     cue()
     if (show) watch.run()
   }
