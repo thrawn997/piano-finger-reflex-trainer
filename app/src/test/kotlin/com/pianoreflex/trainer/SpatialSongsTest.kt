@@ -327,7 +327,8 @@ class SpatialSongsTest {
     repeat(3) { s.deck.previous.performClick() }
     assertEquals(last, s.wheel.chosen)
     s.settle()
-    assertEquals("Amazing Grace. Traditional · New Britain · ${last + 1} of ${last + 1}", s.deck.contentDescription.toString())
+    val finalChart = SongChart.library.last()
+    assertEquals("${finalChart.title}. ${finalChart.composer} · ${last + 1} of ${last + 1}", s.deck.contentDescription.toString())
     assertEquals(listOf(0, last - 1, last), s.visibleSongs())
     near(hub + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panel(last).getPose().translation)
     assertEquals(SongChart.library.last().lanes.size to 0, shown(s.pads) to shown(s.rays))
@@ -694,7 +695,13 @@ class SpatialSongsTest {
     assertTrue(s.sign.isEnabled())
     assertEquals(listOf(0, 1, SongChart.library.lastIndex), s.visibleSongs())
     assertEquals(0, s.wheel.chosen)
-    s.pickFromList(elise)
+    s.own()
+    s.turnPage(s.deck.all)
+    s.select(index, elise)
+    // A second event from the same pinch can reach the console that the list just uncovered.
+    s.deck.paces[SongPace.PRACTICE.ordinal].performClick()
+    assertNull(getField<SongRun?>(s.songs, "run"))
+    s.own()
     assertFalse(s.wheel.listing || list.isEnabled())
     assertTrue(s.sign.isEnabled())
     assertFalse(s.wheel.turning)
@@ -753,7 +760,7 @@ class SpatialSongsTest {
     val cue = s.panel.getPose().translation
     assertEquals(SongRunway.CUE_WHITE * pitch * s.where.scale, cue.x, .0001f)
     assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0005f)
-    assertTrue(cue.y > (s.where.blackUp + SongLane.PARALLEL_TRAVEL.y) * s.where.scale)
+    assertEquals((SongRunway.CUE_WHITE * s.where.risePerKey + s.where.blackUp) * s.where.scale + SongRunway.CUE_UP, cue.y, .0001f)
     assertTrue(cue.z < (-s.where.gate + SongLane.PARALLEL_TRAVEL.z) * s.where.scale)
     assertEquals(SongRunway.FACING, s.panel.getPose().rotation)
     s.advanceTo(run.firstBeat)
@@ -1152,7 +1159,7 @@ class SpatialSongsTest {
     val cue = s.panel.getPose().translation
     assertEquals(SongRunway.CUE_WHITE * pitch, cue.x, .0001f)
     assertEquals(-(.060f + SongLane.HUB_BACK + SongRunway.CUE_BACK), cue.z, .0001f)
-    assertTrue(cue.y > s.view.hubOnStage.y)
+    assertTrue(cue.y < s.view.hubOnStage.y && cue.y > s.where.blackUp * s.where.scale)
     assertNull(getField<GltfModelEntity?>(s.view, "badge"))
     assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 60 mm up the keys"))
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)

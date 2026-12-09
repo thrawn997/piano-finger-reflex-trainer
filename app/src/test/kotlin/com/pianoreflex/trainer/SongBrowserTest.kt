@@ -38,7 +38,14 @@ class SongBrowserTest {
     assertTrue(grid.childCount in 1..20)
     browser.search.setText("DVORAK etude")
     assertEquals(1, grid.count)
-    assertTrue(grid.adapter.getView(0, null, grid).contentDescription.toString().contains("2 stars"))
+    val rowView = grid.adapter.getView(0, null, grid)
+    assertTrue(rowView.contentDescription.toString().contains("2 stars"))
+    for (action in listOf(android.view.MotionEvent.ACTION_HOVER_ENTER, android.view.MotionEvent.ACTION_HOVER_EXIT)) {
+      val event = android.view.MotionEvent.obtain(0, 0, action, 4f, 4f, 0)
+      rowView.onHoverEvent(event)
+      event.recycle()
+      assertEquals(action == android.view.MotionEvent.ACTION_HOVER_ENTER, rowView.isHovered)
+    }
     tap(grid, 0)
     assertEquals(listOf(999), picked)
     browser.search.setText("etude")
@@ -50,12 +57,15 @@ class SongBrowserTest {
     browser.recent.performClick()
     assertEquals(listOf(999, 90), (0 until grid.count).map { grid.adapter.getItemId(it).toInt() })
     browser.alphabet.performClick()
-    assertEquals(listOf("A", "E", "V"), (0 until grid.count).map { grid.getItemAtPosition(it) })
-    tap(grid, 2)
-    assertEquals(1000, grid.count)
+    assertEquals(listOf("All", "A", "E", "V"), (0 until grid.count).map { grid.getItemAtPosition(it) })
+    tap(grid, 3)
+    assertEquals(499, grid.count)
     grid.measure(View.MeasureSpec.makeMeasureSpec(680, exact), View.MeasureSpec.makeMeasureSpec(270, exact))
     grid.layout(0, 0, 680, 270)
     assertTrue((grid.getItemAtPosition(grid.firstVisiblePosition) as SongChart).title.startsWith("Valse"))
+    browser.alphabet.performClick()
+    tap(grid, 0)
+    assertEquals(1000, grid.count)
     assertThrows(IllegalArgumentException::class.java) { songs.last().notes }
   }
 

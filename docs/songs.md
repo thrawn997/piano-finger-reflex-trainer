@@ -48,6 +48,8 @@ Songs open on the last piece you played. Your eight most recent pieces sit toget
   All of these are remembered, and so is the song you played last: it is at the front of the wheel next time.
 - **Close** puts the wheel away and brings the note guide and drills back. So does the **Close songs** button in the app's window.
 
+![Searching Mozart shows two arrangements. Rondo alla turca has two stars and the gold selection outline.](xr-song-search.png)
+
 ### Stars
 
 Each song can earn three stars at each pace. They are on the green button for that pace, and the most you have at any pace are on the song's card and beside its name in the list.
@@ -63,6 +65,8 @@ Each song can earn three stars at each pace. They are on the green button for th
 *In time* means within 150 ms of the note reaching the gold line: what the timing line calls *On time*, *Slightly early* or *Slightly late*. In **Step by step** a note is in time when you play it as it arrives or sooner, before the song has had to wait for you. Parts of a song earn no stars; only the whole song does.
 
 ## Playing
+
+![The compact cue reads “On time · 8/25” and “Next G4 · right 3”, with Stop at its right.](xr-song-cue.png)
 
 1. **Practice** and **Full tempo** wait for you. The song is laid out, its first key is marked with gold brackets, and the cue says **Play any key to start**. The cue is a small panel centered beyond the far end of the note paths. Put your hands on the keys and play any key: the count-in starts from there, and that key is not a note of the song. **Step by step** counts in straight away, since it waits at its first note anyway.
 2. Look at the cue during the count-in. The bold line names your first note and, if selected, the hand and finger, and, with **Key map** enabled, a miniature keyboard lights that key. Once you play, it immediately shows the next note. Timing and score appear on the smaller line, and from five right keys in a row so does the run you are on (“On time · 12/30 · 8 in a row”). A wrong key or a missed note ends the run. In **Hub path** the hub leaps at every tenth.

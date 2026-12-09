@@ -3,6 +3,8 @@
     <item name="songBrowser" type="id" />
     <string name="song_search">Search title or composer</string>
     <string name="song_recent">Recent</string>
+    <string name="song_all_letters">All</string>
+    <string name="song_letter">%1$s · A–Z</string>
     <string name="song_alphabet">A–Z</string>
     <string name="song_no_results">No matching songs</string>
     <string name="song_selected">Selected</string>
@@ -15,10 +17,7 @@
     <string name="song_stop_short">Stop</string>
     <string name="song_browse">Turn the wheel with the arrows under it, or tap All songs. A green button plays the song at the front; Listen plays it for you.</string>
     <string name="song_all">All songs</string>
-    <string name="song_list_title">All %1$d songs</string>
     <string name="song_list_back">Back</string>
-    <string name="song_list_earlier">Earlier songs</string>
-    <string name="song_list_later">More songs</string>
     <string name="song_adjust_hint">The violet outlines belong on the black keys.</string>
     <string name="song_previous">Previous song</string>
     <string name="song_next_song">Next song</string>

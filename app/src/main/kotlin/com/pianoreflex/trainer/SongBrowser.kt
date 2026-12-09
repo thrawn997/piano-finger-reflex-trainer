@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +30,7 @@ import kotlin.math.roundToInt
 
 /** One metadata index serves the spatial and Android pickers. Results carry the original catalog index. */
 internal class SongCatalog(val songs: List<SongChart>) {
+  private val whitespace = Regex("\\s+")
   private val accents = Regex("\\p{M}+")
   private fun fold(s: String) = accents.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
   private val titles = songs.map { fold(it.title) }
@@ -40,7 +42,7 @@ internal class SongCatalog(val songs: List<SongChart>) {
 
   fun matches(query: String, recent: List<String>?): List<Int> {
     val order = recent?.mapNotNull(byId::get) ?: alphabetical
-    val terms = fold(query).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val terms = fold(query).trim().split(whitespace).filter { it.isNotEmpty() }
     return if (terms.isEmpty()) order else order.filter { i -> terms.all { it in searchable[i] } }
   }
 
@@ -56,6 +58,7 @@ internal class SongBrowser(
   private var selected = -1
   private var recentOnly = false
   private var jumping = false
+  private var section: String? = null
   private var shownAt = -SongDeck.PAGE_GUARD_MS
   private var results = emptyList<Int>()
   private var letters = emptyList<String>()
@@ -80,13 +83,16 @@ internal class SongBrowser(
   }
   private val toolbar = LinearLayout(context)
   val recent = action(R.string.song_recent) {
+    if (spatial) shownAt = SystemClock.elapsedRealtime()
     recentOnly = !recentOnly
     jumping = false
+    section = null
     search.setText("")
     refresh()
   }
   val alphabet = action(R.string.song_alphabet) {
     hideKeyboard()
+    if (spatial) shownAt = SystemClock.elapsedRealtime()
     val open = !jumping
     recentOnly = false
     search.setText("")
@@ -108,11 +114,11 @@ internal class SongBrowser(
     setOnItemClickListener { _, _, position, _ ->
       if (takeTap()) {
         if (jumping) {
-          val letter = letters[position]
+          val choice = letters.getOrNull(position) ?: return@setOnItemClickListener
+          section = choice.takeUnless { position == 0 }
           jumping = false
           if (spatial) shownAt = SystemClock.elapsedRealtime()
           refresh()
-          setSelection(results.indexOfFirst { catalog.initial(it) == letter }.coerceAtLeast(0))
         } else {
           hideKeyboard()
           results.getOrNull(position)?.let(pick)
@@ -141,6 +147,7 @@ internal class SongBrowser(
     grid.emptyView = empty
     search.doAfterTextChanged {
       jumping = false
+      section = null
       if (!it.isNullOrBlank()) recentOnly = false
       refresh()
     }
@@ -154,6 +161,7 @@ internal class SongBrowser(
     selected = chosen
     recentOnly = false
     jumping = false
+    section = null
     search.setText("")
     refresh()
     grid.setSelection(results.indexOf(chosen).coerceAtLeast(0))
@@ -169,13 +177,16 @@ internal class SongBrowser(
   }
 
   private fun refresh() {
-    results = catalog.matches(search.text.toString(), if (recentOnly) history.recentIds else null)
-    letters = if (jumping) results.map(catalog::initial).distinct() else emptyList()
+    val matches = catalog.matches(search.text.toString(), if (recentOnly) history.recentIds else null)
+    val letter = section
+    results = if (letter == null || jumping) matches else matches.filter { catalog.initial(it) == letter }
+    letters = if (jumping) listOf(context.getString(R.string.song_all_letters)) + matches.map(catalog::initial).distinct() else emptyList()
     grid.numColumns = if (jumping) 5 else 1
     recent.isEnabled = history.recentIds.isNotEmpty()
     recent.isSelected = recentOnly
     recent.setText(if (recentOnly) R.string.song_all else R.string.song_recent)
-    alphabet.isSelected = jumping
+    alphabet.isSelected = jumping || letter != null
+    alphabet.text = if (letter == null) context.getString(R.string.song_alphabet) else context.getString(R.string.song_letter, letter)
     empty.setText(R.string.song_no_results)
     entries.notifyDataSetChanged()
     grid.setSelection(0)
@@ -258,6 +269,13 @@ internal class SongBrowser(
       title.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       detail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    // The GridView owns clicks. Its non-clickable rows still need to light up under an XR pointer.
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+      super.onHoverEvent(event)
+      isHovered = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+      return true
+    }
+
     private fun metrics() {
       minimumHeight = px(if (spatial) 64 else 56)
       setPadding(px(12), px(3), px(12), px(3))

@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Checkable
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -72,7 +73,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
   val targets = controls.associateWith { control ->
     View(context).also {
       it.isFocusable = true
-      it.foreground = context.getDrawable(R.drawable.xr_pointer_outline)
+      it.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
       it.setOnClickListener { tap(control) }
       addView(it)
     }

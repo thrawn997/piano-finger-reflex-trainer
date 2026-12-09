@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -197,7 +198,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private val stopLabel = context.getString(R.string.song_stop_short)
   val stop = View(context).apply {
     isFocusable = true
-    foreground = context.getDrawable(R.drawable.xr_pointer_outline)
+    foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     contentDescription = context.getString(R.string.song_stop)
     setOnClickListener {
       val taps = PanelTaps.of(context)
@@ -221,13 +222,14 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
   }
 
-  fun keyMap(visible: Boolean) {
-    if (visible == showMap) return
+  fun keyMap(visible: Boolean): Boolean {
+    if (visible == showMap) return false
     showMap = visible
     val params = spacer.layoutParams as LinearLayout.LayoutParams
     params.weight = stopLeft
     spacer.layoutParams = params
     invalidate()
+    return true
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
@@ -349,6 +351,8 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   // Each third of the lower half is one target: easier to point at than a button the size of its word.
   private fun target(place: Int, label: String, act: () -> Unit) = View(context).also {
     it.contentDescription = label
+    it.isFocusable = true
+    it.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     it.setOnClickListener {
       val taps = PanelTaps.of(context)
       if (!taps.stray(this)) {
@@ -529,7 +533,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var turned = 0f
   private var spunAt = 0L
   private val readout = SongReadout(activity, stop)
-  private val panel = PanelEntity.create(session, readout, FloatSize2d(READOUT_WIDTH, READOUT_WIDTH * SongReadout.H / SongReadout.W), "Song timing", parent = stage)
+  private val panel = PanelEntity.create(session, readout, FloatSize2d(COMPACT_WIDTH, READOUT_WIDTH * SongReadout.H / SongReadout.W), "Song timing", parent = stage)
   private val result = SongResult(activity, replay, next, done)
   private val card = PanelEntity.create(session, result, FloatSize2d(RESULT_WIDTH, RESULT_WIDTH * SongResult.H / SongResult.W), "Song result", parent = stage)
   private var rise = 0f
@@ -651,15 +655,16 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     // The finger to start on is there through the count-in.
     showFinger(chart, 0)
     card.setEnabled(false)
-    readout.keyMap(showMap)
-    val width = if (showMap) READOUT_WIDTH else COMPACT_WIDTH
-    panel.size = FloatSize2d(width, READOUT_WIDTH * SongReadout.H / SongReadout.W)
+    if (readout.keyMap(showMap)) {
+      val width = if (showMap) READOUT_WIDTH else COMPACT_WIDTH
+      panel.size = FloatSize2d(width, READOUT_WIDTH * SongReadout.H / SongReadout.W)
+    }
     val scale = placement.scale
-    // Center the cue across the octave, beyond and above the launch point, keeping the hit line clear.
-    val far = if (parallel) SongLane.PARALLEL_TRAVEL else Vector3(0f, SongLane.HUB_UP, -SongLane.HUB_BACK)
+    // The back of the runway clears both launch paths. Keep the cue low when switching paths so
+    // the player looking down at the landing keys can read the same spot throughout a session.
     panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
-      (CUE_WHITE * rise + placement.blackUp + far.y) * scale + CUE_UP,
-      (far.z - placement.gate) * scale - CUE_BACK), FACING))
+      (CUE_WHITE * rise + placement.blackUp) * scale + CUE_UP,
+      -(placement.gate + SongLane.HUB_BACK) * scale - CUE_BACK), FACING))
     panel.setEnabled(true)
   }
 
@@ -900,7 +905,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     /** Halfway across the eight white keys from C through the next C. */
     const val CUE_WHITE = 3.5f
     /** Clearance from the far end of the approach. */
-    const val CUE_UP = .033f
+    const val CUE_UP = .025f
     const val CUE_BACK = .030f
     const val RESULT_UP = .050f
     const val RESULT_BACK = .055f
