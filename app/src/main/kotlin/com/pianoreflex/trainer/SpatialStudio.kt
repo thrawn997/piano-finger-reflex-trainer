@@ -76,7 +76,29 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
   private var dock: StudioConsole? = null
   /** The console made of Material components is being tried: written down while it comes up, in case the app does not live through it. */
-  private val consoleTrial = Runnable { activity.studioConsoleTrying(false) }
+  /** The trial console is trusted once it has been in the room a while, not before: it draws nothing until it is shown. */
+  private val consoleTrial = object : Runnable {
+    override fun run() {
+      val trial = dock as? MaterialDock
+      if (trial != null && !trial.proven) {
+        status.postDelayed(this, CONSOLE_TRIAL_MS)
+        return
+      }
+      consoleTrusted()
+    }
+  }
+  /** This run of the app is the one that began the trial, so the mark it left is not from a run that closed. */
+  private var trialMine = false
+
+  private fun consoleTrusted() {
+    status.removeCallbacks(consoleTrial)
+    activity.studioConsoleTrying(false)
+    trialMine = false
+  }
+
+  private fun windowAsWanted() {
+    try { session?.scene?.mainPanelEntity?.setEnabled(!panelHidden) } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
+  }
   /** The player asked for the app's own window beside the console, or something had to be shown in it. */
   private var menuOpen = false
   /** The app's own window is put away, and since when. */
@@ -408,7 +430,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
       home()
     }
-    if (activity.studioConsoleTrying()) {
+    if (activity.studioConsoleTrying() && !trialMine) {
       activity.studioConsoleTrying(false)
       activity.studioMaterialConsole(false)
       log("the app closed while the Material console was coming up last time: it is switched off. Settings switches it on again")
@@ -416,19 +438,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     if (activity.studioMaterialConsole()) {
       try {
+        trialMine = true
         activity.studioConsoleTrying(true)
         status.removeCallbacks(consoleTrial)
         status.postDelayed(consoleTrial, CONSOLE_TRIAL_MS)
         return MaterialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu) {
-          // Compose for XR takes the app's window away and gives it back as it sees fit. It is the studio's to say.
-          status.post {
-            try { session?.scene?.mainPanelEntity?.setEnabled(!panelHidden) } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
-          }
+          // Compose for XR takes the app's window away and gives it back as it sees fit. It is the studio's to say,
+          // now and once more when Compose has finished.
+          windowAsWanted()
+          status.post { windowAsWanted() }
         }
       } catch (t: Throwable) {
-        status.removeCallbacks(consoleTrial)
-        activity.studioConsoleTrying(false)
-        log("the Material console could not be made, and the one drawn by hand is used: $t")
+        // It is not tried again each time the studio opens: it is switched off, and Settings switches it on again.
+        consoleTrusted()
+        activity.studioMaterialConsole(false)
+        windowAsWanted()
+        log("the Material console could not be made: it is switched off, and the one drawn by hand is used: $t")
+        status.post { say(R.string.material_console_stopped) }
       }
     }
     return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu)
@@ -440,6 +466,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (dock == null) return
     try { dock?.close() } catch (t: Throwable) { log("could not put the console away: $t") }
     dock = null
+    consoleTrusted()
     try {
       dock = makeConsole(current)
       dock?.say(brief(status.text.toString()))
@@ -1269,8 +1296,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     guide?.show(false)
     memory.pause()
     // An app put out of view has not closed in the middle of the console coming up.
-    status.removeCallbacks(consoleTrial)
-    activity.studioConsoleTrying(false)
+    consoleTrusted()
     if (virtualVisible) releaseVirtualKeys()
     virtualVisible = false
   }
@@ -1279,6 +1305,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     // Wherever the console was left, it is back in its own place when the app comes back: with the app's
     // window put away there is no other way to a console that is out of sight.
     dock?.home()
+    // A trial console that had not yet shown what it draws is still on trial when the app comes back.
+    if ((dock as? MaterialDock)?.proven == false) {
+      trialMine = true
+      activity.studioConsoleTrying(true)
+      status.removeCallbacks(consoleTrial)
+      status.postDelayed(consoleTrial, CONSOLE_TRIAL_MS)
+    }
     if (inStudio) refresh()
   }
 

@@ -136,6 +136,10 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   private var failure: String? = null
   override var shown = false
     private set
+  private var shownAt = 0L
+  /** It has been in the room long enough to have drawn all it draws. */
+  var proven = false
+    private set
   var face by mutableStateOf(read())
     private set
 
@@ -151,6 +155,11 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
         failure = e.toString()
       }
       sync()
+      if (shown && !proven) {
+        val now = SystemClock.elapsedRealtime()
+        if (shownAt == 0L) shownAt = now
+        proven = now - shownAt >= PROVEN_MS
+      }
       clock.postDelayed(this, WATCH_MS)
     }
   }
@@ -161,7 +170,18 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   }
 
   init {
-    activity.addContentView(host, FrameLayout.LayoutParams(1, 1))
+    try {
+      activity.addContentView(host, FrameLayout.LayoutParams(1, 1))
+    } catch (t: Throwable) {
+      // Left in the window it would be tried again at every layout, with nothing there to catch it.
+      try {
+        host.disposeComposition()
+        (host.parent as? android.view.ViewGroup)?.removeView(host)
+      } catch (e: RuntimeException) {
+        DiagLog.log("studio", "what was made of the Material console could not be taken away: $e")
+      }
+      throw t
+    }
     DiagLog.log("studio", "the Material console is made: Compose for XR, " + face.upper.size + " buttons on the panel and " + face.lower.size + " in the orbiter under it")
   }
 
@@ -296,6 +316,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   }
 
   companion object {
+    const val PROVEN_MS = 3000L
     /** The panel: what the trainer says, the drills and Start. As wide as the console drawn by hand, and as tall as its upper part. */
     const val UNITS = 640f
     const val PANEL_UNITS = 128f
