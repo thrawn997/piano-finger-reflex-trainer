@@ -120,19 +120,14 @@ internal class SpatialSongs(
     if (!show) stop()
   }
 
-  private fun pickSong(fromWheel: Boolean = false) {
+  private fun pickSong() {
     tuneAt = 0
     dialog = MaterialAlertDialogBuilder(activity)
       .setTitle(R.string.song_choose)
       .setItems(library.map { chart ->
         val earned = mostStars(chart)
         "${chart.title} · ${chart.composer}" + if (earned > 0) "  " + "★".repeat(earned) else ""
-      }.toTypedArray()) { _, index ->
-        if (fromWheel && browsing) {
-          wheel?.choose(index)
-          chosen(true)
-        } else if (!fromWheel) pickTempo(library[index])
-      }
+      }.toTypedArray()) { _, index -> pickTempo(library[index]) }
       .setNegativeButton(android.R.string.cancel, null).show()
   }
 
@@ -149,6 +144,7 @@ internal class SpatialSongs(
   /** How far up the keys the hit line is, and how far the runway has been moved along them, in millimetres. */
   private var gate
     get() = settings.getInt("gate", Math.round(SongPlacement.GATE * 1000))
+      .coerceIn(Math.round(SongPlacement.GATE_MIN * 1000), Math.round(SongPlacement.GATE_MAX * 1000))
     set(value) = settings.edit().putInt("gate", value).apply()
   private var slide
     get() = settings.getInt("slide", 0)
@@ -272,7 +268,7 @@ internal class SpatialSongs(
           for (asset in ASSETS) {
             if (asset !in models) models[asset] = GltfModel.create(session, Paths.get("studio/$asset.glb"))
           }
-          // The panel these are tapped on is at the front of the keys, where the hands are.
+          // What these are tapped on is over the keys, where the hands are.
           val board = SongRunway(activity, session, models, {
             val previous = run
             if (finished && previous != null && meant("Again")) play(previous.chart, pace)
@@ -290,7 +286,7 @@ internal class SpatialSongs(
         if (wheel == null && !noWheel) {
           // A song asked for by name can be played without the wheel, so the wheel is not allowed to stop it.
           try {
-            wheel = SongCarousel(activity, session, runway!!.stage, library, sign, { mostStars(it) }) { pick(it) }
+            wheel = SongCarousel(activity, session, runway!!.stage, library, sign, { mostStars(it) }, { pick(it) }) { listed(it) }
             DiagLog.log("song", "the wheel of ${library.size} songs and its sign are made")
           } catch (e: RuntimeException) {
             noWheel = true
@@ -390,7 +386,7 @@ internal class SpatialSongs(
     if (armed) {
       // Laid out, its first key marked, and nothing moving until the player is there.
       board.ready(chart)
-      board.label(activity.getString(R.string.song_ready_title, song.title, bpm), activity.getString(R.string.song_ready))
+      board.label(activity.getString(R.string.song_ready_title, song.title, bpm), activity.getString(R.string.song_ready), chart.notes[0].semitone)
     } else {
       // The count-in is on the readout from the first, and not what was last there.
       run?.let { step(it, board, now, ValueAnimator.areAnimatorsEnabled()) }
@@ -488,7 +484,10 @@ internal class SpatialSongs(
       chosen(false)
     }
     override fun choose() {
-      if (browsing && dialog?.isShowing != true) pickSong(fromWheel = true)
+      if (!browsing) return
+      tuneAt = 0
+      wheel?.list()
+      DiagLog.log("song", "every song listed in place of the wheel")
     }
     override fun path() {
       if (browsing) {
@@ -508,7 +507,17 @@ internal class SpatialSongs(
     chosen(true)
   }
 
-  /** A card on the wheel was tapped: it comes round to the front. Only the buttons on the sign start a song. */
+  /** A song was chosen from the list of them all: the wheel is back, with that song at the front. Nothing starts. */
+  private fun listed(index: Int) {
+    val ring = wheel ?: return
+    if (!browsing || !ring.listing) return
+    ring.show(index)
+    runway?.hurry(SystemClock.elapsedRealtime())
+    chosen(true)
+    DiagLog.log("song", "${library[index].title} chosen from the list")
+  }
+
+  /** A card on the wheel was tapped: it comes round to the front. Only the buttons on the console start a song. */
   private fun pick(index: Int) {
     if (!browsing || index == wheel?.chosen) return
     wheel?.choose(index)
@@ -749,7 +758,7 @@ internal class SpatialSongs(
       }
       activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
     }
-    runway?.label(status, cue)
+    runway?.label(status, cue, note?.semitone ?: -1)
   }
 
   private fun noteName(midi: Int): String {
@@ -821,6 +830,7 @@ internal class SpatialSongs(
     /** How long the wheel rests on a song before its tune is heard, and how much of the tune. */
     const val TUNE_WAIT_MS = 450L
     private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
-    val ASSETS = listOf("song_pad", "song_pad_narrow", "song_ray", "song_ribbon", "song_release", "song_hub", "song_note", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
+    val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black") } +
+      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
   }
 }

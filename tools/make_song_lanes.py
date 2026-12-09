@@ -77,19 +77,36 @@ def strip(ax, az, bx, bz, width):
     return quad((ax-x, 0, az-z), (ax+x, 0, az+z), (bx+x, 0, bz+z), (bx-x, 0, bz-z))
 
 
-# Where a note lands: a gold bar across the far end of its key, the hit line. A note that is late slides
-# on down the key towards the player between two short rails. These are the only shapes that have to
+# Where a note lands: a bar across its key at the far end of the keys. A note that is late slides on
+# down the key towards the player between two short rails. These are the only shapes that have to
 # lie square on a key, and they are short: a few degrees out in how the keys were lined up moves them
 # by a millimetre or two, where a rail the length of a key would visibly run off it.
 # See-through glasses add light to the room and cannot darken it: a rail has to be bright enough,
 # and wide enough, to be seen against white keys.
+#
+# At the far end of the keys a white key is the narrow tail of it that runs between the black keys,
+# hardly wider than a black key. A bar as wide as the front of a white key lay half across the black
+# key beside it there. So the bar of a white key is as wide as its tail and gold, and the bar of a
+# black key is violet, a little narrower, and lies further up the keys in a row of its own.
 SLIDE = 33
-for name, half_width in [('song_pad', 9.0), ('song_pad_narrow', 4.6)]:
+GOLD, CYAN_RAIL = (1, .63, .12), (.09, .52, .68)
+VIOLET, VIOLET_RAIL = (1, .40, .92), (.55, .26, .88)
+for name, half_width, bar, rail in [('song_pad', 5.6, GOLD, CYAN_RAIL), ('song_pad_black', 4.5, VIOLET, VIOLET_RAIL)]:
     pad = []
     for side in (-1, 1):
         x = side * half_width
         pad += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.35, 0, SLIDE), (x-.35, 0, SLIDE))
-    mesh(name, [((.09, .52, .68), pad), ((1, .63, .12), strip(-half_width, 0, half_width, 0, 2.4))])
+    mesh(name, [(rail, pad), (bar, strip(-half_width, 0, half_width, 0, 2.4))])
+
+# Every black key of the octave a song is played in, whether the song uses it or not: two fine lines
+# just inside its edges, about the row its notes land in. Fine, not dim: what is dim is not seen at all
+# on see-through glasses. The twos and threes of them say which key is
+# which, and where they do not lie on the black keys the player can see that the keys need lining up
+# again. Clear of the rails of the bar that lies between them, so that the two never flicker.
+sides = []
+for side in (-1, 1):
+    sides += strip(side * 6.0, -11, side * 6.0, 15, .7)
+mesh('song_black', [((.58, .32, .90), sides + strip(-6.0, -11, 6.0, -11, .7))])
 
 # The way there: one fine string from the landing place back to the hub the notes come out of, a chord
 # of 200 mm running away along -Z with a low arch over it. It is turned and scaled to reach the hub from
@@ -104,6 +121,7 @@ for i in range(STEPS):
     ray += quad((-w0, y0, -CHORD * p0), (w0, y0, -CHORD * p0), (w1, y1, -CHORD * p1), (-w1, y1, -CHORD * p1))
 # Fine as it is, it has to be as bright as anything else here to be seen at all on see-through glasses.
 mesh('song_ray', [((.11, .66, .86), ray)])
+mesh('song_ray_black', [((.62, .30, .92), ray)])
 
 # The hub: a cut gem above a gold ring, turning slowly. The song cards go round it, and the notes of a
 # song come out of it. Drawn about its own middle, so that it can spin and swell in place.
@@ -136,11 +154,19 @@ nose, left, right = (0, 1, 0), (-7, 1, -6), (7, 1, -6)
 back_l, back_r, ridge = (-5, 2, -12), (5, 2, -12), (0, 5, -7)
 mesh('song_note', [((.12, .91, 1), [(nose, left, ridge)]), ((.63, 1, 1), [(ridge, right, nose)]),
                    ((.02, .42, .72), quad(left, back_l, back_r, ridge)), ((.05, .63, .91), [(ridge, back_r, right)])])
+# The note of a black key: violet, and a slimmer, longer splinter, so that it is told from the note
+# of a white key by its shape as well as its colour.
+nose, left, right = (0, 1, 0), (-4.4, 1, -8), (4.4, 1, -8)
+back_l, back_r, ridge = (-2.6, 2, -17), (2.6, 2, -17), (0, 5, -9)
+mesh('song_note_black', [((1, .52, .96), [(nose, left, ridge)]), ((1, .80, 1), [(ridge, right, nose)]),
+                         ((.46, .14, .78), quad(left, back_l, back_r, ridge)), ((.70, .30, .95), [(ridge, back_r, right)])])
 # One eighth of a parallel ribbon. Repeating full tiles keeps the bar the same width
 # on short and long notes. Only the final partial tile tapers as it reaches the horizon or gate.
 tile = math.hypot(140, 40) / 5
 mesh('song_ribbon', [((.08, .60, .88), quad((-3.2, 0, 0), (3.2, 0, 0), (3.2, 0, -tile), (-3.2, 0, -tile)))])
 mesh('song_release', [((.68, 1, 1), strip(-3.8, 0, 3.8, 0, 1.7))])
+mesh('song_ribbon_black', [((.60, .26, .92), quad((-2.5, 0, 0), (2.5, 0, 0), (2.5, 0, -tile), (-2.5, 0, -tile)))])
+mesh('song_release_black', [((1, .78, 1), strip(-3.1, 0, 3.1, 0, 1.7))])
 mesh('song_hit', [((.16, 1, .42), strip(-6, -1, -2, 3, 2.7) + strip(-2, 3, 6, -5, 2.7))])
 mesh('song_retry', [((1, .15, .09), strip(-4, -4, 4, 4, 2.5) + strip(-4, 4, 4, -4, 2.5))])
 

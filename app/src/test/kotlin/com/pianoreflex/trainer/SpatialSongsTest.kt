@@ -55,13 +55,18 @@ class SpatialSongsTest {
     val run get() = getField<SongRun>(songs, "run")
     val view get() = getField<SongRunway>(songs, "runway")
     val root get() = getField<Entity>(view, "root")
+    /** What is read while a song is played, beside its keys, and the card that says how it went once it is over. */
     val panel get() = getField<PanelEntity>(view, "panel")
-    val readout get() = getField<View>(view, "readout")
-    val again get() = getField<View>(readout, "again")
-    val next get() = getField<View>(readout, "next")
+    val card get() = getField<PanelEntity>(view, "card")
+    val cue get() = getField<View>(view, "readout")
+    val result get() = getField<View>(view, "result")
+    /** Whichever of the two is up. */
+    val readout get() = if (card.isEnabled()) result else cue
+    val again get() = getField<View>(result, "again")
+    val next get() = getField<View>(result, "next")
     val armed get() = getField<Boolean>(songs, "armed")
-    val done get() = getField<View>(readout, "done")
-    val stop get() = getField<View>(readout, "stop")
+    val done get() = getField<View>(result, "done")
+    val stop get() = getField<View>(cue, "stop")
     val stage get() = view.stage
     val wheel get() = getField<SongCarousel>(songs, "wheel")
     val deck get() = wheel.deck
@@ -72,9 +77,20 @@ class SpatialSongsTest {
     val panels get() = getField<List<PanelEntity>>(wheel, "panels")
     val sign get() = getField<PanelEntity>(wheel, "sign")
     val hub get() = getField<GltfModelEntity>(view, "hub")
-    val pads get() = getField<Array<GltfModelEntity>>(view, "pads")
-    val rays get() = getField<Array<GltfModelEntity>>(view, "rays")
+    private val marks get() = getField<Array<Any>>(view, "marks")
+    /** The gold bars of white keys and then the violet ones of black keys, and the strings down to each. */
+    val whitePads get() = getField<Array<GltfModelEntity>>(marks[0], "pads")
+    val blackPads get() = getField<Array<GltfModelEntity>>(marks[1], "pads")
+    val pads get() = whitePads + blackPads
+    val rays get() = getField<Array<GltfModelEntity>>(marks[0], "rays") + getField<Array<GltfModelEntity>>(marks[1], "rays")
+    val outlines get() = getField<Array<GltfModelEntity>>(view, "outlines")
     val chips get() = getField<Array<GltfModelEntity>>(view, "chips")
+    /** The lengths of ribbon or the ends of them that the parallel path draws with, for white keys or for black. */
+    fun pool(name: String, black: Boolean) =
+      getField<Array<GltfModelEntity>>(getField<Array<Any>>(view, name)[if (black) 1 else 0], "all")
+    val blackChips get() = getField<Array<GltfModelEntity>>(view, "blackChips")
+    /** How far along the keys the notes of a key land, counted in semitones from the C the song starts on. */
+    fun along(semitone: Int) = where.across(where.base + semitone) * KeyboardSpan.FULL_SIZE_PITCH
     val badges get() = getField<Map<Int, GltfModelEntity>>(view, "fingerBadges")
     val where get() = getField<SongPlacement>(songs, "where")
     val button get() = activity.findViewById<Button>(R.id.studioSongs)
@@ -143,6 +159,13 @@ class SpatialSongsTest {
       list.performItemClick(null, index, list.adapter.getItemId(index))
       clock.idle()
     }
+    /** All songs on the console, and then one of them tapped on the list that goes up in place of the wheel. */
+    fun pickFromList(index: Int) {
+      turnPage(deck.all)
+      check(wheel.listing && wheel.index.page == index / SongIndex.PER_PAGE)
+      wheel.index.cells[index % SongIndex.PER_PAGE].performClick()
+      clock.idle()
+    }
     init { click(R.id.studioSpace) }
   }
 
@@ -165,12 +188,19 @@ class SpatialSongsTest {
     }
     s.start("Für Elise", SongHand.RIGHT, SongPace.STEP)
     val elise = s.run
-    val narrow = getField<Array<GltfModelEntity>>(s.view, "narrowPads")
-    val flat = elise.chart.lanes.indexOf(10)
-    assertTrue(narrow[flat].isEnabled())
-    assertFalse(s.pads[flat].isEnabled())
-    val landing = narrow[flat].getPose().translation
+    // The black keys of a melody have violet bars of their own, in a row behind the hit line, each over its key.
+    val blacks = elise.chart.lanes.filter { KeyShape.isBlack(it) }
+    assertEquals(blacks.size, shown(s.blackPads))
+    assertEquals(elise.chart.lanes.size - blacks.size, shown(s.whitePads))
+    val flat = s.blackPads[blacks.indexOf(10)]
+    assertTrue(flat.isEnabled())
+    val landing = flat.getPose().translation
     assertEquals(5.5f * pitch, landing.x, .0001f)
+    assertEquals(-(s.where.gate + SongPlacement.BLACK_BACK), landing.z, .0001f)
+    // The white keys' bars are on the hit line, none of them where a black key's is.
+    for (pad in s.whitePads.filter { it.isEnabled() }) assertEquals(-s.where.gate, pad.getPose().translation.z, .0001f)
+    // The studio's own keys are drawn, and need no outlines to show where they are.
+    assertEquals(0, shown(s.outlines))
     // Play through the alternating C/B and the G to the first B-flat.
     for (i in 0 until elise.chart.notes.indexOfFirst { it.semitone == 10 }) {
       s.advanceTo(elise.due[i])
@@ -184,6 +214,7 @@ class SpatialSongsTest {
     val check = getField<GltfModelEntity>(s.view, "success")
     assertTrue(check.isEnabled())
     assertEquals(landing.x, check.getPose().translation.x, .0001f)
+    assertEquals(landing.z, check.getPose().translation.z, .0001f)
     assertEquals(next + 1, elise.matched)
     s.controller.pause().stop().destroy()
   }
@@ -228,17 +259,24 @@ class SpatialSongsTest {
       val out = s.panel(i).getPose().translation - hub
       assertTrue(faces.y > .3f && faces.x * out.x >= 0f && faces.z > 0f)
     }
-    // The sign is over the hub, above the cards.
+    // The console is right under the card at the front, between it and the keys: keys, console, cards and
+    // hub are seen one above the other, close together, and nothing of the picker is up over the hub.
     val sign = s.sign.getPose().translation
+    val front = s.panel(0).getPose().translation
     assertEquals(hub.x, sign.x, .0001f)
-    assertTrue(sign.y > s.panels[0].getPose().translation.y + .1f)
+    assertEquals(front.z, sign.z, .001f)
+    assertTrue(sign.y < front.y - .05f && sign.y > 0f)
+    assertTrue(front.y > hub.y && front.y < hub.y + .04f)
+    assertEquals(SongRunway.FACING, s.sign.getPose().rotation)
     // The keys of the song at the front are marked already: C, D and E, at the hit line, level with the
     // black keys. The strings down to them from the hub wait for the song: here they would cross the card.
     assertEquals(3 to 0, shown(s.pads) to shown(s.rays))
     assertEquals(0, shown(s.chips))
     val gate = s.where.gate
     val up = s.where.blackUp
-    near(Vector3(2 * pitch, up, -gate), s.pads[2].getPose().translation)
+    // At the hit line an E is the strip of it that shows beside its black key, to the right of the middle of its front.
+    assertEquals(2.1413f * pitch, s.along(4), .0001f)
+    near(Vector3(s.along(4), up, -gate), s.pads[2].getPose().translation)
 
     // Tapping the card at the side chooses it: it comes round to the front, and nothing starts.
     val turned = s.hub.getPose().rotation
@@ -277,24 +315,13 @@ class SpatialSongsTest {
     assertEquals(listOf(0, last - 1, last), s.visibleSongs())
     near(hub + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panel(last).getPose().translation)
     assertEquals(SongChart.library.last().lanes.size to 0, shown(s.pads) to shown(s.rays))
-    // And the name of the song is a thing to drag: a third of its width to the left brings the next one round.
-    s.deck.layout(0, 0, 960, 400)
-    val strip = getField<View>(s.deck, "strip")
-    val from = SystemClock.uptimeMillis()
-    fun touch(action: Int, x: Float) = strip.dispatchTouchEvent(android.view.MotionEvent.obtain(from, from, action, x, 20f, 0))
-    touch(android.view.MotionEvent.ACTION_DOWN, 500f)
-    touch(android.view.MotionEvent.ACTION_MOVE, 500f - strip.width / 3f + 5f)
-    assertEquals(last, s.wheel.chosen)
-    touch(android.view.MotionEvent.ACTION_MOVE, 500f - strip.width / 3f - 5f)
+    // The arrows at the ends of the console go round and round: after the last song comes the first.
+    s.deck.next.performClick()
     assertEquals(0, s.wheel.chosen)
-    touch(android.view.MotionEvent.ACTION_MOVE, 500f - 2 * strip.width / 3f - 5f)
-    assertEquals(1, s.wheel.chosen)
-    touch(android.view.MotionEvent.ACTION_MOVE, 500f - strip.width / 3f + 5f)
-    assertEquals(0, s.wheel.chosen)
-    touch(android.view.MotionEvent.ACTION_UP, 500f - strip.width / 3f + 5f)
     s.settle()
     assertNull(getField<SongRun?>(s.songs, "run"))
-    // So is a card: pulled sideways it takes the wheel round one song, however far it is pulled, since it
+    val from = SystemClock.uptimeMillis()
+    // A card is a thing to drag: pulled sideways it takes the wheel round one song, however far it is pulled, since it
     // moves with the wheel. Let go without having been pulled, it has been tapped.
     val card = s.cards[0]
     card.layout(0, 0, 600, 264)
@@ -374,15 +401,19 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
     val visible = places.filterKeys { it.visibility == View.VISIBLE }
-    // The song, the three ways to play it, and under them Listen, Options and Close. Hot Cross Buns is four
-    // bars, too short to practise in parts: there is no button for that.
+    // An arrow at each end, the three ways to play the song between them, and under those All songs, Listen,
+    // Options and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
     assertEquals(9, visible.size)
+    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.all, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
+    // The arrows are the outermost things on the console, one under each card at the side of the wheel.
+    assertTrue(visible.all { (view, at) -> view === s.deck.previous || at.left > places.getValue(s.deck.previous).right - 1f || at.top > places.getValue(s.deck.previous).bottom })
+    assertTrue(places.getValue(s.deck.next).right > SongDeck.W - 10f && places.getValue(s.deck.previous).left < 10f)
     assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.VISIBLE, View.GONE),
       listOf(s.deck.listen, s.deck.options, s.deck.close, s.deck.part).map { it.visibility })
     fun apart(shown: Map<View, android.graphics.RectF>) {
       for ((view, at) in shown) {
         assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongDeck.W && at.bottom <= SongDeck.H)
-        // Big enough to point at from above the keys: two centimetres wide at least and most of one high, on a sign 24 cm across.
+        // Big enough to point at from above the keys: three centimetres wide at least and two high, on a console 28 cm across.
         assertTrue(view.contentDescription.toString(), at.width() >= 60f && at.height() >= 40f)
         for ((other, there) in shown) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
       }
@@ -401,7 +432,7 @@ class SpatialSongsTest {
     assertTrue(s.deck.setting)
     assertFalse(s.where.adjustable)
     val setting = places.filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.strip, s.deck.fingers, s.deck.path, s.deck.speed, s.deck.done), setting.keys)
+    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.done), setting.keys)
     apart(setting)
     // No finger numbers, then the right hand's, then the left's, and round again. It is remembered.
     assertEquals(SongHand.NONE, s.hand)
@@ -497,14 +528,16 @@ class SpatialSongsTest {
     assertFalse(s.activity.studioRoundRunning())
     assertTrue(s.readout.contentDescription.contains("Count in"))
     assertSame(getField<GltfModelEntity>(s.studio, "piano"), s.root.parent)
-    // On the virtual piano the hit line is two centimetres short of the far end of its keys.
+    // On the virtual piano the row of the black keys' notes is two centimetres short of the far end of its
+    // keys, and the hit line before it, well in among the black keys.
     val where = s.where
     val gate = where.gate
     assertEquals(StudioKeys.PITCH / pitch, where.scale, .0001f)
-    assertEquals(-StudioKeys.WHITE_HALF_LENGTH + .020f, s.root.getPose().translation.z - gate * where.scale, .0001f)
+    assertEquals(-StudioKeys.WHITE_HALF_LENGTH + .020f, s.root.getPose().translation.z - (gate + SongPlacement.BLACK_BACK) * where.scale, .0001f)
+    assertTrue(s.root.getPose().translation.z - gate * where.scale < StudioKeys.BLACK_FRONT - .030f)
     // What lands there is level with the tops of the black keys.
     assertEquals((StudioKeys.BLACK_TOP - StudioKeys.WHITE_TOP) / where.scale, where.blackUp, .0001f)
-    val landing = Vector3(2 * pitch, where.blackUp, -gate)
+    val landing = Vector3(s.along(4), where.blackUp, -gate)
     val hub = s.hub.getPose().translation
     near(SongLane.hub(0f, gate), hub)
     // The finger to start on lies on its key through the count-in, this side of the hit line: E with the third.
@@ -542,8 +575,8 @@ class SpatialSongsTest {
     s.activity.playStudioKey(1, -1) // The actual C-sharp, even though the melody uses only white keys.
     val cross = getField<GltfModelEntity>(s.view, "retry")
     assertTrue(cross.isEnabled())
-    // The cross is on the hit line too, where the player is looking, over the black key.
-    near(Vector3(pitch / 2f, .004f + where.blackUp, -gate), cross.getPose().translation)
+    // The cross is over the black key that was played, in the black keys' own row behind the hit line.
+    near(Vector3(pitch / 2f, .004f + where.blackUp, -gate - SongPlacement.BLACK_BACK), cross.getPose().translation)
     assertTrue(s.readout.contentDescription.contains("Wrong key"))
     s.activity.playStudioKey(4, 2)
     assertFalse(cross.isEnabled())
@@ -571,7 +604,7 @@ class SpatialSongsTest {
     assertFalse(chips[1].isEnabled())
     assertTrue(s.readout.contentDescription.toString(), s.readout.contentDescription.contains("Right key, late · 2/30"))
     assertEquals(listOf(4), badges.filter { it.value.isEnabled() }.keys.toList())
-    assertEquals(3 * pitch, badges.getValue(4).getPose().translation.x, .0001f)
+    assertEquals(s.along(5), badges.getValue(4).getPose().translation.x, .0001f)
     s.advanceTo(game.due[2] - 300)
     assertFalse(s.readout.contentDescription.contains("Missed"))
     // F is not played at all: it slides on down its key for as long as it could still be caught, and then it is missed.
@@ -585,7 +618,15 @@ class SpatialSongsTest {
     // Over: how it went, with the stars it was played for, and three things to tap at the keys.
     assertEquals("0 stars. Ode to Joy. 2/30 played · 1 in time · 1 wrong", s.readout.contentDescription.toString())
     assertEquals(s.text(R.string.song_over), s.status)
-    assertTrue(callInstanceMethod<Boolean>(s.readout, "getAsking"))
+    // The card stands over the keys just beyond the hit line, where the eyes are when the last note has landed,
+    // turned up to face them. What was read while playing has gone, and the strings that would run through the card.
+    assertTrue(s.card.isEnabled())
+    assertFalse(s.panel.isEnabled())
+    assertEquals(0, shown(s.rays))
+    near(Vector3(s.view.hubOnStage.x, s.where.blackUp * s.where.scale + SongRunway.RESULT_UP,
+      -(s.where.gate * s.where.scale + SongRunway.RESULT_BACK)), s.card.getPose().translation)
+    assertEquals(SongRunway.FACING, s.card.getPose().rotation)
+    assertSame(s.stage, s.card.parent)
     assertEquals(listOf("Again", "Next song", "Songs"), listOf(s.again, s.next, s.done).map { it.contentDescription.toString() })
     assertEquals(s.text(R.string.song_close), s.button.text.toString())
     assertEquals(2 to 1, s.songs.best(game.chart, SongPace.PRACTICE))
@@ -597,7 +638,8 @@ class SpatialSongsTest {
     assertNotSame(game, s.run)
     assertEquals(0, s.run.matched)
     assertEquals(72, s.run.bpm)
-    assertFalse(callInstanceMethod<Boolean>(s.readout, "getAsking"))
+    assertFalse(s.card.isEnabled())
+    assertTrue(s.panel.isEnabled())
     assertTrue(s.armed)
     s.click(R.id.btnStart)
     assertFalse(s.songs.active)
@@ -606,25 +648,49 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun tappingTheTitleOpensTheListAndSelectionWaitsForAPace() {
+  @Test fun allSongsPutsTheListUpInPlaceOfTheWheelAndASongChosenThereWaitsForAPace() {
     val s = Studio()
     s.click(R.id.studioSongs)
-    val title = s.deck.strip
-    s.deck.layout(0, 0, 960, 400)
-    fun touch(action: Int, x: Float) {
-      val event = android.view.MotionEvent.obtain(0, 0, action, x, 20f, 0)
-      try { title.dispatchTouchEvent(event) } finally { event.recycle() }
+    val list = getField<PanelEntity>(s.wheel, "list")
+    assertFalse(s.wheel.listing || list.isEnabled())
+    // The list is in the room with the keys, where the wheel is, and not a window of the app somewhere else.
+    s.deck.all.performClick()
+    assertTrue(s.wheel.listing && list.isEnabled())
+    assertNull(ShadowDialog.getLatestDialog())
+    assertSame(s.stage, list.parent)
+    assertFalse(s.sign.isEnabled() || s.panels.any { it.isEnabled() })
+    assertTrue(s.songs.active && s.wheel.open)
+    near(s.view.hubOnStage + Vector3(0f, SongCarousel.INDEX_UP, SongCarousel.INDEX_FRONT), list.getPose().translation)
+    // Every song has a place on it, and they are apart and big enough to point at.
+    val index = s.wheel.index
+    assertEquals(1, index.pages)
+    val shown = index.cells.filter { it.visibility == View.VISIBLE }
+    assertEquals(SongChart.library.map { "${it.title}, ${it.composer}" }, shown.map { it.contentDescription.toString() })
+    val places = getField<Map<View, android.graphics.RectF>>(index, "places").filterKeys { it.visibility == View.VISIBLE }
+    assertEquals(SongChart.library.size + 1, places.size)
+    for ((view, at) in places) {
+      assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongIndex.W && at.bottom <= SongIndex.H)
+      assertTrue(at.width() >= 100f && at.height() >= 40f)
+      for ((other, there) in places) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
     }
-    touch(android.view.MotionEvent.ACTION_DOWN, 400f)
-    touch(android.view.MotionEvent.ACTION_MOVE, 20f)
-    touch(android.view.MotionEvent.ACTION_UP, 20f)
-    assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
-    touch(android.view.MotionEvent.ACTION_DOWN, 400f)
-    touch(android.view.MotionEvent.ACTION_UP, 400f)
-    assertTrue(ShadowDialog.getLatestDialog().isShowing)
-    val index = SongChart.library.indexOf(s.song("Für Elise"))
-    s.pick(index)
-    assertEquals(index, s.wheel.chosen)
+    // A tap that came with the one that put the list up is not for the song the list has put under it.
+    val elise = SongChart.library.indexOf(s.song("Für Elise"))
+    index.cells[elise].performClick()
+    assertTrue(s.wheel.listing)
+    assertEquals(0, s.wheel.chosen)
+    // Back puts the wheel up again as it was.
+    s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
+    index.back.performClick()
+    assertFalse(s.wheel.listing || list.isEnabled())
+    assertTrue(s.sign.isEnabled())
+    assertEquals(listOf(0, 1, SongChart.library.lastIndex), s.visibleSongs())
+    assertEquals(0, s.wheel.chosen)
+    s.pickFromList(elise)
+    assertFalse(s.wheel.listing || list.isEnabled())
+    assertTrue(s.sign.isEnabled())
+    assertFalse(s.wheel.turning)
+    assertTrue(DiagLog.shared().text().contains("Für Elise chosen from the list"))
+    assertEquals(elise, s.wheel.chosen)
     assertTrue(s.wheel.open)
     assertNull(getField<SongRun?>(s.songs, "run"))
     s.play(SongPace.PRACTICE)
@@ -639,9 +705,9 @@ class SpatialSongsTest {
     assertEquals("Parallel lanes", s.deck.path.contentDescription)
     s.play(SongPace.FULL)
     val run = s.run
-    val tiles = getField<Array<GltfModelEntity>>(s.view, "ribbons")
-    val caps = getField<Array<GltfModelEntity>>(s.view, "releases")
-    val x = 2 * pitch // E, then D.
+    val tiles = s.pool("ribbons", black = false)
+    val caps = s.pool("releases", black = false)
+    val x = s.along(4) // E, then D.
     val head = s.chips[0]
     s.advanceTo(run.firstBeat - run.timeFor(2))
     assertTrue(head.isEnabled())
@@ -652,12 +718,13 @@ class SpatialSongsTest {
     assertTrue(shown(tiles) > 0 && shown(caps) > 0)
     val gate = -s.where.gate
     assertTrue(head.getPose().translation.z < gate - .04f)
+    // What is read while playing stands beside the keys of the song, to the right of its last key, and just
+    // beyond the hit line: in sight while the eyes are on the notes, and clear of the notes and the hands.
     val cue = s.panel.getPose().translation
-    assertEquals(3.5f * pitch * s.where.scale, cue.x, .0001f)
-    assertTrue(cue.y < s.view.hubOnStage.y)
-    val panelHalfDepth = SongRunway.READOUT_WIDTH * 104 / 420 / 2 * .7072f
-    val sightlineDepth = (s.where.origin.translation.y + cue.y + panelHalfDepth - StudioKeys.WHITE_TOP) / kotlin.math.tan(Math.PI / 6)
-    assertTrue(s.where.origin.translation.z + cue.z - panelHalfDepth - sightlineDepth > StudioKeys.WHITE_HALF_LENGTH)
+    assertTrue(cue.x - SongRunway.READOUT_WIDTH / 2 > s.along(11) * s.where.scale + .02f)
+    assertTrue(cue.y < s.view.hubOnStage.y && cue.y > s.where.blackUp * s.where.scale + .02f)
+    assertTrue(cue.z < -s.where.gate * s.where.scale && cue.z > -(s.where.gate + SongPlacement.BLACK_BACK) * s.where.scale - .05f)
+    assertEquals(SongRunway.FACING, s.panel.getPose().rotation)
     s.advanceTo(run.firstBeat)
     s.activity.playStudioKey(4, 2)
     assertFalse(head.isEnabled())
@@ -689,8 +756,8 @@ class SpatialSongsTest {
     val run = s.run
     s.advanceTo(run.firstBeat - run.timeFor(1))
     val second = s.chips[1].getPose().translation
-    val tiles = getField<Array<GltfModelEntity>>(s.view, "ribbons")
-    val caps = getField<Array<GltfModelEntity>>(s.view, "releases")
+    val tiles = s.pool("ribbons", black = false)
+    val caps = s.pool("releases", black = false)
     // Both E notes occupy the same lane. Find the rear edge of the first E's last tile.
     val rear = tiles.filter { it.isEnabled() && kotlin.math.abs(it.getPose().translation.x - second.x) < .001f &&
       it.getPose().translation.z > second.z + .001f }.minOf { it.getPose().translation.z - .140f / 5 * it.getScale() }
@@ -752,7 +819,7 @@ class SpatialSongsTest {
     assertEquals(s.text(R.string.song_instructions_step), s.status)
     val chips = s.chips
     val badges = s.badges
-    val landing = Vector3(2 * pitch, s.where.blackUp, -s.where.gate)
+    val landing = Vector3(s.along(4), s.where.blackUp, -s.where.gate)
     // E D C: the left hand has its little finger on C, so it starts on its third.
     assertEquals(listOf(3), badges.filter { it.value.isEnabled() }.keys.toList())
     val first = game.due[0]
@@ -957,18 +1024,26 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     assertTrue(s.songs.active && s.wheel.open)
     // The runway is where C was played, turned to the board: here the keys run away along -Z, and the
-    // player sits at +X. The hit line is 75 mm further up the keys than the fingertips were, and the
+    // player sits at +X. The hit line is 60 mm further up the keys than the fingertips were, and the
     // hub another 165 mm beyond that, over the back of the piano and 100 mm above the keys.
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     assertEquals(-1f, (s.root.getPose().rotation * Vector3.Right).z, .0001f)
     assertEquals(s.root.getPose(), s.stage.getPose())
     assertTrue(s.where.adjustable)
-    assertEquals(.075f, s.where.gate, 0f)
+    assertEquals(.060f, s.where.gate, 0f)
     fun inRoom(entity: Entity) = s.root.getPose().transformPoint(entity.getPose().translation)
-    assertEquals(.10f - .075f, inRoom(s.pads[0]).x, .0005f)
-    assertEquals(-.50f, inRoom(s.pads[0]).z, .0005f)
-    assertEquals(.10f - .240f, inRoom(s.hub).x, .0005f)
+    assertEquals(.10f - .060f, inRoom(s.pads[0]).x, .0005f)
+    // Up among the black keys a C is the strip of it to the left of C sharp: four and a half millimetres
+    // to the left of where the middle of its front is, which is where it was held.
+    assertEquals(-.50f + .1934f * pitch, inRoom(s.pads[0]).z, .0002f)
+    assertEquals(.10f - .225f, inRoom(s.hub).x, .0005f)
+    // Every black key of the octave is outlined, in the row its notes land in: C sharp and E flat, then
+    // F sharp, A flat and B flat, each where a piano has it and not over the crack between its white keys.
+    assertEquals(5, shown(s.outlines))
+    for ((index, at) in listOf(.4034f, 1.5966f, 3.3549f, 4.5f, 5.6451f).withIndex())
+      assertEquals(-.50f - at * pitch, inRoom(s.outlines[index]).z, .0001f)
+    for (outline in s.outlines) assertEquals(.10f - .060f - SongPlacement.BLACK_BACK, inRoom(outline).x, .0005f)
     assertEquals(-.50f - 2.25f * pitch, inRoom(s.hub).z, .0005f)
     // The board climbs a centimetre over its seven keys, and the hub is over the third of them.
     assertEquals(.806f + .100f + 2.25f * .01f / 7, inRoom(s.hub).y, .0005f)
@@ -987,31 +1062,32 @@ class SpatialSongsTest {
     assertTrue(s.deck.adjusting)
     assertEquals(listOf(View.GONE, View.GONE, View.VISIBLE, View.VISIBLE),
       listOf(s.deck.paces[0], s.deck.close, s.deck.further, s.deck.adjusted).map { it.visibility })
-    assertEquals("Hit line 75 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals("Hit line 60 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
     // The page's places to tap are as large as the others, and apart.
     val nudging = getField<Map<View, android.graphics.RectF>>(s.deck, "places").filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(8, nudging.size)
+    assertEquals(5, nudging.size)
     for ((view, at) in nudging) for ((other, there) in nudging) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
     // Five millimetres further up the keys at a tap: the landing places, the hub and the wheel all go with the line.
     s.deck.further.performClick()
-    assertEquals(.080f, s.where.gate, 0f)
-    assertEquals(80, settings.getInt("gate", 0))
-    assertEquals(.10f - .080f, inRoom(s.pads[0]).x, .0005f)
-    assertEquals(.10f - .245f, inRoom(s.hub).x, .0005f)
+    assertEquals(.065f, s.where.gate, 0f)
+    assertEquals(65, settings.getInt("gate", 0))
+    assertEquals(.10f - .065f, inRoom(s.pads[0]).x, .0005f)
+    assertEquals(.10f - .065f - SongPlacement.BLACK_BACK, inRoom(s.outlines[0]).x, .0005f)
+    assertEquals(.10f - .230f, inRoom(s.hub).x, .0005f)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[0].getPose().translation)
-    assertEquals("Hit line 80 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals("Hit line 65 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
     // Two millimetres along the keys at a tap, to the player's right: along the board, away from the low C.
     s.deck.right.performClick()
     assertEquals(2, settings.getInt("slide", 0))
     assertEquals(-.502f, s.root.getPose().translation.z, .0001f)
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(s.root.getPose(), s.stage.getPose())
-    assertEquals("Hit line 80 mm up the keys · moved 2 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals("Hit line 65 mm up the keys · moved 2 mm", getField<String>(s.deck, "adjustLine"))
     // Neither goes further than could be meant: the line stays on the keys, and the runway within a key of where it was measured.
     repeat(20) { s.deck.nearer.performClick() }
     assertEquals(.020f, s.where.gate, 0f)
     repeat(40) { s.deck.further.performClick() }
-    assertEquals(.125f, s.where.gate, 0f)
+    assertEquals(.105f, s.where.gate, 0f)
     repeat(30) { s.deck.left.performClick() }
     assertEquals(-24, settings.getInt("slide", 0))
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
@@ -1022,15 +1098,15 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     assertFalse(s.songs.active)
     s.click(R.id.studioSongs)
-    assertEquals(.125f, s.where.gate, 0f)
+    assertEquals(.105f, s.where.gate, 0f)
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
     // Back to where it was measured.
     s.turnPage(s.deck.options)
     s.turnPage(s.deck.adjust)
-    repeat(10) { s.deck.nearer.performClick() }
+    repeat(9) { s.deck.nearer.performClick() }
     repeat(12) { s.deck.right.performClick() }
     s.turnPage(s.deck.adjusted)
-    assertEquals(.075f, s.where.gate, 0f)
+    assertEquals(.060f, s.where.gate, 0f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     // A key of the piano played at the wheel is nothing to the wheel, and nothing to a round.
     s.midi.onNoteOn(52, 90, "MIDI piano", SystemClock.elapsedRealtime())
@@ -1043,10 +1119,11 @@ class SpatialSongsTest {
     assertEquals(104, game.bpm)
     assertEquals(48, game.baseMidi)
     val cue = s.panel.getPose().translation
-    assertEquals(3.5f * pitch * s.where.scale, cue.x, .0001f)
-    assertTrue(cue.z > .04f * s.where.scale && cue.y < s.view.hubOnStage.y)
+    assertEquals(7 * pitch + SongRunway.CUE_GAP + SongRunway.READOUT_WIDTH / 2, cue.x, .0001f)
+    assertEquals(-(.060f + SongRunway.CUE_BACK), cue.z, .0001f)
+    assertTrue(cue.y < s.view.hubOnStage.y && cue.y > .03f)
     assertNull(getField<GltfModelEntity?>(s.view, "badge"))
-    assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 75 mm up the keys"))
+    assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 60 mm up the keys"))
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     val scene = getField<Session>(s.songs, "session").scene
@@ -1071,7 +1148,8 @@ class SpatialSongsTest {
     assertFalse(cross.isEnabled()) // Outside the measured range. Never fold it down to C3.
     s.midi.onNoteOn(60, 90, "MIDI piano", game.firstBeat)
     assertTrue(cross.isEnabled())
-    near(Vector3(7 * pitch, .004f + .012f + 7 * s.where.risePerKey, -.075f), cross.getPose().translation, .0001f)
+    // The C above, where the strip of it is: a fifth of a key to the left of its middle.
+    near(Vector3(6.8066f * pitch, .004f + .012f + 6.8066f * s.where.risePerKey, -.060f), cross.getPose().translation, .0001f)
     assertEquals(0, game.matched)
     s.midi.onNoteOn(48, 90, "MIDI piano", game.firstBeat + 5)
     assertEquals(1, game.perfect)
@@ -1098,7 +1176,7 @@ class SpatialSongsTest {
     assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
     val brackets = getField<GltfModelEntity>(s.view, "brackets")
     assertTrue(brackets.isEnabled())
-    near(Vector3(2 * pitch, s.where.blackUp + .001f, -s.where.gate), brackets.getPose().translation)
+    near(Vector3(s.along(4), s.where.blackUp + .001f, -s.where.gate), brackets.getPose().translation)
     assertEquals(1f, brackets.getScale(), 0f)
     s.advanceTo(SystemClock.elapsedRealtime() + 100)
     val hub = s.hub.getPose()
@@ -1187,7 +1265,7 @@ class SpatialSongsTest {
     s.advanceTo(game.due[0] + 10)
     assertEquals(1, game.matched)
     assertTrue(check.isEnabled())
-    near(Vector3(2 * pitch, s.where.blackUp + .004f, -s.where.gate), check.getPose().translation)
+    near(Vector3(s.along(4), s.where.blackUp + .004f, -s.where.gate), check.getPose().translation)
     assertFalse(s.chips[0].isEnabled())
     assertEquals("Listening · Mary Had a Little Lamb. Next D4", s.readout.contentDescription.toString())
     s.advanceTo(game.due[1] + 10)
@@ -1414,10 +1492,11 @@ class SpatialSongsTest {
     assertEquals(listOf(0, 0, 3), getField<List<Int>>(s.deck, "paceStars"))
     assertEquals(3, s.cards.single { it.chosen }.stars)
     assertTrue(s.cards.filter { !it.chosen }.all { it.stars == 0 })
-    s.deck.strip.performClick()
-    val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
-    assertEquals("Ode to Joy · Beethoven  ★★★", list.adapter.getItem(3).toString())
-    assertEquals("Hot Cross Buns · Traditional", list.adapter.getItem(0).toString())
+    // The list of every song has them too, and marks the song that is at the front.
+    s.turnPage(s.deck.all)
+    val stars = getField<Function1<SongChart, Int>>(s.wheel.index, "stars")
+    assertEquals(listOf(0, 0, 0, 3), SongChart.library.take(4).map { stars(it) })
+    assertEquals(3, getField<Int>(s.wheel.index, "chosen"))
     s.controller.pause().stop().destroy()
   }
 }

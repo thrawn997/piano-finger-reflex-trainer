@@ -157,7 +157,7 @@ class StrikeModelsTest {
    * nothing else in the studio depends on them.
    */
   @Test fun theSongRunwayGlowsTheWayTheSymbolsKnownToShowOnTheGlassesDo() {
-    assertEquals(15, SpatialSongs.ASSETS.size)
+    assertEquals(20, SpatialSongs.ASSETS.size)
     for (name in SpatialSongs.ASSETS) {
       val model = Model(File(studio, "$name.glb"))
       val used = model.json.getJSONArray("extensionsUsed")
