@@ -161,12 +161,16 @@ class SpatialDockTest {
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
     // Away from practice the window is what the player is using: it is there, and the console is not.
-    s.activity.findViewById<View>(R.id.nav_settings)?.let { settings ->
-      settings.performClick()
-      s.clock.idle()
-      assertTrue(s.window.isEnabled())
-      assertFalse(s.console.isEnabled())
-    }
+    val pages = s.activity.findViewById<com.google.android.material.navigation.NavigationBarView>(R.id.nav)
+    pages.selectedItemId = R.id.nav_settings
+    s.clock.idle()
+    assertTrue(s.window.isEnabled())
+    assertFalse(s.console.isEnabled())
+    // Back at practice the console is back, and the window is away again.
+    pages.selectedItemId = R.id.nav_practice
+    s.clock.idle()
+    assertFalse(s.window.isEnabled())
+    assertTrue(s.console.isEnabled())
     s.controller.pause().stop().destroy()
   }
 
