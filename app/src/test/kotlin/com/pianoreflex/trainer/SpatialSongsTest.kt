@@ -143,8 +143,13 @@ class SpatialSongsTest {
      */
     fun tap(view: View): Boolean {
       advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.LAID_OUT_GUARD_MS)
-      return view.performClick()
+      val taken = view.performClick()
+      // Back at the wheel, the next tap is one of its own, and not the second half of this one landing on the console that came up.
+      if (getField<SongCarousel?>(songs, "wheel")?.open == true) own()
+      return taken
     }
+    /** Long enough after a tap on one panel for a tap on another to be a tap of its own. */
+    fun own() = advanceTo(SystemClock.elapsedRealtime() + PanelTaps.GAP_MS)
     /** A tap on the sign that turns its page, and the moment after it in which the new page takes no tap. */
     fun turnPage(view: View) {
       view.performClick()
@@ -161,10 +166,13 @@ class SpatialSongsTest {
     }
     /** All songs on the console, and then one of them tapped on the list that goes up in place of the wheel. */
     fun pickFromList(index: Int) {
+      own()
       turnPage(deck.all)
+      own()
       check(wheel.listing && wheel.index.page == index / SongIndex.PER_PAGE)
       wheel.index.cells[index % SongIndex.PER_PAGE].performClick()
       clock.idle()
+      own()
     }
     init { click(R.id.studioSpace) }
   }
@@ -337,6 +345,7 @@ class SpatialSongsTest {
     pull(android.view.MotionEvent.ACTION_UP, 520f)
     assertEquals(0, s.wheel.chosen)
     s.deck.next.performClick()
+    s.own()
     pull(android.view.MotionEvent.ACTION_DOWN, 300f)
     pull(android.view.MotionEvent.ACTION_MOVE, 330f)
     pull(android.view.MotionEvent.ACTION_UP, 330f)
