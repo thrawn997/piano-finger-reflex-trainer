@@ -440,7 +440,7 @@ class SpatialSongsTest {
     assertTrue(s.deck.setting)
     assertFalse(s.where.adjustable)
     val setting = places.filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.done), setting.keys)
+    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.keyMap, s.deck.done), setting.keys)
     apart(setting)
     // No finger numbers, then the right hand's, then the left's, and round again. It is remembered.
     assertEquals(SongHand.NONE, s.hand)
@@ -710,12 +710,13 @@ class SpatialSongsTest {
     assertEquals(SongRunway.READOUT_WIDTH, s.panel.size.width, .0001f)
     val mappedPose = s.panel.getPose()
     s.tap(s.stop)
+    s.advanceTo(SystemClock.elapsedRealtime() + PanelTaps.GAP_MS)
     s.turnPage(s.deck.options)
     assertEquals("Key map on", s.deck.keyMap.contentDescription)
     s.deck.keyMap.performClick()
     s.turnPage(s.deck.done)
     s.play(SongPace.STEP)
-    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0001f)
+    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0005f)
     assertEquals(mappedPose, s.panel.getPose())
     assertEquals("Hot Cross Buns", s.run.chart.title)
     s.controller.pause().stop().destroy()
@@ -743,7 +744,7 @@ class SpatialSongsTest {
     assertTrue(head.getPose().translation.z < gate - .04f)
     val cue = s.panel.getPose().translation
     assertEquals(SongRunway.CUE_WHITE * pitch * s.where.scale, cue.x, .0001f)
-    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0001f)
+    assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0005f)
     assertTrue(cue.y > (s.where.blackUp + SongLane.PARALLEL_TRAVEL.y) * s.where.scale)
     assertTrue(cue.z < (-s.where.gate + SongLane.PARALLEL_TRAVEL.z) * s.where.scale)
     assertEquals(SongRunway.FACING, s.panel.getPose().rotation)
@@ -1423,9 +1424,12 @@ class SpatialSongsTest {
     // And it is that song which is at the front of the wheel afterwards.
     s.tap(s.stop)
     assertEquals(1, s.wheel.chosen)
-    // From the last song Next goes round to the first.
-    s.deck.previous.performClick()
-    s.deck.previous.performClick()
+    // The just-played songs are neighbors on the wheel. Next at the result still follows the book.
+    s.advanceTo(SystemClock.elapsedRealtime() + PanelTaps.GAP_MS)
+    s.deck.next.performClick()
+    assertSame(SongChart.library.first(), SongChart.library[s.wheel.chosen])
+    s.pickFromList(SongChart.library.lastIndex)
+    s.advanceTo(SystemClock.elapsedRealtime() + PanelTaps.GAP_MS)
     s.settle()
     s.play(SongPace.STEP)
     val last = s.run

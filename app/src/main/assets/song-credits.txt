@@ -11,6 +11,9 @@ Historical scores consulted through the Mutopia Project
 • Grieg, In the Hall of the Mountain King, Op. 46 No. 4 — The University Society, 1918, public-domain transcription.
 • Brahms, Wiegenlied, Op. 49 No. 4 — LullabyBrahms-C, public-domain transcription.
 • Greensleeves — traditional English tune, public-domain edition.
+• Christian Petzold, Minuet in G, BWV Anh. 114 — opening strain, transposed with two low leading tones adapted. Bach-Gesellschaft edition, Allen Garvin’s public-domain transcription (anna-magdalena-04).
+• Mozart, Rondo alla turca, K. 331, third movement — octave march refrain, transposed to a single line. Public-domain edition by Rune Zedeler and Chris Sawer (KV331_3_RondoAllaTurca).
+• Tchaikovsky, Old French Song, Op. 39 No. 16 — opening strain, transposed with an adapted pickup. Schirmer 1904 edition, David McNamara’s public-domain transcription (16OldFrenchSong).
 Score collection: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp
 
 Pachelbel, Canon in D — first violin theme from Canon per 3 Violini e Basso, typeset © 2015 Michael Fischer v. Mollard, licensed under Creative Commons Attribution 4.0 International. This app transposes the opening theme, changes its note values and pairs it with a single-note arrangement of the ground bass.

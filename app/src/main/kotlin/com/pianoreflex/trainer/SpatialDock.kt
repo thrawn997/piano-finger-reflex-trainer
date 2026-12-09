@@ -71,6 +71,8 @@ internal class DockView(context: Context, private val controls: List<DockControl
   private var tappedAt = -TAP_GAP_MS
   val targets = controls.associateWith { control ->
     View(context).also {
+      it.isFocusable = true
+      it.foreground = context.getDrawable(R.drawable.xr_pointer_outline)
       it.setOnClickListener { tap(control) }
       addView(it)
     }

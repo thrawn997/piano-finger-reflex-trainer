@@ -123,10 +123,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again. The alignment is not kept from one start of the app to the next: line it up
       with two Cs, or play a few notes and it lines itself up.
-  - **Songs.** Twenty-two solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
+  - **Songs.** Twenty-five solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
     *Gymnopédie* and four original miniatures, go round a
     turning hub above the back of the keys, with one console under them. The arrows at its ends
-    turn the wheel and play the opening bars; **All songs** puts the full list up in its place.
+    turn the wheel and play the opening bars. In **All songs**, search by title or composer, jump
+    to a letter, or return to a recent piece.
     Choose **Step by step** to wait for each press,
     **Practice** for a slower tempo, or **Full tempo**; the timed ones lay the song out and count in
     from the first key you play. **Listen** plays the song by itself, and **Whole song** goes round
@@ -138,9 +139,9 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     hit line for a white key, violet and 2 cm further up for a black one, which is violet all the
     way down. Marks are drawn on the part of each key that shows between the black keys, to the
     measurements of a full-sized keyboard.
-    The length of the ribbon shows how long the note lasts. A cue beside the active octave
-    gives the next pitch on a small keyboard, and the optional finger, while a check or cross marks
-    the key you played.
+    The length of the ribbon shows how long the note lasts. A compact cue centered beyond the active keys gives the
+    next pitch and optional fingering. The miniature keyboard is available under **Options → Key map**.
+    A check or cross marks the key you played.
     Each piece fits within one C-to-C octave on your aligned MIDI keyboard or the virtual piano.
     **Adjust**, under Options, moves the hit line and the whole runway by hand until the violet
     outlines sit on your black keys. Holding two Cs aligns the keys again.

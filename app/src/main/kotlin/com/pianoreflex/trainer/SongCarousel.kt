@@ -235,6 +235,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   }
 
   private fun target(label: Int, l: Float, t: Float, r: Float, b: Float, act: () -> Unit) = View(context).also {
+    it.isFocusable = true
+    it.foreground = context.getDrawable(R.drawable.xr_pointer_outline)
     it.contentDescription = context.getString(label)
     // A second tap that comes with the one that turned the page is not for what the new page has put under it.
     it.setOnClickListener {
@@ -453,6 +455,8 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   // At most four cards enter the visible arc. Reuse these surfaces even as the library grows.
   private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
+    card.isFocusable = true
+    card.foreground = context.getDrawable(R.drawable.xr_pointer_outline)
     card.setOnClickListener {
       // Each card is a panel of its own, and the wheel turns them under a tap.
       val taps = PanelTaps.of(context)

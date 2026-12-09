@@ -62,5 +62,19 @@ internal fun concertSongs() = listOf(
   SongChart("amazing-grace", "Amazing Grace", "Traditional · New Britain", 84,
     "C | F4 A1 F1 | A4 G | F4 D | C4 C | F4 A1 F1 | A4 G1 A1 | C+6 | R4 A | " +
     "C+3 A1 C+1 A1 | F4 C | D3 F1 F1 D1 | C4 C | F4 A1 F1 | A4 G | F6 | R4",
-    SongMeter.WALTZ, pickup = 2, opening = 1 to 5)
+    SongMeter.WALTZ, pickup = 2, opening = 1 to 5),
+
+  SongChart("minuet-in-g", "Minuet in G", "Christian Petzold", 96,
+    "G C1 D1 E1 F1 | G C C | A F1 G1 A1 B1 | C+ C C | F G1 F1 E1 D1 | E F1 E1 D1 C1 | D C1 D1 E1 C1 | D6 | " +
+    "G C1 D1 E1 F1 | G C C | A F1 G1 A1 B1 | C+ C C | F G1 F1 E1 D1 | E F1 E1 D1 C1 | D E1 D1 C1 D1 | C6",
+    SongMeter.WALTZ, opening = 5 to 1),
+
+  // The octave refrain of K. 331, played as a single melodic line.
+  SongChart("rondo-alla-turca-march", "Rondo alla turca", "Mozart", 128,
+    "F G | A4 F G | A G F E | D E F G | E C F G | A4 F G | A G F E | D G E C | F4",
+    pickup = 4, opening = 3 to 3),
+
+  SongChart("old-french-song", "Old French Song", "Pyotr Ilyich Tchaikovsky", 108,
+    "C | E F# G A | B6 B | A B C+ A | B6 B | A B C+ A | B C+1 B1 A G | F#7 E1 | E6",
+    pickup = 2, opening = 1 to 5)
 )

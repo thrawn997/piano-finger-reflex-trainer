@@ -196,6 +196,8 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private var key = NO_KEY
   private val stopLabel = context.getString(R.string.song_stop_short)
   val stop = View(context).apply {
+    isFocusable = true
+    foreground = context.getDrawable(R.drawable.xr_pointer_outline)
     contentDescription = context.getString(R.string.song_stop)
     setOnClickListener {
       val taps = PanelTaps.of(context)
