@@ -121,7 +121,7 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
     ink.color = if (chosen) Color.rgb(20, 44, 52) else Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 18f, 18f, ink)
+    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     // On see-through glasses the fill is hardly there: the edge is the card.
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = if (chosen) 5f else 2.5f
@@ -137,7 +137,7 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     ink.color = if (chosen) Color.rgb(255, 214, 120) else Color.rgb(104, 180, 196)
     ink.textSize = 23f
-    while (ink.measureText(chart.composer) > W - 28f && ink.textSize > 15f) ink.textSize -= 1f
+    while (ink.measureText(chart.composer) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
     canvas.drawText(chart.composer, W / 2, 84f, ink)
     drawStars(canvas, ink, shape, W / 2 - 31.5f, 108f, 9f, stars)
     canvas.restore()
@@ -146,6 +146,8 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
   companion object {
     const val W = 300f
     const val H = 132f
+    /** How far the corners are rounded, which the panel the card is on is told as well. */
+    const val ROUND = 18f
   }
 }
 
@@ -297,9 +299,22 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     val sx = (r - l) / W
     val sy = (b - t) / H
-    for ((view, at) in places) {
+    for ((view, drawn) in places) {
+      val at = reach(drawn)
       view.layout((at.left * sx).roundToInt(), (at.top * sy).roundToInt(), (at.right * sx).roundToInt(), (at.bottom * sy).roundToInt())
     }
+  }
+
+  /**
+   * What takes a tap is larger than what is drawn, as the design guide for these devices asks: a target
+   * of 56dp for a button drawn 48dp or more, which at the half metre this is seen from is 24 mm. The
+   * lower row is drawn 20 mm tall. Each button takes the taps out to half-way to its neighbours and to
+   * the edges of the console, which makes the lower row 25 mm and leaves no two overlapping.
+   */
+  private fun reach(drawn: RectF): RectF {
+    val upper = drawn.centerY() < SEAM
+    return RectF(if (drawn.left <= EDGE) 0f else drawn.left - 2f, if (upper) 0f else SEAM,
+      if (drawn.right >= W - EDGE) W else drawn.right + 2f, if (upper) SEAM else H)
   }
 
   override fun onMeasure(widthSpec: Int, heightSpec: Int) =
@@ -307,7 +322,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
 
   private fun fit(text: String, size: Float, room: Float) {
     ink.textSize = size
-    while (ink.measureText(text) > room && ink.textSize > 12f) ink.textSize -= 1f
+    while (ink.measureText(text) > room && ink.textSize > 13f) ink.textSize -= 1f
   }
 
   private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int) {
@@ -364,7 +379,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 18f, 18f, ink)
+    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     when (page) {
       Page.ADJUST -> {
         button(canvas, further, context.getString(R.string.song_line_further))
@@ -432,6 +447,12 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   companion object {
     const val W = 560f
     const val H = 132f
+    /** How far the corners are rounded, which the panel the console is on is told as well. */
+    const val ROUND = 18f
+    /** Where the taps for the upper row end and those for the lower begin, half-way between the two as drawn. */
+    private const val SEAM = 82f
+    /** The buttons at the ends are drawn this far in from the sides, and take the taps out to them. */
+    private const val EDGE = 6f
     /** For this long after the page is turned, nothing on the new one is taken to have been tapped. */
     const val PAGE_GUARD_MS = 350L
     private val BRIGHT = Color.rgb(104, 229, 238)
@@ -468,15 +489,15 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     }
     turnByDragging(card, true) { listener.turn(it) }
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song card ${i + 1}", parent = stage)
-      .apply { setEnabled(false) }
+      .apply { rounded(CARD_WIDTH * SongCard.ROUND / SongCard.W); setEnabled(false) }
   }
   val deck = SongDeck(context, listener)
   private val sign = PanelEntity.create(session, deck, FloatSize2d(DECK_WIDTH, DECK_WIDTH * SongDeck.H / SongDeck.W), "Songs", parent = stage)
-    .apply { setEnabled(false) }
+    .apply { rounded(DECK_WIDTH * SongDeck.ROUND / SongDeck.W); setEnabled(false) }
   /** Every song at once. It takes the place of the wheel and its console while it is up. */
   val index = SongBrowser(context, catalog, history, stars, true, listed) { unlist() }
   private val list = PanelEntity.create(session, index, FloatSize2d(INDEX_WIDTH, INDEX_WIDTH * SongBrowser.H / SongBrowser.W), "All songs", parent = stage)
-    .apply { setEnabled(false) }
+    .apply { rounded(INDEX_WIDTH * SongDeck.ROUND / SongBrowser.W); setEnabled(false) }
   var listing = false
     private set
   private var hub = Vector3.Zero

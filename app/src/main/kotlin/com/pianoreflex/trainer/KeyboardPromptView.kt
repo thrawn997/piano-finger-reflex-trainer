@@ -255,7 +255,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     ink.style = Paint.Style.FILL
     // A result washes the whole card in its colour for a moment, then drains away.
     ink.color = ColorUtils.blendARGB(CARD, flashColor, .22f * flash)
-    c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, 20f, 20f, ink)
+    c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 3.2f + 2.6f * flash
     ink.color = edge
@@ -469,6 +469,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     /** How long the word about a wrong hand stays: long enough to be read in a glance away from the next prompt. */
     const val CAUTION_MS = 2200L
     const val H = 108f
+    /** How far the corners are rounded, which the panel the card is on is told as well. */
+    const val ROUND = 20f
     private const val BADGE_X = 52f
     private const val BADGE_Y = 47f
     private const val BADGE_R = 35f

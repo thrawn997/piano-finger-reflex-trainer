@@ -122,9 +122,21 @@ internal class DockView(context: Context, private val controls: List<DockControl
     val sx = (r - l) / W
     val sy = (b - t) / H
     for ((control, target) in targets) {
-      val at = control.at
+      val at = reach(control.at)
       target.layout((at.left * sx).roundToInt(), (at.top * sy).roundToInt(), (at.right * sx).roundToInt(), (at.bottom * sy).roundToInt())
     }
+  }
+
+  /**
+   * What takes a tap is larger than what is drawn, as the design guide for these devices asks: a target
+   * of 56dp for a button drawn 48dp or more. Over the piano the console is seen from a little over half
+   * a metre, where 56dp is 26 mm, and its rows are drawn 24 and 22 mm tall. Each button takes the taps
+   * half-way to its neighbours and out to the console's edges, which makes both rows 28 mm, and no two overlap.
+   */
+  private fun reach(drawn: RectF): RectF {
+    val upper = drawn.centerY() < SEAM
+    return RectF(if (drawn.left <= EDGE) 0f else drawn.left - 2f, if (upper) drawn.top - 4f else SEAM,
+      if (drawn.right >= W - EDGE) W else drawn.right + 2f, if (upper) SEAM else H)
   }
 
   private fun fit(text: String, size: Float, room: Float) {
@@ -148,7 +160,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 20f, 20f, ink)
+    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2f
     ink.color = Color.rgb(40, 104, 124)
@@ -213,6 +225,11 @@ internal class DockView(context: Context, private val controls: List<DockControl
   companion object {
     const val W = 640f
     const val H = 180f
+    const val ROUND = 20f
+    /** Where the taps for the upper row of buttons end and those for the lower begin, half-way between the two as drawn. */
+    private const val SEAM = 124f
+    /** The buttons at the ends are drawn this far in from the sides, and take the taps out to them. */
+    private const val EDGE = 8f
     const val STATUS_ROOM = 58f
     /** A second tap this soon after one that was taken is the same tap, come twice. */
     const val TAP_GAP_MS = 400L
@@ -281,7 +298,8 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   private val prompt = try {
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note",
       Pose(Vector3(0f, HEIGHT / 2 + CARD_GAP + CARD_HEIGHT / 2, 0f)), panel).apply {
-      cornerRadius = .010f
+      // As the card is drawn. It is drawn larger here than at the keys, and its corners with it.
+      cornerRadius = CARD_WIDTH * KeyboardPromptView.ROUND / KeyboardPromptView.W
       setEnabled(false)
     }
   } catch (e: RuntimeException) {

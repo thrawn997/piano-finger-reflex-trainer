@@ -212,13 +212,15 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private var showMap = false
   private val units get() = if (showMap) W else COMPACT_W
   private val stopLeft get() = units - STOP_WIDTH
+  /** Where taps for Stop begin: a little before the square that is drawn, see [STOP_REACH]. */
+  private val reachLeft get() = units - STOP_REACH
   private val spacer = View(context)
 
   init {
     setWillNotDraw(false)
     addView(LinearLayout(context).apply {
-      addView(spacer, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, stopLeft))
-      addView(this@SongReadout.stop, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, STOP_WIDTH))
+      addView(spacer, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, reachLeft))
+      addView(this@SongReadout.stop, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, STOP_REACH))
     }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
   }
 
@@ -226,7 +228,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     if (visible == showMap) return false
     showMap = visible
     val params = spacer.layoutParams as LinearLayout.LayoutParams
-    params.weight = stopLeft
+    params.weight = reachLeft
     spacer.layoutParams = params
     invalidate()
     return true
@@ -283,7 +285,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.textAlign = Paint.Align.LEFT
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, units, H, 16f, 16f, ink)
+    canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
     if (showMap) drawKeys(canvas)
     ink.color = Color.rgb(104, 229, 238)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -310,7 +312,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     canvas.drawRect(middle - 10f, 28f, middle + 10f, 48f, ink)
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    fit(stopLabel, 19f, 52f)
+    fit(stopLabel, 20f, 52f)
     canvas.drawText(stopLabel, middle, 78f, ink)
     canvas.restore()
   }
@@ -321,6 +323,13 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     const val NO_KEY = -1
     const val COMPACT_W = 382f
     private const val STOP_WIDTH = 68f
+    /**
+     * How much of the right-hand end takes a tap for Stop. The cue is read from 63 cm, where the 56dp the
+     * design guide asks of a target is 31 mm: the square is drawn 23 mm wide, and the taps are taken
+     * from 4 mm before it to the end of the cue.
+     */
+    private const val STOP_REACH = 78f
+    const val ROUND = 16f
     /** The colours of the bars on the keys, as tools/make_song_lanes.py has them. */
     val GOLD = Color.rgb(255, 161, 31)
     val VIOLET = Color.rgb(255, 102, 235)
@@ -403,7 +412,7 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, 18f, 18f, ink)
+    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2.5f
     ink.color = Color.rgb(60, 150, 176)
@@ -443,6 +452,7 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   companion object {
     const val W = 440f
     const val H = 200f
+    const val ROUND = 18f
     private const val BUTTON_LEFT = 10f
     private const val BUTTON_STEP = 142f
     private const val BUTTON_WIDTH = 136f
@@ -534,8 +544,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var spunAt = 0L
   private val readout = SongReadout(activity, stop)
   private val panel = PanelEntity.create(session, readout, FloatSize2d(COMPACT_WIDTH, READOUT_WIDTH * SongReadout.H / SongReadout.W), "Song timing", parent = stage)
+    .apply { rounded(READOUT_WIDTH * SongReadout.ROUND / SongReadout.W) }
   private val result = SongResult(activity, replay, next, done)
   private val card = PanelEntity.create(session, result, FloatSize2d(RESULT_WIDTH, RESULT_WIDTH * SongResult.H / SongResult.W), "Song result", parent = stage)
+    .apply { rounded(RESULT_WIDTH * SongResult.ROUND / SongResult.W) }
   private var rise = 0f
 
   init {
