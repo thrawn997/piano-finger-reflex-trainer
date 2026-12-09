@@ -115,6 +115,17 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     invalidate()
   }
 
+  /**
+   * Pointed at or held, a card a tap would do something to says so with a heavier edge. The colour of the
+   * edge is the hand that is asked for, and stays that.
+   */
+  private val pointedAt get() = isClickable && (isHovered || isPressed)
+
+  override fun drawableStateChanged() {
+    super.drawableStateChanged()
+    invalidate()
+  }
+
   fun display(value: KeyboardPrompt) {
     val fresh = prompt != value || notice != null
     val moved = prompt?.let { it.note != value.note || it.side != value.side || it.finger != value.finger } ?: true
@@ -257,7 +268,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     ink.color = ColorUtils.blendARGB(CARD, flashColor, .22f * flash)
     c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 3.2f + 2.6f * flash
+    ink.strokeWidth = 3.2f + 2.6f * flash + if (pointedAt) 2f else 0f
     ink.color = edge
     c.drawRoundRect(3f, 3f, W - 3f, H - 3f, 18.5f, 18.5f, ink)
     ink.style = Paint.Style.FILL
