@@ -1475,7 +1475,8 @@ class SpatialSongsTest {
     for (i in 15 until 26) play(i, late = 110)
     s.advanceTo(game.end + 40)
     assertEquals("3 stars. Mary Had a Little Lamb · mostly late. 26/26 played · 26 in time · 1 wrong · 21 in a row", s.readout.contentDescription.toString())
-    assertTrue(DiagLog.shared().text().contains("26/26 played, 6 on time, 26 in time, 1 wrong keys, longest run 21, 3 stars, typically 110 ms late"))
+    // The log says which way the wrong key lay from the key that was wanted: the same way every time, and it is the marks that are off.
+    assertTrue(DiagLog.shared().text().contains("26/26 played, 6 on time, 26 in time, 1 wrong keys (0 the next key down from the one wanted, 1 the next key up, 0 further off), longest run 21, 3 stars, typically 110 ms late"))
     s.controller.pause().stop().destroy()
   }
 

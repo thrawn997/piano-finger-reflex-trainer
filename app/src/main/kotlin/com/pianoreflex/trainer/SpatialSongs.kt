@@ -744,8 +744,9 @@ internal class SpatialSongs(
     // Three stars ring out.
     if (earned == 3) for ((i, tone) in listOf(72, 76, 79, 84).withIndex()) button.postDelayed({ if (finished && run === playing) activity.studioSongTone(tone) }, 120L * i)
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
-      "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys, longest run ${playing.longest}" +
+      "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys" +
       (if (strayFor === playing && playing.extra > 0) " (${stray[0]} the next key down from the one wanted, ${stray[1]} the next key up, ${stray[2]} further off)" else "") +
+      ", longest run ${playing.longest}" +
       (if (earned >= 0) ", $earned stars" else "") + (if (beaten) ", the best yet" else "") +
       (playing.bias?.let { ", typically ${abs(it)} ms ${if (it < 0) "early" else "late"} (half within ${playing.spread} ms of that)" } ?: ""))
     activity.updateLogCopy()
