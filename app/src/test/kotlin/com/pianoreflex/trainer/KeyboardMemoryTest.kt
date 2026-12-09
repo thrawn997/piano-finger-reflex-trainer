@@ -17,6 +17,7 @@ import java.time.Duration
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -113,6 +114,8 @@ class KeyboardMemoryTest {
   }
 
   private fun allowed() = shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(KeyboardMemory.PERMISSION)
+  /** These fakes count the places ever made, in every test together, and refuse more after a few. */
+  @Before fun theDeviceHasRoomForPlaces() { FakeRuntimeAnchor.anchorsCreatedCount = 0 }
   private val low = GuidePoint(48, Vector3(.10f, .80f, -.50f))
   private val high = GuidePoint(60, Vector3(.2645f, .80f, -.50f))
   private fun near(expected: Vector3, actual: Vector3) = assertTrue("$expected and $actual", (expected - actual).length < .0005f)
@@ -286,8 +289,10 @@ class KeyboardMemoryTest {
     assertNull(s.kept.getString("span", null))
     assertNull(s.kept.getString("waiting", null))
     assertEquals(emptyList<UUID>(), Anchor.getPersistedAnchorUuids(s.session))
-    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
     assertTrue(s.log.contains("the device has the place it kept 32 cm from the keys it was asked for at: nothing is kept of them this time"))
+    // Let go of, which the device hears of at its next look at the room.
+    s.look()
+    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
 
     // Kept, but not followed: where it is, is not known.
     s.lineUp(GuidePoint(48, low.tip + Vector3(.03f, 0f, 0f)), GuidePoint(60, high.tip + Vector3(.03f, 0f, 0f)))
@@ -300,6 +305,8 @@ class KeyboardMemoryTest {
     assertNull(s.kept.getString("waiting", null))
     assertEquals(emptyList<UUID>(), Anchor.getPersistedAnchorUuids(s.session))
     assertTrue(s.log.contains("the device kept a place at the keys but was not following it 5 s later"))
+    s.look()
+    assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
 
     // Nothing of that stops the next one, where the device has it where it was asked for.
     s.lineUp(low, high)
@@ -327,49 +334,53 @@ class KeyboardMemoryTest {
     ReflectionHelpers.setField(s.memory, "tidied", false)
     getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids").add(UUID.randomUUID())
     s.refresh()
-    s.pass(500)
     assertEquals(listOf(id), Anchor.getPersistedAnchorUuids(s.session))
     assertNotNull(s.guide.songSpan())
     s.close()
   }
 
-  @Test fun anAppPutAwayWhileTheDeviceLooksForThePlaceHasNotClosedInTheMiddleOfAnythingAndLooksAgainWhenItIsBack() {
+  @Test fun anAppPutAwayWhileTheDeviceIsAtSomethingHasNotClosedInTheMiddleOfItAndItIsTakenUpAgainWhenTheAppIsBack() {
     allowed()
     val s = Studio()
     s.lineUp(low, high)
-    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
-    val id = s.kept.getString("anchor", null)
-    assertNotNull(id)
-    // Next time, in a room the device does not know at a glance.
-    s.guide.clear()
-    s.memory.close()
-    s.device.perceptionManager.isTrackingAvailable = false
-    s.refresh()
-    assertEquals("the device was looking for the place kept for the keys", s.kept.getString("waiting", null))
-    assertNull(s.guide.songSpan())
-    // The glasses come off. The device stops looking, and nothing is left waiting on it.
+    // The place is asked for, and the device has yet to say that it keeps it. The glasses come off.
+    s.rest(KeyboardMemory.SAVE_AFTER_MS + 500)
+    assertEquals("the device was keeping a place at the keys", s.kept.getString("waiting", null))
     s.memory.pause()
     s.clock.idle()
     assertNull(s.kept.getString("waiting", null))
-    assertNull(getField<Anchor?>(s.memory, "anchor"))
+    assertNull(s.kept.getString("anchor", null))
+    s.look()
     assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
-    // Back on, it is looked for again, and the guide is drawn when the device has had its look round the room.
+    // Back on, the keys that were waiting are written down after all.
     s.refresh()
-    assertNotNull(s.kept.getString("waiting", null))
-    s.pass(1000)
-    assertNull(s.guide.songSpan())
-    s.places.single().trackingState = androidx.xr.arcore.runtime.TrackingState.TRACKING
-    s.pass(300)
-    s.pass(300)
-    assertNotNull(s.guide.songSpan())
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val id = s.kept.getString("anchor", null)
+    assertNotNull(id)
     assertNull(s.kept.getString("waiting", null))
-    assertEquals(id, s.kept.getString("anchor", null))
-    // Keys that settle while the app is being put away are written down from the place already kept, there and then.
+
+    // Keys that settle as the app is put away are written down there and then, from the place already kept.
     val before = s.kept.getString("span", null)
     s.lineUp(GuidePoint(48, low.tip + Vector3(.01f, 0f, 0f)), GuidePoint(60, high.tip + Vector3(.01f, 0f, 0f)))
     s.memory.pause()
     assertNotEquals(before, s.kept.getString("span", null))
     assertEquals(id, s.kept.getString("anchor", null))
+    s.refresh()
+
+    // Put away while the device is still looking for a place kept before (which these fakes find at once, so the
+    // search is one put there by hand): the search is called off, and begun again when the app is back.
+    s.guide.clear()
+    s.memory.close()
+    val search = kotlinx.coroutines.Job()
+    ReflectionHelpers.setField(s.memory, "finding", search)
+    ReflectionHelpers.setField(s.memory, "opened", true)
+    s.memory.pause()
+    assertTrue(search.isCancelled)
+    assertFalse(getField<Boolean>(s.memory, "opened"))
+    assertNull(s.guide.songSpan())
+    s.refresh()
+    assertNotNull(s.guide.songSpan())
+    assertTrue(getField<Boolean>(s.guide, "recalled"))
     s.close()
   }
 
