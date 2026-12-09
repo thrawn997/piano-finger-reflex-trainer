@@ -339,6 +339,16 @@
   <string name="studio_status_real_by_hand">Play your own keyboard. The prompt and your numbers float beside it. For a note guide at your keys, choose Align note guide or, with the finger check on, hold two Cs at once with an index finger on each.</string>
   <string name="studio_status_real_removed">Play your own keyboard. The prompt and your numbers float beside it. You removed the note guide; hold two Cs at once with an index finger on each, or choose Align note guide, to have one again.</string>
   <string name="studio_status_real">Play your own keyboard. The prompt and your numbers float beside it. With the finger check on, a note guide lines itself up at your keys after a few notes, or at once if you hold two Cs together with an index finger on each.</string>
+  <string name="dock_status_real">Play your own keyboard. A note guide lines itself up at its keys as you play, or at once if you hold two Cs together with an index finger on each.</string>
+  <string name="dock_status_real_by_hand">Play your own keyboard. For a note guide at its keys, choose Align note guide, or hold two Cs together with an index finger on each.</string>
+  <string name="dock_status_real_removed">Play your own keyboard. You removed the note guide: hold two Cs together with an index finger on each, or choose Align note guide, to have one again.</string>
+  <string name="dock_card_ready">Ready</string>
+  <string name="dock_card_ready_detail">Tap here or Start\nto begin a round.</string>
+  <string name="dock_menu">Menu</string>
+  <string name="dock_menu_hide">Hide menu</string>
+  <string name="dock_leave">Exit</string>
+  <string name="pref_console">Console in the spatial studio</string>
+  <string name="pref_console_summary">With your own piano in the spatial studio, a small console in the room takes the place of this window. The window comes back under Menu.</string>
   <string name="studio_no_space">This device didn’t open a 3D space for the app, so the studio can’t start. The log in Settings shows what it answered.</string>
   <string name="studio_hands_starting">Starting hand tracking…</string>
   <string name="studio_show_hands">Hold your hands out in front of you, palms down, where the glasses can see them.</string>

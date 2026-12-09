@@ -40,6 +40,13 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
 
   val promptPose = Pose(keyAt(this.cardAt) + back * .095f + Vector3.Up * .074f, tilt)
 
+  /**
+   * Where the trainer's console stands on a measured keyboard: over the back of the piano above the middle
+   * of the keys that were lined up, as a music stand is, and facing the player. It is beyond the card with
+   * the note to play and above it, and where the songs go round their hub once Songs is opened.
+   */
+  val standPose = Pose(keyAt((first + last) / 2f) + back * STAND_BACK + Vector3.Up * STAND_UP, tilt)
+
   /** Where the two Cs are, lowest first. */
   val ends get() = low to high
 
@@ -56,11 +63,12 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     return midi in 0..127 && midi in low.midi - beyond..high.midi + beyond
   }
 
-  /** Where a key meets the measured line. A black key lies between its two white neighbours. */
-  private fun onLine(midi: Int): Vector3 {
-    val white = StudioKeys.whiteIndex(midi)
-    return keyAt(if (white >= 0) white.toFloat() else StudioKeys.whiteIndex(midi - 1) + .5f)
-  }
+  /**
+   * Where a key meets the measured line. A black key lies between its two white neighbours, though not
+   * over the crack between them: C sharp and F sharp are to the left of theirs, E flat and B flat to
+   * the right, by as much as 3.4 mm on a full-sized keyboard. See [KeyShape].
+   */
+  private fun onLine(midi: Int): Vector3 = keyAt(Math.floorDiv(midi, 12) * 7 + KeyShape.PIANO.front(Math.floorMod(midi, 12)))
 
   /** Where the symbol for a played key stands: above the key, leant back to face the player. */
   fun strikePose(midi: Int): Pose? {
@@ -136,6 +144,8 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     private const val LIGHT_UP = .005f
     /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
     const val FULL_SIZE_PITCH = .0235f
+    const val STAND_BACK = .200f
+    const val STAND_UP = .115f
 
     fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||

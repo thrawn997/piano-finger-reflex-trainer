@@ -122,6 +122,7 @@ internal class SpatialSongs(
 
   private fun pickSong() {
     tuneAt = 0
+    activity.studioPanelNeeded("for the plain list of songs")
     dialog = MaterialAlertDialogBuilder(activity)
       .setTitle(R.string.song_choose)
       .setItems(library.map { chart ->
@@ -219,6 +220,7 @@ internal class SpatialSongs(
       addView(fingers)
       addView(path)
     }
+    activity.studioPanelNeeded("to choose how a song is played")
     val paces = SongPace.values()
     val labels = paces.map { pace ->
       val label = when (pace) {

@@ -73,6 +73,19 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var statsPanel: PanelEntity? = null
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
+  /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
+  private var dock: SpatialDock? = null
+  /** The player asked for the app's own window beside the console, or something had to be shown in it. */
+  private var menuOpen = false
+  /** The app's own window is put away, and since when. */
+  private var panelHidden = false
+  private var hiddenAt = 0L
+  /** Putting the window away did not go well on this device: it stays, and there is no console to double it. */
+  private var keepPanel = false
+  /** How many times running the app has been stopped soon after its window was put away. */
+  private var stoppedHidden = 0
+  /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
+  private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
   /**
    * Songs to open once the keys are lined up, at this song if one was being played or had been asked
@@ -282,6 +295,79 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun say(text: String?) {
     status.text = text ?: ""
     status.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+    status.removeCallbacks(unheard)
+    dock?.say(brief(text ?: ""))
+  }
+
+  /**
+   * What the console says in place of [text]. The three ways of saying that the player's own keyboard is
+   * played were written for the app's window, which has room for them and has the numbers beside it.
+   */
+  private fun brief(text: String): String = when (text) {
+    activity.getString(R.string.studio_status_real) -> activity.getString(R.string.dock_status_real)
+    activity.getString(R.string.studio_status_real_by_hand) -> activity.getString(R.string.dock_status_real_by_hand)
+    activity.getString(R.string.studio_status_real_removed) -> activity.getString(R.string.dock_status_real_removed)
+    else -> text
+  }
+
+  /**
+   * The console stands in for the app's own window while a real piano is played: the window is put away,
+   * and the room holds only what belongs at the piano. While a song is open the songs have their own
+   * console at the keys, and this one makes way for it. The window comes back whenever it is asked for,
+   * whenever the console cannot be shown, and whenever the player is on any page but practice. A device
+   * that will not have the window put away keeps it as it was, without a console that would only say the
+   * same things twice.
+   */
+  private fun home() {
+    val current = session ?: return
+    val console = dock
+    val wanted = console != null && inStudio && practiceVisible && realPiano && activity.studioConsole() && !keepPanel &&
+      activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    try {
+      val stand = current.scene.mainPanelEntity
+      if (wanted) console?.settle(stand)
+      console?.show(wanted && songs?.active != true)
+      putAway(stand, wanted && !menuOpen)
+    } catch (t: Throwable) {
+      log("the console could not stand in for the app's window: $t")
+      keepPanel = true
+      try {
+        console?.show(false)
+        putAway(current.scene.mainPanelEntity, false)
+      } catch (again: Throwable) {
+        log("nor could the window be shown again: $again")
+      }
+    }
+  }
+
+  private fun putAway(stand: PanelEntity, away: Boolean) {
+    if (away == panelHidden) return
+    stand.setEnabled(!away)
+    panelHidden = away
+    hiddenAt = if (away) SystemClock.uptimeMillis() else 0L
+    log(if (away) "the app's window is put away: the console stands in for it" else "the app's window is shown again")
+  }
+
+  /** Something is about to be shown in the app's own window, which has to be there to show it. */
+  fun showPanel(why: String) {
+    if (!panelHidden) return
+    log("the app's window is wanted: $why")
+    menuOpen = true
+    home()
+  }
+
+  /** The setting for the console was changed. */
+  fun consoleChanged() {
+    menuOpen = false
+    home()
+  }
+
+  /** Something the app said in passing in its own window, which is not there to say it in: the console says it, for as long. */
+  fun heard(text: String) {
+    if (!panelHidden) return
+    dock?.say(text)
+    status.removeCallbacks(unheard)
+    status.postDelayed(unheard, HEARD_MS)
   }
 
   private fun refresh() {
@@ -330,6 +416,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     songs?.available(practicing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !activity.studioRoundRunning())
     guide?.show(practicing && realPiano && songs?.active != true)
     activity.setStudioLayout(practicing)
+    home()
 
     // A headset that shows the room through cameras can hide it behind the studio, or show it for a
     // real keyboard. Glasses the room is seen through have no such control and are left alone.
@@ -475,7 +562,18 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           if (!playing) say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
           guide?.show(showGuide)
           if (showGuide) guide?.keysChanged()
+          // The songs have a console of their own at the keys: the trainer's makes way for it, and comes back after.
+          home()
         }, { say(it) })
+        // Last, and done without: with no console the app's window simply stays where it is.
+        attempt("making the console") {
+          dock = SpatialDock(activity, current, { guide?.songSpan() }, { guide?.cardUp == true }, { menuOpen }) {
+            menuOpen = !menuOpen
+            log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
+            home()
+          }
+          dock?.say(brief(status.text.toString()))
+        }
         attempt("preparing key lights") {
           for ((name, model) in flashModels) makeLight(current, model, name.startsWith("flash_white"))
         }
@@ -710,17 +808,30 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   /** A scored press on a real piano, for the card above its keys. */
-  fun guideAnswered(right: Boolean, time: String?, quick: Boolean) { guide?.answered(right, time, quick) }
+  fun guideAnswered(right: Boolean, time: String?, quick: Boolean) {
+    guide?.answered(right, time, quick)
+    dock?.answered(right, time, quick)
+  }
 
   /** The right key was played with the hand that was not asked for. */
-  fun guideWrongHand(midi: Int, askedRight: Boolean, again: Boolean) { guide?.wrongHand(midi, askedRight, again) }
+  fun guideWrongHand(midi: Int, askedRight: Boolean, again: Boolean) {
+    guide?.wrongHand(midi, askedRight, again)
+    dock?.notAsAsked(activity.getString(if (again) R.string.guide_card_wrong_hand_again else R.string.guide_card_wrong_hand), again)
+  }
 
   /** The right key with the right hand but not the finger that was asked for, seen by the finger check a moment after it was played. */
-  fun guideWrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int, again: Boolean) { guide?.wrongFinger(midi, askedRight, askedFinger, again) }
+  fun guideWrongFinger(midi: Int, askedRight: Boolean, askedFinger: Int, again: Boolean) {
+    guide?.wrongFinger(midi, askedRight, askedFinger, again)
+    dock?.notAsAsked(activity.getString(if (again) R.string.guide_card_wrong_finger_again else R.string.guide_card_wrong_finger), again)
+  }
 
   fun guideRunNeedsRoom(white: Int, direction: Int) = guide?.runNeedsRoom(white, direction) == true
 
-  fun updateCue() { guide?.updateCue() }
+  fun updateCue() {
+    guide?.updateCue()
+    // Until there is a card at the keys, the console's own says what to play.
+    dock?.cue()
+  }
 
   /** The hand tracker has found the real piano's keys from the playing, or lost them. */
   fun onKeysChanged() { if (songs?.active != true) guide?.keysChanged() }
@@ -963,6 +1074,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun clearModels() {
     songs?.close()
     songs = null
+    dock?.close()
+    dock = null
+    menuOpen = false
+    if (panelHidden) {
+      // Whatever becomes of the studio, the app is not left without its window.
+      panelHidden = false
+      try { session?.scene?.mainPanelEntity?.setEnabled(true) } catch (t: Throwable) { log("could not show the app's window again: $t") }
+    }
     // Detaching lets SceneCore reclaim the entities. The session is shared with the hand recorder.
     placing?.cancel()
     try {
@@ -1000,6 +1119,19 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   override fun onStop(owner: LifecycleOwner) {
+    if (panelHidden) {
+      // A device that takes the app out of view because its window was put away cannot have the window put
+      // away: stopped at once, or twice running a little later, that is taken to be why. The app is not left
+      // without its window while it is out of view, either.
+      val after = SystemClock.uptimeMillis() - hiddenAt
+      stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
+      if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
+        keepPanel = true
+        log("the app was stopped $after ms after its window was put away: on this device the window stays, and the console is not used")
+      }
+      dock?.show(false)
+      try { session?.scene?.mainPanelEntity?.let { putAway(it, false) } } catch (t: Throwable) { log("could not show the app's window again: $t") }
+    }
     songs?.available(false)
     placing?.cancel()
     inView.fill(false)
@@ -1028,6 +1160,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     const val FLASH_MS = 380L
     const val DIP_MS = 160L
     const val SPACE_WAIT_MS = 5000L
+    /** An app stopped within this long of its window being put away was stopped by that. */
+    const val PUT_AWAY_TRIAL_MS = 1500L
+    /** Stopped twice running within this long of it, the same. */
+    const val PUT_AWAY_WATCH_MS = 10_000L
+    /** How long the console says something the app said in passing: as long as the app's window would have. */
+    const val HEARD_MS = 4000L
     const val HANDS_WAIT_MS = 20000L
     const val MAP_MS = 200L
     const val REPEAT_MS = 120L

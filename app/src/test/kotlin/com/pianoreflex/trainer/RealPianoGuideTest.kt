@@ -153,17 +153,19 @@ class RealPianoGuideTest {
     assertTrue(effects().isEmpty())
     // A wrong key above the higher C is marked where it was played, never folded onto another octave.
     press(85)
-    assertEquals(.0235f * 21.5f, strikes().single().getPose().translation.x, .0001f)
-    assertEquals(.0235f * 21.5f, lights().single().getPose().translation.x, .0001f)
+    // A C sharp, which is not over the crack between C and D but a little nearer the C.
+    assertEquals(.0235f * (21 + KeyShape.PIANO.tail(1)), strikes().single().getPose().translation.x, .0001f)
+    assertEquals(.0235f * (21 + KeyShape.PIANO.tail(1)), lights().single().getPose().translation.x, .0001f)
     clock.idleFor(Duration.ofMillis(600))
     assertTrue(effects().isEmpty())
     midi.onNoteOn(61, 90, "Test piano", android.os.SystemClock.elapsedRealtime() - 37) // A black key is still a retry and sits behind and between the two white keys.
     val miss = strikes().single()
-    assertEquals(.0235f * 7.5f, miss.getPose().translation.x, .0001f)
+    assertEquals(.0235f * (7 + KeyShape.PIANO.tail(1)), miss.getPose().translation.x, .0001f)
+    assertEquals(.0235f * 7.403f, miss.getPose().translation.x, .0001f)
     assertTrue(miss.getPose().translation.z < -.5f)
     // The key itself lights up in the same moment, lying level on the line the keyboard was measured along.
     val lit = lights().single()
-    assertEquals(.0235f * 7.5f, lit.getPose().translation.x, .0001f)
+    assertEquals(.0235f * (7 + KeyShape.PIANO.tail(1)), lit.getPose().translation.x, .0001f)
     assertEquals(.805f, lit.getPose().translation.y, .0001f)
     assertEquals(-.5f, lit.getPose().translation.z, .0001f)
     assertEquals(1f, (lit.getPose().rotation * Vector3.Up).y, .0001f)

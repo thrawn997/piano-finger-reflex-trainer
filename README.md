@@ -31,7 +31,16 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   though a keyboard connected through either is picked up as well. Connection details under the
   buttons say what each attempt did.
 - **Spatial studio (Android XR glasses and headsets)**. In Practice, choose **Enter spatial
-  studio**. The prompt stays on its panel with a movable stats panel beside it.
+  studio**. With the virtual piano the prompt stays on the app's panel, with a movable stats
+  panel beside it.
+  - **A console in the room, not an app window.** With your own piano, the app's window is put
+    away and a small console takes its place: what the trainer is telling you, the four drills,
+    **Start**, **Songs**, the note guide and the way out. The note to play is on a card above it
+    until the note guide is lined up at your keys; from then on the card is at the keys and the
+    console stands over the back of the piano, where a music stand would be. Take hold of it to
+    put it anywhere. **Menu** brings the app's window back for statistics and settings, and puts
+    it away again; it also comes back by itself on any page but Practice and with the virtual
+    piano. **Settings > Console in the spatial studio** keeps the window instead.
   - **On your own piano.** Choose **Use my piano** with a MIDI keyboard connected. With the finger
     check on, the note guide lines itself up: play a few notes, in a round or before one, and the
     app finds your keys from the playing. Each white key played on its own, with one finger (not a
@@ -115,19 +124,25 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       with two Cs, or play a few notes and it lines itself up.
   - **Songs.** Twenty-two solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
     *Gymnopédie* and four original miniatures, go round a
-    turning hub above the back of the keys. Tap the title to choose from the full list, or swipe
-    to browse and hear the opening bars. Choose **Step by step** to wait for each press,
+    turning hub above the back of the keys, with one console under them. The arrows at its ends
+    turn the wheel and play the opening bars; **All songs** puts the full list up in its place.
+    Choose **Step by step** to wait for each press,
     **Practice** for a slower tempo, or **Full tempo**; the timed ones lay the song out and count in
     from the first key you play. **Listen** plays the song by itself, and **Whole song** goes round
     its four-bar parts to practise one at a time. Each pace earns up to three stars, shown on its
     button and on the song's card, and when a song is over **Again**, **Next song** and **Songs**
-    are at the keys. Behind **Options** are the finger numbers, the practice speed, and
+    are on a card over the keys. Behind **Options** are the finger numbers, the practice speed, and
     **Hub path** or **Parallel lanes**,
-    where each note travels straight toward its key. Play the leading tip on the gold line.
-    The length of the ribbon shows how long the note lasts. A cue at the front of the active octave
-    gives the next pitch and optional finger while a check or cross marks the key you played.
+    where each note travels straight toward its key. Play the leading tip on its bar: gold on the
+    hit line for a white key, violet and 2 cm further up for a black one, which is violet all the
+    way down. Marks are drawn on the part of each key that shows between the black keys, to the
+    measurements of a full-sized keyboard.
+    The length of the ribbon shows how long the note lasts. A cue beside the active octave
+    gives the next pitch on a small keyboard, and the optional finger, while a check or cross marks
+    the key you played.
     Each piece fits within one C-to-C octave on your aligned MIDI keyboard or the virtual piano.
-    **Adjust**, under Options, moves the hit line and the whole runway by hand. Holding two Cs aligns the keys again.
+    **Adjust**, under Options, moves the hit line and the whole runway by hand until the violet
+    outlines sit on your black keys. Holding two Cs aligns the keys again.
     [Playing instructions and rendered preview](docs/songs.md).
   - **On a virtual piano.** A two-octave piano appears in the room. Play it by pointing at a key and
     pinching, or choose **Keys to my hands**: hold your hands where you want the keyboard, in the

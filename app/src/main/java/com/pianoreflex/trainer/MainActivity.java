@@ -752,6 +752,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   boolean studioRoundRunning() { return running; }
+
+  /** Whether a console in the room stands in for this window while a real piano is played in the spatial studio. */
+  boolean studioConsole() { return prefs.getBoolean("spatialConsole", true); }
+
+  /** Something is about to be shown in this window: in the spatial studio it may have been put away. */
+  void studioPanelNeeded(String why) { if (studio != null) studio.showPanel(why); }
   boolean studioMidiConnected() { return studioMidiConnected; }
 
   GuideCue studioGuideCue() {
@@ -1797,7 +1803,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return name != null && !name.isEmpty() ? name : shown != null ? shown : getString(R.string.bt_keyboard);
   }
 
-  private void snack(String msg) { Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show(); }
+  private void snack(String msg) {
+    Snackbar.make(pages, msg, Snackbar.LENGTH_LONG).show();
+    // With the window put away in the spatial studio there is nowhere for that to be read: the console says it.
+    if (studio != null) studio.heard(msg);
+  }
 
   private static void log(String line) { DiagLog.log("app", line); }
 
@@ -2188,6 +2198,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void confirmDelete() {
     if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
+    studioPanelNeeded("to confirm deleting the history");
     new MaterialAlertDialogBuilder(this)
         .setTitle(R.string.delete_title)
         .setMessage(getResources().getQuantityString(R.plurals.delete_body, history.size(), history.size()))
@@ -2231,6 +2242,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       showLabels = on; save("showLabels", on); piano.setShowLabels(on);
       if (studio != null) studio.setLabelsVisible(on);
     });
+    if (studio != null) {
+      addSwitch(inf, practice, R.string.pref_console, R.string.pref_console_summary, studioConsole(), on -> {
+        save("spatialConsole", on);
+        studio.consoleChanged();
+      });
+    }
     shapeGroup(practice);
 
     LinearLayout feedback = findViewById(R.id.groupFeedback);

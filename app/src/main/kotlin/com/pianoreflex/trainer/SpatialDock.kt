@@ -1,0 +1,432 @@
+package com.pianoreflex.trainer
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Checkable
+import android.widget.TextView
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.math.FloatSize2d
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.MovableComponent
+import androidx.xr.scenecore.PanelEntity
+import androidx.xr.scenecore.Space
+import androidx.xr.scenecore.scene
+import kotlin.math.roundToInt
+
+/**
+ * One thing to tap on the console. Most of them stand for a button of the app's own window, which is
+ * out of sight: the console shows what that button says and whether it can be used now, and a tap here
+ * is a tap there. So the console can never disagree with the app about what a button does.
+ *
+ * @param source the button it stands for, or null for one that is the console's own.
+ * @param label what it says, where that is not what the button says: the button's words were written for a wider place.
+ */
+internal class DockControl(val name: String, val source: View?, val at: RectF, val look: Look, val label: (() -> String)? = null,
+  val act: (() -> Unit)? = null) {
+  enum class Look { MODE, GO, BRIGHT, QUIET }
+
+  val shown get() = source == null || generateSequence(source) { it.parent as? View }.all { it.visibility == View.VISIBLE }
+  val usable get() = shown && source?.isEnabled != false
+  val checked get() = (source as? Checkable)?.isChecked == true
+  /** A button too narrow for its words has only an icon in the app's window, and says what it is for those who cannot see it. */
+  val text get() = label?.invoke() ?: (source as? TextView)?.text?.toString()?.takeIf { it.isNotEmpty() } ?: source?.contentDescription?.toString() ?: ""
+}
+
+/**
+ * The console as it is drawn: what the trainer has to say, the four drills with the one that is chosen
+ * marked, Start, and under them Songs, the note guide, the other piano, the app's own window and the way
+ * out. Dark where there is nothing, since on see-through glasses dark is not there: bright edges are the
+ * buttons, as on the song console it shares its look with.
+ */
+internal class DockView(context: Context, private val controls: List<DockControl>) : ViewGroup(context) {
+  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val words = TextPaint(Paint.ANTI_ALIAS_FLAG)
+  private val shape = Path()
+  private var said = ""
+  private var layout: StaticLayout? = null
+  private var seen = ""
+  private var tappedAt = -TAP_GAP_MS
+  val targets = controls.associateWith { control ->
+    View(context).also {
+      it.setOnClickListener { tap(control) }
+      addView(it)
+    }
+  }
+
+  init { setWillNotDraw(false) }
+
+  /** What the trainer has to say. Three lines are room for all but the longest of it, which ends in an ellipsis. */
+  var status = ""
+    set(value) {
+      if (field == value) return
+      field = value
+      sync()
+    }
+
+  private fun tap(control: DockControl) {
+    val now = SystemClock.elapsedRealtime()
+    // One tap can arrive as two. Start would then be Stop, and Menu would open and shut.
+    if (now - tappedAt < TAP_GAP_MS || !control.usable) return
+    tappedAt = now
+    DiagLog.log("studio", "console: ${control.name} tapped")
+    control.act?.invoke() ?: control.source?.performClick()
+    sync()
+  }
+
+  /** Reads the app's buttons again, and draws again if any of them has changed. Returns whether one had. */
+  fun sync(): Boolean {
+    val now = controls.joinToString("|") { "${it.shown}${it.usable}${it.checked}${it.text}" } + status
+    if (now == seen) return false
+    seen = now
+    for ((control, target) in targets) {
+      target.visibility = if (control.usable) VISIBLE else GONE
+      target.contentDescription = control.text
+    }
+    contentDescription = status
+    invalidate()
+    return true
+  }
+
+  override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+    setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
+
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    val sx = (r - l) / W
+    val sy = (b - t) / H
+    for ((control, target) in targets) {
+      val at = control.at
+      target.layout((at.left * sx).roundToInt(), (at.top * sy).roundToInt(), (at.right * sx).roundToInt(), (at.bottom * sy).roundToInt())
+    }
+  }
+
+  private fun fit(text: String, size: Float, room: Float) {
+    ink.textSize = size
+    while (ink.measureText(text) > room && ink.textSize > 11f) ink.textSize -= .5f
+  }
+
+  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, width: Float = 2.5f) {
+    ink.style = Paint.Style.FILL
+    ink.color = fill
+    canvas.drawRoundRect(at, 12f, 12f, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = width
+    ink.color = colour
+    canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, 11f, 11f, ink)
+    ink.style = Paint.Style.FILL
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    canvas.save()
+    canvas.scale(width / W, height / H)
+    ink.style = Paint.Style.FILL
+    ink.color = Color.rgb(13, 28, 34)
+    canvas.drawRoundRect(0f, 0f, W, H, 20f, 20f, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 2f
+    ink.color = Color.rgb(40, 104, 124)
+    canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, 19f, 19f, ink)
+    ink.style = Paint.Style.FILL
+
+    if (status != said || layout == null) {
+      said = status
+      words.textSize = 16.5f
+      words.color = BRIGHT
+      words.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      layout = StaticLayout.Builder.obtain(status, 0, status.length, words, (W - 32f).toInt())
+        .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0f, 1.02f).build()
+    }
+    layout?.let {
+      canvas.save()
+      // In the middle of its room, however many lines there are.
+      canvas.translate(16f, 8f + (STATUS_ROOM - it.height).coerceAtLeast(0f) / 2)
+      it.draw(canvas)
+      canvas.restore()
+    }
+
+    for (control in controls) {
+      if (!control.shown) continue
+      val at = control.at
+      val usable = control.usable
+      val text = control.text
+      val stopping = control.look == DockControl.Look.GO && control.source != null && text == context.getString(R.string.stop)
+      val (colour, fill) = when {
+        !usable -> DIM to Color.rgb(13, 28, 34)
+        control.look == DockControl.Look.MODE && control.checked -> STAR_GOLD to Color.rgb(52, 44, 20)
+        stopping -> QUIET to Color.rgb(40, 58, 66)
+        control.look == DockControl.Look.GO -> GO to Color.rgb(24, 92, 78)
+        control.look == DockControl.Look.BRIGHT -> BRIGHT to Color.rgb(18, 50, 62)
+        else -> QUIET to Color.rgb(30, 46, 54)
+      }
+      edge(canvas, at, colour, fill, if (control.look == DockControl.Look.MODE && control.checked) 3.5f else 2.5f)
+      var inset = 0f
+      if (control.look == DockControl.Look.GO) {
+        // The triangle that means play, as on the song console; a square once there is something to stop.
+        inset = 22f
+        ink.color = colour
+        val x = at.left + 22f
+        if (stopping) canvas.drawRect(x - 7f, at.centerY() - 7f, x + 7f, at.centerY() + 7f, ink) else {
+          shape.rewind()
+          shape.moveTo(x + 8f, at.centerY())
+          shape.lineTo(x - 7f, at.centerY() - 9f)
+          shape.lineTo(x - 7f, at.centerY() + 9f)
+          shape.close()
+          canvas.drawPath(shape, ink)
+        }
+      }
+      ink.color = if (usable) Color.WHITE else DIM
+      ink.textAlign = Paint.Align.CENTER
+      ink.typeface = if (control.look == DockControl.Look.GO || control.checked) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      fit(text, if (control.look == DockControl.Look.GO) 23f else 19f, at.width() - 14f - inset)
+      canvas.drawText(text, at.centerX() + inset / 2, at.centerY() + ink.textSize * .36f, ink)
+    }
+    canvas.restore()
+  }
+
+  companion object {
+    const val W = 640f
+    const val H = 180f
+    const val STATUS_ROOM = 58f
+    /** A second tap this soon after one that was taken is the same tap, come twice. */
+    const val TAP_GAP_MS = 400L
+    private val BRIGHT = Color.rgb(104, 229, 238)
+    private val QUIET = Color.rgb(160, 186, 196)
+    private val DIM = Color.rgb(72, 92, 100)
+    private val GO = Color.rgb(96, 232, 176)
+  }
+}
+
+/**
+ * The trainer's home in the room when it is played on a real piano: a small console in place of the
+ * app's own window, which in a full space is a sheet of ordinary Android screen hanging in the air. The
+ * console has what is wanted there and no more: what the trainer has to say, the drills, Start, Songs,
+ * the note guide and the way out. Everything else is in the app's window, one tap away under Menu.
+ *
+ * The note to play is on a card above it, the same card that stands at the keys once they are lined
+ * up: until then there is nowhere at the keys to put one, and the app's window, where the note would
+ * have been read, is away.
+ *
+ * It starts under where the app's window was. Once the keys are lined up it stands over the back of the
+ * piano, where a music stand would be and where Songs then opens, unless the player has moved it: it can
+ * be taken hold of and put anywhere.
+ *
+ * @param keys where the piano's keys are, once they have been lined up.
+ * @param cardAtKeys whether the note to play is shown on a card at the keys, or that card is busy with the steps of lining up.
+ * @param menuOpen whether the app's own window is showing beside the console.
+ * @param menu the player asks for that window, or to have it put away again.
+ */
+internal class SpatialDock(private val activity: MainActivity, private val session: Session, private val keys: () -> KeyboardSpan?,
+  private val cardAtKeys: () -> Boolean, private val menuOpen: () -> Boolean, menu: () -> Unit) {
+  private fun button(id: Int) = activity.findViewById<View>(id)
+
+  private val controls = run {
+    val modes = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
+      R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs)
+    modes.mapIndexed { i, (id, label) ->
+      DockControl(activity.getString(label), button(id), RectF(8f + i * 121f, ROW_A, 125f + i * 121f, ROW_A + 48f), DockControl.Look.MODE,
+        { activity.getString(label) })
+    } + listOf(
+      DockControl("Start", button(R.id.btnStart), RectF(496f, ROW_A, 632f, ROW_A + 48f), DockControl.Look.GO),
+      DockControl("Songs", button(R.id.studioSongs), RectF(8f, ROW_B, 118f, ROW_B + 44f), DockControl.Look.BRIGHT),
+      DockControl("Note guide", button(R.id.studioGuide), RectF(124f, ROW_B, 306f, ROW_B + 44f), DockControl.Look.QUIET),
+      DockControl("Piano", button(R.id.studioInstrument), RectF(312f, ROW_B, 474f, ROW_B + 44f), DockControl.Look.QUIET),
+      DockControl("Menu", null, RectF(480f, ROW_B, 562f, ROW_B + 44f), DockControl.Look.QUIET,
+        { activity.getString(if (menuOpen()) R.string.dock_menu_hide else R.string.dock_menu) }, menu),
+      DockControl("Leave", button(R.id.studioSpace), RectF(568f, ROW_B, 632f, ROW_B + 44f), DockControl.Look.QUIET,
+        { activity.getString(R.string.dock_leave) }))
+  }
+  val view = DockView(activity, controls)
+  private val panel = PanelEntity.create(session, view, FloatSize2d(WIDTH, HEIGHT), "Piano trainer", Pose()).apply {
+    cornerRadius = .010f
+    setEnabled(false)
+    parent = session.scene.activitySpace
+  }
+  /** The note to play, and between rounds the way into one. */
+  val card = KeyboardPromptView(activity).apply {
+    setOnClickListener { if (offersStart) activity.studioStartRound() }
+    // Having a listener makes a view clickable. It is only so while a tap would do something.
+    isClickable = false
+    isFocusable = false
+  }
+  /** Above the console and part of it: where the console is taken, the card goes. */
+  private val prompt = PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note",
+    Pose(Vector3(0f, HEIGHT / 2 + CARD_GAP + CARD_HEIGHT / 2, 0f)), panel).apply {
+    cornerRadius = .010f
+    setEnabled(false)
+  }
+  private var prompting = false
+  private val clock = Handler(Looper.getMainLooper())
+  private val watch = object : Runnable {
+    override fun run() {
+      view.sync()
+      // The card at the keys comes and goes with the note guide, which lines itself up when it can.
+      if (prompting != promptWanted) cue()
+      // The keys may have been lined up since, or the space they are drawn in moved.
+      try { stand?.let { settle(it) } } catch (e: RuntimeException) { DiagLog.log("studio", "the console could not be put at the keys: $e") }
+      clock.postDelayed(this, WATCH_MS)
+    }
+  }
+  /** Where the console was last put by the app, and whether that was at the keys. Somewhere else since, the player has moved it. */
+  private var put: Pose? = null
+  private var atKeys = false
+  private var stand: PanelEntity? = null
+  var shown = false
+    private set
+
+  init {
+    try {
+      panel.addComponent(MovableComponent.createSystemMovable(session, scaleInZ = false))
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "the console cannot be moved by hand on this device: $e")
+    }
+  }
+
+  /** Whether the player has taken the console somewhere of their own. It is left there. */
+  private val moved get() = put?.let { (panel.getPose().translation - it.translation).length > MOVED } == true
+
+  /**
+   * Puts the console where it belongs now: over the keys once they are lined up, and until then where the
+   * app's window is. Not if the player has put it somewhere themselves.
+   *
+   * @param stand the app's own window.
+   */
+  fun settle(stand: PanelEntity) {
+    this.stand = stand
+    if (put != null && moved) return
+    val span = keys()
+    val scene = session.scene
+    if (span != null) {
+      // Over the back of the piano, facing the player, at its own size: what is at the keys is seen from half a metre.
+      place(scene.perceptionSpace.transformPoseTo(span.standPose, scene.activitySpace), 1f, true)
+    } else if (put == null || !atKeys) {
+      // Under the app's window and a little nearer, so that the two can be seen together when the window is
+      // asked for, and as much larger than drawn as that window is: it is as far away.
+      val (at, scale) = try {
+        stand.getPose(Space.ACTIVITY) to stand.getScale(Space.ACTIVITY)
+      } catch (e: IllegalStateException) {
+        // A window that is not in the activity's space is taken at its word about where it is.
+        stand.getPose() to stand.getScale()
+      }
+      val down = stand.size.height / 2 + STAND_GAP + HEIGHT / 2
+      place(Pose(at.translation + at.rotation * Vector3(0f, -down * scale, STAND_NEARER * scale), at.rotation), scale, false)
+    }
+  }
+
+  private fun place(at: Pose, scale: Float, keys: Boolean) {
+    // Worked out afresh each time, the same place comes out a hair different: that is not a reason to move.
+    val was = put
+    if (was != null && atKeys == keys && (was.translation - at.translation).length < SAME && was.rotation.dot(at.rotation).let { it * it } > .9999f) return
+    panel.setPose(at)
+    panel.setScale(scale)
+    put = at
+    if (atKeys != keys || !shown) DiagLog.log("studio", "console " + (if (keys) "over the back of the piano" else "where the app's window was") +
+      String.format(java.util.Locale.US, ": %.2f %.2f %.2f m, scale %.2f", at.translation.x, at.translation.y, at.translation.z, scale))
+    atKeys = keys
+  }
+
+  fun say(text: String) { view.status = text }
+
+  /** With the app's window showing, the note to play is read there. */
+  private val promptWanted get() = shown && !cardAtKeys() && !menuOpen()
+
+  /** The prompt has changed, a round has begun or ended, or the card at the keys has come or gone. */
+  fun cue() {
+    val wanted = promptWanted
+    if (wanted) {
+      val asked = activity.studioKeyboardPrompt()
+      val between = !activity.studioRoundRunning()
+      card.apply {
+        if (asked != null) {
+          display(asked)
+        } else if (between) {
+          // Between rounds the card is the way back in, as it is at the keys.
+          val summary = activity.studioRoundSummary()
+          display(if (summary == null) KeyboardNotice(KeyboardNotice.Badge.PLAY, activity.getString(R.string.dock_card_ready),
+            activity.getString(R.string.dock_card_ready_detail), KeyboardNotice.Tone.GOOD)
+          else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
+        }
+        // Otherwise the answered prompt stays for the brief pause before the next.
+        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        if (between) result(null, false)
+        // Where the note is cannot be shown until the keys are known.
+        offerHint(false)
+        offerStart(between)
+      }
+    }
+    if (wanted == prompting) return
+    prompting = wanted
+    prompt.setEnabled(wanted)
+  }
+
+  /** A scored press: the time of a right one, a shake of the head for a wrong one. */
+  fun answered(right: Boolean, time: String?, quick: Boolean) {
+    if (!prompting) return
+    if (right) {
+      card.result(time, quick)
+      card.right()
+    } else {
+      card.wrong()
+    }
+  }
+
+  /** The right key, with a hand or a finger that was not asked for. */
+  fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
+
+  fun show(show: Boolean) {
+    if (show == shown) {
+      if (show) {
+        view.sync()
+        // The app's window may have come or gone beside it, and with it the note to play.
+        cue()
+      }
+      return
+    }
+    shown = show
+    clock.removeCallbacks(watch)
+    panel.setEnabled(show)
+    cue()
+    // The app's buttons change under their own steam: a round ends, a guide lines itself up.
+    if (show) watch.run()
+  }
+
+  fun close() {
+    clock.removeCallbacks(watch)
+    shown = false
+    prompting = false
+    try {
+      prompt.parent = null
+      panel.parent = null
+    } catch (e: IllegalStateException) { DiagLog.log("studio", "console already unavailable: $e") }
+  }
+
+  companion object {
+    const val WIDTH = .320f
+    const val HEIGHT = WIDTH * DockView.H / DockView.W
+    /** Wider than the card at the keys, which is read from half a metre: this one may be read from across the room. */
+    const val CARD_WIDTH = .200f
+    const val CARD_HEIGHT = CARD_WIDTH * KeyboardPromptView.H / KeyboardPromptView.W
+    const val CARD_GAP = .010f
+    private const val ROW_A = 72f
+    private const val ROW_B = 128f
+    private const val WATCH_MS = 250L
+    private const val MOVED = .02f
+    private const val SAME = .004f
+    /** Between the app's window and the console under it, and how much nearer the console is, in that window's own metres. */
+    const val STAND_GAP = .012f
+    const val STAND_NEARER = .040f
+  }
+}

@@ -56,8 +56,15 @@ class KeyboardGuideTest {
     assertTrue(normal.y > .5f && normal.x < -.7f)
     val white = span.strikePose(60)!!.translation
     val black = span.strikePose(61)!!.translation
-    assertEquals(white.z + .0235f / 2, black.z, .0001f)
+    // Where C sharp is, which is not over the crack between C and D but 2.3 mm to the left of it.
+    assertEquals(white.z + .0235f * KeyShape.PIANO.tail(1), black.z, .0001f)
+    assertEquals(.0235f / 2 - .0023f, black.z - white.z, .0001f)
     assertTrue(black.x > white.x && black.y > white.y)
+    // F sharp is to the left of its crack too, by 3.4 mm, G sharp is over its own, and B flat to the right.
+    val f = span.strikePose(65)!!.translation.z
+    assertEquals(.0235f / 2 - .0034f, span.strikePose(66)!!.translation.z - f, .0001f)
+    assertEquals(.0235f * 1.5f, span.strikePose(68)!!.translation.z - f, .0001f)
+    assertEquals(.0235f * 2.5f + .0034f, span.strikePose(70)!!.translation.z - f, .0001f)
   }
 
   @Test fun aPlayedKeyIsMarkedPastTheTwoCsButOnlyAsFarAgainAsTheyAreApart() {
@@ -91,9 +98,9 @@ class KeyboardGuideTest {
     assertEquals(1f, up.y, .0001f)
     assertEquals(1f, along.z, .0001f)
     assertEquals(1f, away.x, .0001f)
-    // A black key's light is placed between its neighbours; its model carries the step back and up.
+    // A black key's light is placed where the key is between its neighbours; its model carries the step back and up.
     val black = span.lightPose(61)!!
-    assertEquals(white.translation.z + .0235f / 2, black.translation.z, .0001f)
+    assertEquals(white.translation.z + .0235f * KeyShape.PIANO.tail(1), black.translation.z, .0001f)
     assertEquals(white.translation.x, black.translation.x, .0001f)
     assertEquals(white.rotation, black.rotation)
     // Full-sized keys take the lights as drawn; mini keys shrink them to fit.
@@ -123,8 +130,9 @@ class KeyboardGuideTest {
     assertEquals(0f, span.keysFrom(48, low.tip.x, low.tip.z), .001f)
     assertEquals(-1f, span.keysFrom(50, low.tip.x, low.tip.z), .001f)
     assertEquals(3f, span.keysFrom(48, low.tip.x + .2f, low.tip.z + .0235f * 3), .001f)
-    // A black key lies half-way between its white neighbours, and the line carries on past the two Cs.
-    assertEquals(-.5f, span.keysFrom(49, low.tip.x, low.tip.z), .001f)
+    // A black key lies between its white neighbours, C sharp a little nearer the C, and the line carries on past the two Cs.
+    assertEquals(-KeyShape.PIANO.tail(1), span.keysFrom(49, low.tip.x, low.tip.z), .001f)
+    assertEquals(-.403f, span.keysFrom(49, low.tip.x, low.tip.z), .001f)
     assertEquals(14f + 7f, span.keysFrom(36, high.tip.x, high.tip.z), .001f)
   }
 

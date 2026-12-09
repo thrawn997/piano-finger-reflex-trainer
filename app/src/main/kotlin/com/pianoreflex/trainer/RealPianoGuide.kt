@@ -711,6 +711,9 @@ internal class RealPianoGuide(
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
   fun songSpan(): KeyboardSpan? = if (aligning) null else span
 
+  /** Whether the card is in use at the keys: for the note to play once they are lined up, or for the steps of lining them up. */
+  val cardUp get() = visible && (aligning || span != null)
+
   /** Told each time two Cs have lined the guide up, by either way of doing it. */
   var onAligned: (() -> Unit)? = null
 
