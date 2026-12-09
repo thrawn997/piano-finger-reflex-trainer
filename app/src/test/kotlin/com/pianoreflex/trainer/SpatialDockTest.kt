@@ -251,8 +251,9 @@ class SpatialDockTest {
     assertFalse(s.window.isEnabled())
     s.tap("Leave")
     assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
-    s.controller.pause().stop().destroy()
+    s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
+    s.controller.destroy()
     assertNull(s.dock)
   }
 
