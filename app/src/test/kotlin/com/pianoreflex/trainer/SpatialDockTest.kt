@@ -245,13 +245,14 @@ class SpatialDockTest {
     s.controller.restart().resume()
     s.clock.idle()
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
-    // Exit on the console is the way out of the studio: the app has its window, and there is no console in the room.
+    // Exit on the console is the app's own way out of the studio. What the device then does is not played here:
+    // the studio's end, below, is what brings the window back and takes the console out of the room.
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
     s.tap("Leave")
-    assertTrue(s.window.isEnabled())
-    assertTrue(s.dock?.shown != true)
+    assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
     s.controller.pause().stop().destroy()
+    assertTrue(s.window.isEnabled())
     assertNull(s.dock)
   }
 
@@ -314,7 +315,7 @@ class SpatialDockTest {
       assertFalse(s.window.isEnabled())
       assertTrue(s.console.isEnabled())
     }
-    assertFalse(DiagLog.shared().text().contains("on this device the window stays"))
+    assertFalse(getField<Boolean>(s.studio, "keepPanel"))
     s.controller.pause().stop().destroy()
   }
 
