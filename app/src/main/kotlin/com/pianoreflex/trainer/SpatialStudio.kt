@@ -74,7 +74,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
-  private var dock: SpatialDock? = null
+  private var dock: StudioConsole? = null
+  /** The console made of Material components is being tried: written down while it comes up, in case the app does not live through it. */
+  private val consoleTrial = Runnable { activity.studioConsoleTrying(false) }
   /** The player asked for the app's own window beside the console, or something had to be shown in it. */
   private var menuOpen = false
   /** The app's own window is put away, and since when. */
@@ -393,6 +395,60 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     home()
   }
 
+  /**
+   * The console: the one drawn by hand, or, where it is asked for in Settings, the one made of Material
+   * components and placed by Compose for XR. That one is a trial. If it cannot be made the other is, and
+   * if the app closed while it was coming up last time it is not tried again until it is asked for again.
+   */
+  private fun makeConsole(current: Session): StudioConsole {
+    val keys = { guide?.songSpan() }
+    val cardAtKeys = { guide?.cardUp == true || songs?.active == true }
+    val menu = {
+      menuOpen = !menuOpen
+      log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
+      home()
+    }
+    if (activity.studioConsoleTrying()) {
+      activity.studioConsoleTrying(false)
+      activity.studioMaterialConsole(false)
+      log("the app closed while the Material console was coming up last time: it is switched off. Settings switches it on again")
+      status.post { say(R.string.material_console_stopped) }
+    }
+    if (activity.studioMaterialConsole()) {
+      try {
+        activity.studioConsoleTrying(true)
+        status.removeCallbacks(consoleTrial)
+        status.postDelayed(consoleTrial, CONSOLE_TRIAL_MS)
+        return MaterialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu) {
+          // Compose for XR takes the app's window away and gives it back as it sees fit. It is the studio's to say.
+          status.post {
+            try { session?.scene?.mainPanelEntity?.setEnabled(!panelHidden) } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
+          }
+        }
+      } catch (t: Throwable) {
+        status.removeCallbacks(consoleTrial)
+        activity.studioConsoleTrying(false)
+        log("the Material console could not be made, and the one drawn by hand is used: $t")
+      }
+    }
+    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu)
+  }
+
+  /** The kind of console was changed in Settings: the one there is goes, and the other is made. */
+  fun consoleKindChanged() {
+    val current = session ?: return
+    if (dock == null) return
+    try { dock?.close() } catch (t: Throwable) { log("could not put the console away: $t") }
+    dock = null
+    try {
+      dock = makeConsole(current)
+      dock?.say(brief(status.text.toString()))
+    } catch (t: Throwable) {
+      log("no console could be made: $t")
+    }
+    home()
+  }
+
   /** The setting for the console was changed. Asked for again, it is tried again, whatever came of it before. */
   fun consoleChanged() {
     menuOpen = false
@@ -615,11 +671,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         }, { say(it) })
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the console") {
-          dock = SpatialDock(activity, current, { guide?.songSpan() }, { guide?.cardUp == true || songs?.active == true }, { menuOpen }) {
-            menuOpen = !menuOpen
-            log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
-            home()
-          }
+          dock = makeConsole(current)
           dock?.say(brief(status.text.toString()))
         }
         attempt("preparing key lights") {
@@ -1216,6 +1268,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     inView.fill(false)
     guide?.show(false)
     memory.pause()
+    // An app put out of view has not closed in the middle of the console coming up.
+    status.removeCallbacks(consoleTrial)
+    activity.studioConsoleTrying(false)
     if (virtualVisible) releaseVirtualKeys()
     virtualVisible = false
   }
@@ -1238,6 +1293,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   private companion object {
+    /** How long the Material console has to have been up for the app to have lived through it. */
+    const val CONSOLE_TRIAL_MS = 8000L
     const val KEY_TRAVEL = .006f
     const val HOVER_LIFT = .002f
     const val FLASH_MS = 380L

@@ -1,0 +1,426 @@
+package com.pianoreflex.trainer
+
+import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.widget.FrameLayout
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.xr.compose.spatial.Orbiter
+import androidx.xr.compose.spatial.OrbiterPosition
+import androidx.xr.compose.spatial.Subspace
+import androidx.xr.compose.subspace.SpatialPanel
+import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
+import androidx.xr.compose.subspace.layout.SubspaceModifier
+import androidx.xr.compose.subspace.layout.height
+import androidx.xr.compose.subspace.layout.offset
+import androidx.xr.compose.subspace.layout.rotate
+import androidx.xr.compose.subspace.layout.width
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.PanelEntity
+import androidx.xr.scenecore.Space
+import androidx.xr.scenecore.scene
+
+/** One of the console's buttons as it stands now: read from the app's own button it stands for. */
+internal data class DockButton(val name: String, val text: String, val look: DockControl.Look, val shown: Boolean, val usable: Boolean,
+  val checked: Boolean, val stopping: Boolean)
+
+/** Everything the Material console shows, at one moment. A new one is made only when something in it has changed. */
+internal data class DockFace(val status: String, val upper: List<DockButton>, val lower: List<DockButton>, val at: Pose, val scale: Float,
+  val shown: Boolean, val card: Boolean)
+
+/**
+ * The console, made of Material 3 components and placed by Compose for XR: a trial, beside the console
+ * drawn by hand, which stays as it was and is the one used unless this is asked for in Settings.
+ *
+ * It has the same buttons, standing for the same buttons of the app's own window, and stands in the
+ * same places. What is different is what it is made of. The drills are filter chips and Start a filled
+ * button, with the pointer, pressed and disabled states that Material components have of themselves.
+ * The way to Songs, the note guide, the other piano, the app's window and the way out are an orbiter
+ * under the panel, and the note to play is an orbiter above it: panels of their own that the system
+ * keeps beside the main one. The corners are the panel's own shape.
+ *
+ * A dp is the size it is for a panel seen from a metre and three quarters. This console is seen from a
+ * little over half a metre, so inside it a dp is a third of that: 640 of them across 32 cm, which is
+ * what the console drawn by hand is drawn in, and makes a 48dp button 24 mm tall.
+ *
+ * What it does not do that the other does: it cannot be taken hold of and moved.
+ *
+ * Compose for XR takes the app's own window away the first time anything of it is put in the room, and
+ * gives it back when the last of it goes. The studio decides that for itself, so [windowTaken] is called
+ * each time this may have happened, for the studio to say again what it wants.
+ */
+internal class MaterialDock(private val activity: MainActivity, private val session: Session, private val keys: () -> KeyboardSpan?,
+  private val cardAtKeys: () -> Boolean, private val menuOpen: () -> Boolean, menu: () -> Unit, private val windowTaken: () -> Unit) : StudioConsole {
+  private fun button(id: Int) = activity.findViewById<View>(id)
+  private val nowhere = RectF()
+
+  private val upper = run {
+    val modes = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
+      R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs)
+    modes.map { (id, label) -> DockControl(activity.getString(label), button(id), nowhere, DockControl.Look.MODE, { activity.getString(label) }) } +
+      DockControl("Start", button(R.id.btnStart), nowhere, DockControl.Look.GO)
+  }
+  private val lower = listOf(
+    DockControl("Songs", button(R.id.studioSongs), nowhere, DockControl.Look.BRIGHT),
+    DockControl("Note guide", button(R.id.studioGuide), nowhere, DockControl.Look.QUIET),
+    DockControl("Piano", button(R.id.studioInstrument), nowhere, DockControl.Look.QUIET),
+    DockControl("Menu", null, nowhere, DockControl.Look.QUIET, { activity.getString(if (menuOpen()) R.string.dock_menu_hide else R.string.dock_menu) }, menu),
+    DockControl("Leave", button(R.id.studioSpace), nowhere, DockControl.Look.QUIET, { activity.getString(R.string.dock_leave) }))
+  private val controls = (upper + lower).associateBy { it.name }
+
+  /** The note to play, and between rounds the way into one: the same card the other console has. */
+  val card = KeyboardPromptView(activity).apply {
+    setOnClickListener { if (offersStart) activity.studioStartRound() }
+    isClickable = false
+    isFocusable = false
+  }
+  private var status = ""
+  private var put: Pose? = null
+  private var putScale = 1f
+  private var atKeys = false
+  private var overKeys: Pose? = null
+  private var stand: PanelEntity? = null
+  private var prompting = false
+  private var tappedAt = -DockView.TAP_GAP_MS
+  private var failure: String? = null
+  override var shown = false
+    private set
+  var face by mutableStateOf(read())
+    private set
+
+  private val clock = Handler(Looper.getMainLooper())
+  private val watch = object : Runnable {
+    override fun run() {
+      if (prompting != promptWanted) cue()
+      try {
+        stand?.let { settle(it) }
+        failure = null
+      } catch (e: RuntimeException) {
+        if (failure != e.toString()) DiagLog.log("studio", "the Material console could not be put in its place: $e")
+        failure = e.toString()
+      }
+      sync()
+      clock.postDelayed(this, WATCH_MS)
+    }
+  }
+
+  /** In the app's own window, where it takes up no room: what it makes is in the room, not there. */
+  private val host = ComposeView(activity).apply {
+    setContent { Room(face, { tap(it) }, card, session) { windowTaken() } }
+  }
+
+  init {
+    activity.addContentView(host, FrameLayout.LayoutParams(1, 1))
+    DiagLog.log("studio", "the Material console is made: Compose for XR, " + face.upper.size + " buttons on the panel and " + face.lower.size + " in the orbiter under it")
+  }
+
+  private fun read(): DockFace {
+    val stop = activity.getString(R.string.stop)
+    fun of(control: DockControl) = control.text.let { text ->
+      DockButton(control.name, text, control.look, control.shown, control.usable, control.checked,
+        control.look == DockControl.Look.GO && control.source != null && text == stop)
+    }
+    return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting)
+  }
+
+  private fun sync() {
+    val now = read()
+    if (now != face) face = now
+  }
+
+  /** A tap on one of the buttons, by its name. One tap can arrive as two, here as on the other console. */
+  fun tap(name: String) {
+    val control = controls[name] ?: return
+    val now = SystemClock.elapsedRealtime()
+    val taps = PanelTaps.of(activity)
+    if (now - tappedAt < DockView.TAP_GAP_MS || !control.usable || taps.stray(this)) return
+    tappedAt = now
+    taps.taken(this)
+    DiagLog.log("studio", "Material console: ${control.name} tapped")
+    control.act?.invoke() ?: control.source?.performClick()
+    sync()
+  }
+
+  /** It cannot be moved by hand, so there is nowhere of the player's own to forget. */
+  override fun home() {
+    put = null
+  }
+
+  override fun settle(stand: PanelEntity) {
+    this.stand = stand
+    val scene = session.scene
+    keys()?.let { overKeys = it.standPose }
+    val over = overKeys
+    if (over != null && (keys() != null || atKeys)) {
+      place(scene.perceptionSpace.transformPoseTo(over, scene.activitySpace), 1f, true)
+    } else if (put == null || !atKeys) {
+      val (at, scale) = try {
+        stand.getPose(Space.ACTIVITY) to stand.getScale(Space.ACTIVITY)
+      } catch (e: IllegalStateException) {
+        stand.getPose() to stand.getScale()
+      }
+      val down = stand.size.height / 2 + SpatialDock.STAND_GAP + SpatialDock.HEIGHT / 2
+      place(Pose(at.translation + at.rotation * Vector3(0f, -down * scale, SpatialDock.STAND_NEARER * scale), at.rotation), scale, false)
+    }
+  }
+
+  private fun place(at: Pose, scale: Float, keys: Boolean) {
+    val was = put
+    if (was != null && atKeys == keys && putScale == scale && (was.translation - at.translation).length < SAME &&
+      was.rotation.dot(at.rotation).let { it * it } > .9999f) return
+    put = at
+    putScale = scale
+    if (atKeys != keys || !shown) DiagLog.log("studio", "Material console " + (if (keys) "over the back of the piano" else "where the app's window was") +
+      String.format(java.util.Locale.US, ": %.2f %.2f %.2f m, scale %.2f", at.translation.x, at.translation.y, at.translation.z, scale))
+    atKeys = keys
+    sync()
+  }
+
+  override fun say(text: String) {
+    status = text
+    sync()
+  }
+
+  private val promptWanted get() = shown && !cardAtKeys() && !menuOpen()
+
+  override fun cue() {
+    val wanted = promptWanted
+    if (wanted) {
+      val asked = activity.studioKeyboardPrompt()
+      val between = !activity.studioRoundRunning()
+      card.apply {
+        if (asked != null) {
+          display(asked)
+        } else if (between) {
+          val summary = activity.studioRoundSummary()
+          display(if (summary == null) KeyboardNotice(KeyboardNotice.Badge.PLAY, activity.getString(R.string.dock_card_ready),
+            activity.getString(R.string.dock_card_ready_detail), KeyboardNotice.Tone.GOOD)
+          else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
+        }
+        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        if (between) result(null, false)
+        offerHint(false)
+        offerStart(between)
+      }
+    }
+    prompting = wanted
+    sync()
+  }
+
+  override fun answered(right: Boolean, time: String?, quick: Boolean) {
+    if (!prompting) return
+    if (right) {
+      card.result(time, quick)
+      card.right()
+    } else {
+      card.wrong()
+    }
+  }
+
+  override fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
+
+  override fun show(show: Boolean) {
+    if (show == shown) {
+      if (show) cue()
+      return
+    }
+    clock.removeCallbacks(watch)
+    shown = show
+    cue()
+    if (show) watch.run()
+  }
+
+  override fun close() {
+    clock.removeCallbacks(watch)
+    shown = false
+    prompting = false
+    try {
+      // Taken out of the window, what it made in the room goes with it, and Compose gives the window back.
+      host.disposeComposition()
+      (host.parent as? android.view.ViewGroup)?.removeView(host)
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "Material console already unavailable: $e")
+    }
+    windowTaken()
+  }
+
+  companion object {
+    /** The panel: what the trainer says, the drills and Start. As wide as the console drawn by hand, and as tall as its upper part. */
+    const val UNITS = 640f
+    const val PANEL_UNITS = 128f
+    const val WIDTH = SpatialDock.WIDTH
+    const val HEIGHT = WIDTH * PANEL_UNITS / UNITS
+    /** It stands this much higher than the other, so that the orbiter under it is where the other's lower row is. */
+    const val RAISED = (SpatialDock.HEIGHT - HEIGHT) / 2
+    private const val WATCH_MS = 250L
+    private const val SAME = .004f
+  }
+}
+
+private val BRIGHT = Color(104, 229, 238)
+private val QUIET = Color(160, 186, 196)
+private val GO = Color(96, 232, 176)
+private val GOLD = Color(255, 201, 71)
+private val DARK = Color(13, 28, 34)
+
+/**
+ * The colours, as Material roles. On see-through glasses dark is not there, so the surface is as near
+ * black as the other panels are, and what is to be seen is bright on it.
+ */
+private val Palette = darkColorScheme(
+  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(24, 92, 78), onPrimaryContainer = Color.White,
+  secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(52, 44, 20), onSecondaryContainer = Color.White,
+  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(30, 46, 54), onSurfaceVariant = QUIET,
+  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(18, 50, 62), outline = QUIET, outlineVariant = Color(40, 104, 124))
+
+/** What is in the room: the panel, with its two orbiters, wherever the console stands. Nothing while it is put away. */
+@Composable
+private fun Room(face: DockFace, tap: (String) -> Unit, card: View, session: Session, taken: () -> Unit) {
+  // Compose takes the app's window away when the first of this is put in the room: the studio is told, each time anything changes.
+  SideEffect(taken)
+  Subspace { if (face.shown) Console(face, tap, card, session) }
+}
+
+@Composable
+private fun Console(face: DockFace, tap: (String) -> Unit, card: View, session: Session) {
+  val perMetre = session.scene.virtualPixelDensity
+  val screen = LocalDensity.current.density
+  fun metres(m: Float) = (perMetre.convertMetersToPixels(m) / screen).dp
+  // Inside the console a dp is 1/640 of its width, whatever size it stands at.
+  val inside = Density(perMetre.convertMetersToPixels(MaterialDock.WIDTH * face.scale) / MaterialDock.UNITS, 1f)
+  val at = face.at.translation + face.at.rotation * Vector3(0f, MaterialDock.RAISED * face.scale, 0f)
+  SpatialPanel(
+    SubspaceModifier.offset(metres(at.x), metres(at.y), metres(at.z)).rotate(face.at.rotation)
+      .width(metres(MaterialDock.WIDTH * face.scale)).height(metres(MaterialDock.HEIGHT * face.scale)),
+    shape = SpatialRoundedCornerShape(CornerSize(16))) {
+    Inside(inside) { Panel(face, tap) }
+    Orbiter(OrbiterPosition.BottomCenter(), shape = SpatialRoundedCornerShape(CornerSize(50))) {
+      Inside(inside) { Under(face, tap) }
+    }
+    if (face.card) {
+      Orbiter(OrbiterPosition.TopCenter(), shape = SpatialRoundedCornerShape(CornerSize(14))) {
+        Inside(inside) {
+          // The card is drawn by hand, as it is at the keys: 400 by 144, at the size it has above the other console.
+          AndroidView({ (card.parent as? android.view.ViewGroup)?.removeView(card); card },
+            Modifier.size((SpatialDock.CARD_WIDTH / MaterialDock.WIDTH * MaterialDock.UNITS).dp,
+              (SpatialDock.CARD_HEIGHT / MaterialDock.WIDTH * MaterialDock.UNITS).dp))
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Inside(density: Density, content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalDensity provides density) { MaterialTheme(colorScheme = Palette, content = content) }
+}
+
+/** The panel: what the trainer has to say, the four drills with the one chosen marked, and Start. */
+@Composable
+internal fun Panel(face: DockFace, tap: (String) -> Unit) {
+  Surface(Modifier.fillMaxSize().semantics { contentDescription = face.status }, color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant), shape = RoundedCornerShape(20.dp)) {
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+      Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+        Text(face.status, color = MaterialTheme.colorScheme.secondary, fontSize = 16.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      }
+      Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (button in face.upper) {
+          if (!button.shown) continue
+          if (button.look == DockControl.Look.MODE) {
+            FilterChip(button.checked, { tap(button.name) }, { Text(button.text, Modifier.fillMaxWidth(), fontSize = 17.sp, maxLines = 1,
+              textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium) },
+              Modifier.weight(1f).height(48.dp), enabled = button.usable,
+              colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, labelColor = Color.White,
+                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer, selectedLabelColor = Color.White),
+              border = FilterChipDefaults.filterChipBorder(button.usable, button.checked, borderColor = QUIET, selectedBorderColor = GOLD,
+                borderWidth = 2.dp, selectedBorderWidth = 3.dp))
+          } else if (button.stopping) {
+            FilledTonalButton({ tap(button.name) }, Modifier.weight(1.15f).height(48.dp), enabled = button.usable, contentPadding = PaddingValues(6.dp)) {
+              Text(button.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          } else {
+            Button({ tap(button.name) }, Modifier.weight(1.15f).height(48.dp), enabled = button.usable, contentPadding = PaddingValues(6.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
+              border = BorderStroke(2.5.dp, if (button.usable) GO else QUIET.copy(alpha = .4f))) {
+              Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = GO)
+              Spacer(Modifier.width(4.dp))
+              Text(button.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The orbiter under the panel: the ways to everything else. */
+@Composable
+internal fun Under(face: DockFace, tap: (String) -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.surface, border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant), shape = RoundedCornerShape(28.dp)) {
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+      for (button in face.lower) {
+        if (!button.shown) continue
+        val bright = button.look == DockControl.Look.BRIGHT
+        OutlinedButton({ tap(button.name) }, Modifier.height(48.dp), enabled = button.usable, contentPadding = PaddingValues(horizontal = 14.dp),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = if (bright) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = Color.White),
+          border = BorderStroke(2.5.dp, (if (bright) BRIGHT else QUIET).copy(alpha = if (button.usable) 1f else .4f))) {
+          Text(button.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+      }
+    }
+  }
+}

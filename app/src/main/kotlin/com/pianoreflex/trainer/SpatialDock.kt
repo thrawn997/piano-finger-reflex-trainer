@@ -240,6 +240,19 @@ internal class DockView(context: Context, private val controls: List<DockControl
   }
 }
 
+/** The trainer's console in the room, as the studio uses it: the one drawn by hand, or the one made of Material components. */
+internal interface StudioConsole {
+  val shown: Boolean
+  fun home()
+  fun settle(stand: PanelEntity)
+  fun say(text: String)
+  fun cue()
+  fun answered(right: Boolean, time: String?, quick: Boolean)
+  fun notAsAsked(words: String, again: Boolean)
+  fun show(show: Boolean)
+  fun close()
+}
+
 /**
  * The trainer's home in the room when it is played on a real piano: a small console in place of the
  * app's own window, which in a full space is a sheet of ordinary Android screen hanging in the air. The
@@ -262,7 +275,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
  * @param menu the player asks for that window, or to have it put away again.
  */
 internal class SpatialDock(private val activity: MainActivity, private val session: Session, private val keys: () -> KeyboardSpan?,
-  private val cardAtKeys: () -> Boolean, private val menuOpen: () -> Boolean, menu: () -> Unit) {
+  private val cardAtKeys: () -> Boolean, private val menuOpen: () -> Boolean, menu: () -> Unit) : StudioConsole {
   private fun button(id: Int) = activity.findViewById<View>(id)
 
   private val controls = run {
@@ -337,7 +350,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   private var held = false
   private var byHand = false
   private var stand: PanelEntity? = null
-  var shown = false
+  override var shown = false
     private set
 
   init {
@@ -368,7 +381,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   private val moved get() = held || byHand || put?.let { (panel.getPose().translation - it.translation).length > MOVED } == true
 
   /** Forgets where the player put the console: the next time it is settled it is back in its own place. */
-  fun home() {
+  override fun home() {
     if (byHand || put != null && moved) DiagLog.log("studio", "console back in its own place")
     held = false
     byHand = false
@@ -381,7 +394,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
    *
    * @param stand the app's own window.
    */
-  fun settle(stand: PanelEntity) {
+  override fun settle(stand: PanelEntity) {
     this.stand = stand
     if (put != null && moved) return
     val scene = session.scene
@@ -420,13 +433,13 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     atKeys = keys
   }
 
-  fun say(text: String) { view.status = text }
+  override fun say(text: String) { view.status = text }
 
   /** With the app's window showing, the note to play is read there. */
   private val promptWanted get() = shown && !cardAtKeys() && !menuOpen()
 
   /** The prompt has changed, a round has begun or ended, or the card at the keys has come or gone. */
-  fun cue() {
+  override fun cue() {
     val wanted = promptWanted
     if (wanted) {
       val asked = activity.studioKeyboardPrompt()
@@ -455,7 +468,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   }
 
   /** A scored press: the time of a right one, a shake of the head for a wrong one. */
-  fun answered(right: Boolean, time: String?, quick: Boolean) {
+  override fun answered(right: Boolean, time: String?, quick: Boolean) {
     if (!prompting) return
     if (right) {
       card.result(time, quick)
@@ -466,9 +479,9 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   }
 
   /** The right key, with a hand or a finger that was not asked for. */
-  fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
+  override fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
 
-  fun show(show: Boolean) {
+  override fun show(show: Boolean) {
     if (show == shown) {
       if (show) {
         view.sync()
@@ -487,7 +500,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     if (show) watch.run()
   }
 
-  fun close() {
+  override fun close() {
     clock.removeCallbacks(watch)
     shown = false
     prompting = false
