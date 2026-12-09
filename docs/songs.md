@@ -21,7 +21,7 @@ Hear the four original pieces in wheel order, beginning at 0:00, 0:26, 0:48 and 
 
 ## Before you start
 
-To use your MIDI keyboard, choose **Use my piano** in the studio and line the note guide up: hold two Cs an octave or two apart with your index fingers, or wait for the guide to line itself up with your playing. If you open Songs before the keys are lined up, hand tracking is started for you and Songs open by themselves once they are. You can also play the virtual piano by tapping or pinching its keys.
+With your MIDI keyboard connected, the studio opens on your own piano; without one, choose **Use my piano**. Line the note guide up: hold two Cs an octave or two apart with your index fingers, or wait for the guide to line itself up with your playing. Once the glasses have been allowed to recognise the room, the guide comes back where your keys were last time, and Songs open on it. If you open Songs before the keys are lined up, hand tracking is started for you and Songs open by themselves once they are. You can also play the virtual piano by tapping or pinching its keys: choose **Use virtual piano**.
 
 ## Choosing a song
 
