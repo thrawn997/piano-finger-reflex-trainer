@@ -50,3 +50,23 @@ Open:
   The app now logs the device's reason for its last exit at start-up (tag `app`).
 - Not made the default until it has survived on the glasses. Material 3 for XR proper (alpha, needs
   compileSdk 37.1 and AGP 9.3.1) is not adopted.
+
+## Practice algorithm (v2.19.0)
+
+From the practice history in Drive: prompts were uniform at random, the weak-spot option could not tell
+keys apart at this level, and repeated misses of one prompt were each saved. v2.19.0 adds `PromptPicker`
+(per hand, finger and key; recent presses weighted; missed prompts back 3–5 later) and saves a missed
+prompt once.
+
+Considered and left for later:
+- Saving the key actually played, and the attempt number, in the history file (the diagnostic log has
+  the played key already).
+- The four gaps between the notes of a run.
+- A drill that holds one finger down while another plays. The glasses already check which finger played.
+
+## Lining up the keys: next
+
+Better than two fingers, in order of value for effort: let the playing refine a line-up made by hand
+(today it only replaces one that is more than a key out, and not at all during songs); line up by
+playing a few keys; a wider pair of keys; surface detection; a marker or the key pattern seen by the
+camera, if the device allows it. To be tried against the saved hand recordings before it is shipped.

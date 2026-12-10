@@ -264,6 +264,13 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   keys play too (prompts only ever use the white keys).
 - **Rounds**: practice runs in rounds (20 keys by default) that end with a summary comparing you
   with your last round and your 7-day average.
+- **Practice that goes where it is needed**: the app follows every combination of hand, finger and
+  key on its own: how long it has taken you lately and how often you miss it at the first try. What
+  is slow or missed is asked for more often, what is quick and sure less often but never not at
+  all, and a prompt you missed or had to hunt for comes back three to five prompts later. Slow is
+  measured against your own recent pace, so it keeps its edge as you get quicker. **Settings →
+  Practise what needs it** turns this off, and everything is then asked for equally often. The
+  diagnostic log says why each prompt was chosen.
 - **Feedback against yourself**: each press is compared with your usual time for that key, with a
   small celebration for a personal best or a level up.
 - **Key mastery**: every key has a level (Learning, Getting quick, Instant, Reflex) and a ring
@@ -320,7 +327,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.18.0 -->`).
+first line names the version it is for (`<!-- v2.19.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 
@@ -346,6 +353,9 @@ time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,even
   Letters only rows saved before that mode named a hand.
 - `reaction_ms` is the time from the prompt appearing to the key press: in `both`, to the second
   hand landing; in `run`, to the first note. `correct` is 1 or 0.
+- A prompt that is missed is saved as one wrong row, however many more wrong keys are played for
+  it, followed by the right row when it is answered; that row's `reaction_ms` runs from the prompt
+  appearing. Files from before v2.19.0 have a wrong row for every wrong key.
 - `hands_gap_ms` is how far apart the two hands landed in a `both` row.
 - `run_ms` is first note to last note of a run, and `evenness_pct` is how evenly spaced its nine
   notes were (100 minus the spread of the gaps between notes as a percentage of their average).

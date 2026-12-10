@@ -142,6 +142,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private String keyboardsLogged;
 
   private final Random rng = new Random();
+  /** What the saved presses say of each hand, finger and key in the way of practising it was made for. */
+  private PromptPicker picker;
+  private int pickerMode = -1;
+  private PromptPicker.Pick lastPick;
+  /** The prompt that is up has already been missed once: it was not played right at the first try. */
+  private boolean promptMissed;
+  private long lastPressAt;
+  /** A wrong key this soon after another key is a neighbour brushed in passing, and no answer to anything. */
+  private static final long BRUSHED_MS = 200L;
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   /** Practice results are written to their file here, one after another in the order they happened. */
@@ -273,7 +282,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     setModeFlags(prefs.getInt("mode", prefs.getBoolean("lettersOnly", true) ? StatsStore.LETTERS : StatsStore.FINGER));
     soundOn = prefs.getBoolean("soundOn", true);
     voiceOn = prefs.getBoolean("voiceOn", false);
-    weakSpots = prefs.getBoolean("weakSpots", false);
+    weakSpots = prefs.getBoolean("weakSpots", true);
     showLabels = prefs.getBoolean("showLabels", false);
     hapticsOn = prefs.getBoolean("hapticsOn", true);
     hands.setLearning(prefs.getBoolean("learnKeys", true));
@@ -1126,10 +1135,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     boolean right = bothHands || handFilter == 1 || (handFilter == 0 && rng.nextBoolean());
     // A run always starts on the thumb.
     int finger = runs ? 1 : 1 + rng.nextInt(5);
-    String note = pickNote();
-    if ((lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
-      note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % 7];
+    String note;
+    promptMissed = false;
+    if (weakSpots) {
+      // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
+      int only = lettersOnly ? 0 : 1;
+      PromptPicker.Pick pick = picker().pick(bothHands || handFilter != 2, !bothHands && handFilter != 1,
+          only, lettersOnly || runs ? only : 5, lastPick, rng);
+      right = pick.right;
+      if (!lettersOnly) finger = pick.finger;
+      note = WHITE[pick.note];
+      if (running) log("prompt chosen: " + (right ? "right" : "left") + (lettersOnly ? "" : " " + finger) + " on " + note + ", " + pick.why
+          + (picker().waiting() > 0 ? ", " + picker().waiting() + " waiting to come back" : ""));
+    } else {
+      note = WHITE[rng.nextInt(7)];
+      if ((lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
+        note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % 7];
+      }
     }
+    lastPick = new PromptPicker.Pick(right, lettersOnly ? 0 : finger, idxOf(note), "");
     curRight = right; curFinger = finger; curNote = note;
     startMs = SystemClock.elapsedRealtime();
     showCard();
@@ -1145,18 +1169,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     speak();
   }
 
-  private String pickNote() {
-    if (!weakSpots || recent.isEmpty()) return WHITE[rng.nextInt(7)];
-    double[] w = new double[7];
-    double total = 0;
-    for (int i = 0; i < 7; i++) {
-      int avg = TrainerAudioStore.avgNote(recent, WHITE[i]);
-      w[i] = (avg == 0 || avg > 2200) ? 3.2 : 1.0;
-      total += w[i];
+  /** What is known of each hand, finger and key in the way of practising that is chosen now. */
+  private PromptPicker picker() {
+    if (picker == null || pickerMode != mode()) {
+      picker = PromptPicker.from(StatsStore.forMode(history, mode()));
+      pickerMode = mode();
     }
-    double r = rng.nextDouble() * total;
-    for (int i = 0; i < 7; i++) { r -= w[i]; if (r <= 0) return WHITE[i]; }
-    return WHITE[0];
+    return picker;
   }
 
   private void showCard() {
@@ -1223,6 +1242,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     long handledAt = SystemClock.elapsedRealtime();
     long pressedAt = Math.min(at, handledAt);
     boolean ok = note.equals(curNote);
+    long sincePress = handledAt - lastPressAt;
+    lastPressAt = handledAt;
+    if (!ok && !runs && keyId >= 1000 && sincePress >= 0 && sincePress < BRUSHED_MS) {
+      // Two keys at once: the one beside the one that was meant. It is not an answer, and is not scored as one.
+      log(from + " key " + note + " " + sincePress + " ms after another key, taken as brushed in passing and not scored");
+      return;
+    }
     int gap = -1;
     boolean leftLed = false;
     if (bothHands && ok && keyId >= 0) {
@@ -1344,7 +1370,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int baseline = Progress.baseline(before, curNote);
     Progress.Mastery was = Progress.mastery(before, curNote);
     int todayBefore = Progress.correctOn(history, Progress.dayKey(System.currentTimeMillis()));
-    record(ok, el, gap, runMs, even);
+    // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
+    PromptPicker learnt = picker();
+    if (ok || !promptMissed) record(ok, el, gap, runMs, even);
+    if (ok) learnt.answered(curRight, lettersOnly ? 0 : curFinger, idxOf(curNote), !promptMissed, el, rng);
+    else promptMissed = true;
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
     momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
     int key = idxOf(curNote);
@@ -2049,6 +2079,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (got == null) { snack(getString(R.string.data_read_failed)); return; }
         if (got.isEmpty()) { snack(getString(R.string.data_import_empty)); return; }
         int added = StatsStore.merge(history, got);
+        picker = null;
         if (added > 0) saveAllStats();
         updateStats();
         snack(getResources().getQuantityString(R.plurals.data_imported, added, added, got.size() - added));
@@ -2234,6 +2265,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.delete_confirm, (d, w) -> {
           history.clear();
+          picker = null;
           hands.clear();
           saveAllStats();
           updateLogCopy();

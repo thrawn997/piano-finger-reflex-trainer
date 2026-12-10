@@ -1,12 +1,12 @@
-<!-- v2.18.0 -->
-**A polish round for the piano in the glasses: clearer songs, bigger effects, panels that lean toward you.**
+<!-- v2.19.0 -->
+**Practice that goes where you need it.** Until now every hand, finger and key was asked for equally often: *Focus on slow keys* was off unless switched on, and on it counted any key slower than 2.2 seconds as slow, which is every key for anyone still learning. In its place:
 
-- **Songs light the key itself.** The key to play next is lit as a whole key, in the key's own shape: the front of a white key, the top of a black one. The key you press flashes green or red in the same way, so a wrong key shows up beside the one that was wanted and you can see at once whether the overlay sits on your keys. The lines of the lanes are bolder.
-- **Notes come straight down their own keys.** *Parallel lanes* is now what you get unless you have chosen otherwise; **Options → Hub path** brings the fan back.
-- **Bigger strike effects, further up the key.** The check, cross and star are half as large again and sit toward the far end of the key, clear of your fingers. A right key throws shafts of light, two rings and a burst of sparks; a wrong one shakes harder, with a shock ring and embers; a personal best gets a crown of stars.
-- **Panels lean back further**, 45° instead of 38°, for a player bent over the keys: the console, the app's window, the prompt card and the song panels.
-- **A panel moved by hand leans back again.** The glasses stand a panel upright when you move it; the console and the window now lean back where you put them.
-- **Material console (still a trial, still off unless switched on).** The log shows it has closed the app both times its window was switched off beside it; the run that worked afterwards was the ordinary console, which the safeguard had gone back to. With the Material console the window is now left on and made clear instead. If that also closes the app, the safeguard switches it off as before.
-- **The log says how the app last ended**, as the device reports it, so a close that leaves no crash trace can be told apart.
+- **Every hand, finger and key is followed on its own**, by how long it has taken you lately and how often you miss it at the first try. Recent presses count most, so last week's slow start fades. A combination played only a few times borrows from what is known of its key and its finger.
+- **What is slow or missed is asked for more often**, measured against your own recent pace and not a fixed time. What is quick and sure is asked for less, but never not at all.
+- **A prompt you miss, or hunt for, comes back three to five prompts later**, once your hand has been somewhere else.
+- **On by default**: **Settings → Practise what needs it**. Off, everything is asked for equally often, as before.
+- **A missed prompt is saved once.** Eleven wrong keys for one prompt used to be eleven wrong rows in the history; now it is one. A prompt left up while you look away counts for six seconds at most toward what is practised.
+- **A neighbouring key brushed in passing is ignored**: a wrong key within a fifth of a second of another key is not scored.
+- The diagnostic log says why each prompt was chosen.
 
-Not yet tried on the glasses: all of the above. The lean after a move by hand and the Material change rest on a reading of the log, not on a test.
+Not yet tried on the glasses. v2.18.0's changes to songs, effects, panels and the Material console are unchanged and still untried there.
