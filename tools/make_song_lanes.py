@@ -95,8 +95,8 @@ for name, half_width, bar, rail in [('song_pad', 5.6, GOLD, CYAN_RAIL), ('song_p
     pad = []
     for side in (-1, 1):
         x = side * half_width
-        pad += quad((x-.8, 0, 0), (x+.8, 0, 0), (x+.35, 0, SLIDE), (x-.35, 0, SLIDE))
-    mesh(name, [(rail, pad), (bar, strip(-half_width, 0, half_width, 0, 2.4))])
+        pad += quad((x-1.2, 0, 0), (x+1.2, 0, 0), (x+.6, 0, SLIDE), (x-.6, 0, SLIDE))
+    mesh(name, [(rail, pad), (bar, strip(-half_width, 0, half_width, 0, 3.2))])
 
 # Every black key of the octave a song is played in, whether the song uses it or not: two fine lines
 # just inside its edges, about the row its notes land in. Fine, not dim: what is dim is not seen at all
@@ -105,8 +105,8 @@ for name, half_width, bar, rail in [('song_pad', 5.6, GOLD, CYAN_RAIL), ('song_p
 # again. Clear of the rails of the bar that lies between them, so that the two never flicker.
 sides = []
 for side in (-1, 1):
-    sides += strip(side * 6.0, -11, side * 6.0, 15, .7)
-mesh('song_black', [((.58, .32, .90), sides + strip(-6.0, -11, 6.0, -11, .7))])
+    sides += strip(side * 6.0, -11, side * 6.0, 15, 1.1)
+mesh('song_black', [((.58, .32, .90), sides + strip(-6.0, -11, 6.0, -11, 1.1))])
 
 # The way there: one fine string from the landing place back to the hub the notes come out of, a chord
 # of 200 mm running away along -Z with a low arch over it. It is turned and scaled to reach the hub from
@@ -116,7 +116,7 @@ ray = []
 STEPS = 12
 for i in range(STEPS):
     p0, p1 = i / STEPS, (i + 1) / STEPS
-    w0, w1 = 1.0 - .5 * p0, 1.0 - .5 * p1
+    w0, w1 = 1.5 - .7 * p0, 1.5 - .7 * p1
     y0, y1 = ARCH * math.sin(math.pi * p0), ARCH * math.sin(math.pi * p1)
     ray += quad((-w0, y0, -CHORD * p0), (w0, y0, -CHORD * p0), (w1, y1, -CHORD * p1), (-w1, y1, -CHORD * p1))
 # Fine as it is, it has to be as bright as anything else here to be seen at all on see-through glasses.
@@ -170,11 +170,34 @@ mesh('song_release_black', [((1, .78, 1), strip(-3.1, 0, 3.1, 0, 1.7))])
 mesh('song_hit', [((.16, 1, .42), strip(-6, -1, -2, 3, 2.7) + strip(-2, 3, 6, -5, 2.7))])
 mesh('song_retry', [((1, .15, .09), strip(-4, -4, 4, 4, 2.5) + strip(-4, 4, 4, -4, 2.5))])
 
+# The key to play next, lit as a key: the whole front of a white key, where it is as wide as it gets and
+# lies beside no black key, and the whole top of a black one. The bars at the hit line are among the
+# black keys, where a white key is a strip hardly wider than they are; read there, an E was played as
+# the E flat beside it more often than not. Lined up half a centimetre out, the front of a white key
+# is still plainly that key. A bright rim with a dimmer middle, so that the key shows through it.
+# Z=0 is the line the keys were measured along, where they are played, and the player is at +Z.
+def key_slab(name, half, near, far, rim, fill, edge=1.7):
+    around = (strip(-half, near, half, near, edge) + strip(-half, far, half, far, edge) +
+              strip(-half + edge / 2, near, -half + edge / 2, far, edge) + strip(half - edge / 2, near, half - edge / 2, far, edge))
+    inside = quad((-half + edge, 0, near - edge / 2), (half - edge, 0, near - edge / 2), (half - edge, 0, far + edge / 2), (-half + edge, 0, far + edge / 2))
+    mesh(name, [(rim, around), (fill, inside)])
+
+WHITE_SLAB = dict(half=9.8, near=27, far=-8)
+BLACK_SLAB = dict(half=4.7, near=-17, far=-90)
+key_slab('song_key', rim=(.30, .95, 1), fill=(.03, .34, .44), **WHITE_SLAB)
+key_slab('song_key_black', rim=(1, .58, .98), fill=(.40, .13, .46), **BLACK_SLAB)
+# What was played, on the key it was played on: green for the key that was wanted, red for any other.
+# A wrong key and the key that was wanted are then both lit, side by side, and the slip is seen.
+key_slab('song_key_ok', rim=(.20, 1, .50), fill=(.04, .50, .20), **WHITE_SLAB)
+key_slab('song_key_ok_black', rim=(.20, 1, .50), fill=(.04, .50, .20), **BLACK_SLAB)
+key_slab('song_key_bad', rim=(1, .20, .12), fill=(.55, .05, .03), **WHITE_SLAB)
+key_slab('song_key_bad_black', rim=(1, .20, .12), fill=(.55, .05, .03), **BLACK_SLAB)
+
 # One moving pair, drawn only at the next due key. Leave the centre clear for the note tip.
 forks = []
 for side in (-1, 1):
-    forks += strip(side*7.6, -3.7, side*7.6, 3.7, 1.3)
-    forks += strip(side*7.6, 3.7, side*5.8, 3.7, 1.3)
+    forks += strip(side*7.6, -3.7, side*7.6, 3.7, 1.9)
+    forks += strip(side*7.6, 3.7, side*5.8, 3.7, 1.9)
 mesh('song_brackets', [((1, .85, .39), forks)])
 
 # The finger for the next note lies just in front of its key, and reads upright from the player's

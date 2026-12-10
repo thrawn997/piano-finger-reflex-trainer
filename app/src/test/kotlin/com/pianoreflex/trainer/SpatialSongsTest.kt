@@ -43,6 +43,14 @@ internal fun withReducedMotion(test: () -> Unit) {
 class SpatialSongsTest {
   @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
 
+  /**
+   * Most of what follows is about the notes that fly out of the hub, which is the path a player has to ask
+   * for now: one that comes straight down its own key is what a song is played on unless they do.
+   */
+  @Before fun thePlayerAskedForTheHubPath() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", false).commit()
+  }
+
   private class Studio {
     val controller = kotlin.run {
       ShadowChoreographer.setPaused(true)
@@ -1541,6 +1549,45 @@ class SpatialSongsTest {
     val stars = getField<Function1<SongChart, Int>>(s.wheel.index, "stars")
     assertEquals(listOf(0, 0, 0, 3), SongChart.library.take(4).map { stars(it) })
     assertEquals(3, getField<Int>(s.wheel.index, "selected"))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theKeyToPlayNextIsLitAsAWholeKeyAndThePlayedOneGreenOrRed() {
+    val s = Studio()
+    s.start("Mary Had a Little Lamb", SongHand.NONE, SongPace.STEP)
+    val next = getField<Array<GltfModelEntity>>(s.view, "nextKeys")
+    val played = getField<Array<GltfModelEntity>>(s.view, "playedKeys")
+    s.advanceTo(SystemClock.elapsedRealtime() + 50)
+    // The song starts on E: the front of that white key is lit, in its own shape, just above the key.
+    val e = s.where.base + 4
+    assertTrue(next[0].isEnabled() && !next[1].isEnabled())
+    near(s.where.key(e)!!.translation, next[0].getPose().translation)
+    assertEquals(SongPlacement.KEY_LIFT, s.where.key(e)!!.translation.y - s.where.key(e)!!.translation.x / pitch * s.where.risePerKey, 1e-5f)
+    // A black key is lit along its top, up where black keys stand.
+    assertTrue(s.where.key(s.where.base + 6)!!.translation.y > s.where.key(e)!!.translation.y + .005f)
+    assertNull(s.where.key(s.where.midiRange.last + 1))
+    // The wrong key, F sharp: that black key shows red beside the one still wanted, for half a second.
+    s.advanceTo(s.run.due[0])
+    s.activity.playStudioKey(6, -1)
+    assertEquals(listOf(false, false, false, true), played.map { it.isEnabled() })
+    assertTrue(next[0].isEnabled())
+    s.advanceTo(SystemClock.elapsedRealtime() + SongRunway.PLAYED_BAD_MS + 40)
+    assertEquals(0, shown(played))
+    // The right one flashes green, and the light for the next key moves on to D.
+    s.activity.playStudioKey(4, StudioKeys.whiteIndex(4))
+    assertEquals(listOf(true, false, false, false), played.map { it.isEnabled() })
+    s.advanceTo(SystemClock.elapsedRealtime() + 60)
+    near(s.where.key(s.where.base + 2)!!.translation, next[0].getPose().translation)
+    s.advanceTo(SystemClock.elapsedRealtime() + SongRunway.PLAYED_OK_MS)
+    assertEquals(0, shown(played))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun notesComeStraightDownTheirOwnKeysUnlessThePlayerAsksForTheHub() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().remove("parallelLanes").commit()
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    assertTrue(callInstanceMethod<Boolean>(s.songs, "getParallel"))
     s.controller.pause().stop().destroy()
   }
 }

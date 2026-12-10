@@ -55,6 +55,17 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     return Vector3(along * KeyboardSpan.FULL_SIZE_PITCH, along * risePerKey + blackUp, -up(midi))
   }
 
+  /**
+   * Where the light for a key lies: on the front of a white key, in its own middle, and along the top of a
+   * black one. What is drawn there is the shape of that part of the key and carries how far it reaches.
+   */
+  fun key(midi: Int): Pose? {
+    if (midi !in midiRange) return null
+    val black = KeyShape.isBlack(midi - base)
+    val along = if (black) shape.tail(midi - base) else shape.front(midi - base)
+    return Pose(Vector3(along * KeyboardSpan.FULL_SIZE_PITCH, along * risePerKey + (if (black) blackUp else 0f) + KEY_LIFT, 0f))
+  }
+
   /** Where the mark for a played key goes: where its notes land, which is where the player is looking. */
   fun contact(midi: Int): Pose? = if (midi in midiRange) Pose(landing(midi) + Vector3(0f, .004f, 0f)) else null
 
@@ -64,6 +75,8 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
 
   companion object {
     private const val REACH = 7
+    /** The light for a key lies this far above it, clear of the key it is drawn on. */
+    const val KEY_LIFT = .0015f
     /**
      * Where the hit line lies on measured keys unless the player has moved it. The keys are measured where
      * two Cs were held, three or four centimetres from their front, and are fourteen long or so: this is
@@ -529,6 +542,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var badge: GltfModelEntity? = null
   private var badgeNote = -1
   private lateinit var placement: SongPlacement
+  /**
+   * The key to play next, lit as a whole key: the front of a white key, or the top of a black one. Which
+   * key that is can be read from it wherever the bars at the hit line seem to lie.
+   */
+  private val nextKeys = arrayOf(mesh("song_key"), mesh("song_key_black"))
+  private var nextKey: GltfModelEntity? = null
+  private var nextKeyMidi = -1
+  /** What was just played, on the key it was played on: green for the key wanted, red for another. White keys first, then black. */
+  private val playedKeys = arrayOf(mesh("song_key_ok"), mesh("song_key_ok_black"), mesh("song_key_bad"), mesh("song_key_bad_black"))
+  private var playedKey: GltfModelEntity? = null
+  private var playedUntil = 0L
   private val success = mesh("song_hit")
   private val retry = mesh("song_retry")
   private var pulse: GltfModelEntity? = null
@@ -614,6 +638,26 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     success.setEnabled(false)
     retry.setEnabled(false)
     pulse = null
+    nextKeys.forEach { it.setEnabled(false) }
+    nextKey = null
+    nextKeyMidi = -1
+    playedKeys.forEach { it.setEnabled(false) }
+    playedKey = null
+  }
+
+  /** Lights the key to play next as a key, or puts that light away when there is none. */
+  private fun lightNext(note: SongNote?) {
+    val midi = if (note == null) -1 else placement.base + note.semitone
+    if (midi == nextKeyMidi) return
+    nextKeyMidi = midi
+    val at = if (midi < 0) null else placement.key(midi)
+    val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(midi - placement.base)) 1 else 0]
+    if (light !== nextKey) nextKey?.setEnabled(false)
+    nextKey = light
+    if (light != null && at != null) {
+      light.setPose(at)
+      light.setEnabled(true)
+    }
   }
 
   /** Lays out the keys a melody uses: where each of its notes lands, and the string it comes down. */
@@ -717,6 +761,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     brackets.setEnabled(true)
     // Neither a note nor none: the first drawing of the song takes the mark over, or puts it away.
     bracketNote = READY
+    lightNext(chart.notes[0])
   }
 
   private fun lane(note: SongNote) = lanes.getValue(note.semitone)
@@ -781,6 +826,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       pulse?.setEnabled(false)
       pulse = null
     }
+    if (playedKey != null && now >= playedUntil) {
+      playedKey?.setEnabled(false)
+      playedKey = null
+    }
     // The clock keeps time and accepts input while Step waits. The notes stay put on the compositor.
     if (run.waiting && parkedNote == run.nextExpired && parkedMotion == animate) return
     parkedNote = if (run.waiting) run.nextExpired else -1
@@ -835,6 +884,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     var upcoming = run.nextExpired
     while (upcoming < run.due.size && run.hit(upcoming)) upcoming++
     showFinger(run.chart, upcoming)
+    lightNext(run.chart.notes.getOrNull(upcoming))
 
   }
 
@@ -881,6 +931,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     mark.setEnabled(true)
     pulse = mark
     pulseUntil = now + 210
+    // And the key itself, as a key: a wrong one is then lit beside the one that was wanted.
+    playedKey?.setEnabled(false)
+    playedKey = null
+    val on = placement.key(midi) ?: return
+    val light = playedKeys[(if (good) 0 else 2) + (if (KeyShape.isBlack(midi - placement.base)) 1 else 0)]
+    light.setPose(Pose(on.translation + Vector3(0f, .0008f, 0f)))
+    light.setEnabled(true)
+    playedKey = light
+    playedUntil = now + if (good) PLAYED_OK_MS else PLAYED_BAD_MS
   }
 
   /** Calibration lives in perception space. Moving the parent keeps the entire running phrase aligned. */
@@ -929,6 +988,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     private const val SWELL = .3f
     private const val CHEER_MS = 420L
     private const val CHEER = .8f
+    /** How long the key that was played stays lit: a wrong one for longer, to be seen beside the one wanted. */
+    const val PLAYED_OK_MS = 260L
+    const val PLAYED_BAD_MS = 520L
     /** Degrees a millisecond. */
     private const val TURN = .04f
     private const val HURRY = .5f

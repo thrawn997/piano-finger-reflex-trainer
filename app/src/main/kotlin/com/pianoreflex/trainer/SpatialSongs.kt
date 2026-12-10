@@ -159,7 +159,7 @@ internal class SpatialSongs(
     set(value) = settings.edit().putBoolean("keyMap", value).apply()
 
   private var parallel
-    get() = settings.getBoolean("parallelLanes", false)
+    get() = settings.getBoolean("parallelLanes", true)
     set(value) = settings.edit().putBoolean("parallelLanes", value).apply()
 
   /** How far up the keys the hit line is, and how far the runway has been moved along them, in millimetres. */
@@ -884,6 +884,7 @@ internal class SpatialSongs(
     const val TUNE_WAIT_MS = 450L
     private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
     val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black") } +
-      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets") + (1..5).map { "song_finger_$it" }
+      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets") +
+      listOf("song_key", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
   }
 }
