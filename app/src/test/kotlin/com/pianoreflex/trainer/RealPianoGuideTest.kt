@@ -619,13 +619,59 @@ class RealPianoGuideTest {
       for (note in listOf(48, 52, 55, 59)) play(note, right = false)
       assertNull(hands.learner.line)
       assertTrue(getField<Boolean>(guide, "recalled"))
-      // The fifth is, and the guide is on the keys, without a word: it was nearly there.
+      // The fifth is, but five fingertips do not put the keys nearer than the device's memory of them did: it stays.
       play(62)
       assertNotNull(hands.learner.line)
-      assertFalse(getField<Boolean>(guide, "recalled"))
       clock.idleFor(Duration.ofMillis(700))
-      assertEquals(listOf(keyX(48), keyX(60)), tips())
+      assertEquals(listOf(keyX(48) + off, keyX(72) + off).map { Math.round(it * 10000f) / 10000f }, tips())
+      // A dozen that agree do. The same two Cs are on the keys, without a word: they were nearly there.
+      val said = status.text.toString()
+      for (note in listOf(64, 65, 67, 69, 71, 72, 60, 57, 53, 50)) play(note, right = note >= 60)
+      assertTrue(hands.learner.line!!.count >= RealPianoGuide.SURE_MARKS)
+      clock.idleFor(Duration.ofMillis(700))
+      assertEquals(listOf(keyX(48), keyX(72)).map { Math.round(it * 1000f) / 1000f }, tips().map { Math.round(it * 1000f) / 1000f })
+      assertEquals(said, status.text.toString())
       assertTrue(card!!.isEnabled())
+      // Where they are now is what is kept for next time, and what a song is laid out on.
+      val span = guide.songSpan()!!
+      assertEquals(48 to 72, span.ends.first.midi to span.ends.second.midi)
+      assertEquals(keyX(48), span.ends.first.tip.x, .001f)
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun inASongTheGuideSettlesOntoTheKeysWithoutAppearingAndNotOnAFewFingertipsOrByAWholeKey() {
+    onGlasses()
+    with(Played()) {
+      open()
+      val off = -.012f
+      assertTrue(guide.remembered(GuidePoint(48, Vector3(keyX(48) + off, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) + off, .8f, -.5f))))
+      // As if it had been lined up by hand: the hands are then checked against its two Cs.
+      setField(guide, "recalled", false)
+      val before = guide.songSpan()!!
+      // Songs are open: the guide is out of sight, and what the playing finds is not shown or said.
+      guide.show(false)
+      setField(hands, "onKeysChanged", null)
+      for (note in listOf(48, 52, 55, 59, 62, 64, 65, 67)) play(note, right = note >= 60)
+      // Eight fingertips: not yet.
+      assertFalse(guide.keysSettled())
+      assertSame(before, guide.songSpan())
+      for (note in listOf(69, 71, 72, 60, 57, 53)) play(note, right = note >= 60)
+      assertTrue(guide.keysSettled())
+      val after = guide.songSpan()!!
+      assertEquals(keyX(48), after.ends.first.tip.x, .001f)
+      assertEquals(keyX(72), after.ends.second.tip.x, .001f)
+      assertEquals(before.first to before.last, after.first to after.last)
+      assertNotNull(hands.keyLine)
+      assertEquals(0f, hands.keyLine!!.keysFrom(60, keyX(60), -.5f), .05f)
+      // Where it should be, it is left alone.
+      assertFalse(guide.keysSettled())
+      // The keys seen a key and a half away are not a matter of settling: that waits to be said outside the song.
+      setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, Vector3(keyX(48) + .036f, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) + .036f, .8f, -.5f))))
+      assertFalse(guide.keysSettled())
+      // Nor are fingertips believed that would make the keys a twentieth larger than they were measured.
+      setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, Vector3(keyX(48) + .010f, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) - .010f, .8f, -.5f))))
+      assertFalse(guide.keysSettled())
       controller.pause().stop().destroy()
     }
   }

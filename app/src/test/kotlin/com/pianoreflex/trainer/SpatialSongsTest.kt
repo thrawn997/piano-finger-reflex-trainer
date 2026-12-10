@@ -1203,6 +1203,16 @@ class SpatialSongsTest {
     s.midi.onNoteOn(48, 90, "MIDI piano", game.firstBeat + 5)
     assertEquals(1, game.perfect)
     assertEquals(2, game.extra)
+    // The playing finds the keys 8 mm along from where they were lined up: the lanes go with them, and the song goes on.
+    val (lowC, highC) = span.ends
+    val along = Vector3(.008f, 0f, 0f)
+    org.robolectric.util.ReflectionHelpers.setField(guide, "span", KeyboardSpan.measure(GuidePoint(lowC.midi, lowC.tip + along), GuidePoint(highC.midi, highC.tip + along)))
+    val was = s.root.getPose().translation
+    s.songs.keysMoved()
+    assertEquals(was.x + .008f, s.root.getPose().translation.x, .0005f)
+    assertEquals(was.z, s.root.getPose().translation.z, .0005f)
+    assertSame(game, s.run)
+    org.robolectric.util.ReflectionHelpers.setField(guide, "span", span)
     s.midi.onDevicesChanged(emptyList())
     assertFalse(s.songs.active)
     assertNull(s.root.parent)

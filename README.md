@@ -60,7 +60,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     where the keys were. Keys that move only a little, a key along or a few centimetres, are
     followed once the latest marks agree with each other, within five to eight of them. Marks that
     disagree with the rest, such as a finger of the other hand seen falling, are left out; it takes
-    six of those in a row for the keys to be given up. **Find my keys from my playing**, beside the
+    six of those in a row for the keys to be given up. A guide lined up by hand, or remembered from
+    last time, is put right by the playing too: once twelve fingertips agree, its own two Cs move
+    onto the keys as they are played, without a word, when that is between 3 mm and a key and a
+    half and leaves the keys the size they were measured. That goes on while a song is open, and
+    the lanes of the song move with the keys. **Find my keys from my playing**, beside the
     finger check in Settings, switches all of this off, leaving the guide only where you align it
     by hand.
     You can still line it up by hand: choose **Align note guide** between rounds and a small card
@@ -327,7 +331,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.19.0 -->`).
+first line names the version it is for (`<!-- v2.20.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 

@@ -1,12 +1,10 @@
-<!-- v2.19.0 -->
-**Practice that goes where you need it.** Until now every hand, finger and key was asked for equally often: *Focus on slow keys* was off unless switched on, and on it counted any key slower than 2.2 seconds as slow, which is every key for anyone still learning. In its place:
+<!-- v2.20.0 -->
+**The overlay settles onto your keys as you play.** Two fingertips held on two Cs put the keys within a centimetre or two, which on keys 2.35 cm wide is enough to make a song's lanes look as if they belong to the key next door. Every key you play says exactly where that key is, and the app now uses that to put a line-up right, not only to replace one that is badly out.
 
-- **Every hand, finger and key is followed on its own**, by how long it has taken you lately and how often you miss it at the first try. Recent presses count most, so last week's slow start fades. A combination played only a few times borrows from what is known of its key and its finger.
-- **What is slow or missed is asked for more often**, measured against your own recent pace and not a fixed time. What is quick and sure is asked for less, but never not at all.
-- **A prompt you miss, or hunt for, comes back three to five prompts later**, once your hand has been somewhere else.
-- **On by default**: **Settings → Practise what needs it**. Off, everything is asked for equally often, as before.
-- **A missed prompt is saved once.** Eleven wrong keys for one prompt used to be eleven wrong rows in the history; now it is one. A prompt left up while you look away counts for six seconds at most toward what is practised.
-- **A neighbouring key brushed in passing is ignored**: a wrong key within a fifth of a second of another key is not scored.
-- The diagnostic log says why each prompt was chosen.
+- **A guide lined up by hand, or remembered from last time, is corrected by the playing.** Once twelve fingertips agree on where the keys are, the guide's two Cs move onto them, without a word. On the recordings from the glasses a dozen fingertips put the ends of the keyboard within about 5 mm, and thirty within about 2 mm.
+- **It goes on during songs**, where it was switched off before: the lanes and key lights move with the keys as they are found. Nothing about the guide is shown or said while a song is open.
+- **A remembered line-up is no longer swapped for the first five fingertips**, which could be worse than what was remembered. It waits for twelve, unless the keys are plainly somewhere else.
+- **Safeguards.** A correction is not made on fewer than twelve fingertips, nor if it would change the size of the keys by more than 4%, nor by more than a key and a half: that is the keyboard having moved, which is said aloud outside a song as before.
+- The corrected place is what is kept for next time. The log says each time the guide settles and by how many millimetres.
 
-Not yet tried on the glasses. v2.18.0's changes to songs, effects, panels and the Material console are unchanged and still untried there.
+Not yet tried on the glasses. The figures above are from fingertip positions recorded there, not from wearing them. v2.19.0's practice picker and v2.18.0's changes are unchanged and still untried there.

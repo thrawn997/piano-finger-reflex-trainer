@@ -682,13 +682,67 @@ internal class RealPianoGuide(
       }
       line == null -> if (drawnBy != null) lostKeys()
       current == null -> if (visible && !dismissed && !gaveUp) lineUp(line, R.string.guide_found)
-      // Where the keys were last time was a head start. The playing has found them now, and that is where they are.
-      recalled -> lineUp(line, if (elsewhere(current, line)) R.string.guide_moved else 0)
       drawnBy != null -> {
         val next = line.span(cardFor(line))
         if (next != null && (line.differsFrom(drawnBy) || next.first != current.first || next.last != current.last)) lineUp(line, 0)
       }
+      // Lined up by hand, or remembered from last time, and plainly somewhere else now: the playing is believed.
       elsewhere(current, line) -> lineUp(line, R.string.guide_moved)
+      // Otherwise it is nearly right, and is put right: without a word, once enough fingertips agree.
+      else -> settle(line)
+    }
+  }
+
+  /**
+   * The same, for while a song is open: nothing appears, nothing is said and no key changes its place in
+   * the song. The guide only settles onto where the playing has its keys.
+   *
+   * @return whether the keys were moved, for what is drawn by them to follow.
+   */
+  fun keysSettled(): Boolean {
+    if (aligning || !activity.handTracker().learning) return false
+    val line = activity.handTracker().learner.line ?: return false
+    return settle(line)
+  }
+
+  /**
+   * Moves the guide's own two Cs to where the playing has them. Two fingertips held on two keys put the
+   * keys within a centimetre or two; a dozen fingertips seen playing put them within a few millimetres.
+   * Not on a few marks, not if they would make the keys a different size, and not by a whole key: that
+   * is the keyboard having moved, which is said aloud and not done quietly.
+   */
+  private fun settle(line: KeyboardLearner.Line): Boolean {
+    val current = span ?: return false
+    if (line.count < SURE_MARKS) return false
+    if (current.first < line.low - KeyboardLearner.REACH || current.last > line.high + KeyboardLearner.REACH) return false
+    val (first, second) = current.ends
+    val moved = KeyboardSpan.measure(GuidePoint(first.midi, line.at(current.first.toFloat())),
+      GuidePoint(second.midi, line.at(current.last.toFloat())), current.cardAt) ?: return false
+    if (kotlin.math.abs(moved.keyScale / current.keyScale - 1f) > SURE_SCALE) return false
+    val off = maxOf((moved.at(current.first) - current.at(current.first)).length, (moved.at(current.last) - current.at(current.last)).length)
+    if (off < SETTLE_FROM || off > SETTLE_TO) return false
+    try {
+      span = moved
+      if (learnt != null) {
+        learnt = line
+      } else if (!recalled) {
+        // The hands are checked against the two Cs lined up by hand: against where those are now.
+        activity.studioKeyLine(object : HandTracker.KeyLine {
+          override fun keysFrom(midi: Int, x: Float, z: Float) = moved.keysFrom(midi, x, z)
+          override fun aside(white: Int, x: Float, y: Float, z: Float) = moved.aside(white, Vector3(x, y, z))
+        })
+      }
+      tooFarNoted = false
+      lastCue = null
+      DiagLog.log("studio", "real key guide settled onto the keys as they are played, %.0f mm from where it was: $line, keys at %.2f of full size"
+        .format(java.util.Locale.US, off * 1000, moved.keyScale))
+      updateCue()
+      if (span !== moved) return false
+      onKeys?.invoke(moved)
+      return true
+    } catch (e: RuntimeException) {
+      failed(e)
+      return false
     }
   }
 
@@ -1034,6 +1088,13 @@ internal class RealPianoGuide(
      * depth in metres.
      */
     const val MOVED_MARKS = 6
+    /** This many fingertips that agree say where the keys are better than two held on two Cs do. */
+    const val SURE_MARKS = 12
+    /** They are not believed if they would make the keys this much larger or smaller than they were measured. */
+    const val SURE_SCALE = .04f
+    /** Nearer than this the guide is where it should be; further than a key and a half it is not a matter of settling. */
+    const val SETTLE_FROM = .003f
+    const val SETTLE_TO = .035f
     const val MOVED_KEYS = 1f
     const val MOVED_UP = .030f
     const val MOVED_BACK = .070f

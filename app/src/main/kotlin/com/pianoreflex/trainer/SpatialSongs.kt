@@ -569,6 +569,16 @@ internal class SpatialSongs(
     chosen(false)
   }
 
+  /** The keys have been found a little way from where they were: everything at them goes where they are. */
+  fun keysMoved() {
+    if (!active || runway == null) return
+    placement(hand(), null)?.let {
+      found = it
+      lay()
+      DiagLog.log("song", "the lanes moved with the keys as the playing found them")
+    }
+  }
+
   private fun nudge(line: Int, slide: Int) {
     if (!browsing || where?.adjustable != true) return
     gate = (gate + line * LINE_STEP).coerceIn(Math.round(SongPlacement.GATE_MIN * 1000), Math.round(SongPlacement.GATE_MAX * 1000))

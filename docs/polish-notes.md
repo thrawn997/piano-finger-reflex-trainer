@@ -64,9 +64,17 @@ Considered and left for later:
 - The four gaps between the notes of a run.
 - A drill that holds one finger down while another plays. The glasses already check which finger played.
 
-## Lining up the keys: next
+## Lining up the keys (v2.20.0)
 
-Better than two fingers, in order of value for effort: let the playing refine a line-up made by hand
-(today it only replaces one that is more than a key out, and not at all during songs); line up by
-playing a few keys; a wider pair of keys; surface detection; a marker or the key pattern seen by the
-camera, if the device allows it. To be tried against the saved hand recordings before it is shipped.
+Measured on fingertip positions recorded on the glasses: one fingertip seen playing is about 5–7 mm out
+along the keys; a dozen put the ends of the keyboard within about 5 mm, thirty within about 2 mm. Two
+held fingertips are 1–2 cm out.
+
+Done: a guide lined up by hand or remembered settles onto the keys as played once twelve fingertips
+agree (3 mm to 35 mm, key size within 4%), also during songs, where the lanes follow.
+
+Open:
+- A guide that lines itself up from nothing still appears on five fingertips, which once gave keys at
+  1.08 of full size. It should assume full-sized keys until more fingertips say otherwise.
+- Lining up by playing a few keys in place of holding two Cs; a wider pair of keys; surface detection; a
+  marker or the key pattern seen by the camera, if the device allows it.
