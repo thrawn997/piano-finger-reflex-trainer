@@ -118,7 +118,21 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   companion object {
     /** Leant back to face a seated player looking down, for something that runs left to right along [across]. */
     fun facing(across: Vector3): Quaternion =
-      Quaternion.fromEulerAngles(-38f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+      Quaternion.fromEulerAngles(-LEAN, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+
+    /**
+     * The same lean for a panel the player has put somewhere by hand. The device leaves what it moves
+     * standing upright, which is right for something across a room and wrong for something read from
+     * above, bent over a piano: it keeps the way it was turned and is leant back again.
+     */
+    fun leaning(turned: Quaternion): Quaternion {
+      val out = turned * Vector3(0f, 0f, 1f)
+      if (hypot(out.x, out.z) < .2f) return turned
+      return Quaternion.fromEulerAngles(-LEAN, Math.toDegrees(atan2(out.x, out.z).toDouble()).toFloat(), 0f)
+    }
+
+    /** Degrees a panel at the piano leans back from upright: the player is over the keys, looking down at it. */
+    const val LEAN = 45f
 
     /** Lying flat, for something that runs left to right along [across] with its far end away from the player. */
     fun level(across: Vector3): Quaternion =

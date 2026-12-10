@@ -366,6 +366,16 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
           byHand = true
           DiagLog.log("studio", String.format(java.util.Locale.US, "console moved by hand to %.2f %.2f %.2f m: it is left there until the app comes back into view",
             finalPose.translation.x, finalPose.translation.y, finalPose.translation.z))
+          // The device stands what it moves upright. It is read from above here: leant back again, where it was put.
+          clock.post {
+            try {
+              val at = panel.getPose()
+              val lean = KeyboardSpan.leaning(at.rotation)
+              if (!held && at.rotation.dot(lean).let { it * it } < .9999f) panel.setPose(Pose(at.translation, lean))
+            } catch (e: RuntimeException) {
+              DiagLog.log("studio", "the console could not be leant back where it was put: $e")
+            }
+          }
         }
       })
       panel.addComponent(grip)

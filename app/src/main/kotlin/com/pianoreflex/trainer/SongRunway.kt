@@ -972,7 +972,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     const val COMPACT_WIDTH = READOUT_WIDTH * SongReadout.COMPACT_W / SongReadout.W
     const val RESULT_WIDTH = .220f
     /** What is read is turned up to face a player who looks down on the keys. */
-    val FACING: Quaternion = Quaternion.fromEulerAngles(-42f, 0f, 0f)
+    val FACING: Quaternion = Quaternion.fromEulerAngles(-48f, 0f, 0f)
     /** Halfway across the eight white keys from C through the next C. */
     const val CUE_WHITE = 3.5f
     /** Clearance from the far end of the approach. */

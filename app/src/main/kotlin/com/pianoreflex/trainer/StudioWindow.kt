@@ -59,6 +59,17 @@ internal class StudioWindow(private val session: Session, private val keys: () -
           byHand = true
           DiagLog.log("studio", String.format(Locale.US, "the app's window moved by hand to %.2f %.2f %.2f m: it is left there until the app comes back into view",
             finalPose.translation.x, finalPose.translation.y, finalPose.translation.z))
+          if (!atKeys) return
+          // The device stands what it moves upright. It is read from above here: leant back again, where it was put.
+          clock.post {
+            try {
+              val at = now()
+              val lean = KeyboardSpan.leaning(at.rotation)
+              if (!held && at.rotation.dot(lean).let { it * it } < .9999f) move(Pose(at.translation, lean), try { stand.getScale(Space.ACTIVITY) } catch (e: IllegalStateException) { stand.getScale() })
+            } catch (e: RuntimeException) {
+              DiagLog.log("studio", "the app's window could not be leant back where it was put: $e")
+            }
+          }
         }
       })
       if (stand.addComponent(move)) grip = move else DiagLog.log("studio", "the app's window cannot be moved by hand on this device")

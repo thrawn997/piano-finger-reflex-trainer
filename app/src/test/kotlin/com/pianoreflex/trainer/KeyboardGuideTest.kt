@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import org.junit.Assert.*
 import org.junit.Test
@@ -37,6 +38,24 @@ class KeyboardGuideTest {
     // With no wrist in view the card assumes the player faces the usual way.
     assertEquals(straight.translation, KeyboardSpan.cardFor(tip, null).translation)
     assertEquals(straight.translation, KeyboardSpan.cardFor(tip, Vector3(Float.NaN, Float.NaN, Float.NaN)).translation)
+  }
+
+  @Test fun aPanelStoodUprightByTheDeviceIsLeantBackTheWayItWasTurned() {
+    // Upright and turned 30 degrees, as the device leaves what has been moved by hand.
+    val upright = Quaternion.fromEulerAngles(0f, 30f, 0f)
+    val leant = KeyboardSpan.leaning(upright)
+    val before = upright * Vector3.Backward
+    val after = leant * Vector3.Backward
+    // It faces up at the player by the same lean as everything else at the piano, turned as it was.
+    assertEquals(kotlin.math.sin(Math.toRadians(KeyboardSpan.LEAN.toDouble())).toFloat(), after.y, .001f)
+    assertEquals(kotlin.math.atan2(before.x, before.z), kotlin.math.atan2(after.x, after.z), .001f)
+    // Already leant, it stays as it is; and so does what is turned like the panel at the keys.
+    assertTrue(leant.dot(KeyboardSpan.leaning(leant)).let { it * it } > .99999f)
+    val across = Vector3(.3f, 0f, -.2f)
+    assertTrue(KeyboardSpan.facing(across).dot(KeyboardSpan.leaning(KeyboardSpan.level(across))).let { it * it } > .99999f)
+    // Lying flat it has no way it is turned to keep, and is left alone.
+    val flat = Quaternion.fromEulerAngles(-90f, 0f, 0f)
+    assertEquals(flat, KeyboardSpan.leaning(flat))
   }
 
   @Test fun aSingleOctaveOrMiniKeyboardCanBeAligned() {

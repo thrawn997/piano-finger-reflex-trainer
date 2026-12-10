@@ -627,7 +627,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
      */
     const val RADIUS = .115f
     const val CARD_UP = .020f
-    const val CARD_TILT = 32f
+    const val CARD_TILT = 38f
     /** Degrees from one card to the next. Only those within [SEEN] of the front are shown. */
     const val STEP = 45f
     const val SEEN = 80f
@@ -643,7 +643,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     /** The list of every song stands where the wheel does. */
     const val INDEX_UP = .010f
     const val INDEX_FRONT = .085f
-    const val INDEX_TILT = 38f
+    const val INDEX_TILT = 46f
     private const val EASE_MS = 70f
   }
 }
