@@ -74,7 +74,24 @@ Done: a guide lined up by hand or remembered settles onto the keys as played onc
 agree (3 mm to 35 mm, key size within 4%), also during songs, where the lanes follow.
 
 Open:
-- A guide that lines itself up from nothing still appears on five fingertips, which once gave keys at
-  1.08 of full size. It should assume full-sized keys until more fingertips say otherwise.
 - Lining up by playing a few keys in place of holding two Cs; a wider pair of keys; surface detection; a
   marker or the key pattern seen by the camera, if the device allows it.
+
+## From the outside audit (v2.21.0)
+
+Done: full-size keys assumed until the fingertips are spread enough to say otherwise; the two-C hold
+takes the middle of five readings and drops the one furthest out; day names worked out once a day, not
+once a press; a right key shows a tick until the finger check agrees, then the flourish; strike symbols
+and closing brackets in songs; the day's goal on the console during a round; key names in blue on
+see-through glasses; gold stars in the song list.
+
+Waiting on data:
+- Depth from the black keys. No black-key press with a seen fingertip had ever been recorded, so the app
+  now writes down where the fingertip was for the first forty of a session. Decide from those lines.
+
+Left, each needing a try on the glasses or a decision:
+- An anchor in the room for the keys in place of asking four times a second where the space is.
+- Head pose for the lean of the panels (needs the head tracking permission).
+- Loading the models side by side at the start.
+- Finger check by how bent each finger is; black-key and chord drills; sound placed at the key.
+- The Material console's size and moving it by hand; the XR entries in the manifest.

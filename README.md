@@ -39,7 +39,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   panel beside it.
   - **A console in the room, not an app window.** With your own piano, the app's window is put
     away and a small console takes its place: what the trainer is telling you, the four drills,
-    **Start**, **Songs**, the note guide and the way out. The note to play is on a card above it
+    **Start**, **Songs**, the note guide and the way out. During a round, where Songs cannot be
+    opened, its place shows today's right presses against the day's goal, gold once it is reached. The note to play is on a card above it
     until the note guide is lined up at your keys; from then on the card is at the keys and the
     console stands over the back of the piano, where a music stand would be. Take hold of it to
     put it anywhere; it is back in its own place the next time the app comes into view, so it
@@ -64,7 +65,9 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     last time, is put right by the playing too: once twelve fingertips agree, its own two Cs move
     onto the keys as they are played, without a word, when that is between 3 mm and a key and a
     half and leaves the keys the size they were measured. That goes on while a song is open, and
-    the lanes of the song move with the keys. **Find my keys from my playing**, beside the
+    the lanes of the song move with the keys. A guide that
+    lines itself up from nothing takes the keys to be full size, 23.5 mm, unless the fingertips are
+    spread widely enough to say otherwise. **Find my keys from my playing**, beside the
     finger check in Settings, switches all of this off, leaving the guide only where you align it
     by hand.
     You can still line it up by hand: choose **Align note guide** between rounds and a small card
@@ -98,7 +101,9 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       note and red, blinking twice, for a wrong one, and a symbol blooms above it: a green check
       with a burst of sparks for a right note, a glint for each step of a run or the first hand of
       two, a coral cross that shakes for a wrong one, and a gold star for a personal best, a level
-      gained or the daily goal. Keys outside the two Cs are marked too, as far again past each C
+      gained or the daily goal. With the finger check on, a right key shows the glint at once and
+      the check and sparks only when the finger has been seen to be the right one, so that nothing
+      green has to be taken back. Keys outside the two Cs are marked too, as far again past each C
       as the Cs are apart. [See the strike effects.](docs/xr-strike-feedback.gif)
     - With the finger check on, the right note played with the wrong hand is told apart from a
       wrong note, and has to be played again. About a third of a second after the note the key
@@ -173,7 +178,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     measurements of a full-sized keyboard.
     The length of the ribbon shows how long the note lasts. A compact cue centered beyond the active keys gives the
     next pitch and optional fingering. The miniature keyboard is available under **Options → Key map**.
-    A check or cross marks the key you played.
+    A check or cross marks the key you played, and on your own piano the same symbols as in the drills bloom
+    above it: sparks for a note in time, a glint for one early or late, the shaking cross for a wrong or missed
+    one, and the gold star each time a streak is cheered. The brackets at the keys close in on each note as its
+    beat arrives, in straight lanes as well as slanted ones.
     Each piece fits within one C-to-C octave on your aligned MIDI keyboard or the virtual piano.
     **Adjust**, under Options, moves the hit line and the whole runway by hand until the violet
     outlines sit on your black keys. Holding two Cs aligns the keys again.
@@ -331,7 +339,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.20.0 -->`).
+first line names the version it is for (`<!-- v2.21.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 
