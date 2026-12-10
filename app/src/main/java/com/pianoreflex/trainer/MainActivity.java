@@ -255,6 +255,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       // One record for the whole app, begun before anything that might be worth reading about later.
       DiagLog.use(new DiagLog(new File(getFilesDir(), "diagnostics.txt"), DiagLog.MAX_LINES));
       DiagLog.catchCrashes();
+      logLastExit();
       log("==== app started, version " + versionText() + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " ====");
     } else {
       log("screen rebuilt");
@@ -2512,5 +2513,46 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private int idxOf(String n) {
     for (int i = 0; i < 7; i++) if (WHITE[i].equals(n)) return i;
     return 0;
+  }
+
+  /**
+   * Writes down how the app last came to an end, as the device tells it. A crash in the app's own code is
+   * already in the record; one in the device's libraries, or the device closing the app, leaves nothing
+   * there, and this is the only word of it.
+   */
+  private void logLastExit() {
+    if (android.os.Build.VERSION.SDK_INT < 30) return;
+    try {
+      android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+      java.util.List<android.app.ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 1);
+      if (exits.isEmpty()) return;
+      android.app.ApplicationExitInfo exit = exits.get(0);
+      String what = exit.getDescription();
+      DiagLog.log("app", "the app last ended " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date(exit.getTimestamp()))
+          + ": reason " + exit.getReason() + exitName(exit.getReason()) + ", status " + exit.getStatus() + ", importance " + exit.getImportance()
+          + (what == null ? "" : ", " + what));
+    } catch (RuntimeException e) {
+      DiagLog.log("app", "how the app last ended could not be read: " + e);
+    }
+  }
+
+  private static String exitName(int reason) {
+    switch (reason) {
+      case 1: return " (the app closed itself)";
+      case 2: return " (a signal)";
+      case 3: return " (low memory)";
+      case 4: return " (a crash in the app's code)";
+      case 5: return " (a crash in native code)";
+      case 6: return " (not responding)";
+      case 7: return " (could not start)";
+      case 8: return " (a permission changed)";
+      case 9: return " (too much of something used)";
+      case 10: return " (closed by the user)";
+      case 11: return " (the user was stopped)";
+      case 12: return " (something it depends on died)";
+      case 13: return " (closed by the system)";
+      case 14: return " (frozen)";
+      default: return "";
+    }
   }
 }

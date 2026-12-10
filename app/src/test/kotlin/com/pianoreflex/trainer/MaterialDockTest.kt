@@ -41,6 +41,8 @@ class MaterialDockTest {
     val studio = getField<SpatialStudio>(activity, "studio")
     val session get() = getField<Session>(studio, "session")
     val window get() = session.scene.mainPanelEntity
+    /** The app's window is there to be seen: on, and not made clear. */
+    val seen get() = window.isEnabled() && window.getAlpha() > .5f
     val dock get() = getField<StudioConsole?>(studio, "dock")
     val material get() = dock as MaterialDock
     val log get() = DiagLog.shared().text()
@@ -76,12 +78,14 @@ class MaterialDockTest {
     // With the studio's own keyboard there is no console, and the app's window is there: Compose taking it away is undone.
     s.pass(300)
     assertFalse(s.dock!!.shown)
-    assertTrue(s.window.isEnabled())
+    assertTrue(s.seen)
     val before = s.all
     s.click(R.id.studioInstrument)
     s.pass(300)
     assertTrue(s.dock!!.shown)
-    assertFalse(s.window.isEnabled())
+    assertFalse(s.seen)
+    // Beside this console the window is left on and made clear, not switched off: switched off, the glasses closed the app.
+    assertTrue(s.window.isEnabled() && s.window.getAlpha() == 0f)
     // A panel of its own in the room, the size the other console's upper part is, under where the window is.
     val made = s.panels(before)
     val panel = made.single { kotlin.math.abs(it.size.width - MaterialDock.WIDTH * s.window.getScale()) < .002f }
@@ -116,16 +120,16 @@ class MaterialDockTest {
     // Menu brings the app's window back beside it, and puts it away again.
     s.tap("Menu")
     s.pass(300)
-    assertTrue(s.window.isEnabled())
+    assertTrue(s.seen)
     s.tap("Menu")
     s.pass(300)
-    assertFalse(s.window.isEnabled())
+    assertFalse(s.seen)
 
     // Back on the studio's own keyboard nothing of it is left in the room, and the window is back.
     s.tap("Piano")
     s.pass(300)
     assertFalse(s.dock!!.shown)
-    assertTrue(s.window.isEnabled())
+    assertTrue(s.seen)
     assertTrue((hung + panel).none { s.inRoom(it) })
     // Up for long enough, the app has lived through it.
     s.pass(9000L)
@@ -137,7 +141,9 @@ class MaterialDockTest {
     s.click(R.id.studioInstrument)
     s.pass(300)
     assertTrue(s.dock is SpatialDock && s.dock!!.shown)
-    assertFalse(s.window.isEnabled())
+    assertFalse(s.seen)
+    // Beside the console drawn by hand it is switched off, as it always was.
+    assertTrue(!s.window.isEnabled() && s.window.getAlpha() == 1f)
     val usual = s.all
     settings.edit().putBoolean("materialConsole", true).commit()
     s.studio.consoleKindChanged()
@@ -145,12 +151,14 @@ class MaterialDockTest {
     assertTrue(s.dock is MaterialDock && s.dock!!.shown)
     val again = s.panels(usual)
     assertTrue(again.any { kotlin.math.abs(it.size.height / it.size.width - MaterialDock.PANEL_UNITS / MaterialDock.UNITS) < .01f && s.inRoom(it) })
-    assertFalse(s.window.isEnabled())
+    assertFalse(s.seen)
+    assertTrue(s.window.isEnabled() && s.window.getAlpha() == 0f)
     settings.edit().putBoolean("materialConsole", false).commit()
     s.studio.consoleKindChanged()
     s.pass(300)
     assertTrue(s.dock is SpatialDock && s.dock!!.shown)
-    assertFalse(s.window.isEnabled())
+    assertFalse(s.seen)
+    assertTrue(!s.window.isEnabled() && s.window.getAlpha() == 1f)
     assertTrue(again.none { s.inRoom(it) })
     s.close()
   }

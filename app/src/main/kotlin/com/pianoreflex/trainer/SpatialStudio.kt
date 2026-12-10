@@ -97,7 +97,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   private fun windowAsWanted() {
-    try { session?.scene?.mainPanelEntity?.setEnabled(!panelHidden) } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
+    try { session?.scene?.mainPanelEntity?.let { seen(it, !panelHidden) } } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
+  }
+
+  /**
+   * Shows the app's window or puts it away. Beside the console drawn by hand it is switched off. Beside the
+   * one made of Material components it is left on and made clear as glass instead: twice, on the glasses,
+   * the app was closed by the device within a second of its window being switched off with that console up,
+   * and never with the window on.
+   */
+  private fun seen(stand: PanelEntity, on: Boolean) {
+    if (dock is MaterialDock) {
+      stand.setEnabled(true)
+      stand.setAlpha(if (on) 1f else 0f)
+    } else {
+      stand.setAlpha(1f)
+      stand.setEnabled(on)
+    }
   }
   /** The player asked for the app's own window beside the console, or something had to be shown in it. */
   private var menuOpen = false
@@ -387,16 +403,19 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun putAway(stand: PanelEntity, away: Boolean) {
     if (away == panelHidden) return
     if (!away) stayedAway()
-    stand.setEnabled(!away)
+    seen(stand, !away)
     panelHidden = away
     hiddenAt = if (away) SystemClock.uptimeMillis() else 0L
-    log(if (away) "the app's window is put away: the console stands in for it" else "the app's window is shown again")
+    log(if (away) "the app's window is put away" + (if (dock is MaterialDock) ", left on and made clear" else "") + ": the console stands in for it" else "the app's window is shown again")
   }
 
   /** Asks for the app's window whatever is thought to have become of it: for when something has gone wrong. */
   private fun windowBack() {
     try {
-      session?.scene?.mainPanelEntity?.setEnabled(true)
+      session?.scene?.mainPanelEntity?.let {
+        it.setEnabled(true)
+        it.setAlpha(1f)
+      }
       if (panelHidden) log("the app's window is shown again")
     } catch (t: Throwable) {
       log("could not show the app's window again: $t")
@@ -480,6 +499,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     } catch (t: Throwable) {
       log("no console could be made: $t")
     }
+    // The two kinds of console put the window away in different ways: it is put away in the new one's.
+    windowAsWanted()
     home()
   }
 
@@ -1241,7 +1262,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (panelHidden) {
       // Whatever becomes of the studio, the app is not left without its window.
       panelHidden = false
-      try { session?.scene?.mainPanelEntity?.setEnabled(true) } catch (t: Throwable) { log("could not show the app's window again: $t") }
+      try {
+        session?.scene?.mainPanelEntity?.let {
+          it.setEnabled(true)
+          it.setAlpha(1f)
+        }
+      } catch (t: Throwable) { log("could not show the app's window again: $t") }
     }
     // Detaching lets SceneCore reclaim the entities. The session is shared with the hand recorder.
     placing?.cancel()
