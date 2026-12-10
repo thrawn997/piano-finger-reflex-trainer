@@ -208,11 +208,26 @@ internal class IndexHold(private val pressedAt: Long) {
     if (tip == null || observedAt < pressedAt - 80 || !tip.x.isFinite() || !tip.y.isFinite() || !tip.z.isFinite()) {
       valid = false
     } else {
-      if (samples.any { (tip - it).length > .008f }) valid = false
       samples.add(tip)
     }
   }
 
-  fun center(): Vector3? =
-    if (valid && samples.size >= 4) samples.reduce { a, b -> a + b } / samples.size.toFloat() else null
+  /**
+   * Where the fingertip was held: the middle of where it was seen, leaving out the sample or two furthest
+   * from the rest. The tracker now and then puts a fingertip somewhere else for a single frame, and one
+   * such frame is no reason to have the player hold the key again; a finger that was moving is.
+   */
+  fun center(): Vector3? {
+    if (!valid || samples.size < 4) return null
+    fun middle(of: (Vector3) -> Float) = samples.map(of).sorted().let { if (it.size % 2 == 1) it[it.size / 2] else (it[it.size / 2 - 1] + it[it.size / 2]) / 2 }
+    val median = Vector3(middle { it.x }, middle { it.y }, middle { it.z })
+    val kept = samples.sortedBy { (it - median).length }.dropLast(if (samples.size >= 8) 2 else if (samples.size >= 5) 1 else 0)
+    if (kept.any { a -> kept.any { b -> (a - b).length > STILL } }) return null
+    return kept.reduce { a, b -> a + b } / kept.size.toFloat()
+  }
+
+  private companion object {
+    /** Samples of a fingertip held still are no further apart than this. */
+    const val STILL = .008f
+  }
 }

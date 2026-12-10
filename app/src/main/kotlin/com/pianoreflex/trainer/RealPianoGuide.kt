@@ -366,7 +366,7 @@ internal class RealPianoGuide(
     capture = activity.lifecycleScope.launch {
       // The tracked hand can trail the MIDI note. Sample the settled press while the player holds it.
       delay(HOLD_MS)
-      repeat(5) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
+      repeat(HOLD_SAMPLES) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
       cardView?.hold(0)
       val point = hold.center()
       if (point == null) {
@@ -1088,6 +1088,8 @@ internal class RealPianoGuide(
      * depth in metres.
      */
     const val MOVED_MARKS = 6
+    /** How many times a fingertip held on its C is looked at: the one furthest from the rest is left out. */
+    const val HOLD_SAMPLES = 5
     /** This many fingertips that agree say where the keys are better than two held on two Cs do. */
     const val SURE_MARKS = 12
     /** They are not believed if they would make the keys this much larger or smaller than they were measured. */

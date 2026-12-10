@@ -84,6 +84,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
    * Where nothing has been lined up by hand, the hand over a played key is named from what it finds.
    */
   internal val learner = KeyboardLearner()
+  /** How many black keys have been written down in the log this run: enough to measure by, not a line for every one. */
+  private var blackLogged = 0
 
   /** Run on the main thread whenever what [learner] knows of the keys has changed. */
   var onKeysChanged: Runnable? = null
@@ -395,7 +397,10 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     if (!running) return
     val at = SystemClock.uptimeMillis()
     noteAt(at)
-    if (StudioKeys.whiteIndex(midiNote) < 0) return
+    if (StudioKeys.whiteIndex(midiNote) < 0) {
+      blackHeard(midiNote, at)
+      return
+    }
     // Judged by the keys as far as they are known, only to tell a finger that swung down beside them.
     val byHand = keyLine
     val known = if (learning) learner.line?.takeIf { it.reaches(midiNote) } else null
@@ -409,6 +414,28 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   /**
+   * A black key played outside a round. The keys are not found from it yet, but where its fingertip was
+   * against the keys that are known is written down: black keys are played in a much narrower place from
+   * front to back than white ones, which is what would say how far up the keys everything belongs.
+   */
+  private fun blackHeard(midiNote: Int, at: Long) {
+    val known = (if (learning) learner.line else null) ?: return
+    if (!known.reaches(midiNote) || blackLogged >= BLACK_LOG_MOST) return
+    val line = KeyLine { note, x, z -> known.keysFrom(note, x, z) }
+    activity.lifecycleScope.launch {
+      delay(JUDGE_MS)
+      val seen = judge(midiNote, at, line) ?: return@launch
+      if (!seen.fallSure || noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } > 1) return@launch
+      val tip = tipSeen(at, seen) ?: return@launch
+      val where = Math.floorDiv(midiNote, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(midiNote, 12))
+      val off = known.from(where, tip)
+      blackLogged++
+      log("black key %d played with finger %d: its fingertip %.0f mm along from the key, %.0f mm above the white keys as played and %.0f mm further up them"
+        .format(java.util.Locale.US, midiNote, seen.fallFinger, off[0] * known.pitch * 1000, off[1] * 1000, off[2] * 1000))
+    }
+  }
+
+  /**
    * What a press has to say of where its key is: the fingertip seen going down as a white key was
    * played on its own, where one finger plainly went down by its fall alone. Thumbs are left out:
    * their tips are followed too loosely, the left one's most of all, to say where a key is.
@@ -418,6 +445,11 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     if (!learning || verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return null
     // Any other note about then, this one's own time aside: two notes can arrive in the same millisecond.
     if (noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } > 1) return null
+    return tipSeen(at, verdict)?.let { KeyboardLearner.Mark(white, it) }
+  }
+
+  /** Where the fingertip that fell was while it was down, in the middle of the frames it was seen in. */
+  private fun tipSeen(at: Long, verdict: FingerJudge.Verdict): Vector3? {
     val tip = TIPS[verdict.fallFinger - 1] * 3
     var x = 0.0
     var y = 0.0
@@ -431,7 +463,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       z += s.xyz[tip + 2]
       count++
     }
-    return if (count < 3) null else KeyboardLearner.Mark(white, Vector3((x / count).toFloat(), (y / count).toFloat(), (z / count).toFloat()))
+    return if (count < 3) null else Vector3((x / count).toFloat(), (y / count).toFloat(), (z / count).toFloat())
   }
 
   /** Offers a press's mark to [learner], and tells whoever draws by the keys when that changed them. */
@@ -485,6 +517,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val BEFORE_MS = 300L
     private const val AFTER_MS = 500L
     private const val JUDGE_MS = FingerJudge.TO_MS + 30L
+    private const val BLACK_LOG_MOST = 40
     private const val MAX_BYTES = 6L * 1024 * 1024
     private val JOINTS = HandJointType.values()
     /** Where the wrist and the five fingertips, thumb first, sit among the joints a listener is given. */

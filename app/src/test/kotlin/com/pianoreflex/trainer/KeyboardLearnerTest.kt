@@ -265,4 +265,24 @@ class KeyboardLearnerTest {
     assertEquals(14, line.count)
     assertTrue(abs(line.at(42f).y - line.at(28f).y) < .005f)
   }
+
+  @Test fun aFewFingertipsCloseTogetherDoNotMakeTheKeysAnotherSizeButPlainlyOtherKeysAreBelieved() {
+    // Six fingertips over six keys, each a few millimetres out in a way that stretches them: by themselves
+    // they say a key every 25.5 mm, as six did on the glasses, which is a key out two octaves on.
+    val out = floatArrayOf(-.006f, -.003f, -.002f, .002f, .003f, .006f)
+    val few = KeyboardLearner()
+    for (i in 0..5) few.saw(28 + i, Vector3(i * .0235f + out[i], .8f, -.5f))
+    val line = few.line!!
+    assertEquals(.0235f, line.pitch, .0006f)
+    // The middle of them is where they said it was.
+    assertEquals(2.5f * .0235f, line.at(30.5f).x, .001f)
+    // Fingertips on keys of another size, far enough apart to say so, are taken at their word: mini keys.
+    val mini = KeyboardLearner()
+    for (i in 0..9) mini.saw(28 + i, Vector3(i * .0190f, .8f, -.5f))
+    assertEquals(.0190f, mini.line!!.pitch, .0003f)
+    // And many fingertips over many keys say how wide a full-sized key is on this keyboard themselves.
+    val many = KeyboardLearner()
+    for (round in 0..1) for (i in 0..14) many.saw(28 + i, Vector3(i * .0231f, .8f, -.5f))
+    assertEquals(.0231f, many.line!!.pitch, .0002f)
+  }
 }

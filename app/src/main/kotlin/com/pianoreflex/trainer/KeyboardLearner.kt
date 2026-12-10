@@ -242,11 +242,26 @@ internal class KeyboardLearner {
       return points.sumOf { (it.white - meanWhite) * (of(it.tip) - mean) } / spread
     }
     fun mean(of: (Vector3) -> Float) = points.sumOf { of(it.tip).toDouble() } / n
-    val stepX = slope { it.x }
-    val stepZ = slope { it.z }
-    val pitch = hypot(stepX, stepZ)
+    var stepX = slope { it.x }
+    var stepZ = slope { it.z }
+    var pitch = hypot(stepX, stepZ)
     // Mini keys to full-sized ones, as for a guide lined up by hand.
     if (pitch < .014 || pitch > .031) return null
+    if (settled) {
+      // A few fingertips on keys close together say little about how wide a key is: each is some
+      // millimetres out, and five of them over five keys once made the keys a twelfth too wide, which
+      // is a key and more out two octaves on. Most keyboards are full-sized, so what the marks say is
+      // weighed against that by how sure they are, unless they plainly say the keys are another size.
+      val unsure = MARK_OUT / kotlin.math.sqrt(spread)
+      if (abs(pitch - FULL_SIZE) <= OTHER_SIZE * unsure) {
+        val own = 1 / (unsure * unsure)
+        val usual = 1 / (FULL_SIZE_WITHIN * FULL_SIZE_WITHIN)
+        val weighed = (pitch * own + FULL_SIZE * usual) / (own + usual)
+        stepX *= weighed / pitch
+        stepZ *= weighed / pitch
+        pitch = weighed
+      }
+    }
     // A keyboard lies level. Fingertips are followed at slightly different heights from finger to
     // finger and hand to hand, so only a little of the rise they suggest is believed, and the line
     // sits at their middle height.
@@ -258,6 +273,13 @@ internal class KeyboardLearner {
   }
 
   companion object {
+    /** A white key of a full-sized keyboard, in metres, and how far keyboards called full-sized are from it. */
+    private const val FULL_SIZE = .0235
+    private const val FULL_SIZE_WITHIN = .0005
+    /** How far along the keys one fingertip seen playing is from the middle of its key, on the recordings. */
+    private const val MARK_OUT = .006
+    /** Marks that put the key width this many times their own uncertainty from full size are believed: the keys are another size. */
+    private const val OTHER_SIZE = 3.0
     /** How many of the latest marks are kept. */
     private const val KEEP = 32
     /** A line is drawn through no fewer marks than this, on no fewer different keys, with at least this many white keys between the outermost. */

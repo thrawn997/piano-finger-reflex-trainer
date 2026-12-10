@@ -188,16 +188,34 @@ class KeyboardGuideTest {
 
   @Test fun stablePressUsesMeanOfSamplesAndAllowsAStationaryTrackedHand() {
     val hold = IndexHold(1000)
+    // The one furthest from the middle of them is left out, and the rest are averaged.
     repeat(5) { hold.sample(Vector3(it * .001f, 1f, 0f), 1010) }
-    assertEquals(.002f, hold.center()!!.x, .00001f)
+    assertEquals(.0015f, hold.center()!!.x, .00001f)
+  }
+
+  @Test fun oneFrameWithTheFingertipSomewhereElseDoesNotSpoilAHold() {
+    val hold = IndexHold(1000)
+    repeat(2) { hold.sample(Vector3(.001f, 1f, 0f), 1010) }
+    hold.sample(Vector3(.04f, 1.02f, 0f), 1010)
+    repeat(2) { hold.sample(Vector3(.001f, 1f, 0f), 1010) }
+    assertEquals(Vector3(.001f, 1f, 0f), hold.center())
   }
 
   @Test fun staleLostOrMovingFingertipRequiresANewPress() {
-    for ((point, at) in listOf(null to 1010L, Vector3.Zero to 800L, Vector3(.03f, 0f, 0f) to 1010L)) {
+    for ((point, at) in listOf(null to 1010L, Vector3.Zero to 800L)) {
       val hold = IndexHold(1000)
       repeat(4) { hold.sample(Vector3.Zero, 1000) }
       hold.sample(point, at)
       assertNull(hold.center())
     }
+    // A finger on its way somewhere is not one frame out: no four of its samples are together.
+    val moving = IndexHold(1000)
+    repeat(5) { moving.sample(Vector3(it * .004f, 0f, 0f), 1010) }
+    assertNull(moving.center())
+    // Nor are two frames out of five somewhere else.
+    val twice = IndexHold(1000)
+    repeat(3) { twice.sample(Vector3.Zero, 1010) }
+    repeat(2) { twice.sample(Vector3(.03f, 0f, 0f), 1010) }
+    assertNull(twice.center())
   }
 }
