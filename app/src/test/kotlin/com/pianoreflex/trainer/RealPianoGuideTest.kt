@@ -380,6 +380,10 @@ class RealPianoGuideTest {
     val amber = lights().single()
     assertEquals(.329f, amber.getPose().translation.x, .0001f)
     assertTrue(strikes().any { kotlin.math.abs(it.getPose().translation.x - .329f) < .0001f })
+    // The right key was answered at once with the quiet tick. The flourish was never given, so there was none to take back.
+    fun shown(kind: Strike) = getField<List<Any>>(getField<Any>(guide, "effects"), "glyphs")
+      .count { getField<Strike>(it, "kind") == kind && getField<GltfModelEntity>(it, "entity").isEnabled() }
+    assertEquals(0, shown(Strike.RIGHT))
     // On the card, along the bottom, without disturbing the prompt; and aloud.
     assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label.cautionShown)
     assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
@@ -409,6 +413,8 @@ class RealPianoGuideTest {
     // The same key with the hand that was asked for is right, and the round moves on.
     playHighCWithTheRightHand(askedRight = true)
     assertEquals(1, activity.studioRoundDone())
+    // Played as asked: the flourish, once the glasses had said so.
+    assertEquals(1, shown(Strike.RIGHT))
     assertEquals(1, getField<Int>(activity, "roundMisses"))
     assertTrue(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
     assertNull(label.cautionShown)

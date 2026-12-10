@@ -42,7 +42,6 @@ public class StatsStore {
   }
 
   private static SimpleDateFormat stamp() { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US); }
-  private static SimpleDateFormat dayKey() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US); }
 
   static String toLine(Rep r, SimpleDateFormat fmt) {
     return fmt.format(new Date(r.ts)) + "," + r.ts + "," + MODE_WORD[r.mode()] + ","
@@ -167,10 +166,9 @@ public class StatsStore {
   /** Per-day totals in chronological order (expects reps sorted by time). */
   public static List<Day> days(List<Rep> reps) {
     List<Day> out = new ArrayList<>();
-    SimpleDateFormat fmt = dayKey();
     Day cur = null;
     for (Rep r : reps) {
-      String d = fmt.format(new Date(r.ts));
+      String d = Progress.dayKey(r.ts);
       if (cur == null || !cur.date.equals(d)) { cur = new Day(d); out.add(cur); }
       cur.reps++;
       if (r.correct) { cur.correct++; cur.sumMs += r.ms; }

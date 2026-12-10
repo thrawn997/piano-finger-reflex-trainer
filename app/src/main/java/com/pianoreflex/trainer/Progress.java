@@ -223,17 +223,36 @@ final class Progress {
     return baselineMs > 0 ? ms <= baselineMs * 1.1f : paced(ms, mode) < Ui.FAST_MS;
   }
 
-  static String dayKey(long ts) {
-    return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(ts));
+  /** The names of the days already asked about, by the day's number in the device's own time zone. */
+  private static final Map<Long, String> DAY_NAMES = new HashMap<>();
+  private static java.util.TimeZone dayZone;
+
+  /**
+   * The day a moment falls on, as yyyy-MM-dd in the device's time zone. Asked for every saved press each
+   * time a key is played, so the name of a day is worked out once and not once a press.
+   */
+  static synchronized String dayKey(long ts) {
+    java.util.TimeZone zone = java.util.TimeZone.getDefault();
+    if (!zone.equals(dayZone)) {
+      DAY_NAMES.clear();
+      dayZone = zone;
+    }
+    long day = Math.floorDiv(ts + zone.getOffset(ts), 86400000L);
+    String name = DAY_NAMES.get(day);
+    if (name == null) {
+      if (DAY_NAMES.size() > 4000) DAY_NAMES.clear();
+      name = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(ts));
+      DAY_NAMES.put(day, name);
+    }
+    return name;
   }
 
   static int correctOn(List<Rep> all, String day) {
-    SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
     int n = 0;
     // History is in time order, so the day's presses are at the end.
     for (int i = all.size() - 1; i >= 0; i--) {
       Rep r = all.get(i);
-      int cmp = fmt.format(new Date(r.ts)).compareTo(day);
+      int cmp = dayKey(r.ts).compareTo(day);
       if (cmp < 0) break;
       if (cmp == 0 && r.correct) n++;
     }
@@ -245,14 +264,13 @@ final class Progress {
    * between practice days doesn't break the run, and today only counts once it has been practised.
    */
   static int dayStreak(List<Rep> all, long now) {
-    SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
     Map<String, Integer> perDay = new HashMap<>();
-    for (Rep r : all) if (r.correct) perDay.merge(fmt.format(new Date(r.ts)), 1, Integer::sum);
+    for (Rep r : all) if (r.correct) perDay.merge(dayKey(r.ts), 1, Integer::sum);
     Calendar cal = Calendar.getInstance();
     cal.setTimeInMillis(now);
     int streak = 0, gap = 0;
     for (int i = 0; i < 3660; i++) {
-      Integer n = perDay.get(fmt.format(cal.getTime()));
+      Integer n = perDay.get(dayKey(cal.getTimeInMillis()));
       if (n != null && n >= DAY_MIN_PRESSES) { streak++; gap = 0; }
       else if (i > 0 && ++gap > 1) break;
       cal.add(Calendar.DAY_OF_YEAR, -1);

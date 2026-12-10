@@ -1309,7 +1309,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (!ok) audio.miss(48 + semi);
       else if (synth) audio.note(pitch);
     }
-    flashKeys(note, keyIndex, keyId, ok, false, at);
+    // A right key that is still to be checked for the hand and finger is answered at once, but quietly: the
+    // flourish is for when the glasses have said it was played as asked, and is not given and then taken back.
+    flashKeys(note, keyIndex, keyId, ok, ok && holdNumber != 0, at);
     // The card at the keys answers in the same frame as the effect; the stats below can follow.
     if (studio != null) studio.guideAnswered(ok, ok ? Ui.seconds(runMs >= 0 ? runMs : el) : null, ok && runMs < 0 && Progress.paced(el, mode()) < Ui.FAST_MS);
     buzz(ok);
@@ -1365,6 +1367,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     final boolean leftLed = press.leftLed;
     final String runExpected = press.runExpected;
     final boolean ok = press.ok && fault == AS_ASKED;
+    if (ok && press.number != 0 && studio != null && running && press.keyId >= 1000) {
+      // The key was right and so were the hand and finger: now it is celebrated.
+      studio.showGuideStrike(StudioKeys.semitoneOfWhite(press.keyId - 1000), Strike.RIGHT, -1);
+    }
     // Where this key stood before the press, so the feedback can say how the press compares.
     List<Rep> before = StatsStore.forMode(history, mode());
     int baseline = Progress.baseline(before, curNote);
