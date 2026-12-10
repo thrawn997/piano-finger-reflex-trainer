@@ -156,6 +156,22 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun duringARoundTheDaysGoalIsWhereSongsWas() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    assertTrue(s.control("Songs").shown)
+    s.tap("Start")
+    s.pass(600)
+    // Songs cannot be opened in a round, and its place is not left empty: the day's count against its goal is there.
+    assertFalse(s.control("Songs").shown)
+    val goal = s.activity.getSharedPreferences("piano_reflex_prefs", 0).getInt("dailyGoal", 50)
+    assertEquals(s.activity.studioToday(), s.view.today)
+    assertEquals(goal, s.view.today.second)
+    // And it can be drawn.
+    val picture = android.graphics.Bitmap.createBitmap(640, 180, android.graphics.Bitmap.Config.ARGB_8888)
+    s.view.draw(android.graphics.Canvas(picture))
+  }
+
   @Test fun aTapThatAnotherPanelHasJustTakenIsNotTakenAgainByTheConsole() {
     val s = Studio()
     s.click(R.id.studioInstrument)

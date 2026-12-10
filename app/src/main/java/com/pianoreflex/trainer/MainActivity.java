@@ -766,6 +766,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   boolean studioRoundRunning() { return running; }
 
+  /** Right presses today and the day's goal, for the console at the piano. */
+  kotlin.Pair<Integer, Integer> studioToday() {
+    return new kotlin.Pair<>(todayCount, dailyGoal);
+  }
+
+  /** Counted when the day's figures are shown, which is after every press: the console asks many times a second. */
+  private int todayCount;
+
   /** Whether a console in the room stands in for this window while a real piano is played in the spatial studio. */
   boolean studioConsole() { return prefs.getBoolean("spatialConsole", true); }
 
@@ -1109,6 +1117,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void updateDaily() {
     long now = System.currentTimeMillis();
     int today = Progress.correctOn(history, Progress.dayKey(now));
+    todayCount = today;
     int streak = Progress.dayStreak(history, now);
     boolean reached = today >= dailyGoal;
     int goalColor = reached ? ContextCompat.getColor(this, R.color.tier_fast) : Ui.attr(this, com.google.android.material.R.attr.colorOnSurface);

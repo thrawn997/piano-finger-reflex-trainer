@@ -89,6 +89,17 @@ internal class DockView(context: Context, private val controls: List<DockControl
       sync()
     }
 
+  /**
+   * Today's presses against the day's goal. Shown during a round, where Songs is while there is no round:
+   * with the console standing in for the app's window, it is the one place the goal can be seen from the keys.
+   */
+  var today = 0 to 0
+    set(value) {
+      if (field == value) return
+      field = value
+      sync()
+    }
+
   private fun tap(control: DockControl) {
     val now = SystemClock.elapsedRealtime()
     val taps = PanelTaps.of(context)
@@ -103,7 +114,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
 
   /** Reads the app's buttons again, and draws again if any of them has changed. Returns whether one had. */
   fun sync(): Boolean {
-    val now = controls.joinToString("|") { "${it.shown}${it.usable}${it.checked}${it.text}" } + status
+    val now = controls.joinToString("|") { "${it.shown}${it.usable}${it.checked}${it.text}" } + status + today
     if (now == seen) return false
     seen = now
     for ((control, target) in targets) {
@@ -219,6 +230,21 @@ internal class DockView(context: Context, private val controls: List<DockControl
       fit(text, if (control.look == DockControl.Look.GO) 23f else 19f, at.width() - 14f - inset)
       canvas.drawText(text, at.centerX() + inset / 2, at.centerY() + ink.textSize * .36f, ink)
     }
+    val (done, goal) = today
+    val room = controls.firstOrNull { it.name == "Songs" }
+    if (room != null && !room.shown && goal > 0) {
+      // No button: no edge. A count and what it is a count of, gold once the day's goal is reached.
+      val at = room.at
+      ink.textAlign = Paint.Align.CENTER
+      ink.typeface = Typeface.DEFAULT_BOLD
+      ink.color = if (done >= goal) STAR_GOLD else BRIGHT
+      ink.textSize = 20f
+      canvas.drawText("$done/$goal", at.centerX(), at.centerY() + 2f, ink)
+      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      ink.color = QUIET
+      ink.textSize = 12.5f
+      canvas.drawText(context.getString(R.string.dock_today), at.centerX(), at.centerY() + 17f, ink)
+    }
     canvas.restore()
   }
 
@@ -324,6 +350,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   private val clock = Handler(Looper.getMainLooper())
   private val watch = object : Runnable {
     override fun run() {
+      view.today = activity.studioToday()
       view.sync()
       // The card at the keys comes and goes with the note guide, which lines itself up when it can.
       if (prompting != promptWanted) cue()

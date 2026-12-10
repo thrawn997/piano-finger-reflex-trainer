@@ -25,6 +25,8 @@ GLOW = {
 GRAPHITE = {
     "ebony": ((.05, .09, .28), (.03, .07, .26)),
     "case": ((.10, .14, .22), (.04, .06, .10)),
+    # The key names are dark too, and would be holes in the lit keys: the same blue as the black keys reads as ink.
+    "letters": ((.04, .08, .30), (.03, .07, .28)),
 }
 
 
@@ -113,7 +115,7 @@ def flash(name, rgb, wide, deep, ok):
     write(DEST / (name + ".glb"), doc, struct.pack("<I4s", len(blob), b"BIN\0") + blob)
 
 
-for model in ("ivory", "ebony", "case"):
+for model in ("ivory", "ebony", "case", "letters"):
     glow(model)
 # A little smaller than the key tops, which have rounded edges.
 for key, wide, deep in (("white", .040, .179), ("black", .022, .111)):

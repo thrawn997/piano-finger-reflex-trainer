@@ -640,7 +640,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val case = load("case$suffix")
         val ivory = load("ivory$suffix")
         val ebony = load("ebony$suffix")
-        val lettering = extra("letters")
+        val lettering = (if (glow) extra("letters_glow") else null) ?: extra("letters")
         val marker = extra("guide")
         // A device that refuses an animated effect is offered the symbol standing still, which the app then moves itself.
         val strikes = Strike.values().mapNotNull { kind -> (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it } }.toMap()

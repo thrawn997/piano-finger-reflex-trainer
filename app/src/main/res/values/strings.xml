@@ -279,6 +279,7 @@
   <string name="pref_hands">Hands</string>
   <string name="pref_hands_summary">Which hand the one-hand modes ask for.</string>
   <string name="hands_both">Both</string>
+  <string name="dock_today">today</string>
   <string name="pref_weak">Practise what needs it</string>
   <string name="pref_weak_summary">Asks more often for the hand, finger and key you are slow on or miss, and brings one you missed back a few prompts later. Off, everything is asked for equally often.</string>
   <string name="pref_labels">Show letters on keys</string>

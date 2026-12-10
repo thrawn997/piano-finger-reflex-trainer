@@ -300,7 +300,9 @@ internal class SongBrowser(
       isActivated = index == selected
       title.text = song.title
       detail.visibility = View.VISIBLE
-      detail.text = if (count > 0) "${song.composer}   ${"★".repeat(count)}" else song.composer
+      detail.text = if (count > 0) android.text.SpannableString("${song.composer}   ${"★".repeat(count)}").apply {
+        setSpan(android.text.style.ForegroundColorSpan(GOLD), length - count, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      } else song.composer
       val earned = resources.getQuantityString(R.plurals.song_stars, count, count)
       contentDescription = listOfNotNull(song.title, song.composer, earned, context.getString(R.string.song_selected).takeIf { isActivated }).joinToString(", ")
     }
