@@ -516,4 +516,94 @@ class GuideAtTheKeysTest {
     assertTrue(lit.toString(), lit.any { kotlin.math.abs(it.x - (.1645f + away.x)) < .0005f })
     controller.pause().stop().destroy()
   }
+
+  @Test fun theCardAtTheKeysSaysHowTheRoundIsGoingAndHowItWent() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    assertNotNull(span())
+    pass(1500)
+    card()!!.performClick()
+    clock.idle()
+    assertTrue(activity.studioRoundRunning())
+    // Whatever is asked for, its key an octave above the lower C is played. The gauge is there from the first answer.
+    fun right() = 60 + listOf(0, 2, 4, 5, 7, 9, 11)["CDEFGAB".indexOf(getField<String>(activity, "curNote"))]
+    val studio = getField<SpatialStudio>(activity, "studio")
+    repeat(4) {
+      pass(700)
+      midi.onNoteOn(right(), 90, "Test piano")
+      pass(900)
+    }
+    assertTrue(card()!!.momentumShown >= 0)
+    // Something won is said along the bottom, in the place of the bar, for long enough to read.
+    studio.guideCoach(8, 8, "New best on G")
+    assertEquals("New best on G", card()!!.cheerShown)
+    assertEquals(8, card()!!.momentumShown)
+    pass(KeyboardPromptView.CAUTION_MS + 100)
+    assertNull(card()!!.cheerShown)
+    // A wrong key costs two notches of what the round has really built, which is what the gauge then shows.
+    val built = getField<Int>(activity, "momentum")
+    assertEquals(4, built)
+    pass(700)
+    // (The white key next to it.)
+    midi.onNoteOn(right() + (if (getField<String>(activity, "curNote") in listOf("E", "B")) 1 else 2), 90, "Test piano")
+    pass(300)
+    assertEquals(built - 2, card()!!.momentumShown)
+
+    // Stopped, the card is the way back in and says how the round went: the average, how many were right, and what to do next.
+    activity.findViewById<Button>(R.id.btnStart).performClick()
+    clock.idle()
+    assertFalse(activity.studioRoundRunning())
+    val recap = activity.studioRoundSummary()!!
+    assertTrue(recap[0], recap[0].contains("average"))
+    assertTrue(recap[1], recap[1].contains("% right"))
+    assertTrue(recap[1], recap[1].contains("go again"))
+    assertEquals(2, recap[1].split('\n').size)
+    assertTrue(card()!!.contentDescription.toString(), card()!!.contentDescription.contains("% right"))
+    assertEquals(-1, card()!!.momentumShown)
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun thePanelsAtThePianoLeanToFaceTheHeadButNotWhileARoundIsPlayed() {
+    try {
+      atThePiano()
+      together(48, 72, 0f, .329f)
+      val keys = span()!!
+      pass(1500)
+      val lean = getField<HeadLean>(getField<SpatialStudio>(activity, "studio"), "headLean")
+      val stand = keys.standPose.translation
+      val usual = keys.standPose.rotation
+      val cardPanel = getField<PanelEntity>(guide, "card")
+      val before = cardPanel.getPose().rotation
+      // A head in the usual place, 45 degrees up from the console: nothing moves.
+      repeat(HeadLean.SETTLED + 40) { lean.head(stand + Vector3(0f, .40f, .40f)) }
+      assertEquals(KeyboardSpan.LEAN, PanelLean.degrees, 0f)
+      // A player who stands is far higher. Once that has been seen for a while, what is at the keys leans further back.
+      repeat(200) { lean.head(stand + Vector3(0f, .80f, .40f)) }
+      // (To within the step it is turned in: it is not moved for less.)
+      assertEquals(63.4f, PanelLean.degrees, HeadLean.STEP)
+      assertTrue(PanelLean.degrees > 55f)
+      assertNotEquals(usual, span()!!.standPose.rotation)
+      assertNotEquals(before, cardPanel.getPose().rotation)
+      // The symbols above a played key stay as they were drawn.
+      assertEquals(KeyboardSpan.facingAt(Vector3(1f, 0f, 0f), KeyboardSpan.LEAN), keys.strikePose(60)!!.rotation)
+
+      // In a round nothing that is being read is turned, wherever the head goes.
+      card()!!.performClick()
+      clock.idle()
+      assertTrue(activity.studioRoundRunning())
+      val held = PanelLean.degrees
+      repeat(300) { lean.head(stand + Vector3(0f, .30f, .60f)) }
+      assertEquals(held, PanelLean.degrees, 0f)
+      activity.findViewById<Button>(R.id.btnStart).performClick()
+      clock.idle()
+      lean.head(stand + Vector3(0f, .30f, .60f))
+      assertEquals(26.6f, PanelLean.degrees, HeadLean.STEP)
+      // Never past what can be read, and nothing at all from a head that is not above the keys.
+      assertNull(PanelLean.toFace(stand + Vector3(0f, 0f, .4f), stand))
+      assertEquals(PanelLean.MOST, PanelLean.toFace(stand + Vector3(0f, 2f, .06f), stand)!!, 0f)
+      controller.pause().stop().destroy()
+    } finally {
+      PanelLean.degrees = KeyboardSpan.LEAN
+    }
+  }
 }

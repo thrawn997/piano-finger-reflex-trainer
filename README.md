@@ -39,7 +39,11 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   panel beside it.
   - **A console in the room, not an app window.** With your own piano, the app's window is put
     away and a small console takes its place: what the trainer is telling you, the four drills,
-    **Start**, **Songs**, the note guide and the way out. During a round, where Songs cannot be
+    **Start**, **Songs**, the note guide and the way out. The card with the note to play also
+    says how the round is going: a gauge up its right-hand edge fills with quick right answers and
+    turns gold when full, a gold line along the bottom names a new best, a key gone up a level or
+    the day's goal, a run shows its nine notes as dots, and between rounds it gives the average,
+    how that compares with the last round, how many were right and the key to watch. During a round, where Songs cannot be
     opened, its place shows today's right presses against the day's goal, gold once it is reached. The note to play is on a card above it
     until the note guide is lined up at your keys; from then on the card is at the keys and the
     console stands over the back of the piano, where a music stand would be. Take hold of it to
@@ -178,6 +182,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     measurements of a full-sized keyboard.
     The length of the ribbon shows how long the note lasts. A compact cue centered beyond the active keys gives the
     next pitch and optional fingering. The miniature keyboard is available under **Options → Key map**.
+    What the cue says of the note just played is green in time, amber early or late and coral wrong or missed.
     A check or cross marks the key you played, and on your own piano the same symbols as in the drills bloom
     above it: sparks for a note in time, a glint for one early or late, the shaking cross for a wrong or missed
     one, and the gold star each time a streak is cheered. The brackets at the keys close in on each note as its
@@ -339,7 +344,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.21.0 -->`).
+first line names the version it is for (`<!-- v2.22.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 

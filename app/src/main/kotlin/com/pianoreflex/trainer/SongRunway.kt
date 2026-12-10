@@ -208,6 +208,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private var top = ""
   private var bottom = ""
   private var key = NO_KEY
+  /** The colour of the upper line: how the last note went, or [CALM] when it says something else. */
+  var tone = CALM
+    private set
   private val stopLabel = context.getString(R.string.song_stop_short)
   val stop = View(context).apply {
     isFocusable = true
@@ -248,8 +251,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
-  fun show(top: String, bottom: String, key: Int = NO_KEY) {
-    if (this.top == top && this.bottom == bottom && this.key == key) return
+  fun show(top: String, bottom: String, key: Int = NO_KEY, tone: Int = CALM) {
+    if (this.top == top && this.bottom == bottom && this.key == key && this.tone == tone) return
+    this.tone = tone
     this.top = top
     this.bottom = bottom
     this.key = key
@@ -300,7 +304,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.color = Color.rgb(13, 28, 34)
     canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
     if (showMap) drawKeys(canvas)
-    ink.color = Color.rgb(104, 229, 238)
+    ink.color = tone
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val from = if (showMap) 150f else 12f
     val room = stopLeft - 14f - from
@@ -346,6 +350,16 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     /** The colours of the bars on the keys, as tools/make_song_lanes.py has them. */
     val GOLD = Color.rgb(255, 161, 31)
     val VIOLET = Color.rgb(255, 102, 235)
+    val CALM = Color.rgb(104, 229, 238)
+
+    /** In time is green, the right key off its beat amber, a wrong or missed one coral: the colours the keys answer in. */
+    fun toneOf(mark: SongRun.Mark?): Int = when (mark) {
+      null -> CALM
+      // In a song that waits, a key played once its note had waited is as asked.
+      SongRun.Mark.PERFECT, SongRun.Mark.WAITED -> KeyboardPromptView.MINT
+      SongRun.Mark.WRONG, SongRun.Mark.MISSED -> KeyboardPromptView.CORAL
+      else -> KeyboardPromptView.AMBER
+    }
   }
 }
 
@@ -736,7 +750,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or -1 when there is none to show. */
-  fun label(title: String, detail: String, key: Int = -1) = readout.show(title, detail, key)
+  fun label(title: String, detail: String, key: Int = -1, mark: SongRun.Mark? = null) = readout.show(title, detail, key, SongReadout.toneOf(mark))
+  /** The colour the upper line of the cue is in. */
+  val labelTone get() = readout.tone
 
   /**
    * The song is over: shows how it went, with Again, what comes next and Songs to tap.
@@ -973,7 +989,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     const val COMPACT_WIDTH = READOUT_WIDTH * SongReadout.COMPACT_W / SongReadout.W
     const val RESULT_WIDTH = .220f
     /** What is read is turned up to face a player who looks down on the keys. */
-    val FACING: Quaternion = Quaternion.fromEulerAngles(-48f, 0f, 0f)
+    /** A little further back than the console, which is higher: 48 degrees for a head in the usual place. */
+    val FACING: Quaternion get() = Quaternion.fromEulerAngles(-(PanelLean.degrees + 3f), 0f, 0f)
     /** Halfway across the eight white keys from C through the next C. */
     const val CUE_WHITE = 3.5f
     /** Clearance from the far end of the approach. */

@@ -213,6 +213,12 @@ internal class RealPianoGuide(
     return view
   }
 
+  /** The panels lean another way now: the card at the keys with them, if it is there. */
+  fun leanChanged() {
+    val measured = span ?: return
+    if (visible && card?.isEnabled() == true && !aligning) putCard(measured.promptPose)
+  }
+
   private fun putCard(at: Pose) {
     val scene = session.scene
     card?.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
@@ -891,7 +897,10 @@ internal class RealPianoGuide(
         }
         // Otherwise leave the answered prompt steady during the brief pause before the next card.
         progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
-        if (between) result(null, false)
+        if (between) {
+          result(null, false)
+          momentum(0, 0)
+        }
         offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
         offerStart(between)
       }
@@ -1007,6 +1016,15 @@ internal class RealPianoGuide(
       } else {
         wrong()
       }
+    }
+  }
+
+  /** How the answers are going, and anything won with the last one, for the card at the keys. */
+  fun coach(momentum: Int, of: Int, cheer: String?) {
+    if (span == null || !visible) return
+    cardView?.apply {
+      momentum(momentum, of)
+      if (cheer != null) cheer(cheer)
     }
   }
 

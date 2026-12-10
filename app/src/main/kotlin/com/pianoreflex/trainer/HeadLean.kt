@@ -1,0 +1,157 @@
+package com.pianoreflex.trainer
+
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.xr.arcore.ArDevice
+import androidx.xr.arcore.TrackingState
+import androidx.xr.runtime.Config
+import androidx.xr.runtime.DeviceTrackingMode
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionConfigureSuccess
+import androidx.xr.runtime.math.Vector3
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * How far the panels at the piano lean back from upright. 45 degrees suits a head in the usual place over
+ * the keys; a high stool, a low keyboard or a player who stands wants another, and [HeadLean] finds it.
+ */
+internal object PanelLean {
+  @Volatile var degrees = KeyboardSpan.LEAN
+  /** How much more, or less, than the usual lean. */
+  val offset get() = degrees - KeyboardSpan.LEAN
+  const val LEAST = 25f
+  const val MOST = 68f
+
+  /**
+   * The lean that turns a panel at [panel] to face eyes at [eyes]: as far back from upright as the eyes are
+   * above the level of the panel, seen from it. Null for eyes level with it or below, or right on top of it.
+   */
+  fun toFace(eyes: Vector3, panel: Vector3): Float? {
+    val up = eyes.y - panel.y
+    val away = hypot(eyes.x - panel.x, eyes.z - panel.z)
+    if (!up.isFinite() || !away.isFinite() || up < .08f || away < .05f) return null
+    return Math.toDegrees(atan2(up, away).toDouble()).toFloat().coerceIn(LEAST, MOST)
+  }
+}
+
+/**
+ * Follows where the player's head is, and leans the panels at the piano to face it. The device is asked for
+ * the head only with the player's leave, which is asked for once; without it, or on a device that will not
+ * say, the panels keep the usual lean and nothing else changes.
+ *
+ * The lean is not moved for every nod. The head is averaged over a few seconds, and the panels are turned
+ * only when that is [STEP] degrees from where they are, and never in a round or a song: something read at
+ * a glance must not shift while it is being read.
+ *
+ * @param keys where the keys are, in the space the head is given in, once they are lined up.
+ * @param busy a round or a song is being played.
+ * @param changed the lean is another now, and what stands at the piano is to be put there again.
+ */
+internal class HeadLean(
+  private val activity: MainActivity,
+  private val session: () -> Session?,
+  private val keys: () -> KeyboardSpan?,
+  private val busy: () -> Boolean,
+  private val changed: () -> Unit,
+) {
+  private val prefs = activity.getSharedPreferences("piano_reflex_prefs", 0)
+  private var job: Job? = null
+  private var average = Float.NaN
+  private var seen = 0
+  private var said = false
+  var state = "not asked for"
+    private set
+
+  private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    log("permission to know where the head is " + if (granted) "given" else "refused")
+    if (granted) begin() else state = "permission refused"
+  }
+
+  private fun log(line: String) = DiagLog.log("studio", line)
+
+  /** At the piano with the keys in the room: finds the head, asking for leave the first time. */
+  fun start() {
+    if (job?.isActive == true) return
+    if (ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+      begin()
+    } else if (!prefs.getBoolean(ASKED, false)) {
+      // Once. A player who said no is not asked again each time the app is opened.
+      prefs.edit().putBoolean(ASKED, true).apply()
+      try {
+        log("asking for permission to know where the head is, to lean the panels toward it")
+        permission.launch(PERMISSION)
+      } catch (e: RuntimeException) {
+        state = "could not ask: " + e.javaClass.simpleName
+        log("could not ask for the head: $e")
+      }
+    } else {
+      state = "permission not given"
+    }
+  }
+
+  fun stop() {
+    job?.cancel()
+    job = null
+  }
+
+  private fun begin() {
+    val current = session() ?: return
+    job = activity.lifecycleScope.launch {
+      try {
+        // Added to whatever else the device has been asked for: the hands and the places it keeps stay as they are.
+        val answer = current.configure(Config.Builder(current.config).setDeviceTracking(DeviceTrackingMode.SPATIAL).build())
+        if (answer !is SessionConfigureSuccess) {
+          state = "the device answered " + answer.javaClass.simpleName
+          log("the head is not followed: $state")
+          return@launch
+        }
+        state = "following"
+        log("following the head, to lean the panels toward it")
+        ArDevice.getInstance(current).state.collect { now ->
+          if (now.trackingState == TrackingState.TRACKING) head(now.devicePose.translation)
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (t: Throwable) {
+        // A device that cannot say where the head is leaves the panels as they always were.
+        state = "stopped by " + t.javaClass.simpleName
+        log("the head is not followed: $t")
+      }
+    }
+  }
+
+  /** The head is at [eyes], in the space the keys were measured in. */
+  internal fun head(eyes: Vector3) {
+    val stand = keys()?.standPose?.translation ?: return
+    val wanted = PanelLean.toFace(eyes, stand) ?: return
+    average = if (average.isNaN()) wanted else average + (wanted - average) * WEIGHT
+    seen++
+    if (seen < SETTLED || busy() || abs(average - PanelLean.degrees) < STEP) return
+    val was = PanelLean.degrees
+    PanelLean.degrees = Math.round(average).toFloat()
+    if (!said || abs(PanelLean.degrees - was) >= 2 * STEP) {
+      log(String.format(java.util.Locale.US, "panels lean %.0f degrees back for a head %.2f m above the keys, where it was %.0f",
+        PanelLean.degrees, eyes.y - stand.y + KeyboardSpan.STAND_UP, was))
+    }
+    said = true
+    changed()
+  }
+
+  companion object {
+    const val PERMISSION = "android.permission.HEAD_TRACKING"
+    private const val ASKED = "headAsked"
+    /** Degrees the head's place must differ from the lean before the panels are turned. */
+    const val STEP = 4f
+    /** How much one sighting of the head counts against those before it. */
+    private const val WEIGHT = .04f
+    /** Sightings before the average is trusted. */
+    const val SETTLED = 60
+  }
+}

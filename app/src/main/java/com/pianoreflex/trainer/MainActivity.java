@@ -819,7 +819,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String fingerName = getResources().getStringArray(R.array.finger_names)[finger - 1];
     String detail = lettersOnly ? "" : getString(R.string.guide_finger, finger, fingerName);
     return new KeyboardPrompt(note, hand, detail, bothHands ? KeyboardPrompt.BOTH : curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
-        lettersOnly ? 0 : finger, lettersOnly ? "" : fingerName);
+        lettersOnly ? 0 : finger, lettersOnly ? "" : fingerName, runs ? runStep : 0, runs ? RUN_OFFSET.length : 0);
   }
 
   int studioRoundDone() { return roundDone; }
@@ -1015,8 +1015,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ui.removeCallbacks(tick);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (roundDone >= Progress.MIN_SAMPLES) {
-      roundLine = new String[]{getString(R.string.guide_card_summary, Ui.seconds((int) (roundSum / roundDone))),
-          getResources().getQuantityString(runs ? R.plurals.guide_card_again_runs : R.plurals.guide_card_again, roundDone, roundDone)};
+      roundLine = recap();
       showSummary();
     } else {
       showIdleTimer();
@@ -1391,6 +1390,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (ok) learnt.answered(curRight, lettersOnly ? 0 : curFinger, idxOf(curNote), !promptMissed, el, rng);
     else promptMissed = true;
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
+    int momentumBefore = momentum;
     momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
     int key = idxOf(curNote);
 
@@ -1415,6 +1415,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
       updateRoundHeader();
+      if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, null);
       return;
     }
 
@@ -1428,17 +1429,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
     String[] levels = getResources().getStringArray(R.array.level_names);
     boolean celebrate = false;
+    // The same in a few words, for the card at the keys, where the line above the prompt is out of sight.
+    String cheer = null;
     if (todayBefore + 1 == dailyGoal) {
       say(getString(R.string.feedback_goal, dailyGoal), true);
+      cheer = getString(R.string.card_goal);
       celebrate = true;
     } else if (now.level > was.level && was.level != Progress.NEW) {
       say(getString(R.string.feedback_level_up, curNote, levels[now.level]), true);
       roundLevelUps.add(getString(R.string.summary_key_time, curNote, levels[now.level]));
+      cheer = getString(R.string.card_level, curNote, levels[now.level]);
       celebrate = true;
     } else if (now.level > was.level) {
       say(getString(R.string.feedback_first_level, curNote, levels[now.level]), true);
     } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs) {
       say(getString(R.string.feedback_best, curNote), true);
+      cheer = getString(R.string.card_best, curNote);
       celebrate = true;
     } else if (even >= Progress.EVEN_GOOD) {
       say(getString(R.string.feedback_run_even, even), true);
@@ -1464,6 +1470,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     } else {
       say(getString(R.string.feedback_usual, curNote), true);
     }
+    if (cheer == null && momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) cheer = getString(R.string.card_momentum);
+    if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, cheer);
     pop(celebrate ? 1.3f : 1.14f);
     if (celebrate) celebrate();
     updateRoundHeader();
@@ -1484,6 +1492,28 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     badge.getLocationInWindow(at);
     burst.getLocationInWindow(origin);
     burst.burst(at[0] - origin[0] + badge.getWidth() / 2f, at[1] - origin[1] + badge.getHeight() / 2f);
+  }
+
+  /**
+   * The round in three short lines for the card at the keys, where the summary in the app's window is out of
+   * sight: the average, how that and the accuracy compare, and the key to watch with the way back in.
+   */
+  private String[] recap() {
+    int avg = (int) (roundSum / roundDone);
+    int last = prefs.getInt(new String[]{"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"}[mode()], 0);
+    String right = getString(R.string.card_recap_right, roundDone * 100 / (roundDone + roundMisses));
+    String against = last == 0 ? getResources().getQuantityString(runs ? R.plurals.card_recap_runs : R.plurals.card_recap_notes, roundDone, roundDone)
+        : last - avg >= 50 ? getString(R.string.card_recap_faster, Ui.seconds(last - avg))
+        : avg - last >= 50 ? getString(R.string.card_recap_slower, Ui.seconds(avg - last))
+        : getString(R.string.card_recap_level);
+    int slowest = -1, played = 0;
+    for (int i = 0; i < 7; i++) {
+      if (roundKeyCount[i] == 0) continue;
+      played++;
+      if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
+    }
+    String again = !runs && played > 1 ? getString(R.string.card_recap_watch, WHITE[slowest]) : getString(R.string.card_recap_again);
+    return new String[]{getString(R.string.guide_card_summary, Ui.seconds(avg)), against + " · " + right + "\n" + again};
   }
 
   private void showSummary() {

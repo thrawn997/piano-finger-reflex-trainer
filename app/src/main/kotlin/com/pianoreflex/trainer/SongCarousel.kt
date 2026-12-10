@@ -516,7 +516,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   fun place(hub: Vector3) {
     this.hub = hub
     sign.setPose(Pose(hub + Vector3(0f, DECK_UP, DECK_FRONT), SongRunway.FACING))
-    list.setPose(Pose(hub + Vector3(0f, INDEX_UP, INDEX_FRONT), Quaternion.fromEulerAngles(-INDEX_TILT, 0f, 0f)))
+    list.setPose(Pose(hub + Vector3(0f, INDEX_UP, INDEX_FRONT), Quaternion.fromEulerAngles(-(INDEX_TILT + PanelLean.offset), 0f, 0f)))
     if (open) lay()
   }
 
@@ -609,7 +609,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         cards[slot].chosen = index == chosen
         val angle = Math.toRadians(round.toDouble()).toFloat()
         panel.setPose(Pose(hub + Vector3(RADIUS * sin(angle), CARD_UP, RADIUS * cos(angle)),
-          Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -CARD_TILT)))
+          Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -(CARD_TILT + PanelLean.offset))))
         // The one at the front stands out; the others shrink away to the sides.
         panel.setScale(FRONT - (FRONT - SIDE) * (abs(round) / STEP).coerceAtMost(1f))
       }

@@ -33,6 +33,9 @@ internal data class KeyboardPrompt(
   val side: Int = RIGHT,
   val finger: Int = 0,
   val fingerName: String = "",
+  /** In a run: how many of its [steps] notes have been played. */
+  val step: Int = 0,
+  val steps: Int = 0,
 ) {
   companion object {
     const val LEFT = 0
@@ -74,6 +77,12 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var caution: String? = null
   private var cautionUntil = 0L
   private val cautionOver = Runnable { caution = null; invalidate() }
+  /** Something won with the answer just given: a best time, a key gone up a level, the day's goal. Along the bottom, in gold. */
+  private var cheer: String? = null
+  private var cheerUntil = 0L
+  private val cheerOver = Runnable { cheer = null; invalidate() }
+  private var momentum = 0
+  private var momentumOf = 0
 
   // Movement: the badge lands when the prompt changes, the border flashes with a result, a miss shakes.
   private var landed = 1f
@@ -164,6 +173,31 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     invalidate()
   }
 
+  /**
+   * How many quick right answers in a row, of how many that fill the gauge up the right-hand edge.
+   * [of] 0 leaves it out.
+   */
+  fun momentum(level: Int, of: Int) {
+    if (momentum == level && momentumOf == of) return
+    momentum = level
+    momentumOf = of
+    invalidate()
+  }
+
+  /** Something won with the last answer, said along the bottom in gold for as long as it takes to read. */
+  fun cheer(text: String) {
+    cheer = text
+    cheerUntil = SystemClock.uptimeMillis() + CAUTION_MS
+    removeCallbacks(cheerOver)
+    postDelayed(cheerOver, CAUTION_MS)
+    announceForAccessibility(text)
+    flash(GOLD)
+  }
+
+  /** What the card is cheering just now, if anything. */
+  val cheerShown get() = cheer?.takeIf { SystemClock.uptimeMillis() < cheerUntil }
+  val momentumShown get() = if (momentumOf > 0) momentum else -1
+
   /** A right answer: the border answers in mint. */
   fun right() = flash(MINT)
 
@@ -231,6 +265,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   override fun onDetachedFromWindow() {
     removeCallbacks(cautionOver)
+    removeCallbacks(cheerOver)
     for (a in listOf(lander, flasher, shaker, holder)) a?.cancel()
     super.onDetachedFromWindow()
   }
@@ -258,7 +293,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       }
       if (hintOffered) corner(this, accent)
       // While it lasts, the word about the wrong hand takes the place of the progress bar and the last time.
-      if (!cautionBand(this) && cue != null) footer(this)
+      if (!cautionBand(this) && !cheerBand(this) && cue != null) {
+        footer(this)
+        if (cue.steps > 0) trail(this, cue.step, cue.steps)
+      }
+      if (cue != null && momentumOf > 0) gauge(this)
     }
   }
 
@@ -391,6 +430,38 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     return true
   }
 
+  /** What was won with the last answer, in a band of gold along the bottom. False when there is nothing to say. */
+  private fun cheerBand(c: Canvas): Boolean {
+    val word = cheerShown ?: return false
+    ink.style = Paint.Style.FILL
+    ink.color = GOLD
+    c.drawRoundRect(14f, 84.5f, W - 14f, 102.5f, 9f, 9f, ink)
+    ink.letterSpacing = .05f
+    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, CARD, bold, W - 44f, Paint.Align.CENTER)
+    ink.letterSpacing = 0f
+    return true
+  }
+
+  /** The notes of a run as a row of dots under the badge: played, the one to play, and those to come. */
+  private fun trail(c: Canvas, step: Int, steps: Int) {
+    ink.style = Paint.Style.FILL
+    for (i in 0 until steps) {
+      ink.color = if (i < step) MINT else if (i == step) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 60)
+      c.drawCircle(18.5f + i * 8.4f, 87.5f, if (i == step) 2.9f else 2.3f, ink)
+    }
+  }
+
+  /** Quick right answers in a row, as a gauge that fills up the right-hand edge and turns gold when full. */
+  private fun gauge(c: Canvas) {
+    ink.style = Paint.Style.FILL
+    val full = momentum >= momentumOf
+    for (i in 0 until momentumOf) {
+      val bottom = 82f - i * 6f
+      ink.color = if (i >= momentum) ColorUtils.setAlphaComponent(Color.WHITE, 38) else if (full) GOLD else MINT
+      c.drawRoundRect(W - 13.5f, bottom - 4.2f, W - 7.5f, bottom, 1.6f, 1.6f, ink)
+    }
+  }
+
   /** Along the bottom: how far through the round, and the last time. */
   private fun footer(c: Canvas) {
     val time = last
@@ -497,5 +568,6 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     val MINT = Color.rgb(77, 255, 153)
     val CORAL = Color.rgb(255, 92, 72)
     val AMBER = Color.rgb(255, 176, 48)
+    val GOLD = Color.rgb(255, 200, 66)
   }
 }

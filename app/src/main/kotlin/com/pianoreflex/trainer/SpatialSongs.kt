@@ -825,7 +825,7 @@ internal class SpatialSongs(
       }
       activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
     }
-    runway?.label(status, cue, note?.semitone ?: -1)
+    runway?.label(status, cue, note?.semitone ?: -1, mark.takeIf { !listening })
   }
 
   private fun noteName(midi: Int): String {

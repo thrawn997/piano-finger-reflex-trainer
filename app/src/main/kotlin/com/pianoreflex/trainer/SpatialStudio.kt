@@ -129,6 +129,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var awayProven = false
   /** Where the player's own keyboard is, from one day to the next. */
   // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
+  /** Leans what stands at the piano toward the player's head. The console and the window look for themselves a few times a second. */
+  private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { activity.studioRoundRunning() || songs?.active == true }) { guide?.leanChanged() }
   private val memory = KeyboardMemory(activity, { session }, { say(it) }, { activity.studioRoundRunning() || songs?.active == true }) { refresh() }
   /** The player asked for the studio's own keyboard with theirs connected: it stays, whatever the connection does, until they ask for their own. */
   private var virtualAsked = false
@@ -534,6 +536,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       return
     }
     val was = inStudio
+    // With the keys in the room there are panels at them to lean toward the head.
+    if (fullSpace && practiceVisible && realPiano && guide?.songSpan() != null) headLean.start()
     inStudio = fullSpace && piano != null
     if (inStudio && !was) ownPiano("on coming into the studio")
     val practicing = inStudio && practiceVisible
@@ -1004,6 +1008,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     dock?.answered(right, time, quick)
   }
 
+  /** How the answers are going and anything won with the last one, for the card the note to play is on. */
+  fun guideCoach(momentum: Int, of: Int, cheer: String?) {
+    guide?.coach(momentum, of, cheer)
+    dock?.coach(momentum, of, cheer)
+  }
+
   /** The right key was played with the hand that was not asked for. */
   fun guideWrongHand(midi: Int, askedRight: Boolean, again: Boolean) {
     guide?.wrongHand(midi, askedRight, again)
@@ -1262,6 +1272,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       (if (piano != null) ", keyboard built" + (if (glow) " (bright models)" else " (dark models)") else "") +
       (if (placed) ", keys at the hands" else "") + (if (realPiano) ", own piano" else "") +
       (if (effectsLoaded.isEmpty()) "" else ", $effectsLoaded") + ", " + memory.summary() +
+      ", head for the lean of the panels: ${headLean.state}, lean ${PanelLean.degrees.toInt()} degrees" +
       ", session totals: $pointerKeys/${keys.size} pointer keys, $pointerDowns pointer downs, $pinches played, " +
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
@@ -1273,6 +1284,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     try { window?.close() } catch (t: Throwable) { log("could not put the app's window back: $t") }
     window = null
     memory.close()
+    headLean.stop()
     menuOpen = false
     if (panelHidden) {
       // Whatever becomes of the studio, the app is not left without its window.

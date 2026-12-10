@@ -275,6 +275,7 @@ internal interface StudioConsole {
   fun cue()
   fun answered(right: Boolean, time: String?, quick: Boolean)
   fun notAsAsked(words: String, again: Boolean)
+  fun coach(momentum: Int, of: Int, cheer: String?)
   fun show(show: Boolean)
   fun close()
 }
@@ -493,7 +494,10 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
         }
         // Otherwise the answered prompt stays for the brief pause before the next.
         progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
-        if (between) result(null, false)
+        if (between) {
+          result(null, false)
+          momentum(0, 0)
+        }
         // Where the note is cannot be shown until the keys are known.
         offerHint(false)
         offerStart(between)
@@ -513,6 +517,12 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     } else {
       card.wrong()
     }
+  }
+
+  override fun coach(momentum: Int, of: Int, cheer: String?) {
+    if (!prompting) return
+    card.momentum(momentum, of)
+    if (cheer != null) card.cheer(cheer)
   }
 
   /** The right key, with a hand or a finger that was not asked for. */

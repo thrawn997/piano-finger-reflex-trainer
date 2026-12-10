@@ -1,11 +1,14 @@
-<!-- v2.21.0 -->
-**A round of fixes from an outside review of the code.** Steadier line-up, feedback that never has to be taken back, more to see in songs, and the day's goal where you can see it from the keys.
+<!-- v2.22.0 -->
+**The card at the keys now coaches, and the panels lean toward your head.** At your own piano the app's window is away, and with it went most of what the trainer has to say about how you are doing. It is now where you are looking.
 
-- **Lining up.** A guide that finds the keys from a few fingertips now takes them to be full size, 23.5 mm, until the fingertips are spread widely enough to measure it: five close together could give keys 8% too big, which is a key out at the far end. Holding two Cs is more forgiving of a fingertip that jumps for one reading: the middle of five is used and the one furthest out is dropped, where before one jump meant starting again.
-- **No green that turns amber.** With the finger check on, a right key showed green and was then corrected if the finger turned out to be the wrong one. It now shows a small glint at once and the check and sparks only when the finger is confirmed.
-- **Songs on your own piano** get the drills' symbols above the key played: sparks in time, a glint early or late, the shaking cross for a wrong or missed note, a gold star when a streak is cheered. The brackets at the keys close in on each note in straight lanes too, as a beat to play to.
-- **The day's goal on the console.** During a round the place where Songs was shows today's count against the goal, gold when it is reached.
-- **Smaller things.** Key names on the virtual piano are blue on see-through glasses, where dark ones were holes in the keys. Stars in the song list are gold. Each press no longer formats a date for every press in the history, which grew slower as the history grew.
-- **Black keys, for later.** The app now writes in its log where the fingertip was when a black key is played (the first forty in a session). Nothing uses it yet: it is to find out whether black keys can fix how far up the keys the guide sits.
+- **Momentum.** A gauge up the right-hand edge of the card fills with quick right answers and turns gold when it is full. A wrong key costs two notches, as on the phone.
+- **Milestones.** A new best on a key, a key going up a level, the day's goal and full momentum are named in a gold line along the bottom of the card for a couple of seconds.
+- **Runs** show their nine notes as a row of dots: played, the one to play, and those to come.
+- **Round recap.** Between rounds the card gives the average, how it compares with your last round, how many were right, and the key to watch, and is still the tap to go again.
+- **Song verdicts in colour.** What the cue says of the note just played is green in time, amber early or late, coral wrong or missed.
+- **Panels lean to face you.** The console, the card at the keys and the song panels leaned back a fixed 45 degrees. The app now asks once for permission to know where your head is, and leans them to face it: further back if you sit high or stand, less if you sit low. They turn in steps of four degrees, from an average over a few seconds, and never during a round or a song. If you refuse, or the glasses will not say, everything stays at 45 degrees.
+- The Material console shows the day's goal during a round, as the usual console has since v2.21.0.
 
-Not yet tried on the glasses; everything above is from the tests and the earlier recordings. The other suggestions of the review (an anchor in the room, head pose, sound at the key, new drills) are noted in `docs/polish-notes.md` and not done.
+**New permission:** head tracking, asked for the first time you are at the piano with the keys lined up.
+
+Not yet tried on the glasses. In particular the head tracking has only been run against a simulated head: whether the glasses grant it, and how the lean feels, is not known. The log says what the device answered and each lean it chose.

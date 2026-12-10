@@ -77,7 +77,7 @@ internal data class DockButton(val name: String, val text: String, val look: Doc
 
 /** Everything the Material console shows, at one moment. A new one is made only when something in it has changed. */
 internal data class DockFace(val status: String, val upper: List<DockButton>, val lower: List<DockButton>, val at: Pose, val scale: Float,
-  val shown: Boolean, val card: Boolean)
+  val shown: Boolean, val card: Boolean, val today: String = "", val goalMet: Boolean = false)
 
 /**
  * The console, made of Material 3 components and placed by Compose for XR: a trial, beside the console
@@ -188,7 +188,10 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
       DockButton(control.name, text, control.look, control.shown, control.usable, control.checked,
         control.look == DockControl.Look.GO && control.source != null && text == stop)
     }
-    return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting)
+    // During a round, when Songs cannot be opened, the day's count against its goal: as on the other console.
+    val (done, goal) = activity.studioToday()
+    val today = if (activity.studioRoundRunning() && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
+    return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting, today, done >= goal)
   }
 
   private fun sync() {
@@ -266,7 +269,10 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
           else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
         progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
-        if (between) result(null, false)
+        if (between) {
+          result(null, false)
+          momentum(0, 0)
+        }
         offerHint(false)
         offerStart(between)
       }
@@ -286,6 +292,12 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   }
 
   override fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
+
+  override fun coach(momentum: Int, of: Int, cheer: String?) {
+    if (!prompting) return
+    card.momentum(momentum, of)
+    if (cheer != null) card.cheer(cheer)
+  }
 
   override fun show(show: Boolean) {
     if (show == shown) {
@@ -394,6 +406,10 @@ internal fun Panel(face: DockFace, tap: (String) -> Unit) {
       Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
         Text(face.status, color = MaterialTheme.colorScheme.secondary, fontSize = 16.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
           textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (face.today.isNotEmpty()) {
+          Text(face.today, Modifier.align(Alignment.TopEnd), color = if (face.goalMet) GOLD else MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
       }
       Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (button in face.upper) {

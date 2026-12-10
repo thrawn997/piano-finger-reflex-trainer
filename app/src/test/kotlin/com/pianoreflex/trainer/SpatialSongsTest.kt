@@ -1204,9 +1204,14 @@ class SpatialSongsTest {
     // The C above, where the strip of it is: a fifth of a key to the left of its middle.
     near(Vector3(6.8066f * pitch, .004f + .012f + 6.8066f * s.where.risePerKey, -.060f), cross.getPose().translation, .0001f)
     assertEquals(0, game.matched)
+    // What the cue says of it is in the colour the key answered in: coral for a wrong key, green for one in time.
+    s.advanceTo(game.firstBeat + 260)
+    assertEquals(KeyboardPromptView.CORAL, s.view.labelTone)
     s.midi.onNoteOn(48, 90, "MIDI piano", game.firstBeat + 5)
     assertEquals(1, game.perfect)
     assertEquals(2, game.extra)
+    s.advanceTo(game.firstBeat + 270)
+    assertEquals(KeyboardPromptView.MINT, s.view.labelTone)
     // At a real piano the keys played get what they get in a round: a cross above the wrong one, the burst above one on time.
     fun struck(kind: Strike) = getField<List<Any>>(getField<Any>(guide, "effects"), "glyphs")
       .filter { getField<Strike>(it, "kind") == kind && getField<GltfModelEntity>(it, "entity").isEnabled() }

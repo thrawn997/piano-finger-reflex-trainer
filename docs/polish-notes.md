@@ -91,7 +91,19 @@ Waiting on data:
 
 Left, each needing a try on the glasses or a decision:
 - An anchor in the room for the keys in place of asking four times a second where the space is.
-- Head pose for the lean of the panels (needs the head tracking permission).
 - Loading the models side by side at the start.
 - Finger check by how bent each finger is; black-key and chord drills; sound placed at the key.
 - The Material console's size and moving it by hand; the XR entries in the manifest.
+
+## Coaching at the keys and head lean (v2.22.0)
+
+From a second outside review. Done: momentum, milestones, run progress and a round recap on the card at
+the keys; song verdicts in colour; the day's goal on the Material console; panels at the piano lean
+toward the head (`HeadLean`, asks for HEAD_TRACKING once, 4 degree steps, never in a round or a song).
+
+Declined, with reasons: gradients, sheen and a rotating badge (washed out on see-through lenses); shape-
+matched hover glows and click tones; moving the prompt and song panels to Compose for XR before the
+Material console has survived a session; a pace ring on every prompt; start-mode entries in the manifest.
+
+Later, after a session on the glasses: mastery colours on the keys between rounds; beat lines and a
+count-in pulse in the lanes; practise the part of a song that went worst; a 60-second sprint.

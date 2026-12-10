@@ -400,6 +400,24 @@
   <string name="guide_card_together_detail">Hold both Cs still,\nan index finger on each</string>
   <string name="guide_card_ready">Lined up</string>
   <string name="guide_card_ready_detail">Tap here to start a round.\nTips off? Hold both Cs</string>
+  <string name="card_goal">Daily goal reached</string>
+  <string name="card_level">%1$s is now %2$s</string>
+  <string name="card_best">New best on %1$s</string>
+  <string name="card_momentum">Full momentum</string>
+  <string name="card_recap_right">%1$d%% right</string>
+  <string name="card_recap_faster">%1$s faster</string>
+  <string name="card_recap_slower">%1$s slower</string>
+  <string name="card_recap_level">Same as last round</string>
+  <plurals name="card_recap_notes">
+    <item quantity="one">%1$d note</item>
+    <item quantity="other">%1$d notes</item>
+  </plurals>
+  <plurals name="card_recap_runs">
+    <item quantity="one">%1$d run</item>
+    <item quantity="other">%1$d runs</item>
+  </plurals>
+  <string name="card_recap_watch">Watch %1$s. Tap here to go again</string>
+  <string name="card_recap_again">Tap here to go again</string>
   <string name="guide_card_summary">%1$s average</string>
   <string name="guide_card_wrong_hand">Last note: wrong hand</string>
   <string name="guide_card_wrong_hand_again">Wrong hand, play it again</string>
@@ -416,14 +434,6 @@
   <plurals name="summary_wrong_hand_value">
     <item quantity="one">%1$d right note played with the other hand</item>
     <item quantity="other">%1$d right notes played with the other hand</item>
-  </plurals>
-  <plurals name="guide_card_again">
-    <item quantity="one">%1$d note.\nTap here to go again</item>
-    <item quantity="other">%1$d notes.\nTap here to go again</item>
-  </plurals>
-  <plurals name="guide_card_again_runs">
-    <item quantity="one">%1$d run.\nTap here to go again</item>
-    <item quantity="other">%1$d runs.\nTap here to go again</item>
   </plurals>
   <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, hold two Cs at once with an index finger on each to line it up by hand.</string>
   <string name="guide_remembered">Your keys are where they were last time. Check the two amber tips above your Cs. If they are off, hold two Cs together with an index finger on each to line the guide up. With the finger check and Find my keys from my playing on, it also settles onto the keys by itself as you play.</string>
