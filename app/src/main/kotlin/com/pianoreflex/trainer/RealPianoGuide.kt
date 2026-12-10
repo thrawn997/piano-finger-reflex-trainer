@@ -927,6 +927,20 @@ internal class RealPianoGuide(
     }
   }
 
+  /**
+   * The symbol for a key played in a song: the same check, cross or star as in a round, above the key. The
+   * guide itself is out of sight then, and the song lights the key in its own way.
+   */
+  fun songStrike(midi: Int, kind: Strike) {
+    if (aligning) return
+    val above = span?.strikePose(midi) ?: return
+    try {
+      effects.show(midi, above, kind)
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not show the key played in the song: $e")
+    }
+  }
+
   /** Marks the key that was just played: a light on the key itself and a symbol above it. */
   fun strike(midi: Int, kind: Strike): Long? {
     if (!visible) return null

@@ -848,7 +848,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
       if (run.hit(i)) continue
-      if (!parallel && next < 0 && remaining <= finalBeat) next = i
+      // Whichever way the notes come, the brackets close on the next one over its last beat: the beat can be seen coming.
+      if (next < 0 && remaining <= finalBeat) next = i
       val slot = i % chips.size
       val progress = remaining.toFloat() / run.approachMs
       val lane = lane(run.chart.notes[i])

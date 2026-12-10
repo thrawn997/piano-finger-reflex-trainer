@@ -724,6 +724,18 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           // The songs have a console of their own at the keys: the trainer's makes way for it, and comes back after.
           home()
         }, { say(it) })
+        // At a real piano a key played in a song gets the same flourish above it as in a round: the burst for
+        // one on time, the quiet tick for one that was only the right key, the cross for a wrong one.
+        songs?.onMark = { midi, mark, cheered ->
+          if (realPiano) {
+            guide?.songStrike(midi, when (mark) {
+              SongRun.Mark.PERFECT -> Strike.RIGHT
+              SongRun.Mark.WRONG, SongRun.Mark.MISSED -> Strike.WRONG
+              else -> Strike.STEP
+            })
+            if (cheered) guide?.songStrike(midi, Strike.MILESTONE)
+          }
+        }
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the app's window movable") { window = StudioWindow(current) { guide?.songSpan() } }
         attempt("making the console") {

@@ -764,7 +764,11 @@ class SpatialSongsTest {
     assertEquals(x, head.getPose().translation.x, .0001f)
     assertFalse(s.hub.isEnabled())
     assertEquals(0, shown(s.rays))
-    assertFalse(getField<GltfModelEntity>(s.view, "brackets").isEnabled())
+    // The brackets close on the key over the note's last beat, as they do on the hub path: the beat is seen coming.
+    val closing = getField<GltfModelEntity>(s.view, "brackets")
+    assertTrue(closing.isEnabled())
+    assertEquals(x, closing.getPose().translation.x, .0001f)
+    assertTrue(closing.getScale() > 1f)
     assertTrue(shown(tiles) > 0 && shown(caps) > 0)
     val gate = -s.where.gate
     assertTrue(head.getPose().translation.z < gate - .04f)
@@ -1203,6 +1207,12 @@ class SpatialSongsTest {
     s.midi.onNoteOn(48, 90, "MIDI piano", game.firstBeat + 5)
     assertEquals(1, game.perfect)
     assertEquals(2, game.extra)
+    // At a real piano the keys played get what they get in a round: a cross above the wrong one, the burst above one on time.
+    fun struck(kind: Strike) = getField<List<Any>>(getField<Any>(guide, "effects"), "glyphs")
+      .filter { getField<Strike>(it, "kind") == kind && getField<GltfModelEntity>(it, "entity").isEnabled() }
+      .map { getField<Int>(it, "midi") }
+    assertEquals(listOf(72, 60), struck(Strike.WRONG)) // The C above the song as well: it was a wrong key, and is where it was played.
+    assertEquals(listOf(48), struck(Strike.RIGHT))
     // The playing finds the keys 8 mm along from where they were lined up: the lanes go with them, and the song goes on.
     val (lowC, highC) = span.ends
     val along = Vector3(.008f, 0f, 0f)

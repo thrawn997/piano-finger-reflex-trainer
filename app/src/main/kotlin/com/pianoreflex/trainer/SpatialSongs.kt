@@ -569,6 +569,9 @@ internal class SpatialSongs(
     chosen(false)
   }
 
+  /** Told of each key played in a song and how it was judged, and whether it made a run of right keys worth a cheer. */
+  var onMark: ((Int, SongRun.Mark, Boolean) -> Unit)? = null
+
   /** The keys have been found a little way from where they were: everything at them goes where they are. */
   fun keysMoved() {
     if (!active || runway == null) return
@@ -612,7 +615,9 @@ internal class SpatialSongs(
     if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
       runway?.feedback(midi, mark.rightKey, now)
-      if (mark.rightKey && playing.streak % CHEER_EVERY == 0) runway?.cheer(now)
+      val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
+      if (cheered) runway?.cheer(now)
+      onMark?.invoke(midi, mark, cheered)
       showMark(mark, now)
       updateCue(playing, now, force = true)
       runway?.draw(playing, now, ValueAnimator.areAnimatorsEnabled())
