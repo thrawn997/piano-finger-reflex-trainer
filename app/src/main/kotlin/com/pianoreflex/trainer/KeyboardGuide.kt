@@ -70,11 +70,15 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
    */
   private fun onLine(midi: Int): Vector3 = keyAt(Math.floorDiv(midi, 12) * 7 + KeyShape.PIANO.front(Math.floorMod(midi, 12)))
 
-  /** Where the symbol for a played key stands: above the key, leant back to face the player. */
+  /**
+   * Where the symbol for a played key stands: up the key past the hand that played it, towards its far
+   * end, a little above it and leant back to face the player. At the fingertip it was under the hand.
+   * The symbol of a black key is further up still and higher, where a black key is.
+   */
   fun strikePose(midi: Int): Pose? {
     if (!reaches(midi)) return null
-    val at = if (StudioKeys.whiteIndex(midi) >= 0) onLine(midi) else onLine(midi) + back * .060f + Vector3.Up * .012f
-    return Pose(at + Vector3.Up * .029f, tilt)
+    val white = StudioKeys.whiteIndex(midi) >= 0
+    return Pose(onLine(midi) + back * (if (white) STRIKE_BACK else STRIKE_BACK_BLACK) + Vector3.Up * (if (white) STRIKE_UP else STRIKE_UP_BLACK), tilt)
   }
 
   /**
@@ -144,6 +148,10 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     private const val LIGHT_UP = .005f
     /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
     const val FULL_SIZE_PITCH = .0235f
+    const val STRIKE_BACK = .068f
+    const val STRIKE_UP = .022f
+    const val STRIKE_BACK_BLACK = .088f
+    const val STRIKE_UP_BLACK = .034f
     const val STAND_BACK = .200f
     const val STAND_UP = .115f
 

@@ -67,7 +67,7 @@ class PianoStrikeEffectsTest {
     scene.pass(400)
     // Nothing is moved by hand: the animation inside the model does all of it.
     assertEquals(placed, glyph.getPose())
-    assertEquals(1f, glyph.getScale(), 0f)
+    assertEquals(PianoStrikeEffects.SCALE, glyph.getScale(), 0f)
     scene.pass(310)
     assertTrue(glyph.isEnabled())
     scene.pass(20)
@@ -82,12 +82,15 @@ class PianoStrikeEffectsTest {
       effects.show(60, at, Strike.WRONG)
       effects.light(60, onKey, 1f, KeyLight.WHITE_BAD)
       val marks = scene.shown().associateWith { it.getPose() }
+      val sizes = scene.shown().associateWith { it.getScale() }
       assertEquals(2, marks.size)
+      // The cross is shown larger than it is drawn; the light is the size of the key.
+      assertEquals(setOf(1f, PianoStrikeEffects.SCALE), sizes.values.toSet())
       scene.pass(PianoStrikeEffects.BLINK_MS + 15)
       assertEquals(marks.keys, scene.shown().toSet())
       for ((entity, pose) in marks) {
         assertEquals(pose, entity.getPose())
-        assertEquals(1f, entity.getScale(), 0f)
+        assertEquals(sizes.getValue(entity), entity.getScale(), 0f)
       }
       scene.pass(1000)
       assertTrue(scene.shown().isEmpty())
@@ -102,14 +105,14 @@ class PianoStrikeEffectsTest {
     val glyph = scene.shown().single()
     val start = glyph.getPose().translation
     scene.pass(100)
-    assertTrue(glyph.getScale() > 1.05f)
+    assertTrue(glyph.getScale() > 1.05f * PianoStrikeEffects.SCALE)
     scene.pass(300)
-    assertEquals(1f, glyph.getScale(), .001f)
+    assertEquals(PianoStrikeEffects.SCALE, glyph.getScale(), .001f)
     val lifted = glyph.getPose().translation
     assertTrue(lifted.y > start.y + .004f)
     assertEquals(start.x, lifted.x, .00001f)
-    scene.pass(300)
-    assertTrue(glyph.isEnabled() && glyph.getScale() < .6f)
+    scene.pass(Strike.RIGHT.millis - PianoStrikeEffects.TAIL_MS - 400 - 30)
+    assertTrue("enabled ${glyph.isEnabled()} scale ${glyph.getScale()}", glyph.isEnabled() && glyph.getScale() < .7f * PianoStrikeEffects.SCALE)
     scene.pass(60)
     assertFalse(glyph.isEnabled())
     scene.controller.pause().stop().destroy()
@@ -130,8 +133,8 @@ class PianoStrikeEffectsTest {
       right = maxOf(right, now.x - start.x)
       assertEquals(start.y, now.y, .00001f)
     }
-    assertTrue(left < -.001f && right > .001f)
-    scene.pass(300)
+    assertTrue(left < -.002f && right > .002f)
+    scene.pass(Strike.WRONG.millis - 320)
     assertFalse(glyph.isEnabled())
     scene.controller.pause().stop().destroy()
   }
@@ -176,8 +179,8 @@ class PianoStrikeEffectsTest {
     assertEquals(1f, PianoStrikeEffects.landing(300, 720), 0f)
     assertTrue(PianoStrikeEffects.landing(719, 720) < .05f)
     assertEquals(0f, PianoStrikeEffects.shake(0), 0f)
-    assertEquals(0f, PianoStrikeEffects.shake(500), 0f)
-    assertTrue((50L..410L step 4).maxOf { kotlin.math.abs(PianoStrikeEffects.shake(it)) } in .002f..(.0033f))
+    assertEquals(0f, PianoStrikeEffects.shake(600), 0f)
+    assertTrue((50L..560L step 4).maxOf { kotlin.math.abs(PianoStrikeEffects.shake(it)) } in .004f..(.0057f))
   }
 
   @Test fun theEffectsAreBuiltAheadOfTimeSoTheFirstNoteOfARoundDoesNotWaitForThem() {
@@ -231,7 +234,7 @@ class PianoStrikeEffectsTest {
     val scene = Scene()
     val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models) { model ->
       GltfModelEntity.create(scene.session, model).also { entity ->
-        ReflectionHelpers.callInstanceMethod<FakeGltfEntity>(entity, "getRtGltfEntity\$scenecore").addAnimation(FakeGltfAnimationFeature("strike", 0, .64f))
+        ReflectionHelpers.callInstanceMethod<FakeGltfEntity>(entity, "getRtGltfEntity\$scenecore").addAnimation(FakeGltfAnimationFeature("strike", 0, .90f))
       }
     }
     // Wrong notes on three keys in quick succession: only two crosses exist, so the third takes over the first.

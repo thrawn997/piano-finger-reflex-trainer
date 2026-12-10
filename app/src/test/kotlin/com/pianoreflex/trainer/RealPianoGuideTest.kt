@@ -104,8 +104,8 @@ class RealPianoGuideTest {
     fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>()
       .filter { it !in markers && it.isEnabled() }
     // The fingertips that lined the guide up were .8 m high: a light lies just above that, a symbol stands well clear.
-    fun strikes() = effects().filter { it.getPose().translation.y > .82f }
-    fun lights() = effects().filter { it.getPose().translation.y < .82f }
+    fun strikes() = effects().filter { it.getPose().translation.y > .815f }
+    fun lights() = effects().filter { it.getPose().translation.y < .815f }
     fun press(note: Int) { midi.onNoteOn(note, 90, "Test piano") }
     fun checkPrompt(note: String) {
       val cue = activity.studioKeyboardPrompt()!!
@@ -159,7 +159,7 @@ class RealPianoGuideTest {
     // A C sharp, which is not over the crack between C and D but a little nearer the C.
     assertEquals(.0235f * (21 + KeyShape.PIANO.tail(1)), strikes().single().getPose().translation.x, .0001f)
     assertEquals(.0235f * (21 + KeyShape.PIANO.tail(1)), lights().single().getPose().translation.x, .0001f)
-    clock.idleFor(Duration.ofMillis(600))
+    clock.idleFor(Duration.ofMillis(1100))
     assertTrue(effects().isEmpty())
     midi.onNoteOn(61, 90, "Test piano", android.os.SystemClock.elapsedRealtime() - 37) // A black key is still a retry and sits behind and between the two white keys.
     val miss = strikes().single()
@@ -174,7 +174,7 @@ class RealPianoGuideTest {
     assertEquals(1f, (lit.getPose().rotation * Vector3.Up).y, .0001f)
     assertEquals(1f, lit.getScale(), .001f)
     // How it blinks is PianoStrikeEffectsTest's to check: here the card's own shake moves this test's clock along.
-    clock.idleFor(Duration.ofMillis(600))
+    clock.idleFor(Duration.ofMillis(1100))
     assertTrue(effects().isEmpty())
     assertNull(getField<String?>(label, "last"))
     press(60 + StudioKeys.semitoneOfWhite((target.degree + 1) % 7))
@@ -198,7 +198,7 @@ class RealPianoGuideTest {
     assertTrue(getField<String?>(label, "last")!!.endsWith(" s"))
     assertEquals(1, getField<Int>(label, "done"))
     assertEquals(activity.studioRoundLength(), getField<Int>(label, "of"))
-    clock.idleFor(Duration.ofMillis(750))
+    clock.idleFor(Duration.ofMillis(1100))
     assertEquals(0, visibleMarkers())
     assertTrue(strikes().isEmpty())
     click(R.id.btnStart)
@@ -345,8 +345,8 @@ class RealPianoGuideTest {
     val label = getField<KeyboardPromptView>(guide, "cardView")
     val markers = getField<List<GltfModelEntity>>(guide, "markers").toList()
     fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it !in markers && it.isEnabled() }
-    fun strikes() = effects().filter { it.getPose().translation.y > .82f }
-    fun lights() = effects().filter { it.getPose().translation.y < .82f }
+    fun strikes() = effects().filter { it.getPose().translation.y > .815f }
+    fun lights() = effects().filter { it.getPose().translation.y < .815f }
 
     // The finger check is on, and the device has a voice.
     setField(hands, "job", kotlinx.coroutines.Job())
@@ -539,7 +539,7 @@ class RealPianoGuideTest {
     val card get() = getField<PanelEntity?>(guide, "card")
     val label get() = getField<KeyboardPromptView?>(guide, "cardView")
     fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>().filter { it !in markers && it.isEnabled() }
-    fun lights() = effects().filter { it.getPose().translation.y < .82f }
+    fun lights() = effects().filter { it.getPose().translation.y < .815f }
   }
 
   private fun onGlasses() {
@@ -578,7 +578,7 @@ class RealPianoGuideTest {
       val cardAt = card!!.getPose()
       for (note in listOf(65, 69, 72)) play(note)
       // (A key played between rounds is pointed out for a moment; then the two Cs are marked again.)
-      clock.idleFor(Duration.ofMillis(700))
+      clock.idleFor(Duration.ofMillis(1100))
       assertEquals(listOf(keyX(48), keyX(72)), markers.filter { it.isEnabled() }.map { it.getPose().translation.x }.sorted().map { Math.round(it * 10000f) / 10000f })
       assertEquals(cardAt, card!!.getPose())
 
@@ -806,7 +806,7 @@ class RealPianoGuideTest {
       for (note in listOf(59, 62, 65, 69, 72)) play(note)
       expect(R.string.guide_moved)
       assertNull(hands.keyLine)
-      clock.idleFor(Duration.ofMillis(700))
+      clock.idleFor(Duration.ofMillis(1100))
       assertEquals(keyX(48), markers.filter { it.isEnabled() }.minOf { it.getPose().translation.x }, .0005f)
       controller.pause().stop().destroy()
     }
@@ -853,7 +853,7 @@ class RealPianoGuideTest {
       val shown = getField<List<Any>>(getField<PianoStrikeEffects>(guide, "effects"), "glyphs")
         .filter { getField<GltfModelEntity>(it, "entity").isEnabled() }.map { getField<Strike>(it, "kind") }
       assertTrue(shown.toString(), Strike.FINGER_RIGHT_3 in shown)
-      assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .82f })
+      assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .815f })
       // The right key, not played as asked: wrong, as a wrong key is, and the same prompt stays up for it.
       assertEquals(0, activity.studioRoundDone())
       assertEquals(1, count("roundMisses"))

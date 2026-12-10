@@ -200,7 +200,7 @@ class StrikeModelsTest {
       val bounds = model.json.getJSONArray("accessors").getJSONObject(primitive.getJSONObject(0).getJSONObject("attributes").getInt("POSITION"))
       val wide = bounds.getJSONArray("max").getDouble(0) - bounds.getJSONArray("min").getDouble(0)
       val tall = bounds.getJSONArray("max").getDouble(1) - bounds.getJSONArray("min").getDouble(1)
-      assertTrue("${kind.asset} $wide by $tall", wide in .008..0.022 && tall in .008..0.022)
+      assertTrue("${kind.asset} $wide by $tall", wide in .008..0.026 && tall in .008..0.026)
       // The same colour as the animated symbol.
       val animated = Model(File(studio, "${kind.asset}.glb")).json
       val symbolMesh = animated.getJSONArray("meshes").getJSONObject(animated.getJSONArray("nodes").getJSONObject(0).getInt("mesh"))

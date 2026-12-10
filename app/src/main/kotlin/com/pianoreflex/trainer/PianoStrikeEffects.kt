@@ -22,10 +22,10 @@ import kotlinx.coroutines.launch
 /** What is shown above a key of a real piano when it is played. Each is one model in assets/studio. */
 enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
   /** A step on the way to an answer: one note of a run, or the first hand of two. */
-  STEP("strike_tick", 400, 4),
+  STEP("strike_tick", 440, 4),
   /** The prompt answered. */
-  RIGHT("strike_ok", 780, 3),
-  WRONG("strike_miss", 640, 2),
+  RIGHT("strike_ok", 1000, 4),
+  WRONG("strike_miss", 900, 2),
   /** The right key played with the hand that was not asked for: the hand that was, waving. */
   HAND_LEFT("strike_hand_left", 900, 1),
   HAND_RIGHT("strike_hand_right", 900, 1),
@@ -41,7 +41,7 @@ enum class Strike(val asset: String, val millis: Long, val atOnce: Int) {
   FINGER_RIGHT_4("strike_finger_right_4", 900, 1),
   FINGER_RIGHT_5("strike_finger_right_5", 900, 1),
   /** A milestone, shown around the check: a level gained, a personal best, the daily goal. */
-  MILESTONE("strike_star", 1040, 2);
+  MILESTONE("strike_star", 1300, 2);
 
   companion object {
     /** The symbol for a finger, 1 for the thumb to 5 for the little finger, or null for a number that is no finger. */
@@ -225,7 +225,7 @@ internal class PianoStrikeEffects(
     val base = scene.perceptionSpace.transformPoseTo(at, scene.activitySpace)
     val entity = glyph.entity
     entity.setPose(base)
-    entity.setScale(1f)
+    entity.setScale(SCALE)
     val animate = ValueAnimator.areAnimatorsEnabled()
     val clip = if (!animate) null else try {
       glyph.clip?.also { it.start(PLAY_ONCE) }
@@ -261,7 +261,7 @@ internal class PianoStrikeEffects(
           while (true) {
             val ms = SystemClock.uptimeMillis() - began
             if (ms >= length) break
-            entity.setScale(landing(ms, length))
+            entity.setScale(SCALE * landing(ms, length))
             val shake = if (kind == Strike.WRONG) shake(ms) else 0f
             val lift = if (kind == Strike.WRONG) 0f else LIFT * easeOut(ms / length.toFloat())
             entity.setPose(base.copy(translation = base.translation + up * lift + along * shake))
@@ -321,11 +321,11 @@ internal class PianoStrikeEffects(
     private val PLAY_ONCE = GltfAnimationStartOptions(shouldLoop = false)
     private const val FALLBACK_FRAME_MS = 16L
     /** How long a key stays lit for a right note, for a step on the way to one, and for a wrong note in all. */
-    const val RIGHT_LIGHT_MS = 380L
+    const val RIGHT_LIGHT_MS = 480L
     const val STEP_LIGHT_MS = 240L
-    const val WRONG_LIGHT_MS = 560L
+    const val WRONG_LIGHT_MS = 720L
     /** The amber of a wrong hand takes over from the green of the right note, and stays long enough to be told from it. */
-    const val HAND_LIGHT_MS = 760L
+    const val HAND_LIGHT_MS = 860L
     /** A wrong note's light comes on, goes out for a moment and comes back: the blink of something refused. */
     const val BLINK_MS = 130L
     const val BLINK_GAP_MS = 70L
@@ -333,7 +333,12 @@ internal class PianoStrikeEffects(
     const val LIGHTS_AT_ONCE = 3
     const val PREPARE_AFTER_MS = 250L
     const val PREPARE_GAP_MS = 34L
-    const val LIFT = .008f
+    const val LIFT = .012f
+    /**
+     * How much larger than drawn the symbols are shown. They were drawn to be read at the fingertip; they
+     * are shown up the key now, past the hand, and are to be seen without being looked for.
+     */
+    const val SCALE = 1.5f
 
     fun easeOut(x: Float): Float {
       val left = 1f - x.coerceIn(0f, 1f)
@@ -354,9 +359,9 @@ internal class PianoStrikeEffects(
     /** Metres to one side for a wrong note: a quick shake that dies away. */
     fun shake(ms: Long): Float {
       val since = (ms - 50) / 1000f
-      if (since < 0f || since > .36f) return 0f
-      val fade = 1f - since / .36f
-      return .0032f * sin(2f * PI.toFloat() * 13f * since) * fade * fade
+      if (since < 0f || since > .50f) return 0f
+      val fade = 1f - since / .50f
+      return .0056f * sin(2f * PI.toFloat() * 12f * since) * fade * fade
     }
   }
 }
