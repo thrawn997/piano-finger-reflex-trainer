@@ -1,0 +1,52 @@
+# Polish notes
+
+What the player said after v2.17.1 on the glasses (XREAL, Roland GO:KEYS 3), what was done about it in
+v2.18.0, and what is still open. Nothing in v2.18.0 has been tried on the glasses yet.
+
+## Song overlay looks wonky, hard to tell what is what or whether it is lined up
+
+Done:
+- The key to play next is lit as a whole key in the key's own shape, and the pressed key flashes green or
+  red the same way. A wrong key is then seen beside the wanted one, which also shows how far off the
+  overlay is.
+- Straight lanes are the default; the hub's fan of strings is an option.
+- Bolder lines on pads, bars, outlines and rays.
+
+Open:
+- The overlay is only as good as the two-finger line-up, which the log puts at 1–2 cm. In Für Elise 13 of
+  22 wrong keys were "the next key down from the one wanted". The key learner's corrections are not
+  applied while a song is open; applying them there is the next thing to try.
+- The learner once reported keys at 1.08 of full size (25.5 mm) and then went back to 0.99. Worth a look.
+- The device re-scales the app's window (3–4.4×) on coming back into full space before the keys are known.
+
+## Panels stand at 90° to the keyboard; want them tilted away
+
+Done:
+- Lean raised from 38° to 45° (console, window, prompt card); song panels 42° → 48°, wheel cards and index
+  likewise.
+- The log shows the console and the window had both been moved by hand. The system's move is believed to
+  leave a panel upright, which would explain the complaint: they are now leant back again after a move.
+
+Open:
+- Whether the system move really stands panels upright is a guess from the log. If panels still look
+  upright without having been moved, the lean itself needs to be larger or made adjustable in Settings.
+
+## Effects not bombastic enough, clustered around the finger
+
+Done:
+- Symbols 1.5× larger, placed 68 mm up a white key (88 mm for black) and lifted, past the fingers.
+- Right: shafts of light, two rings, 14 sparks, twinkles. Wrong: harder shake, shock ring, embers.
+  Milestone: crown of stars.
+
+Open:
+- Songs show only the small hit marks and now the key lights, not the big strike symbols.
+
+## Material console
+
+- It closed the app within a second of the window being switched off, on 12-08 and again on 12-09. No
+  Java exception was logged, so it is a native crash or the system closing the app. The session that
+  "worked the second time" was the ordinary console: the safeguard had switched Material off.
+- v2.18.0: with the Material console the window is left enabled and made transparent instead of disabled.
+  The app now logs the device's reason for its last exit at start-up (tag `app`).
+- Not made the default until it has survived on the glasses. Material 3 for XR proper (alpha, needs
+  compileSdk 37.1 and AGP 9.3.1) is not adopted.

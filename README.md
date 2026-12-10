@@ -162,8 +162,8 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     its four-bar parts to practise one at a time. Each pace earns up to three stars, shown on its
     button and on the song's card, and when a song is over **Again**, **Next song** and **Songs**
     are on a card over the keys. Behind **Options** are the finger numbers, the practice speed, and
-    **Hub path** or **Parallel lanes**,
-    where each note travels straight toward its key. Play the leading tip on its bar: gold on the
+    **Parallel lanes**, where each note travels straight toward its key, or **Hub path**. The key to
+    play next is lit as a whole key, and the key you press flashes green or red. Play the leading tip on its bar: gold on the
     hit line for a white key, violet and 2 cm further up for a black one, which is violet all the
     way down. Marks are drawn on the part of each key that shows between the black keys, to the
     measurements of a full-sized keyboard.
@@ -320,7 +320,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.17.1 -->`).
+first line names the version it is for (`<!-- v2.18.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 
