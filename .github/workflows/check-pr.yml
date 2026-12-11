@@ -28,6 +28,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
+      # Robolectric downloads its Android jars from Maven Central while the tests run, outside the Gradle
+      # cache. When Maven Central hiccups every Robolectric test fails, so keep them between runs. The key
+      # names the Robolectric version and the SDK levels the tests ask for, so a new one is saved afresh.
+      - name: Which Robolectric jars the tests need
+        id: robolectric
+        run: |
+          version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
+          sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
+          echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
+          restore-keys: ${{ runner.os }}-robolectric-
       - name: Test, lint and assemble the trainer
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
       - name: Upload rendered spatial panels
