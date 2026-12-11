@@ -150,7 +150,13 @@ def pick_melody_track(tracks):
 
 
 def extract_monophonic(notes, ppq, grid_scale=1.0):
-    """Quantizes note onsets/durations onto an eighth-note grid, keeping the highest pitch per onset."""
+    """Quantizes note onsets/durations onto an eighth-note grid, one note per step.
+
+    Where several notes fall on a step, the one that starts nearest to it is kept, and the highest of
+    those that start together. So a grace note or a sixteenth before the beat does not take the place of
+    the note on the beat. What this cannot tell apart is still yours to check against the score: a trill
+    written out in the file, and a lower voice that moves while the melody holds.
+    """
     eighth_ticks = (ppq / 2.0) / grid_scale
     by_onset = {}
     for s_tick, d_tick, pitch, vel, ch in notes:
@@ -158,11 +164,12 @@ def extract_monophonic(notes, ppq, grid_scale=1.0):
             continue
         pos = int(round(s_tick / eighth_ticks))
         dur = max(1, int(round(d_tick / eighth_ticks)))
-        if pos not in by_onset or pitch > by_onset[pos][0]:
-            by_onset[pos] = (pitch, dur)
+        off = abs(s_tick - pos * eighth_ticks)
+        if pos not in by_onset or (off, -pitch) < (by_onset[pos][2], -by_onset[pos][0]):
+            by_onset[pos] = (pitch, dur, off)
     ordered = sorted(by_onset.items())
     result = []
-    for i, (pos, (pitch, dur)) in enumerate(ordered):
+    for i, (pos, (pitch, dur, _)) in enumerate(ordered):
         if i + 1 < len(ordered):
             gap = ordered[i + 1][0] - pos
             dur = max(1, min(dur, gap))
