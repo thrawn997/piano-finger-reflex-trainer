@@ -2079,9 +2079,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void copyLog() {
     DiagLog record = DiagLog.shared();
-    String text = diagnosticHeader() + (record == null ? "" : record.text());
+    String top = DiagnosticReport.withUncleanExit(diagnosticHeader(), record == null ? null : record.uncleanExitReport());
+    String text = top + (record == null ? "" : record.text());
     // The clipboard has a size limit. The newest part is the part that matters.
-    if (text.length() > LOG_CLIP_CHARS) text = text.substring(0, text.indexOf("----")) + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
+    if (text.length() > LOG_CLIP_CHARS) {
+      int split = top.indexOf(DiagnosticReport.LOG_MARKER);
+      String prefix = split >= 0 ? top.substring(0, split + 1) : text.substring(0, text.indexOf("----"));
+      text = prefix + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
+    }
     ClipboardManager cm = getSystemService(ClipboardManager.class);
     if (cm == null) return;
     try {
@@ -2855,18 +2860,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    * there, and this is the only word of it.
    */
   private void logLastExit() {
-    if (android.os.Build.VERSION.SDK_INT < 30) return;
+    DiagLog record = DiagLog.shared();
+    if (record == null) return;
+    if (android.os.Build.VERSION.SDK_INT < 30) {
+      record.recordMissingCleanExit();
+      return;
+    }
     try {
       android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
-      java.util.List<android.app.ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 1);
-      if (exits.isEmpty()) return;
+      java.util.List<android.app.ApplicationExitInfo> exits = manager == null
+          ? java.util.Collections.emptyList()
+          : manager.getHistoricalProcessExitReasons(null, 0, 1);
+      if (exits.isEmpty()) {
+        record.recordMissingCleanExit();
+        return;
+      }
       android.app.ApplicationExitInfo exit = exits.get(0);
-      String what = exit.getDescription();
-      DiagLog.log("app", "the app last ended " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date(exit.getTimestamp()))
-          + ": reason " + exit.getReason() + exitName(exit.getReason()) + ", status " + exit.getStatus() + ", importance " + exit.getImportance()
-          + (what == null ? "" : ", " + what));
+      record.recordLastExit(exit.getTimestamp(), exit.getReason(), exitName(exit.getReason()),
+          exit.getStatus(), exit.getImportance(), exit.getDescription());
     } catch (RuntimeException e) {
       DiagLog.log("app", "how the app last ended could not be read: " + e);
+      record.recordMissingCleanExit();
     }
   }
 
@@ -2886,6 +2900,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case 12: return " (something it depends on died)";
       case 13: return " (closed by the system)";
       case 14: return " (frozen)";
+      case 15: return " (package state changed)";
+      case 16: return " (app updated)";
       default: return "";
     }
   }
