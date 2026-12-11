@@ -35,6 +35,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
+      # Robolectric's Android jars come from Maven Central at test time, outside the Gradle cache. Saving
+      # them here on main also lets every pull request check restore them. See check-pr.yml.
+      - name: Which Robolectric jars the tests need
+        id: robolectric
+        run: |
+          version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
+          sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
+          echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
+      - name: Restore Robolectric's jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
+          restore-keys: ${{ runner.os }}-robolectric-
+      # On a miss, fetch them with one small Robolectric test, retried with a pause, and save them at once,
+      # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
+      - name: Fetch Robolectric's jars on a miss
+        id: robolectric-fetch
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: |
+          for wait in 20 60 0; do
+            if gradle :app:testDebugUnitTest --tests com.pianoreflex.trainer.RoundTallyTest --no-daemon; then
+              echo "fetched=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
+      - name: Save Robolectric's jars
+        if: steps.robolectric-fetch.outputs.fetched == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
       - name: Test, lint and assemble the trainer
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
       - name: Verify the installable APK and read its version
