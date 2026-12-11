@@ -284,11 +284,55 @@ class SpatialSongsTest {
     s.playThrough(skipPartTwo)
     val practice = getField<android.view.View>(s.result, "practice")
     assertEquals(android.view.View.VISIBLE, practice.visibility)
-    assertEquals(s.activity.getString(R.string.song_practice_part, 2), practice.contentDescription.toString())
+    assertEquals("Part 2, 72 BPM", practice.contentDescription.toString())
     assertTrue(s.tap(practice))
     assertEquals(1, s.run.chart.part)
     assertFalse(s.run.waits)
     assertTrue(s.armed)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aSuggestedPartStillWaitsThroughAgainAndNext() {
+    val s = Studio()
+    s.activity.getSharedPreferences("songs", 0).edit().putInt("practiceSpeed", 50).commit()
+    s.start("Ode to Joy", SongHand.LEFT, SongPace.STEP)
+    val run = s.run
+    for ((i, note) in run.chart.notes.withIndex()) {
+      s.advanceTo(run.due[i] + if (i < 10) 500 else 0)
+      s.songs.press(run.baseMidi + note.semitone, SystemClock.elapsedRealtime())
+    }
+    s.advanceTo(run.end + 40)
+    val retry = getField<View>(s.result, "practice")
+    assertEquals("Part 1, Waits", retry.contentDescription.toString())
+    val stars = s.songs.stars(run.chart, SongPace.STEP)
+    assertTrue(s.tap(retry))
+    for ((index, action) in listOf(0 to s.again, 0 to s.next, 1 to null)) {
+      assertSame(run.chart.parts[index], s.run.chart)
+      assertTrue(s.run.waits)
+      assertFalse(s.armed)
+      assertEquals(48, s.run.bpm)
+      assertEquals(SongHand.LEFT, s.hand)
+      s.advanceTo(s.run.firstBeat + 5000)
+      assertTrue(s.run.waiting)
+      s.playThrough()
+      assertEquals(View.GONE, retry.visibility)
+      assertEquals(stars, s.songs.stars(run.chart, SongPace.STEP))
+      if (action != null) assertTrue(s.tap(action))
+    }
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun fullTempoSuggestsThePlayersPracticeSpeed() {
+    val s = Studio()
+    s.activity.getSharedPreferences("songs", 0).edit().putInt("practiceSpeed", 60).commit()
+    s.start("Ode to Joy", SongHand.RIGHT, SongPace.FULL)
+    s.playThrough((24..29).toSet())
+    val retry = getField<View>(s.result, "practice")
+    assertEquals("Part 2, 57 BPM", retry.contentDescription.toString())
+    assertTrue(s.tap(retry))
+    assertTrue(s.armed)
+    assertFalse(s.run.waits)
+    assertEquals(57, s.run.bpm)
     s.controller.pause().stop().destroy()
   }
 

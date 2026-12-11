@@ -517,9 +517,20 @@ class SpatialPanelRenderTest {
         "84% right · Part 2 had 4 slips",
         2,
         activity.getString(R.string.song_next_song),
-        "Part 2",
+        activity.getString(R.string.song_practice_part, 2, 108),
       )
       captures += Capture("song-result-part", renderView(partResult, resW, resH))
+
+      val waiting = newSongResult(activity)
+      askMethod.invoke(
+        waiting,
+        "Ode to Joy",
+        "30/30 played · 18 in time",
+        2,
+        activity.getString(R.string.song_next_song),
+        activity.getString(R.string.song_step_part, 1),
+      )
+      captures += Capture("song-result-step", renderView(waiting, resW, resH))
     }
 
     // Write every PNG over black and additive mid-grey, plus a combined contact sheet.

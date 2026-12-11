@@ -495,7 +495,7 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     nextLabel = next
     this.next.contentDescription = next
     practiceLabel = practicePart
-    practice.contentDescription = practicePart ?: ""
+    practice.contentDescription = practicePart?.replace("\n", ", ") ?: ""
     practice.visibility = if (practicePart != null) VISIBLE else GONE
     val earned = if (stars < 0) null else resources.getQuantityString(R.plurals.song_stars, stars, stars)
     contentDescription = listOfNotNull(earned, headline, result).joinToString(". ")
@@ -624,8 +624,21 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
       canvas.drawRoundRect(left + 1.5f, BUTTON_TOP + 1.5f, left + btnW - 1.5f, H - 11.5f, 13f, 13f, ink)
       ink.style = Paint.Style.FILL
       ink.color = Color.WHITE
-      fit(label, 25f, btnW - 14f)
-      canvas.drawText(label, left + btnW / 2, (BUTTON_TOP + H - 10f) / 2 + ink.textSize * .36f, ink)
+      val centerX = left + btnW / 2
+      val centerY = (BUTTON_TOP + H - 10f) / 2
+      if (view === practice && '\n' in label) {
+        // Keep the part number as large as Again, with the pace directly underneath.
+        val part = label.substringBefore('\n')
+        val pace = label.substringAfter('\n')
+        fit(part, 24f, btnW - 14f)
+        canvas.drawText(part, centerX, centerY - 2f, ink)
+        ink.color = baseEdge
+        fit(pace, 18f, btnW - 12f)
+        canvas.drawText(pace, centerX, centerY + 20f, ink)
+      } else {
+        fit(label, 25f, btnW - 14f)
+        canvas.drawText(label, centerX, centerY + ink.textSize * .36f, ink)
+      }
     }
     canvas.restore()
   }

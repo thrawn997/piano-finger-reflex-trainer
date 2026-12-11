@@ -276,6 +276,8 @@ internal class SpatialSongs(
   }
 
   private var weakPart: SongChart? = null
+  // A part offers help at the keys. Keep waiting for a learner who chose Step by step.
+  private val retryPace get() = if (pace.waits) SongPace.STEP else SongPace.PRACTICE
 
   /** Plays a song straight away, opening Songs for it if need be. */
   fun start(chart: SongChart, pace: SongPace) = enter(chart to pace)
@@ -315,7 +317,7 @@ internal class SpatialSongs(
             }
           }, {
             val target = weakPart
-            if (finished && target != null && meant("Part")) play(target, SongPace.PRACTICE)
+            if (finished && target != null && meant("Part")) play(target, retryPace)
           })
           runway = board
         }
@@ -836,7 +838,10 @@ internal class SpatialSongs(
       song == null -> R.string.song_next_song
       chart.part + 1 < song.parts.size -> R.string.song_next_part
       else -> R.string.song_whole
-    }), weakPart?.let { activity.getString(R.string.song_practice_part, it.part + 1) })
+    }), weakPart?.let {
+      if (retryPace.waits) activity.getString(R.string.song_step_part, it.part + 1)
+      else activity.getString(R.string.song_practice_part, it.part + 1, retryPace.bpm(it, speed))
+    })
     status(R.string.song_over)
     // Shimmering celesta fanfare matched to stars earned, plus golden fireworks sweeping across aligned keys for 3 stars.
     if (earned > 0) {
