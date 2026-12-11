@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Button
@@ -14,8 +15,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers.getField
+import org.robolectric.util.ReflectionHelpers.setField
 
 /** A press is timed from when it reached the device, and saving it never waits on the main thread. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,6 +28,49 @@ class PressTimingTest {
   private fun shownAt(activity: MainActivity) = getField<Long>(activity, "startMs")
 
   private fun target(activity: MainActivity) = 60 + StudioKeys.semitoneOfWhite("CDEFGAB".indexOf(getField<String>(activity, "curNote")))
+
+  @Test fun quickRestartOwnsItsPromptAndClockEvenAfterTheLastAnswer() {
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val start = activity.findViewById<Button>(R.id.btnStart)
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val ui = getField<Handler>(activity, "ui")
+    // Observe the actual chime requests without a live audio thread draining them.
+    getField<SynthEngine>(activity, "audio").stop()
+    val audio = SynthEngine()
+    setField(activity, "audio", audio)
+    val notes = getField<java.util.Queue<*>>(audio, "queue")
+    for (length in listOf(20, 1)) {
+      setField(activity, "roundLength", length)
+      start.performClick()
+      clock.idleFor(Duration.ofMillis(300))
+      midi.onNoteOn(target(activity), 90, "Test piano")
+      assertEquals(1, activity.studioRoundDone())
+      notes.clear()
+      activity.studioMilestoneChime(2)
+      clock.idleFor(Duration.ofMillis(90)) // The chime has begun, with more notes on the way.
+      assertEquals(2, notes.size)
+      var unrelated = false
+      ui.postDelayed({ unrelated = true }, 150)
+      start.performClick()
+      notes.clear()
+      start.performClick()
+      val began = shownAt(activity)
+      val pick = getField<Any>(activity, "lastPick")
+      clock.idleFor(Duration.ofMillis(1200))
+      assertTrue(unrelated)
+      assertTrue(notes.isEmpty())
+      assertTrue(activity.studioRoundRunning())
+      assertSame(pick, getField<Any>(activity, "lastPick"))
+      assertEquals(began, shownAt(activity))
+      assertEquals(0, activity.studioRoundDone())
+      start.performClick()
+    }
+    controller.pause().stop().destroy()
+  }
 
   @Test fun aPressIsTimedFromWhenItArrivedNotFromWhenTheMainThreadGotToIt() {
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

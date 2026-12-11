@@ -1055,7 +1055,12 @@ class RealPianoGuideTest {
       assertFalse(activity.studioRoundRunning())
       assertEquals(before + 2, history.size)
       assertTrue(history.last().correct)
+      click(R.id.btnStart)
+      val firstPrompt = getField<Any>(activity, "lastPick")
       clock.idleFor(Duration.ofMillis(1500))
+      assertTrue(activity.studioRoundRunning())
+      assertSame(firstPrompt, getField<Any>(activity, "lastPick"))
+      assertEquals(0, activity.studioRoundDone())
       assertEquals(before + 2, history.size)
       controller.pause().stop().destroy()
     }
