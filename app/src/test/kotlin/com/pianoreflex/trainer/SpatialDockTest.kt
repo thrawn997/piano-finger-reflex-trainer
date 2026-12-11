@@ -95,6 +95,10 @@ class SpatialDockTest {
       clock.idle()
     }
 
+    fun animate(ms: Long) {
+      clock.idleFor(Duration.ofMillis(ms))
+    }
+
     fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
 
     fun control(name: String) = dock!!.controls.single { it.name == name }
@@ -189,12 +193,19 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.dock_fold), s.control("Menu").text)
     assertTrue(s.dock!!.face.menuOpen)
     assertTrue(s.studioWindow!!.atKeys)
+    // Frame 0 already starts compactly at the dock hinge (never flashing giant at homeScale).
+    assertTrue(s.window.getScale() < homeScale)
+    s.animate(StudioWindow.UNFURL_MS + 50)
     val dockPose = s.console.getPose()
     val dockScale = s.console.getScale()
     assertEquals(StudioWindow.WIDTH * dockScale, s.window.size.width * s.window.getScale(), .002f)
-    val expectedUp = (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) * dockScale + s.window.size.height * s.window.getScale() / 2
-    assertEquals(dockPose.translation.y + expectedUp, s.window.getPose().translation.y, .002f)
-    assertEquals(dockPose.translation.x, s.window.getPose().translation.x, .002f)
+    val hinge = dockPose.translation + dockPose.rotation * Vector3(0f, (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) * dockScale, 0f)
+    val expectedRot = dockPose.rotation * Quaternion.fromAxisAngle(Vector3.Right, StudioWindow.UNFURL_TILT_DEG)
+    val expected = hinge + expectedRot * Vector3(0f, s.window.size.height * s.window.getScale() / 2f, 0f)
+    assertEquals(expected.x, s.window.getPose().translation.x, .002f)
+    assertEquals(expected.y, s.window.getPose().translation.y, .002f)
+    assertEquals(expected.z, s.window.getPose().translation.z, .002f)
+    assertTrue(expectedRot.dot(s.window.getPose().rotation).let { it * it } > .9999f)
 
     // Fold hides the window again and restores its scale/pose on release.
     s.tap("Menu")
@@ -207,12 +218,13 @@ class SpatialDockTest {
 
     // Anything needing the window unfurls it too, and Fold hides it again.
     s.activity.studioPanelNeeded("a test")
+    s.animate(StudioWindow.UNFURL_MS + 50)
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
     assertTrue(s.studioWindow!!.atKeys)
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
 
-    // Switching away from Practice hides the dock and shows the normal full-size window.
+    // Switching away from Practice while More is closed hides the dock and shows the normal full-size window.
     val pages = s.activity.findViewById<NavigationBarView>(R.id.nav)
     pages.selectedItemId = R.id.nav_settings
     s.clock.idle()
@@ -322,6 +334,7 @@ class SpatialDockTest {
     val high = GuidePoint(60, Vector3(-.0355f, .82f, -.52f))
     val span = KeyboardSpan.measure(low, high)!!
     setField(s.guide!!, "span", span)
+    callInstanceMethod<Unit>(s.guide!!, "cardView")
     callInstanceMethod<Unit>(s.guide!!, "updateButton")
     s.guide!!.show(true)
     callInstanceMethod<Unit>(s.studio, "refresh")
@@ -331,6 +344,10 @@ class SpatialDockTest {
     assertEquals(1f, s.console.getScale(), .001f)
     assertEquals(span.standPose.translation.x, s.console.getPose().translation.x, .001f)
     assertFalse(s.prompt.isEnabled(false))
+    val guideCard = getField<PanelEntity>(s.guide!!, "card")
+    assertTrue("idle Play card visible between rounds while menu is closed", guideCard.isEnabled())
+    // Window stays released while hidden so stale poses never lock out a later More tap.
+    assertFalse(s.studioWindow!!.atKeys)
 
     // Simulate dragging the mini dock aside by hand: Dock pill appears, and tapping More anchors StudioWindow above the new spot.
     val moved = Pose(Vector3(.35f, 1.05f, -.40f), KeyboardSpan.leaning(Quaternion.Identity))
@@ -340,20 +357,73 @@ class SpatialDockTest {
     assertTrue(s.dock!!.face.canDock)
 
     s.tap("Menu")
+    s.animate(StudioWindow.UNFURL_MS + 50)
     assertTrue(s.window.isEnabled())
-    val up = (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) + s.window.size.height * s.window.getScale() / 2
-    val expected = moved.translation + moved.rotation * Vector3(0f, up, 0f)
+    // Opening More suppresses the floating idle Play card so it never sits in front of the menu.
+    assertFalse("idle Play card hides while More menu is open", guideCard.isEnabled())
+    val hinge = moved.translation + moved.rotation * Vector3(0f, SpatialDock.HEIGHT / 2 + StudioWindow.GAP, 0f)
+    val expectedRot = moved.rotation * Quaternion.fromAxisAngle(Vector3.Right, StudioWindow.UNFURL_TILT_DEG)
+    val expected = hinge + expectedRot * Vector3(0f, s.window.size.height * s.window.getScale() / 2f, 0f)
     assertEquals(expected.x, s.window.getPose().translation.x, .002f)
     assertEquals(expected.y, s.window.getPose().translation.y, .002f)
     assertEquals(expected.z, s.window.getPose().translation.z, .002f)
 
-    // Snapping Dock home clears byHand, puts console back over the piano keys, and moves the unfurled window back with it.
+    // Snapping Dock home clears byHand, puts console back over the piano keys, and brings the unfurled window back automatically.
     s.pass(SpatialDock.TAP_GAP_MS)
     callInstanceMethod<Unit>(s.dock!!, "dockHome")
-    s.studioWindow!!.home()
+    s.clock.idle()
     assertFalse(s.dock!!.face.canDock)
     assertEquals(span.standPose.translation.x, s.console.getPose().translation.x, .002f)
     assertEquals(span.standPose.translation.x, s.window.getPose().translation.x, .002f)
+
+    // Folding the menu hides the window and brings the idle Play card cleanly back over the keys.
+    s.tap("Menu")
+    assertFalse(s.window.isEnabled())
+    assertTrue("idle Play card returns once menu folds", guideCard.isEnabled())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun moreRecoversFromCompositorResetAndStaysHingedAcrossSettingsUntilFold() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(-.20f, .82f, -.52f)), GuidePoint(60, Vector3(-.0355f, .82f, -.52f)))!!
+    setField(s.guide!!, "span", span)
+    callInstanceMethod<Unit>(s.guide!!, "cardView")
+    callInstanceMethod<Unit>(s.guide!!, "updateButton")
+    s.guide!!.show(true)
+    callInstanceMethod<Unit>(s.studio, "refresh")
+    s.pass(300)
+
+    // Tap More to unfurl compactly above the mini dock.
+    s.tap("Menu")
+    s.animate(StudioWindow.UNFURL_MS + 50)
+    val targetPose = s.window.getPose()
+    val targetScale = s.window.getScale()
+
+    // Simulate SceneCore snapping mainPanelEntity back to full-size background origin (0,0,0) scale 1.75.
+    s.window.setPose(Pose())
+    s.window.setScale(1.75f)
+    s.pass(600)
+    // StudioWindow does NOT treat the compositor snap as a user drag and re-pins the window to the dock hinge.
+    assertEquals(targetScale, s.window.getScale(), .002f)
+    assertEquals(targetPose.translation.x, s.window.getPose().translation.x, .003f)
+    assertEquals(targetPose.translation.y, s.window.getPose().translation.y, .003f)
+    assertEquals(targetPose.translation.z, s.window.getPose().translation.z, .003f)
+
+    // Switching to Settings inside More keeps the mini dock underneath and keeps the window hinged above it.
+    val pages = s.activity.findViewById<NavigationBarView>(R.id.nav)
+    pages.selectedItemId = R.id.nav_settings
+    s.clock.idle()
+    assertTrue(s.console.isEnabled())
+    assertTrue(s.window.isEnabled())
+    assertTrue(s.studioWindow!!.atKeys)
+    assertEquals(targetScale, s.window.getScale(), .002f)
+
+    // Tapping Fold while on Settings folds the window away and returns cleanly to Practice.
+    s.tap("Menu")
+    assertEquals(R.id.nav_practice, pages.selectedItemId)
+    assertFalse(s.window.isEnabled())
+    assertTrue(s.console.isEnabled())
     s.controller.pause().stop().destroy()
   }
 

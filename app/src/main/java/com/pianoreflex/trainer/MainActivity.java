@@ -834,6 +834,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** Something is about to be shown in this window: in the spatial studio it may have been put away. */
   void studioPanelNeeded(String why) { if (studio != null) studio.showPanel(why); }
+  void studioReturnToPractice() { if (currentPage != R.id.nav_practice) nav.setSelectedItemId(R.id.nav_practice); }
   boolean studioMidiConnected() { return studioMidiConnected; }
 
   GuideCue studioGuideCue() {

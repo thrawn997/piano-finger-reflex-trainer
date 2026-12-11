@@ -386,32 +386,41 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
    */
   private fun home() {
     val current = session ?: return
-    if (dock == null && inStudio && practiceVisible && realPiano && activity.studioConsole() && !keepPanel &&
-      activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+    val started = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val studioDockEligible = inStudio && (practiceVisible || menuOpen) && realPiano && activity.studioConsole() && !keepPanel && started
+    if (dock == null && studioDockEligible) {
       attempt("making the console") {
         dock = makeConsole(current)
         dock?.say(brief(status.text.toString()))
       }
     }
     val console = dock
-    val wanted = console != null && inStudio && practiceVisible && realPiano && activity.studioConsole() && !keepPanel &&
-      activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val wanted = console != null && studioDockEligible
+    val hideWindow = wanted && !menuOpen && !memory.asking && !headLean.asking
+    val dockWindow = wanted && !hideWindow && (menuOpen || guide?.songSpan() != null)
     try {
       val stand = current.scene.mainPanelEntity
-      if (wanted) {
-        // Place the mini dock first so the unfolded window can measure and dock cleanly right above it.
-        try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
+      if (hideWindow) {
+        // Hide the window BEFORE releasing StudioWindow so the full-size background screen never flashes on Fold,
+        // and never pre-position StudioWindow while mainPanelEntity is disabled.
+        putAway(stand, true)
+        try { window?.stand(false) } catch (t: Throwable) { log("the app's window could not be released: $t") }
+        if (wanted) {
+          try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
+        }
+        // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
+        console?.show(wanted && songs?.showing != true)
+      } else {
+        // Place the mini dock first so StudioWindow measures its live pose/scale, then enable mainPanelEntity
+        // BEFORE unfurling it (SceneCore may ignore or reset pose changes applied while the entity is disabled).
+        if (wanted) {
+          try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
+        }
+        console?.show(wanted && songs?.showing != true)
+        putAway(stand, false)
+        try { window?.stand(dockWindow) } catch (t: Throwable) { log("the app's window could not be put in its place: $t") }
       }
-      // At a real piano the window unfurls compactly above the mini dock when keys are aligned or More is open.
-      try {
-        window?.stand(console != null && inStudio && realPiano && activity.studioConsole() && !keepPanel && (guide?.songSpan() != null || menuOpen))
-      } catch (t: Throwable) {
-        log("the app's window could not be put in its place: $t")
-      }
-      // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
-      console?.show(wanted && songs?.showing != true)
-      // The device's questions are answered with the app's window there, as any of its questions is.
-      putAway(stand, wanted && !menuOpen && !memory.asking && !headLean.asking)
+      guide?.updateCue()
     } catch (t: Throwable) {
       log("the console could not stand in for the app's window: $t")
       keepPanel = true
@@ -469,11 +478,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val cardAtKeys = { guide?.cardUp == true || songs?.active == true }
     val menu = {
       menuOpen = !menuOpen
-      if (!menuOpen) window?.home()
+      window?.home()
       log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
+      if (!menuOpen && !practiceVisible) activity.studioReturnToPractice()
       home()
     }
-    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu)
+    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu) { window?.home() }
   }
 
   /** The setting for the console was changed. Asked for again, it is tried again, whatever came of it before. */
@@ -669,7 +679,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
-        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
+        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights, { say(it) }) { menuOpen }
         val initialMastery = buildMap {
           lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
           quick?.let { put(Progress.QUICK, it) }
@@ -700,7 +710,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
               }
           }
         }, { playing ->
-          if (playing) songWaiting = null
+          if (playing) {
+            songWaiting = null
+            menuOpen = false
+          }
           val showGuide = !playing && inStudio && practiceVisible && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
           if (!playing) say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
           guide?.show(showGuide)

@@ -1409,5 +1409,66 @@ class RealPianoGuideTest {
     assertTrue(DiagLog.shared().text().contains("3-point with MIDI 54"))
     controller.pause().stop().destroy()
   }
+
+  @Test fun eitherHandCalibrationEliminatesCrossBodyReachAndSettleStraightensYawKeepingDepth() {
+    onGlasses()
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    fun jointsAt(x: Float, y: Float, z: Float) = FloatArray(HandJointType.values().size * 3) { Float.NaN }.also {
+      val i = HandTracker.TIPS[1] * 3
+      it[i] = x; it[i + 1] = y; it[i + 2] = z
+    }
+
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    click(R.id.studioGuide)
+    val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+
+    // Step 1: Left index holds low C3 while right index hovers higher over C5 -> left index is picked cleanly.
+    midi.onNoteOn(48, 90, "Test piano")
+    hands.handListener!!.onHand(false, true, jointsAt(0f, .800f, -.494f))
+    hands.handListener!!.onHand(true, true, jointsAt(.329f, .845f, -.506f))
+    clock.idleFor(Duration.ofMillis(500))
+    assertEquals(activity.getString(R.string.guide_second), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+
+    // Step 2: Right index presses high C5 (intentionally skewed -12 mm in Z -> ~2.1 deg yaw error) while left still rests near C3.
+    midi.onNoteOn(72, 90, "Test piano")
+    hands.handListener!!.onHand(false, true, jointsAt(0f, .800f, -.494f))
+    hands.handListener!!.onHand(true, true, jointsAt(.329f, .800f, -.506f))
+    clock.idleFor(Duration.ofMillis(500))
+    assertEquals(activity.getString(R.string.guide_third), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+
+    // Step 3: Left index holds F#3 front tip while right hovers on C5 -> left index matches F#3 and locks midpoint depth at z = -0.500.
+    val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
+    midi.onNoteOn(54, 90, "Test piano")
+    hands.handListener!!.onHand(false, true, jointsAt(fSharpX, .812f, -.547f))
+    hands.handListener!!.onHand(true, true, jointsAt(.329f, .800f, -.506f))
+    clock.idleFor(Duration.ofMillis(500))
+    assertEquals(activity.getString(R.string.guide_ready), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+
+    val skewed = guide.songSpan()!!
+    val skewZ = skewed.ends.second.tip.z - skewed.ends.first.tip.z
+    assertEquals(-.012f, skewZ, .0015f)
+    val midZBefore = (skewed.ends.first.tip.z + skewed.ends.second.tip.z) / 2f
+
+    // Now simulate playing 14 parallel notes 12 mm further up the keys (true horizontal keyboard along +X at z = -0.512).
+    val step = Vector3(KeyboardSpan.FULL_SIZE_PITCH, 0f, 0f)
+    val zero = Vector3(-28f * KeyboardSpan.FULL_SIZE_PITCH, .800f, -.512f)
+    val playedLine = KeyboardLearner.Line(zero, step, 28, 42, RealPianoGuide.SURE_MARKS + 2)
+    setField(hands.learner, "line", playedLine)
+    assertTrue("settle() should fire to straighten yaw", guide.keysSettled())
+
+    val straightened = guide.songSpan()!!
+    val straightSkewZ = straightened.ends.second.tip.z - straightened.ends.first.tip.z
+    assertEquals("yaw straightened dead-parallel to played keys", 0f, straightSkewZ, .001f)
+    val midZAfter = (straightened.ends.first.tip.z + straightened.ends.second.tip.z) / 2f
+    assertEquals("midpoint front-edge depth locked from 3-point calibration", midZBefore, midZAfter, .0015f)
+    controller.pause().stop().destroy()
+  }
 }
 

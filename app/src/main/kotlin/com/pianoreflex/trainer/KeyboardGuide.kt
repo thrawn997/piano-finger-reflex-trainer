@@ -162,7 +162,7 @@ internal class KeyboardSpan private constructor(
 
     /** Lying on the keyboard surface along [across], pitched upward toward the back of the keys by [pitchDeg]. */
     fun plane(across: Vector3, pitchDeg: Float): Quaternion =
-      Quaternion.fromEulerAngles(pitchDeg, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+      level(across) * Quaternion.fromAxisAngle(Vector3.Right, pitchDeg)
 
     /** Where one white key's marker goes before the keyboard has been measured. */
     fun markerAbove(tip: Vector3): Vector3 = tip + Vector3.Up * MARKER_UP
@@ -192,8 +192,8 @@ internal class KeyboardSpan private constructor(
     const val STRIKE_UP = .022f
     const val STRIKE_BACK_BLACK = .108f
     const val STRIKE_UP_BLACK = .034f
-    const val STAND_BACK = .220f
-    const val STAND_UP = .115f
+    const val STAND_BACK = .245f
+    const val STAND_UP = .205f
     /** Expected depth behind the white-key front calibration line where the front tip of a black key sits (full size). */
     const val BLACK_FRONT_DEPTH = .048f
     /** Expected vertical step from depressed white keys up to a depressed black key on a level keyboard. */

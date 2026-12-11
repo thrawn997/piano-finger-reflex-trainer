@@ -44,6 +44,7 @@ internal class RealPianoGuide(
   strikes: Map<Strike, GltfModel>,
   lights: Map<KeyLight, GltfModel>,
   private val say: (Int) -> Unit,
+  private val suppressIdleCard: () -> Boolean = { false },
 ) {
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
@@ -91,8 +92,9 @@ internal class RealPianoGuide(
   private var observedAt = 0L
   private var message = R.string.guide_first
   private var tooFarNoted = false
-  /** Both index fingertips as last seen, left then right, and when: for two Cs held at once. */
+  /** Both index fingertips and wrists as last seen, left then right, and when: for single-step and two-C alignment. */
   private val index = arrayOfNulls<Vector3>(2)
+  private val wrists = arrayOfNulls<Vector3>(2)
   private val indexAt = LongArray(2)
   /** The last C played outside a round and when, in case the next note is the C that goes with it. */
   private var loneC = -1
@@ -136,6 +138,10 @@ internal class RealPianoGuide(
           dismissed = false
           tip = null
           wrist = null
+          index[0] = null
+          index[1] = null
+          wrists[0] = null
+          wrists[1] = null
           step(R.string.guide_first, firstStep())
           updateButton()
           // Lining up takes a few seconds; the effects for the round that follows are built meanwhile.
@@ -299,36 +305,89 @@ internal class RealPianoGuide(
 
   fun hand(right: Boolean, tracked: Boolean, xyz: FloatArray) {
     val side = if (right) 1 else 0
-    val at = HandTracker.TIPS[1] * 3
-    index[side] = if (tracked) Vector3(xyz[at], xyz[at + 1], xyz[at + 2]) else null
-    indexAt[side] = SystemClock.uptimeMillis()
-    // The steps of lining up one C after the other are for the right index finger.
-    if (!right || !aligning) return
-    fun joint(index: Int): Vector3? {
-      val i = index * 3
+    fun joint(jointIndex: Int): Vector3? {
+      val i = jointIndex * 3
       return if (tracked && xyz[i].isFinite() && xyz[i + 1].isFinite() && xyz[i + 2].isFinite()) Vector3(xyz[i], xyz[i + 1], xyz[i + 2]) else null
     }
-    val seen = if (tracked) Vector3(xyz[HandTracker.TIPS[1] * 3], xyz[HandTracker.TIPS[1] * 3 + 1], xyz[HandTracker.TIPS[1] * 3 + 2]) else null
-    tip = seen
-    wrist = joint(HandTracker.WRIST)
-    observedAt = SystemClock.uptimeMillis()
-    val finger = joint(HandTracker.TIPS[1]) ?: return
-    // The card keeps the finger company so the steps can be read without looking up. It stays put
+    val seen = joint(HandTracker.TIPS[1])
+    val seenWrist = joint(HandTracker.WRIST)
+    val now = SystemClock.uptimeMillis()
+    index[side] = seen
+    wrists[side] = seenWrist
+    indexAt[side] = now
+    if (right) {
+      tip = seen
+      wrist = seenWrist
+      observedAt = now
+    }
+    if (!aligning) return
+    val finger = seen ?: return
+    val other = 1 - side
+    val otherFresh = index[other] != null && now - indexAt[other] <= SEEN_MS
+    val preferred = when {
+      !otherFresh -> side
+      low == null -> if (index[0]!!.y <= index[1]!!.y + .01f) 0 else 1
+      pendingHigh == null -> if (index[1]!!.y <= index[0]!!.y + .01f) 1 else 0
+      else -> if (index[0]!!.y < index[1]!!.y - .01f) 0 else 1
+    }
+    if (side != preferred) return
+    // The card keeps the active finger company so the steps can be read without looking up. It stays put
     // for small movements and catches up when the hand has gone somewhere else.
     val near = cardNear
     if (capture?.isActive == true) return
-    if (near != null && (hypot(finger.x - near.x, finger.z - near.z) < CARD_FOLLOW || observedAt - cardMovedAt < CARD_SETTLE_MS)) return
+    if (near != null && (hypot(finger.x - near.x, finger.z - near.z) < CARD_FOLLOW || now - cardMovedAt < CARD_SETTLE_MS)) return
     try {
-      putCard(KeyboardSpan.cardFor(finger, wrist))
+      putCard(KeyboardSpan.cardFor(finger, seenWrist))
       cardNear = finger
-      cardMovedAt = observedAt
+      cardMovedAt = now
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not move the alignment card: $e")
     }
   }
 
+  /**
+   * Picks which tracked index fingertip (0 = left, 1 = right) is holding [midi] when both hands are
+   * visible and still during a manual alignment step. Allowing left index on the lower C and right
+   * index on the higher C removes cross-body reach distortion that tilts the calibrated keyboard yaw.
+   */
+  private fun pickHold(left: Vector3?, right: Vector3?, midi: Int): Pair<Vector3, Int>? {
+    if (left == null && right == null) return null
+    if (left == null) return right!! to 1
+    if (right == null) return left to 0
+    val first = low
+    val second = pendingHigh
+    if (first != null && second != null) {
+      val leftSpan = KeyboardSpan.measure(first, second, GuidePoint(midi, left))
+      val rightSpan = KeyboardSpan.measure(first, second, GuidePoint(midi, right))
+      if (leftSpan != null && rightSpan == null) return left to 0
+      if (rightSpan != null && leftSpan == null) return right to 1
+      val base = pendingSpan
+      if (base != null) {
+        val leftDist = kotlin.math.abs(base.keysFrom(midi, left.x, left.z))
+        val rightDist = kotlin.math.abs(base.keysFrom(midi, right.x, right.z))
+        if (kotlin.math.abs(leftDist - rightDist) > .25f) return if (leftDist < rightDist) left to 0 else right to 1
+      }
+      return if (left.y < right.y - .012f) left to 0 else right to 1
+    }
+    if (first != null) {
+      val leftSpan = KeyboardSpan.measure(first, GuidePoint(midi, left))
+      val rightSpan = KeyboardSpan.measure(first, GuidePoint(midi, right))
+      if (leftSpan != null && rightSpan == null) return left to 0
+      if (rightSpan != null && leftSpan == null) return right to 1
+      if (kotlin.math.abs(left.y - right.y) > .012f) return if (left.y < right.y) left to 0 else right to 1
+      return right to 1
+    }
+    if (kotlin.math.abs(left.y - right.y) > .012f) return if (left.y < right.y) left to 0 else right to 1
+    return left to 0
+  }
+
   fun trackingStopped(message: String) {
     tip = null
+    wrist = null
+    index[0] = null
+    index[1] = null
+    wrists[0] = null
+    wrists[1] = null
     if (aligning && message != activity.getString(R.string.hands_starting)) {
       clear()
       // Not lined up by hand after all: the keys found from the playing so far will do.
@@ -375,7 +434,8 @@ internal class RealPianoGuide(
         step(R.string.guide_third, notice(KeyboardNotice.Badge.THREE, R.string.guide_card_not_black, R.string.guide_card_third_detail, retry), skippable = true)
         return true
       }
-      val hold = IndexHold(SystemClock.uptimeMillis())
+      val started = SystemClock.uptimeMillis()
+      val holds = arrayOf(IndexHold(started), IndexHold(started))
       setMessage(R.string.guide_hold)
       cardView?.apply {
         offerSkip(false)
@@ -384,14 +444,17 @@ internal class RealPianoGuide(
       }
       capture = activity.lifecycleScope.launch {
         delay(HOLD_MS)
-        repeat(HOLD_SAMPLES) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
+        repeat(HOLD_SAMPLES) {
+          for (s in 0..1) holds[s].sample(index[s], indexAt[s])
+          delay(SAMPLE_MS)
+        }
         cardView?.hold(0)
-        val point = hold.center()
-        if (point == null) {
+        val picked = pickHold(holds[0].center(), holds[1].center(), midi)
+        if (picked == null) {
           step(R.string.guide_retry_third, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_black_spacing_detail, retry), skippable = true)
           return@launch
         }
-        val black = GuidePoint(midi, point)
+        val black = GuidePoint(midi, picked.first)
         val measured = KeyboardSpan.measure(first, secondC, black)
         if (measured == null) {
           step(R.string.guide_black_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_black_spacing, R.string.guide_card_black_spacing_detail, retry), skippable = true)
@@ -414,21 +477,26 @@ internal class RealPianoGuide(
       step(R.string.guide_too_wide, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_too_wide, R.string.guide_card_too_wide_detail, retry))
       return true
     }
-    val hold = IndexHold(SystemClock.uptimeMillis())
+    val started = SystemClock.uptimeMillis()
+    val holds = arrayOf(IndexHold(started), IndexHold(started))
     setMessage(R.string.guide_hold)
     cardView?.display(notice(if (low == null) KeyboardNotice.Badge.ONE else KeyboardNotice.Badge.TWO, R.string.guide_card_hold, 0))
     cardView?.hold(HOLD_MS + 5 * SAMPLE_MS)
     capture = activity.lifecycleScope.launch {
       // The tracked hand can trail the MIDI note. Sample the settled press while the player holds it.
       delay(HOLD_MS)
-      repeat(HOLD_SAMPLES) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
+      repeat(HOLD_SAMPLES) {
+        for (s in 0..1) holds[s].sample(index[s], indexAt[s])
+        delay(SAMPLE_MS)
+      }
       cardView?.hold(0)
-      val point = hold.center()
-      if (point == null) {
+      val picked = pickHold(holds[0].center(), holds[1].center(), midi)
+      if (picked == null) {
         if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
         else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
         return@launch
       }
+      val (point, pickedSide) = picked
       val first = low
       val played = GuidePoint(midi, point)
       if (first == null) {
@@ -449,7 +517,7 @@ internal class RealPianoGuide(
         if (cardNear == null) {
           // The finger was not seen on its way to the key, so the card has had nowhere to be until now.
           try {
-            putCard(KeyboardSpan.cardFor(point, wrist))
+            putCard(KeyboardSpan.cardFor(point, wrists[pickedSide]))
             cardNear = point
             cardMovedAt = SystemClock.uptimeMillis()
           } catch (e: RuntimeException) {
@@ -809,12 +877,19 @@ internal class RealPianoGuide(
     if (line.count < SURE_MARKS) return false
     if (current.first < line.low - KeyboardLearner.REACH || current.last > line.high + KeyboardLearner.REACH) return false
     val (first, second) = current.ends
+    // Preserve the manual/3-point calibrated front-edge depth at the center while allowing the
+    // played line to straighten any yaw angle error between the two held Cs dead-parallel to the keys.
+    val back = current.standBack
+    val bh = hypot(back.x, back.z)
+    val keepDepth = if (learnt != null || recalled || bh < .5f) 0f else {
+      val mid = (current.first + current.last) / 2f
+      val curMid = (current.at(current.first) + current.at(current.last)) * .5f
+      val d = line.at(mid) - curMid
+      (d.x * back.x + d.z * back.z) / (bh * bh)
+    }
     fun tipFor(white: Int): Vector3 {
       val raw = line.at(white.toFloat())
-      if (learnt != null || recalled) return raw
-      val back = current.standBack
-      val d = raw - current.at(white)
-      return raw - back * (d.x * back.x + d.z * back.z)
+      return if (keepDepth == 0f) raw else raw - back * keepDepth
     }
     val moved = KeyboardSpan.measure(GuidePoint(first.midi, tipFor(current.first)),
       GuidePoint(second.midi, tipFor(current.last)), current.cardAt, current.pitchDeg) ?: return false
@@ -1041,6 +1116,7 @@ internal class RealPianoGuide(
     }
     try {
       val between = roundCue == GuideCue.Endpoints
+      val hideIdleCard = between && suppressIdleCard()
       cardView?.apply {
         offerSkip(false)
         if (prompt != null) {
@@ -1059,13 +1135,13 @@ internal class RealPianoGuide(
           momentum(0, 0)
         }
         offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
-        offerStart(between)
+        offerStart(between && !hideIdleCard)
       }
       // The pointers are only put down when they change. If the device has moved its space since, they are put down again.
       val now = whereDrawn()
       if (apart(drawnAt, now) >= SPACE_MOVED) lastCue = null
       drawnAt = now
-      putCard(measured.promptPose)
+      if (hideIdleCard) card?.setEnabled(false) else putCard(measured.promptPose)
       if (between && previousRoundCue != roundCue) effects.hideAll()
       if (between && audition == null) updateMastery() else hideMastery()
       previousPrompt = prompt
@@ -1220,6 +1296,8 @@ internal class RealPianoGuide(
     cardWhite = null
     tip = null
     wrist = null
+    wrists[0] = null
+    wrists[1] = null
     lastCue = null
     cardNear = null
     for (marker in markers) {

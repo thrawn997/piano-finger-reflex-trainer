@@ -157,7 +157,8 @@ internal class SpatialDock(
   private val keys: () -> KeyboardSpan?,
   private val cardAtKeys: () -> Boolean,
   private val menuOpen: () -> Boolean,
-  menu: () -> Unit
+  menu: () -> Unit,
+  private val onDocked: () -> Unit = {}
 ) : StudioConsole {
   private fun button(id: Int) = activity.findViewById<View>(id)
   private val nowhere = RectF()
@@ -364,6 +365,7 @@ internal class SpatialDock(
     if (!takeTap()) return
     activity.studioUiTick(3)
     home()
+    onDocked()
   }
 
   private fun shortGuideLabel(raw: String): String = when (raw) {

@@ -283,4 +283,23 @@ class KeyboardGuideTest {
       GuidePoint(54, Vector3(Float.NaN, .812f, -.548f)),
     )) assertNull("should reject $bad", KeyboardSpan.measure(c3, c5, bad))
   }
+
+  @Test fun rotatedKeyboardPlaneTiltHasZeroRollAndStandClearsPromptCardSightline() {
+    // Use the rotated (-90 deg yaw) keyboard from class fixtures and tilt it upward toward the back (+X).
+    val tilted = KeyboardSpan.measure(low, high, pitchDeg = 5f)!!
+    val along = tilted.plane * Vector3.Right
+    val away = tilted.plane * Vector3.Forward
+    val normal = tilted.plane * Vector3.Up
+    assertEquals("no roll along the keys", 0f, along.y, .0001f)
+    assertEquals(1f, along.z, .0001f)
+    assertTrue("away rises cleanly along +X and +Y", away.x > .99f && away.y > .08f && kotlin.math.abs(away.z) < .001f)
+    assertTrue("surface normal tilts toward player (-X)", normal.x < -.08f && normal.y > .99f)
+
+    // Seated player sightline (eyes 37 cm above keys, 30 cm in front): Mini Dock lower pill bar clears the Play card top.
+    val flat = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)), GuidePoint(72, Vector3(.329f, .80f, -.50f)))!!
+    val cardTopUp = (flat.promptPose.translation.y - .80f) + RealPianoGuide.CARD_HEIGHT / 2f
+    val underOffset = SpatialDock.HEIGHT / 2f + SpatialDock.ORBITER_GAP + SpatialDock.UNDER_HEIGHT
+    val dockBottomUp = (flat.standPose.translation.y - .80f) - underOffset * kotlin.math.cos(Math.toRadians(26.0)).toFloat()
+    assertTrue("mini dock bottom ($dockBottomUp m) clears Play card top ($cardTopUp m)", dockBottomUp > cardTopUp)
+  }
 }
