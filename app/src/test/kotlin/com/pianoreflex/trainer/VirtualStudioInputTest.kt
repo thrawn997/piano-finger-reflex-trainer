@@ -132,4 +132,22 @@ class VirtualStudioInputTest {
     assertTrue(record.contains("1 fingertip presses"))
     controller.pause().stop().destroy()
   }
+
+  @Test fun enteringStudioLogsStartUpTimeAndSurfacesItInSummary() {
+    shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+    val controller = Robolectric.buildActivity(TestActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    activity.findViewById<Button>(R.id.studioSpace).performClick()
+    clock.idle()
+    val studio = getField<SpatialStudio>(activity, "studio")
+    val record = DiagLog.shared().text()
+    assertTrue("expected studio start-up log line in:\n$record",
+      record.contains("studio start-up: ") && record.contains("from full-space request to first model shown"))
+    assertTrue("expected breakdown in:\n$record",
+      record.contains("full space ") && record.contains("models ") && record.contains("scene "))
+    assertTrue("expected start-up time in summary: ${studio.summary()}",
+      studio.summary().contains("start-up "))
+    controller.pause().stop().destroy()
+  }
 }
