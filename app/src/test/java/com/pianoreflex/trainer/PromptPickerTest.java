@@ -231,4 +231,137 @@ public class PromptPickerTest {
     double ratio = switches / (double) total;
     assertTrue("expected balanced hand switching around 50%, got " + ratio, ratio >= 0.46 && ratio <= 0.54);
   }
+
+  @Test public void weightedSamplingDoesNotStealAComboAlreadyWaitingToComeBack() {
+    Random rng = new Random(41);
+    PromptPicker p = even(3, 2000);
+    // Make left middle finger on A overwhelmingly weak so weighted sampling would pick it immediately if allowed.
+    for (int i = 0; i < 6; i++) p.answered(false, 3, A, false, 5200, null);
+    p.answered(false, 3, A, false, 5200, rng);
+    assertEquals(1, p.waiting());
+    PromptPicker.Pick was = new PromptPicker.Pick(false, 3, A, "");
+    for (int step = 1; step < PromptPicker.BACK_AFTER; step++) {
+      PromptPicker.Pick next = p.pick(true, true, 1, 5, was, rng);
+      assertFalse("queued combo returned early at step " + step + " (" + next.why + ")",
+          !next.right && next.finger == 3 && next.note == A);
+      p.answered(next.right, next.finger, next.note, true, 2000, rng);
+      was = next;
+    }
+  }
+
+  @Test public void immediateRetryEchoDoesNotPrematurelyCoolDownAWeakCombo() {
+    PromptPicker echo = even(3, 2500);
+    PromptPicker cold = even(3, 2500);
+    // Both miss left ring on G at 4500 ms.
+    echo.answered(false, 4, G, false, 4500, null);
+    cold.answered(false, 4, G, false, 4500, null);
+    // Echo gets a fast clean hit only 6 prompts later (within ECHO_WINDOW); cold gets it 25 prompts later.
+    for (int i = 0; i < 5; i++) echo.answered(true, 1, C, true, 2500, null);
+    for (int i = 0; i < 25; i++) cold.answered(true, 1, C, true, 2500, null);
+    echo.answered(false, 4, G, true, 1800, null);
+    cold.answered(false, 4, G, true, 1800, null);
+    // The discounted echo hit keeps higher need than a genuine cold hit, and does not lower usual pace artificially.
+    assertTrue("echo need (" + echo.need(false, 4, G) + ") should stay above cold need (" + cold.need(false, 4, G) + ")",
+        echo.need(false, 4, G) > cold.need(false, 4, G) + .12);
+    // A subsequent clean cold hit clears the struggle flag and drops need at full rate.
+    double afterEcho = echo.need(false, 4, G);
+    for (int i = 0; i < PromptPicker.ECHO_WINDOW + 2; i++) echo.answered(true, 2, D, true, 2500, null);
+    echo.answered(false, 4, G, true, 1800, null);
+    assertTrue("cold confirmation lowers need sharply", echo.need(false, 4, G) < afterEcho - .15);
+  }
+
+  @Test public void syntheticHistoryReplaySpreadsCombosCapsClusteringAndKeepsRetryGapsAtLeastFive() {
+    // Synthetic 560-prompt history matching the shape of real multi-session finger practice:
+    // strong C/D/E anchors, slower G/A/B cluster on weaker fingers, and a few long-unseen combos.
+    String[] notes = {"C", "D", "E", "F", "G", "A", "B"};
+    Random histRng = new Random(101);
+    List<Rep> synthetic = new ArrayList<>();
+    long t = 10_000_000L;
+    for (int i = 0; i < 560; i++) {
+      boolean right = histRng.nextBoolean();
+      int finger = 1 + histRng.nextInt(5);
+      int note = histRng.nextInt(7);
+      // Keep five combos absent from the tail 200 prompts (including slow L1->B) to test anti-starvation.
+      boolean starved = (!right && finger == 1 && note == 6) || (!right && finger == 5 && (note == 3 || note == 4))
+          || (right && finger == 3 && note == 0) || (right && finger == 4 && note == 4);
+      if (i >= 360 && starved) continue;
+      boolean weakNote = note >= 4; // G, A, B
+      boolean weakFinger = finger >= 4 || (!right && finger == 1 && note == 6);
+      int baseMs = 1900 + (weakNote ? 900 : 0) + (weakFinger ? 800 : 0);
+      boolean firstTry = histRng.nextDouble() < (weakNote && weakFinger ? .74 : weakNote ? .86 : .95);
+      int ms = Math.max(900, baseMs + histRng.nextInt(900) - 350);
+      if (!firstTry) synthetic.add(new Rep(t += 2200, right, finger, notes[note], Math.min(ms, 2200), false));
+      synthetic.add(new Rep(t += 2800, right, finger, notes[note], ms, true));
+    }
+
+    PromptPicker p = PromptPicker.from(synthetic);
+    Random rng = new Random(77);
+    int totalPrompts = 240;
+    boolean[][] seen140 = new boolean[10][7], seen240 = new boolean[10][7];
+    int[] pickedFinger = new int[totalPrompts], pickedNote = new int[totalPrompts];
+    int[][] lastPickAt = new int[10][7];
+    for (int[] row : lastPickAt) java.util.Arrays.fill(row, -1);
+    int minRetryGap = Integer.MAX_VALUE, retryCount = 0, retryGapSum = 0;
+    int weakCount = 0, strongCount = 0, l1bCount = 0, refreshCount = 0;
+    PromptPicker.Pick was = null;
+
+    for (int step = 0; step < totalPrompts; step++) {
+      PromptPicker.Pick pick = p.pick(true, true, 1, 5, was, rng);
+      int fIdx = (pick.right ? 5 : 0) + (pick.finger - 1);
+      boolean isRetry = pick.why.startsWith("back");
+      if (pick.why.startsWith("due for a refresh")) refreshCount++;
+      if (isRetry && lastPickAt[fIdx][pick.note] >= 0) {
+        int gap = step - lastPickAt[fIdx][pick.note];
+        if (gap < minRetryGap) minRetryGap = gap;
+        retryGapSum += gap;
+        retryCount++;
+      }
+      lastPickAt[fIdx][pick.note] = step;
+      if (step < 140) seen140[fIdx][pick.note] = true;
+      seen240[fIdx][pick.note] = true;
+      pickedFinger[step] = fIdx;
+      pickedNote[step] = pick.note;
+      if (!pick.right && pick.finger == 1 && pick.note == 6) l1bCount++;
+      if (pick.note >= 4 && pick.finger >= 4) weakCount++;
+      if (pick.note <= 2 && pick.finger <= 3) strongCount++;
+
+      boolean weakNote = pick.note >= 4;
+      boolean weakFinger = pick.finger >= 4 || (!pick.right && pick.finger == 1 && pick.note == 6);
+      int baseMs = 1900 + (weakNote ? 900 : 0) + (weakFinger ? 800 : 0);
+      if (isRetry) baseMs = (int) (baseMs * .65);
+      boolean ok = rng.nextDouble() < (isRetry ? .88 : (weakNote && weakFinger ? .74 : weakNote ? .86 : .95));
+      int ms = Math.max(900, baseMs + rng.nextInt(800) - 300);
+      p.answered(pick.right, pick.finger, pick.note, ok, ms, rng);
+      was = pick;
+    }
+
+    int unseen140 = 0, unseen240 = 0;
+    for (int f = 0; f < 10; f++) {
+      for (int n = 0; n < 7; n++) {
+        if (!seen140[f][n]) unseen140++;
+        if (!seen240[f][n]) unseen240++;
+      }
+    }
+    int maxFingerIn20 = 0, maxNoteIn20 = 0;
+    for (int start = 0; start + PromptPicker.WINDOW <= totalPrompts; start++) {
+      int[] fc = new int[10], nc = new int[7];
+      for (int k = start; k < start + PromptPicker.WINDOW; k++) {
+        if (++fc[pickedFinger[k]] > maxFingerIn20) maxFingerIn20 = fc[pickedFinger[k]];
+        if (++nc[pickedNote[k]] > maxNoteIn20) maxNoteIn20 = nc[pickedNote[k]];
+      }
+    }
+    assertTrue("unseen combos in 140 prompts should be low, got " + unseen140, unseen140 <= 8);
+    assertEquals("every one of the 70 combos should appear within 240 prompts", 0, unseen240);
+    assertTrue("starved slow L1->B should be rescued", l1bCount >= 1);
+    assertTrue("refresh draws should stay modest, got " + refreshCount, refreshCount > 0 && refreshCount <= 60);
+    assertTrue("peak single finger in any 20-prompt window should stay <= 6, got " + maxFingerIn20, maxFingerIn20 <= 6);
+    assertTrue("peak single note in any 20-prompt window should stay <= 7, got " + maxNoteIn20, maxNoteIn20 <= 7);
+    assertTrue("expected retries to exercise spacing", retryCount >= 5);
+    assertTrue("minimum retry gap should be >= " + PromptPicker.BACK_AFTER + ", got " + minRetryGap, minRetryGap >= PromptPicker.BACK_AFTER);
+    double meanGap = retryGapSum / (double) retryCount;
+    assertTrue("mean retry gap should be >= 5.0, got " + meanGap, meanGap >= 5.0);
+    // Adaptive focus remains clear: weak combos (12 cells) still out-draw strong combos (18 cells) per cell.
+    assertTrue("weak cells (" + (weakCount / 12.0) + "/cell) should out-draw strong cells (" + (strongCount / 18.0) + "/cell)",
+        weakCount / 12.0 > strongCount / 18.0 * 1.25);
+  }
 }
