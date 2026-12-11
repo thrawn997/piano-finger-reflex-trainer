@@ -459,4 +459,26 @@ class KeyboardMemoryTest {
     assertFalse(getField<Boolean>(s.studio, "virtualVisible"))
     s.close()
   }
+
+  @Test fun threePointPlanePitchPersistsAndRecallsAcrossSessions() {
+    allowed()
+    val s = Studio()
+    val c3 = GuidePoint(48, Vector3(0f, .80f, -.500f))
+    val c5 = GuidePoint(72, Vector3(.329f, .80f, -.500f))
+    val fSharp = GuidePoint(54, Vector3(KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH, .822f, -.552f))
+    val tilted = KeyboardSpan.measure(c3, c5, fSharp)!!
+    assertTrue(tilted.pitchDeg > 4f)
+    s.memory.keep(tilted)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val saved = s.kept.getString("span", null)!!
+    assertEquals(9, saved.split(',').size)
+
+    s.guide.clear()
+    s.memory.close()
+    s.refresh()
+    val recalled = s.guide.songSpan()!!
+    assertEquals(tilted.pitchDeg, recalled.pitchDeg, .01f)
+    assertEquals(tilted.plane, recalled.plane)
+    s.close()
+  }
 }

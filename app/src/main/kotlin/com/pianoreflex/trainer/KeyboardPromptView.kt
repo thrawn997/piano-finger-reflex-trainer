@@ -49,7 +49,7 @@ internal data class KeyboardPrompt(
 
 /** A short instruction shown in place of a prompt: a step of lining the guide up, or the wait between rounds. */
 internal data class KeyboardNotice(val badge: Badge, val title: String, val detail: String, val tone: Tone = Tone.CALM) {
-  enum class Badge { ONE, TWO, PLAY, DONE, RETRY }
+  enum class Badge { ONE, TWO, THREE, PLAY, DONE, RETRY }
   enum class Tone { CALM, GOOD, WARN }
 }
 
@@ -72,6 +72,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var notice: KeyboardNotice? = null
   private var hintOffered = false
   private var startOffered = false
+  private var skipOffered = false
   private var done = 0
   private var of = 0
   private var sprintLeft = 0
@@ -104,7 +105,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
     if (isClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,
-      context.getString(if (startOffered) R.string.guide_start_round else R.string.guide_show_hint)))
+      context.getString(when {
+        startOffered -> R.string.guide_start_round
+        skipOffered -> R.string.guide_skip_third
+        else -> R.string.guide_show_hint
+      })))
   }
 
   /** Whether a tap would reveal where the note is. */
@@ -121,10 +126,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     touchable()
   }
 
+  /** Whether a tap skips the optional third black-key alignment step and finishes with two Cs. */
+  fun offerSkip(available: Boolean) {
+    if (skipOffered == available) return
+    skipOffered = available
+    touchable()
+  }
+
   val offersStart get() = startOffered
+  val offersSkip get() = skipOffered
 
   private fun touchable() {
-    val on = hintOffered || startOffered
+    val on = hintOffered || startOffered || skipOffered
     isClickable = on
     isFocusable = on
     invalidate()
@@ -411,6 +424,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       when (note.badge) {
         KeyboardNotice.Badge.ONE -> text(this, "1", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
         KeyboardNotice.Badge.TWO -> text(this, "2", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        KeyboardNotice.Badge.THREE -> text(this, "3", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
         KeyboardNotice.Badge.RETRY -> text(this, "!", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
         KeyboardNotice.Badge.PLAY -> {
           shape.rewind()

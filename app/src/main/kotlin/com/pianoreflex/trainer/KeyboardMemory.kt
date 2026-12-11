@@ -60,7 +60,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   private var pending: KeyboardSpan? = null
   private var inHand: KeyboardSpan? = null
   private var noted: Pair<Vector3, Vector3>? = null
-  private var found: ((GuidePoint, GuidePoint) -> Boolean)? = null
+  private var found: ((GuidePoint, GuidePoint, Float) -> Boolean)? = null
   /** Places the device kept that the trainer has lost track of have been given up, once for each time the app is open. */
   private var tidied = false
   /** The app was out of view, and what was waiting on the device was put off until it is back. */
@@ -153,20 +153,24 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     try { place?.detach() } catch (ignored: Throwable) { }
   }
 
-  private fun stored(): Triple<UUID, GuidePoint, GuidePoint>? {
+  private data class StoredSpan(val id: UUID, val low: GuidePoint, val high: GuidePoint, val pitchDeg: Float)
+
+  private fun stored(): StoredSpan? {
     val id = try { prefs.getString(ANCHOR, null)?.let(UUID::fromString) } catch (e: IllegalArgumentException) { null } ?: return null
     val parts = prefs.getString(SPAN, null)?.split(',')?.map { it.toFloatOrNull() ?: return null } ?: return null
-    if (parts.size != 8 || parts.any { !it.isFinite() }) return null
-    return Triple(id, GuidePoint(parts[0].toInt(), Vector3(parts[1], parts[2], parts[3])), GuidePoint(parts[4].toInt(), Vector3(parts[5], parts[6], parts[7])))
+    if ((parts.size != 8 && parts.size != 9) || parts.any { !it.isFinite() }) return null
+    val pitch = if (parts.size == 9) parts[8] else 0f
+    return StoredSpan(id, GuidePoint(parts[0].toInt(), Vector3(parts[1], parts[2], parts[3])),
+      GuidePoint(parts[4].toInt(), Vector3(parts[5], parts[6], parts[7])), pitch)
   }
 
   /**
    * The player is at their own piano in the studio. Asks, the first time, to be let know the room again;
    * and where keys were kept before, looks for them.
    *
-   * @param found the two Cs, where they are now. Returns whether the guide took them.
+   * @param found the two Cs and optional plane tilt, where they are now. Returns whether the guide took them.
    */
-  fun open(found: (GuidePoint, GuidePoint) -> Boolean) {
+  fun open(found: (GuidePoint, GuidePoint, Float) -> Boolean) {
     this.found = found
     if (stopped) {
       stopped = false
@@ -239,11 +243,11 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       // A place whose name never reached the trainer, or that could not be given up when its keys were: the device keeps only so many.
       if (!tidied && saving?.isActive != true) {
         tidied = true
-        val strays = all.filter { it != kept?.first }
+        val strays = all.filter { it != kept?.id }
         for (stray in strays) giveUp(current, stray, "a place the trainer no longer uses")
         if (strays.isNotEmpty()) log("the device kept ${strays.size} more than the trainer uses: given up")
       }
-      kept != null && kept.first in all
+      kept != null && kept.id in all
     } ?: return
     if (kept == null) {
       log("no keys kept from before")
@@ -254,7 +258,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
       return
     }
-    val (id, low, high) = kept
+    val (id, low, high, pitchDeg) = kept
     finding = activity.lifecycleScope.launch {
       try {
         val place = guarded("asking the device for the place kept for the keys") {
@@ -282,7 +286,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
           log("the place kept for the keys was found after ${SystemClock.uptimeMillis() - began} ms, but where it puts them makes no sense: the keys are lined up afresh")
           return@launch
         }
-        val taken = found?.invoke(first, second) == true
+        val taken = found?.invoke(first, second, pitchDeg) == true
         log(String.format(Locale.US, "the place kept for the keys found after %d ms: MIDI %d at %.3f %.3f %.3f and MIDI %d at %.3f %.3f %.3f m, %s",
           SystemClock.uptimeMillis() - began, first.midi, first.tip.x, first.tip.y, first.tip.z, second.midi, second.tip.x, second.tip.y, second.tip.z,
           if (taken) "and the guide is drawn there" else "but the guide did not want them"))
@@ -408,7 +412,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       }
       log("the device keeps a place at the keys, after ${SystemClock.uptimeMillis() - began} ms")
       // The place before it is of no more use, whether or not it was found this time, and the device keeps only so many.
-      val old = anchorId ?: stored()?.first
+      val old = anchorId ?: stored()?.id
       val before = anchor
       finding?.cancel()
       anchor = made
@@ -434,8 +438,10 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     val a = from.transformPoint(low.tip)
     val b = from.transformPoint(high.tip)
     if (!sound(a) || !sound(b)) return
+    val values = mutableListOf(low.midi.toFloat(), a.x, a.y, a.z, high.midi.toFloat(), b.x, b.y, b.z)
+    if (span.pitchDeg != 0f) values.add(span.pitchDeg)
     prefs.edit().putString(ANCHOR, id.toString())
-      .putString(SPAN, listOf(low.midi.toFloat(), a.x, a.y, a.z, high.midi.toFloat(), b.x, b.y, b.z).joinToString(",") { it.toString() })
+      .putString(SPAN, values.joinToString(",") { it.toString() })
       .putLong(AT, System.currentTimeMillis()).apply()
     // Said when they are first kept and when they have plainly moved, not each time a guide settles by a millimetre.
     val last = noted
@@ -479,7 +485,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     finding?.cancel()
     saving?.cancel()
     settled()
-    val id = anchorId ?: stored()?.first
+    val id = anchorId ?: stored()?.id
     prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
     if (id != null) {
       log("the keys kept for next time are given up: $why")

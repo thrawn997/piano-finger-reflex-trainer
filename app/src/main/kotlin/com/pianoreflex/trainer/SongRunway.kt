@@ -111,9 +111,9 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
         SongHand.RIGHT -> starts.last
         SongHand.NONE -> starts.minBy { abs(it + SongLane.HUB_WHITE - span.cardAt) }
       }
-      val at = span.at(startWhite) + Vector3.Up * (.006f * scale)
+      val at = span.at(startWhite) + span.surfaceUp * (.006f * scale)
       val scene = session.scene
-      val pose = Pose(at, KeyboardSpan.level(high.tip - low.tip))
+      val pose = Pose(at, span.plane)
       return SongPlacement(scene.activitySpace, pose, scale, StudioKeys.semitoneOfWhite(startWhite),
         (high.tip.y - low.tip.y) / (span.last - span.first) / scale, low.midi..high.midi, GATE, .012f / scale, true)
     }

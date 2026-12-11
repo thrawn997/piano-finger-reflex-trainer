@@ -218,4 +218,69 @@ class KeyboardGuideTest {
     repeat(2) { twice.sample(Vector3(.03f, 0f, 0f), 1010) }
     assertNull(twice.center())
   }
+
+  @Test fun threePointBlackKeyCalibrationCancelsFrontEdgeDepthOffsetAndCentersLaterally() {
+    // Standard horizontal piano along +X, keys facing +Z (back = -Z).
+    // Suppose the user's two C holds landed 15 mm too far in front (+Z) and 6 mm too far left (-X).
+    val c3 = GuidePoint(48, Vector3(-.006f, .80f, -.485f))
+    val c5 = GuidePoint(72, Vector3(.329f - .006f, .80f, -.485f))
+    // True F#3 (MIDI 54) front tip sits 48 mm behind the true z = -0.500 line (so at z = -0.548),
+    // laterally at KeyShape.PIANO.tail(6) * 0.0235, and 12 mm higher at y = 0.812.
+    val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
+    val fSharp = GuidePoint(54, Vector3(fSharpX, .812f, -.548f))
+    val refined = KeyboardSpan.measure(c3, c5, fSharp)!!
+    assertEquals(3, refined.calibratedPoints)
+    assertEquals(0f, refined.pitchDeg, .001f)
+    // Depth error (+15 mm too far forward) is cancelled: origin shifts back from -0.485 to -0.500!
+    assertEquals(-.500f, refined.ends.first.tip.z, .0005f)
+    assertEquals(-.500f, refined.ends.second.tip.z, .0005f)
+    // Lateral error (+6 mm on black key) shifts the line by +2 mm (1/3 weighted 3-point average).
+    assertEquals(-.004f, refined.ends.first.tip.x, .0005f)
+
+    // Opposite case: two Cs held 15 mm too far back (-0.515) -> origin shifts forward to -0.500!
+    val backC3 = GuidePoint(48, Vector3(0f, .80f, -.515f))
+    val backC5 = GuidePoint(72, Vector3(.329f, .80f, -.515f))
+    val shiftedForward = KeyboardSpan.measure(backC3, backC5, fSharp)!!
+    assertEquals(-.500f, shiftedForward.ends.first.tip.z, .0005f)
+  }
+
+  @Test fun threePointCalibrationIgnoresFlatNoiseAndAppliesBoundedPlanePitchTilt() {
+    val c3 = GuidePoint(48, Vector3(0f, .80f, -.500f))
+    val c5 = GuidePoint(72, Vector3(.329f, .80f, -.500f))
+    val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
+
+    // Small single-point height noise (+4 mm above expected 12 mm) stays inside the 5 mm deadzone -> strictly level!
+    val noisyFlat = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .816f, -.548f)))!!
+    assertEquals(0f, noisyFlat.pitchDeg, .0001f)
+    assertEquals(1f, (noisyFlat.plane * Vector3.Up).y, .0001f)
+
+    // Genuinely tilted keyboard (+10 mm extra rise over 52 mm depth -> ~5 mm past deadzone -> ~5.5 deg pitch).
+    val tilted = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .822f, -.552f)))!!
+    assertTrue("positive upward back pitch", tilted.pitchDeg in 4.5f..6f)
+    val backVec = tilted.plane * Vector3.Forward
+    assertTrue("back vector rises with keyboard tilt", backVec.y > .07f && backVec.z < -.99f)
+    // Light pose inherits the tilted keyboard plane.
+    assertEquals(tilted.plane, tilted.lightPose(60)!!.rotation)
+
+    // Extreme rise still clamps safely at MAX_PITCH_DEG (6 deg).
+    val extreme = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .840f, -.548f)))!!
+    assertEquals(KeyboardSpan.MAX_PITCH_DEG, extreme.pitchDeg, .001f)
+  }
+
+  @Test fun threePointCalibrationRejectsInvalidBlackKeysOrOutOfRangePositions() {
+    val c3 = GuidePoint(48, Vector3(0f, .80f, -.500f))
+    val c5 = GuidePoint(72, Vector3(.329f, .80f, -.500f))
+    val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
+    // White key, black key outside span, in front of white line, too deep, laterally far, or NaN all fail cleanly.
+    for (bad in listOf(
+      GuidePoint(53, Vector3(fSharpX, .812f, -.548f)),
+      GuidePoint(46, Vector3(-KeyboardSpan.FULL_SIZE_PITCH, .812f, -.548f)),
+      GuidePoint(73, Vector3(.340f, .812f, -.548f)),
+      GuidePoint(54, Vector3(fSharpX, .812f, -.505f)),
+      GuidePoint(54, Vector3(fSharpX, .812f, -.660f)),
+      GuidePoint(54, Vector3(fSharpX + .035f, .812f, -.548f)),
+      GuidePoint(54, Vector3(fSharpX, .900f, -.548f)),
+      GuidePoint(54, Vector3(Float.NaN, .812f, -.548f)),
+    )) assertNull("should reject $bad", KeyboardSpan.measure(c3, c5, bad))
+  }
 }

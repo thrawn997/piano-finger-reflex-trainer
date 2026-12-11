@@ -94,6 +94,11 @@ class RealPianoGuideTest {
     expect(R.string.guide_too_wide)
     says(R.string.guide_card_too_wide)
     hold(72, .329f)
+    expect(R.string.guide_third)
+    says(R.string.guide_card_third)
+    assertTrue(label.offersSkip)
+    label.performClick()
+    clock.idle()
     expect(R.string.guide_ready)
     says(R.string.guide_card_ready)
 
@@ -334,6 +339,8 @@ class RealPianoGuideTest {
       hands.handListener!!.onHand(true, true, hand(true, x))
       clock.idleFor(Duration.ofMillis(500))
     }
+    getField<KeyboardPromptView>(getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide"), "cardView").performClick()
+    clock.idle()
     assertEquals(activity.getString(R.string.guide_ready), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
     // From now on the tracker knows where each key lies, in the space it follows the hands in.
     val line = hands.keyLine!!
@@ -786,6 +793,8 @@ class RealPianoGuideTest {
         hands.handListener!!.onHand(true, true, hand(true, keyX(note)))
         clock.idleFor(Duration.ofMillis(500))
       }
+      label!!.performClick()
+      clock.idle()
       expect(R.string.guide_ready)
       assertTrue(guide.runNeedsRoom(40, 1))
       controller.pause().stop().destroy()
@@ -839,6 +848,8 @@ class RealPianoGuideTest {
         hands.handListener!!.onHand(true, true, hand(true, keyX(note)))
         clock.idleFor(Duration.ofMillis(500))
       }
+      label!!.performClick()
+      clock.idle()
       expect(R.string.guide_ready)
       assertNotNull(hands.keyLine)
       assertNull(hands.learner.line)
@@ -1104,6 +1115,8 @@ class RealPianoGuideTest {
         hands.handListener!!.onHand(true, true, hand(true, keyX(note), .012f))
         clock.idleFor(Duration.ofMillis(500))
       }
+      label!!.performClick()
+      clock.idle()
       expect(R.string.guide_ready)
       assertNotNull(hands.keyLine)
       assertNull(hands.learner.line)
@@ -1336,6 +1349,65 @@ class RealPianoGuideTest {
       assertTrue(card!!.isEnabled())
       controller.pause().stop().destroy()
     }
+  }
+
+  @Test fun threePointBlackKeyAlignmentLocksDepthTiltAndTiltsSongPlacement() {
+    onGlasses()
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    fun holdAt(note: Int, x: Float, y: Float, z: Float) {
+      midi.onNoteOn(note, 90, "Test piano")
+      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+      val i = HandTracker.TIPS[1] * 3
+      joints[i] = x; joints[i + 1] = y; joints[i + 2] = z
+      hands.handListener!!.onHand(true, true, joints)
+      clock.idleFor(Duration.ofMillis(500))
+    }
+
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    click(R.id.studioGuide)
+    val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+    val label = getField<KeyboardPromptView>(guide, "cardView")
+
+    // Step 1 & 2: Two Cs held 15 mm too far in front (-0.485 instead of -0.500).
+    holdAt(48, 0f, .800f, -.485f)
+    holdAt(72, .329f, .800f, -.485f)
+    assertEquals(activity.getString(R.string.guide_third), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+    assertTrue(label.offersSkip)
+
+    // White key during Step 3 is gently rejected while keeping Step 3 skippable.
+    holdAt(53, .070f, .800f, -.485f)
+    assertTrue(label.contentDescription.toString().contains(activity.getString(R.string.guide_card_not_black)))
+    assertTrue(label.offersSkip)
+
+    // Black key with impossible depth triggers Step 3 retry without losing the two Cs.
+    val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
+    holdAt(54, fSharpX, .812f, -.490f)
+    assertEquals(activity.getString(R.string.guide_black_spacing), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+    assertTrue(label.offersSkip)
+
+    // Valid F#3 front tip at true z = -0.548 (63 mm behind -0.485 -> +15 mm depth shift back onto keys)
+    // and y = 0.822 (+10 mm extra rise -> positive upward plane pitch tilt).
+    holdAt(54, fSharpX, .822f, -.548f)
+    assertEquals(activity.getString(R.string.guide_ready), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
+    assertFalse(label.offersSkip)
+    val measured = guide.songSpan()!!
+    assertEquals(3, measured.calibratedPoints)
+    assertEquals(-.500f, measured.ends.first.tip.z, .001f)
+    assertTrue("tilted keyboard plane captured", measured.pitchDeg in 3.5f..KeyboardSpan.MAX_PITCH_DEG)
+
+    // SongPlacement.physical inherits the calibrated 3-point plane orientation.
+    val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+    val placement = SongPlacement.physical(session, measured, SongHand.RIGHT)
+    assertEquals(measured.plane, placement.origin.rotation)
+    assertTrue(DiagLog.shared().text().contains("3-point with MIDI 54"))
+    controller.pause().stop().destroy()
   }
 }
 

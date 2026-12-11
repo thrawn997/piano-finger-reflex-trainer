@@ -60,6 +60,8 @@ internal class RealPianoGuide(
   private var visible = false
   private var aligning = false
   private var low: GuidePoint? = null
+  private var pendingHigh: GuidePoint? = null
+  private var pendingSpan: KeyboardSpan? = null
   private var span: KeyboardSpan? = null
   /** The line the guide is drawn by when it lined itself up from the playing; null while lined up by hand, or not at all. */
   private var learnt: KeyboardLearner.Line? = null
@@ -171,13 +173,17 @@ internal class RealPianoGuide(
   private fun secondStep(tone: KeyboardNotice.Tone = KeyboardNotice.Tone.CALM) =
     notice(KeyboardNotice.Badge.TWO, R.string.guide_card_second, R.string.guide_card_second_detail, tone)
 
+  private fun thirdStep(tone: KeyboardNotice.Tone = KeyboardNotice.Tone.CALM) =
+    notice(KeyboardNotice.Badge.THREE, R.string.guide_card_third, R.string.guide_card_third_detail, tone)
+
   /** One step of lining up: the full sentence on the status line, the short form on the card and aloud. */
-  private fun step(status: Int, short: KeyboardNotice) {
+  private fun step(status: Int, short: KeyboardNotice, skippable: Boolean = false) {
     setMessage(status)
     try {
       cardView().apply {
         offerHint(false)
         offerStart(false)
+        offerSkip(skippable)
         display(short)
       }
     } catch (e: RuntimeException) {
@@ -193,6 +199,8 @@ internal class RealPianoGuide(
       setOnClickListener {
         if (offersStart) {
           activity.studioStartRound()
+        } else if (offersSkip && aligning && pendingHigh != null) {
+          finishTwoPoint()
         } else if (activity.studioKeyboardPrompt() != null) {
           hint = true
           updateCue()
@@ -349,12 +357,52 @@ internal class RealPianoGuide(
       return false
     }
     val retry = KeyboardNotice.Tone.WARN
+    val secondC = pendingHigh
     if (capture?.isActive == true) {
       // Two note-ons during one hold make it unclear which key the fingertip was resting on.
       capture?.cancel()
       cardView?.hold(0)
-      if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
-      else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+      when {
+        low == null -> step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+        secondC == null -> step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+        else -> step(R.string.guide_retry_third, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_black_spacing_detail, retry), skippable = true)
+      }
+      return true
+    }
+    if (secondC != null) {
+      val first = low!!
+      if (midi !in (first.midi + 1) until secondC.midi || !KeyShape.isBlack(midi - first.midi)) {
+        step(R.string.guide_third, notice(KeyboardNotice.Badge.THREE, R.string.guide_card_not_black, R.string.guide_card_third_detail, retry), skippable = true)
+        return true
+      }
+      val hold = IndexHold(SystemClock.uptimeMillis())
+      setMessage(R.string.guide_hold)
+      cardView?.apply {
+        offerSkip(false)
+        display(notice(KeyboardNotice.Badge.THREE, R.string.guide_card_hold, 0))
+        hold(HOLD_MS + 5 * SAMPLE_MS)
+      }
+      capture = activity.lifecycleScope.launch {
+        delay(HOLD_MS)
+        repeat(HOLD_SAMPLES) { hold.sample(tip, observedAt); delay(SAMPLE_MS) }
+        cardView?.hold(0)
+        val point = hold.center()
+        if (point == null) {
+          step(R.string.guide_retry_third, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_black_spacing_detail, retry), skippable = true)
+          return@launch
+        }
+        val black = GuidePoint(midi, point)
+        val measured = KeyboardSpan.measure(first, secondC, black)
+        if (measured == null) {
+          step(R.string.guide_black_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_black_spacing, R.string.guide_card_black_spacing_detail, retry), skippable = true)
+          return@launch
+        }
+        val base = pendingSpan
+        val shift = measured.ends.first.tip - first.tip
+        val depthMm = if (base != null) (shift.x * base.standBack.x + shift.z * base.standBack.z) * 1000f else 0f
+        val detail = String.format(java.util.Locale.US, " (3-point with MIDI %d, depth %+.0f mm, tilt %+.1f deg)", midi, depthMm, measured.pitchDeg)
+        aligned(measured.ends.first, measured.ends.second, measured, detail)
+      }
       return true
     }
     if (midi % 12 != 0 || low?.let { midi <= it.midi } == true) {
@@ -416,12 +464,36 @@ internal class RealPianoGuide(
         step(R.string.guide_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_spacing, R.string.guide_card_spacing_detail, retry))
         return@launch
       }
-      aligned(first, played, measured, "")
+      pendingHigh = played
+      pendingSpan = measured
+      restartTimeout()
+      try {
+        pointer(1).apply {
+          setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(point)), session.scene.activitySpace))
+          setEnabled(visible)
+        }
+        drawnAt = whereDrawn()
+      } catch (e: RuntimeException) {
+        DiagLog.log("studio", "could not mark the second C: $e")
+      }
+      activity.studioChime(1)
+      step(R.string.guide_third, thirdStep(KeyboardNotice.Tone.GOOD), skippable = true)
+      cardView?.right()
     }
     return true
   }
 
-  /** Two Cs have been measured on fingertips holding them down: the guide is drawn by them from here on. */
+  /** Completes manual alignment with the two Cs already captured, skipping the optional third black-key point. */
+  private fun finishTwoPoint() {
+    val first = low ?: return
+    val second = pendingHigh ?: return
+    val measured = pendingSpan ?: KeyboardSpan.measure(first, second) ?: return
+    capture?.cancel()
+    cardView?.hold(0)
+    aligned(first, second, measured, "")
+  }
+
+  /** Two Cs (and optionally a black key) have been measured on fingertips holding them down: the guide is drawn by them from here on. */
   private fun aligned(first: GuidePoint, second: GuidePoint, measured: KeyboardSpan, how: String) {
     try {
       span = measured
@@ -431,6 +503,8 @@ internal class RealPianoGuide(
       dismissed = false
       tooFarNoted = false
       low = null
+      pendingHigh = null
+      pendingSpan = null
       // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
       activity.studioKeyLine(object : HandTracker.KeyLine {
         override fun keysFrom(midi: Int, x: Float, z: Float) = measured.keysFrom(midi, x, z)
@@ -440,7 +514,7 @@ internal class RealPianoGuide(
       activity.handTracker().learner.forget()
       // One reusable pointer per C. This is the greatest number of answers to any single prompt.
       pointer((measured.last - measured.first) / 7)
-      cardView()
+      cardView().offerSkip(false)
       // Pointers that stood by an earlier guide are put by this one.
       lastCue = null
       putCard(measured.promptPose)
@@ -473,9 +547,9 @@ internal class RealPianoGuide(
    * as soon as the playing has found the keys, two Cs held together line it up by hand, and until one or
    * the other the hands are not checked against it. Returns whether the guide took them.
    */
-  fun remembered(first: GuidePoint, second: GuidePoint): Boolean {
+  fun remembered(first: GuidePoint, second: GuidePoint, pitchDeg: Float = 0f): Boolean {
     if (span != null || aligning || dismissed) return false
-    val measured = KeyboardSpan.measure(first, second) ?: return false
+    val measured = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg) ?: return false
     try {
       span = measured
       learnt = null
@@ -483,6 +557,8 @@ internal class RealPianoGuide(
       cardWhite = null
       tooFarNoted = false
       low = null
+      pendingHigh = null
+      pendingSpan = null
       pointer((measured.last - measured.first) / 7)
       cardView()
       lastCue = null
@@ -604,7 +680,11 @@ internal class RealPianoGuide(
     restoreEndpoints = activity.lifecycleScope.launch {
       delay(if (told) TOLD_MS else 0L)
       if (aligning) {
-        if (low == null) step(R.string.guide_first, firstStep()) else step(R.string.guide_second, secondStep())
+        when {
+          low == null -> step(R.string.guide_first, firstStep())
+          pendingHigh == null -> step(R.string.guide_second, secondStep())
+          else -> step(R.string.guide_third, thirdStep(), skippable = true)
+        }
       } else if (span != null) {
         // The status line goes back to what the guide last had to say, and the card to the round.
         if (visible) say(message)
@@ -619,7 +699,9 @@ internal class RealPianoGuide(
 
   /** Where the guide's fixed points fall in the space it is drawn in, as the device has the two spaces now. */
   private fun whereDrawn(): List<Vector3>? {
-    val points = span?.ends?.let { listOf(it.first.tip, it.second.tip) } ?: low?.let { listOf(it.tip) } ?: return null
+    val points = span?.ends?.let { listOf(it.first.tip, it.second.tip) }
+      ?: listOfNotNull(low?.tip, pendingHigh?.tip).takeIf { it.isNotEmpty() }
+      ?: return null
     val scene = session.scene
     return points.map { scene.perceptionSpace.transformPoseTo(Pose(it), scene.activitySpace).translation }
   }
@@ -656,11 +738,15 @@ internal class RealPianoGuide(
           "%.1f cm at the keys, so the guide is drawn on them again".format(java.util.Locale.US, off * 100) + spaces())
       }
       val first = low
+      val second = pendingHigh
       if (span != null) {
         lastCue = null
         updateCue()
       } else if (first != null) {
         pointer(0).setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(first.tip)), session.scene.activitySpace))
+        if (second != null) {
+          pointer(1).setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(second.tip)), session.scene.activitySpace))
+        }
         drawnAt = now
       }
     } catch (e: RuntimeException) {
@@ -731,7 +817,7 @@ internal class RealPianoGuide(
       return raw - back * (d.x * back.x + d.z * back.z)
     }
     val moved = KeyboardSpan.measure(GuidePoint(first.midi, tipFor(current.first)),
-      GuidePoint(second.midi, tipFor(current.last)), current.cardAt) ?: return false
+      GuidePoint(second.midi, tipFor(current.last)), current.cardAt, current.pitchDeg) ?: return false
     if (kotlin.math.abs(moved.keyScale / current.keyScale - 1f) > SURE_SCALE) return false
     val off = maxOf((moved.at(current.first) - current.at(current.first)).length, (moved.at(current.last) - current.at(current.last)).length)
     if (off < SETTLE_FROM || off > SETTLE_TO) return false
@@ -935,6 +1021,10 @@ internal class RealPianoGuide(
 
   fun updateCue() {
     if (aligning && activity.studioRoundRunning()) {
+      if (pendingHigh != null) {
+        finishTwoPoint()
+        return
+      }
       clear()
       say(activity.studioStatusReal())
       // A round has begun instead: the keys found from the playing will do for it, and draw themselves.
@@ -952,6 +1042,7 @@ internal class RealPianoGuide(
     try {
       val between = roundCue == GuideCue.Endpoints
       cardView?.apply {
+        offerSkip(false)
         if (prompt != null) {
           display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it), finger = 0) } ?: prompt)
         } else if (between) {
@@ -1120,6 +1211,8 @@ internal class RealPianoGuide(
     drawnAt = null
     audition = null
     low = null
+    pendingHigh = null
+    pendingSpan = null
     if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
     span = null
     learnt = null

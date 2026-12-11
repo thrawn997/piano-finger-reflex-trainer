@@ -542,7 +542,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     guide?.show(practicing && realPiano && songs?.active != true)
     // Where the keys were last time, once the device knows the room again.
     if (practicing && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-      memory.open { first, second -> guide?.remembered(first, second) == true }
+      memory.open { first, second, pitchDeg -> guide?.remembered(first, second, pitchDeg) == true }
     }
     maybeStartHeadLean()
     activity.setStudioLayout(practicing)

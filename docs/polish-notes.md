@@ -149,3 +149,9 @@ Done across audio, 3D geometry, kinetic animations, spatial panels, and 2D views
 
 Done:
 - **Zero-OAuth Drive/Files stats auto-sync (`MainActivity`, `page_progress.xml`, `strings.xml`, `StatsAutoSyncTest`):** added **Keep live copy in Drive or Files** (`CreateDocument("text/csv")` -> `piano-reflex-stats.csv` + `takePersistableUriPermission(FLAG_GRANT_WRITE_URI_PERMISSION)`) on a dedicated serialized `statsCopies` executor. Automatically updates the linked pure-CSV file after every round, on import or delete, and on `onStop()` whenever presses changed or a previous sync failed, skipping redundant writes when unchanged and exposing **Sync now** + live sync status (`Last synced: <time> · N presses` or offline retry notice).
+
+## 3-point black-key depth & plane tilt calibration (v2.28.0)
+
+Done:
+- **3-point plane math (`KeyboardGuide`, `SongRunway`, `KeyboardMemory`, `SpatialStudio`):** added `KeyboardSpan.measure(low, high, black)` anchored against the front tip of any black key between the two Cs (`BLACK_FRONT_DEPTH = 48 mm`, `BLACK_STEP_UP = 12 mm`). Cancels front/back white-key finger offset (`±35 mm` clamp), refines lateral centering (`alongErr / 3`, `±8 mm` clamp), and captures keyboard surface tilt with a 5 mm vertical noise deadzone and `±6°` clamp. `lightPose()`, `strikePose()`, `SongPlacement.physical()`, `RealPianoGuide.settle()`, and `KeyboardMemory` (optional 9th float in `SPAN`) all carry the calibrated plane tilt seamlessly.
+- **Guided Step 3 with one-tap skip (`RealPianoGuide`, `KeyboardPromptView`, `strings.xml`):** manual **Align** now shows Step 3 (`Badge.THREE`, `"Now a black key"`) with both C markers visible and a tappable card (`offerSkip`) to finish immediately with two Cs (starting a round on Step 3 also commits the two Cs cleanly; two-Cs-together quick alignment remains instant 2-point).

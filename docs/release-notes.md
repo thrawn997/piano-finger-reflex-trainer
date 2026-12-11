@@ -1,5 +1,5 @@
-<!-- v2.27.0 -->
-Live auto-synced stats CSV in Google Drive or Files:
-- **Keep live copy in Drive or Files:** Tap once under **Progress → Back up and share** to create `piano-reflex-stats.csv` in Google Drive (or Files). The app persists write access via Android Storage Access Framework — no sign-in or API setup needed — and automatically updates that exact same file after every round, on import or delete, and when you leave the app.
-- **Always ready for Gemini, Claude, or Drive:** Because the file updates in place under the same Drive File ID (pure lightweight CSV, separate from the large diagnostic/hand log), any AI assistant connected to your Drive always reads your latest session without manual exports.
-- **Sync status & recovery:** Shows the last sync time and press count, skips redundant writes when nothing changed, includes a **Sync now** button, and automatically retries on the next round or exit if offline.
+<!-- v2.28.0 -->
+3-point keyboard calibration (black-key depth & plane tilt lock):
+- **Optional Step 3 during Align:** After holding your low C and higher C, the guide now invites you to hold the front tip of any black key between them (such as F#) — or tap the floating card to finish right away with two Cs.
+- **Stops keys jutting out in front & locks Song overlays:** Comparing the black-key front edge against your two Cs automatically cancels front-to-back white-key finger offset, refines lateral centering across all three points, and measures gentle keyboard tilt (with a 5 mm noise deadzone and ±6° cap so flat keyboards stay rock-steady).
+- **End-to-end plane support:** Key lights, strike symbols, and the physical Song mode runway all sit flush on the calibrated plane, and room memory remembers your tilt across sessions. Two-Cs-together quick alignment still works in one step whenever you want it.

@@ -4,30 +4,43 @@ import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.sign
+import kotlin.math.tan
 
-/** One C captured on the physical keyboard, in perception-space metres. */
+/** One key captured on the physical keyboard, in perception-space metres. */
 internal data class GuidePoint(val midi: Int, val tip: Vector3)
 
 /**
- * The measured line along the fronts of the white keys. Pointers to keys stay between the two played
- * Cs; a key that has been played is marked a little way past them too, where the line carries on.
+ * The measured line along the fronts of the white keys, and optionally the front-to-back plane tilt
+ * locked by a third black-key measurement. Pointers to keys stay between the two played Cs; a key
+ * that has been played is marked a little way past them too, where the line carries on.
  */
-internal class KeyboardSpan private constructor(private val low: GuidePoint, private val high: GuidePoint, cardAt: Float?) {
+internal class KeyboardSpan private constructor(
+  private val low: GuidePoint,
+  private val high: GuidePoint,
+  cardAt: Float?,
+  val pitchDeg: Float = 0f,
+  val calibratedPoints: Int = 2,
+) {
   val first = low.midi / 12 * 7
   val last = high.midi / 12 * 7
 
   private val across = high.tip - low.tip
   private val width = hypot(across.x, across.z)
-  // Away from the seated pianist, perpendicular to the line between the two Cs.
-  private val back = Vector3(across.z / width, 0f, -across.x / width)
+  private val level = level(across)
+  /** Plane orientation of the keyboard surface: horizontal level plus any measured front-to-back tilt. */
+  val plane: Quaternion = if (pitchDeg == 0f) level else plane(across, pitchDeg)
+  /** Upward normal to the keyboard surface. */
+  val surfaceUp: Vector3 = if (pitchDeg == 0f) Vector3.Up else plane * Vector3.Up
+  // Away from the seated pianist, perpendicular to the line between the two Cs, following any measured plane pitch.
+  private val back: Vector3 = if (pitchDeg == 0f) Vector3(across.z / width, 0f, -across.x / width) else plane * Vector3.Forward
   val standBack: Vector3 get() = back
   /** Leant back to face the player, as far as [PanelLean] has it now. */
   private val tilt get() = facing(across)
   /** The symbols above a played key keep the lean they were drawn for, wherever the head is. */
   private val strikeTilt = facingAt(across, LEAN)
-  private val level = level(across)
 
   /** How the measured keys compare in size with the full-sized ones the key lights are drawn for. */
   val keyScale = width / (last - first) / FULL_SIZE_PITCH
@@ -82,14 +95,14 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   fun strikePose(midi: Int): Pose? {
     if (!reaches(midi)) return null
     val white = StudioKeys.whiteIndex(midi) >= 0
-    return Pose(onLine(midi) + back * (if (white) STRIKE_BACK else STRIKE_BACK_BLACK) + Vector3.Up * (if (white) STRIKE_UP else STRIKE_UP_BLACK), strikeTilt)
+    return Pose(onLine(midi) + back * (if (white) STRIKE_BACK else STRIKE_BACK_BLACK) + surfaceUp * (if (white) STRIKE_UP else STRIKE_UP_BLACK), strikeTilt)
   }
 
   /**
-   * Where the light for a played key lies: flat on the measured line, just above the fingertips that
-   * measured it. The models for black keys carry their own step back and up, see [KeyLight].
+   * Where the light for a played key lies: flush on the measured keyboard plane, just above the fingertips
+   * that measured it. The models for black keys carry their own step back and up, see [KeyLight].
    */
-  fun lightPose(midi: Int): Pose? = if (reaches(midi)) Pose(onLine(midi) + Vector3.Up * LIGHT_UP, level) else null
+  fun lightPose(midi: Int): Pose? = if (reaches(midi)) Pose(onLine(midi) + surfaceUp * LIGHT_UP, plane) else null
 
   /**
    * How far along the keyboard a point is from a key, in white keys, to the right being positive.
@@ -147,6 +160,10 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     fun level(across: Vector3): Quaternion =
       Quaternion.fromEulerAngles(0f, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
 
+    /** Lying on the keyboard surface along [across], pitched upward toward the back of the keys by [pitchDeg]. */
+    fun plane(across: Vector3, pitchDeg: Float): Quaternion =
+      Quaternion.fromEulerAngles(pitchDeg, Math.toDegrees(atan2(-across.z, across.x).toDouble()).toFloat(), 0f)
+
     /** Where one white key's marker goes before the keyboard has been measured. */
     fun markerAbove(tip: Vector3): Vector3 = tip + Vector3.Up * MARKER_UP
 
@@ -177,8 +194,20 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     const val STRIKE_UP_BLACK = .034f
     const val STAND_BACK = .220f
     const val STAND_UP = .115f
+    /** Expected depth behind the white-key front calibration line where the front tip of a black key sits (full size). */
+    const val BLACK_FRONT_DEPTH = .048f
+    /** Expected vertical step from depressed white keys up to a depressed black key on a level keyboard. */
+    const val BLACK_STEP_UP = .012f
+    /** Maximum front-to-back depth shift applied from the third black-key point, in full-size metres. */
+    const val MAX_DEPTH_SHIFT = .035f
+    /** Maximum lateral centering shift applied from the third black-key point, in full-size metres. */
+    const val MAX_ALONG_SHIFT = .008f
+    /** Ignore vertical noise up to this margin (full-size metres) before tilting the keyboard plane. */
+    const val PITCH_DEADZONE = .005f
+    /** Maximum front-to-back keyboard plane pitch in degrees. */
+    const val MAX_PITCH_DEG = 6f
 
-    fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null): KeyboardSpan? {
+    fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null, pitchDeg: Float = 0f): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||
           low.midi % 12 != 0 || high.midi % 12 != 0) return null
       val delta = high.tip - low.tip
@@ -186,7 +215,51 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
       val length = hypot(delta.x, delta.z)
       // Covers mini and full-sized keys. Reject a stale fingertip, a tracking jump or hands at different heights.
       if (length / steps !in .014f.. .031f || !delta.y.isFinite() || abs(delta.y) > .012f + length * .12f) return null
-      return KeyboardSpan(low, high, cardAt?.takeIf { it.isFinite() })
+      val safePitch = if (pitchDeg.isFinite()) pitchDeg.coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG) else 0f
+      return KeyboardSpan(low, high, cardAt?.takeIf { it.isFinite() }, safePitch, 2)
+    }
+
+    /**
+     * Three-point calibration: anchors the two measured Cs against the front tip of a black key between them.
+     * Cancels front/back white-key touch offset (preventing overlays from jutting out in front or lagging behind),
+     * refines lateral alignment across all three points, and captures gentle keyboard plane tilt while ignoring
+     * small single-point height jitter via a deadzone.
+     */
+    fun measure(low: GuidePoint, high: GuidePoint, black: GuidePoint, cardAt: Float? = null): KeyboardSpan? {
+      val base = measure(low, high, cardAt) ?: return null
+      if (black.midi !in (low.midi + 1) until high.midi || !KeyShape.isBlack(black.midi - low.midi)) return null
+      if (!black.tip.x.isFinite() || !black.tip.y.isFinite() || !black.tip.z.isFinite()) return null
+      val scale = base.keyScale
+      val across = high.tip - low.tip
+      val width = hypot(across.x, across.z)
+      val rightUnit = Vector3(across.x / width, 0f, across.z / width)
+      val backUnit = Vector3(across.z / width, 0f, -across.x / width)
+      val blackWhite = Math.floorDiv(black.midi, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(black.midi, 12))
+      val expectedOnLine = low.tip + across * ((blackWhite - base.first) / (base.last - base.first))
+      val d = black.tip - expectedOnLine
+      val alongErr = d.x * rightUnit.x + d.z * rightUnit.z
+      val depth = d.x * backUnit.x + d.z * backUnit.z
+      val rise = d.y
+      if (depth !in (.018f * scale)..(.115f * scale)) return null
+      if (abs(alongErr) > .020f * scale) return null
+      if (rise !in (-.015f * scale)..(.045f * scale)) return null
+      val depthShift = (depth - BLACK_FRONT_DEPTH * scale).coerceIn(-MAX_DEPTH_SHIFT * scale, MAX_DEPTH_SHIFT * scale)
+      val alongShift = (alongErr / 3f).coerceIn(-MAX_ALONG_SHIFT * scale, MAX_ALONG_SHIFT * scale)
+      val extraY = rise - BLACK_STEP_UP * scale
+      val deadzone = PITCH_DEADZONE * scale
+      val pitchDeg = if (abs(extraY) <= deadzone) 0f else {
+        val effectiveY = sign(extraY) * (abs(extraY) - deadzone)
+        Math.toDegrees(atan2(effectiveY.toDouble(), depth.toDouble())).toFloat().coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
+      }
+      val yShift = if (pitchDeg == 0f) 0f else depthShift * tan(Math.toRadians(pitchDeg.toDouble())).toFloat()
+      val shift = rightUnit * alongShift + backUnit * depthShift + Vector3(0f, yShift, 0f)
+      return KeyboardSpan(
+        GuidePoint(low.midi, low.tip + shift),
+        GuidePoint(high.midi, high.tip + shift),
+        cardAt?.takeIf { it.isFinite() },
+        pitchDeg,
+        3,
+      )
     }
   }
 }
