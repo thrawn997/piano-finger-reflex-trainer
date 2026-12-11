@@ -210,6 +210,11 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   var close = 0
     private set
   /** Right keys in a row with no wrong key and no note missed between them, and the most there have been. */
+  // A frame can expire a note before its MIDI event arrives. Keep the length at both ends of
+  // each uninterrupted stretch so a late event can join its neighbours without replaying the score.
+  // A wrong key separates stretches permanently, even when the pitches are adjacent.
+  private val stretch = IntArray(due.size)
+  private val errorsAtHit = IntArray(due.size)
   var streak = 0
     private set
   var longest = 0
@@ -245,13 +250,17 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
-    if (at < firstBeat - ahead || at > due.last() + reach) return null
+    if (at < firstBeat - ahead || (!waits && at > due.last() + reach)) return null
     var best = -1
     var offset = 0L
     if (waits) {
       while (passed < due.size && hit(passed)) passed++
+      if (passed == due.size) return null
+      // A press can arrive before the first frame after a pause. Account for the wait here too,
+      // keeping small timing variations on the beat when the song has not stopped.
+      if (at > due[passed] && (waiting || at - due[passed] > WINDOW)) hold(at)
       // The next note's key is right whenever it comes: there is no time to be wrong about, only an order.
-      if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone) {
+      if (midi == baseMidi + chart.notes[passed].semitone) {
         best = passed
         // The note has been moved back by as long as it has waited; its own time was that much sooner.
         offset = at - due[passed] + held
@@ -283,7 +292,12 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     if (best < 0) { extra++; streak = 0; return Mark.WRONG }
     pressedAt[best] = at
     matched++
-    streak++
+    errorsAtHit[best] = extra
+    val before = if (best > 0 && errorsAtHit[best - 1] == extra) stretch[best - 1] else 0
+    val after = if (best < due.lastIndex && errorsAtHit[best + 1] == extra) stretch[best + 1] else 0
+    streak = before + 1 + after
+    stretch[best - before] = streak
+    stretch[best + after] = streak
     if (streak > longest) longest = streak
     val timely = if (waits) offset <= WINDOW else abs(offset) <= WINDOW
     if (timely) {
