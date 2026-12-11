@@ -1375,38 +1375,39 @@ class RealPianoGuideTest {
     val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
     val label = getField<KeyboardPromptView>(guide, "cardView")
 
-    // Step 1 & 2: Two Cs held 15 mm too far in front (-0.485 instead of -0.500).
-    holdAt(48, 0f, .800f, -.485f)
-    holdAt(72, .329f, .800f, -.485f)
+    // Step 1 & 2: Two Cs held 25 mm too far in front (-0.475 instead of -0.500).
+    holdAt(48, 0f, .800f, -.475f)
+    holdAt(72, .329f, .800f, -.475f)
     assertEquals(activity.getString(R.string.guide_third), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
     assertTrue(label.offersSkip)
 
     // White key during Step 3 is gently rejected while keeping Step 3 skippable.
-    holdAt(53, .070f, .800f, -.485f)
+    holdAt(53, .070f, .800f, -.475f)
     assertTrue(label.contentDescription.toString().contains(activity.getString(R.string.guide_card_not_black)))
     assertTrue(label.offersSkip)
 
-    // Black key with impossible depth triggers Step 3 retry without losing the two Cs.
+    // Black key with impossible depth triggers Step 3 retry without losing the two Cs, and logs the raw offset.
     val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
-    holdAt(54, fSharpX, .812f, -.490f)
+    holdAt(54, fSharpX, .812f, -.480f)
     assertEquals(activity.getString(R.string.guide_black_spacing), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
     assertTrue(label.offersSkip)
+    assertTrue(DiagLog.shared().text().contains("3-point black key MIDI 54 rejected:"))
 
-    // Valid F#3 front tip at true z = -0.548 (63 mm behind -0.485 -> +15 mm depth shift back onto keys)
-    // and y = 0.822 (+10 mm extra rise -> positive upward plane pitch tilt).
-    holdAt(54, fSharpX, .822f, -.548f)
+    // Valid F#3 front tip at true z = -0.554 (79 mm behind -0.475 -> +25 mm past 54 mm, soft-deadzone shifts +15 mm back to -0.490)
+    // and y = 0.830 (+18.5 mm above expected 11.5 mm -> +6.5 mm past 12 mm deadzone -> positive upward plane pitch tilt).
+    holdAt(54, fSharpX, .830f, -.554f)
     assertEquals(activity.getString(R.string.guide_ready), activity.findViewById<TextView>(R.id.studioStatus).text.toString())
     assertFalse(label.offersSkip)
     val measured = guide.songSpan()!!
     assertEquals(3, measured.calibratedPoints)
-    assertEquals(-.500f, measured.ends.first.tip.z, .001f)
-    assertTrue("tilted keyboard plane captured", measured.pitchDeg in 3.5f..KeyboardSpan.MAX_PITCH_DEG)
+    assertEquals(-.490f, measured.ends.first.tip.z, .001f)
+    assertTrue("tilted keyboard plane captured (${measured.pitchDeg})", measured.pitchDeg in 3.5f..KeyboardSpan.MAX_PITCH_DEG)
 
     // SongPlacement.physical inherits the calibrated 3-point plane orientation.
     val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
     val placement = SongPlacement.physical(session, measured, SongHand.RIGHT)
     assertEquals(measured.plane, placement.origin.rotation)
-    assertTrue(DiagLog.shared().text().contains("3-point with MIDI 54"))
+    assertTrue(DiagLog.shared().text().contains("3-point with MIDI 54, black 79 mm back +30 mm up"))
     controller.pause().stop().destroy()
   }
 

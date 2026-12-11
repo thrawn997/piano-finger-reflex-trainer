@@ -219,52 +219,164 @@ class KeyboardGuideTest {
     assertNull(twice.center())
   }
 
-  @Test fun threePointBlackKeyCalibrationCancelsFrontEdgeDepthOffsetAndCentersLaterally() {
-    // Standard horizontal piano along +X, keys facing +Z (back = -Z).
-    // Suppose the user's two C holds landed 15 mm too far in front (+Z) and 6 mm too far left (-X).
-    val c3 = GuidePoint(48, Vector3(-.006f, .80f, -.485f))
-    val c5 = GuidePoint(72, Vector3(.329f - .006f, .80f, -.485f))
-    // True F#3 (MIDI 54) front tip sits 48 mm behind the true z = -0.500 line (so at z = -0.548),
-    // laterally at KeyShape.PIANO.tail(6) * 0.0235, and 12 mm higher at y = 0.812.
+  @Test fun threePointBlackKeyCalibrationCancelsLargeDepthOffsetPreservesGoodTwoCsAndCentersLaterally() {
+    // Standard horizontal piano along +X, keys facing +Z (back = -Z), true Z = -0.500.
+    // Across published keyboards (DIN 8995, Fatar TP/8O & TP/9S, Roland GO:KEYS 3, Fatar TP/40GH),
+    // the black-key front fingertip lands 49-59 mm behind Z = 0 (midpoint BLACK_FRONT_DEPTH = 54 mm).
     val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
-    val fSharp = GuidePoint(54, Vector3(fSharpX, .812f, -.548f))
-    val refined = KeyboardSpan.measure(c3, c5, fSharp)!!
+    val fSharp = GuidePoint(54, Vector3(fSharpX, .80f + KeyboardSpan.BLACK_STEP_UP, -.554f))
+
+    // Good two Cs (already at z = -0.500, or within +-DEPTH_DEADZONE = +-10 mm across keyboard geometries)
+    // keep their two-point front-edge depth undisturbed while still refining lateral centering.
+    for (kbdDepth in listOf(.049f, .053f, .059f)) {
+      val goodC3 = GuidePoint(48, Vector3(-.006f, .80f, -.500f))
+      val goodC5 = GuidePoint(72, Vector3(.329f - .006f, .80f, -.500f))
+      val black = GuidePoint(54, Vector3(fSharpX, .80f + KeyboardSpan.BLACK_STEP_UP, -.500f - kbdDepth))
+      val kept = KeyboardSpan.measure(goodC3, goodC5, black)!!
+      assertEquals(3, kept.calibratedPoints)
+      assertEquals(0f, kept.pitchDeg, .001f)
+      assertEquals("depth ${kbdDepth * 1000} mm stays inside deadzone", -.500f, kept.ends.first.tip.z, .0005f)
+      // Lateral error (+6 mm on black key) shifts the line by +2 mm (1/3 weighted 3-point average).
+      assertEquals(-.004f, kept.ends.first.tip.x, .0005f)
+    }
+
+    // Large forward offset: two Cs landed 25 mm too far in front (-0.475) -> depth = 79 mm (+25 mm past 54 mm),
+    // soft-deadzone shifts back by 25 - 10 = 15 mm from -0.475 to -0.490.
+    val fwdC3 = GuidePoint(48, Vector3(-.006f, .80f, -.475f))
+    val fwdC5 = GuidePoint(72, Vector3(.329f - .006f, .80f, -.475f))
+    val refined = KeyboardSpan.measure(fwdC3, fwdC5, fSharp)!!
     assertEquals(3, refined.calibratedPoints)
     assertEquals(0f, refined.pitchDeg, .001f)
-    // Depth error (+15 mm too far forward) is cancelled: origin shifts back from -0.485 to -0.500!
-    assertEquals(-.500f, refined.ends.first.tip.z, .0005f)
-    assertEquals(-.500f, refined.ends.second.tip.z, .0005f)
-    // Lateral error (+6 mm on black key) shifts the line by +2 mm (1/3 weighted 3-point average).
+    assertEquals(-.490f, refined.ends.first.tip.z, .0005f)
+    assertEquals(-.490f, refined.ends.second.tip.z, .0005f)
     assertEquals(-.004f, refined.ends.first.tip.x, .0005f)
 
-    // Opposite case: two Cs held 15 mm too far back (-0.515) -> origin shifts forward to -0.500!
-    val backC3 = GuidePoint(48, Vector3(0f, .80f, -.515f))
-    val backC5 = GuidePoint(72, Vector3(.329f, .80f, -.515f))
+    // Opposite case: two Cs held 25 mm too far back (-0.525) -> depth = 29 mm (-25 mm from 54 mm),
+    // soft-deadzone shifts forward by 15 mm from -0.525 to -0.510.
+    val backC3 = GuidePoint(48, Vector3(0f, .80f, -.525f))
+    val backC5 = GuidePoint(72, Vector3(.329f, .80f, -.525f))
     val shiftedForward = KeyboardSpan.measure(backC3, backC5, fSharp)!!
-    assertEquals(-.500f, shiftedForward.ends.first.tip.z, .0005f)
+    assertEquals(-.510f, shiftedForward.ends.first.tip.z, .0005f)
   }
 
-  @Test fun threePointCalibrationIgnoresFlatNoiseAndAppliesBoundedPlanePitchTilt() {
+  @Test fun threePointCalibrationIgnoresRealisticFlatHeightNoiseAndAppliesBoundedPlanePitchTilt() {
     val c3 = GuidePoint(48, Vector3(0f, .80f, -.500f))
     val c5 = GuidePoint(72, Vector3(.329f, .80f, -.500f))
     val fSharpX = KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH
 
-    // Small single-point height noise (+4 mm above expected 12 mm) stays inside the 5 mm deadzone -> strictly level!
-    val noisyFlat = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .816f, -.548f)))!!
+    // Realistic single-point height noise (+10 mm above expected 11.5 mm, matching the recorded XREAL
+    // sessions' +-10 mm vertical spread) stays inside the 12 mm deadzone -> strictly level!
+    val noisyFlat = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .8215f, -.554f)))!!
     assertEquals(0f, noisyFlat.pitchDeg, .0001f)
     assertEquals(1f, (noisyFlat.plane * Vector3.Up).y, .0001f)
 
-    // Genuinely tilted keyboard (+10 mm extra rise over 52 mm depth -> ~5 mm past deadzone -> ~5.5 deg pitch).
-    val tilted = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .822f, -.552f)))!!
-    assertTrue("positive upward back pitch", tilted.pitchDeg in 4.5f..6f)
+    // Pronounced keyboard tilt (+17 mm extra rise above expected 11.5 mm -> 5 mm past 12 mm deadzone -> ~5.3 deg pitch).
+    val tilted = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .8285f, -.554f)))!!
+    assertTrue("positive upward back pitch (${tilted.pitchDeg})", tilted.pitchDeg in 4.5f..6f)
     val backVec = tilted.plane * Vector3.Forward
     assertTrue("back vector rises with keyboard tilt", backVec.y > .07f && backVec.z < -.99f)
     // Light pose inherits the tilted keyboard plane.
     assertEquals(tilted.plane, tilted.lightPose(60)!!.rotation)
 
+    // Short measured depth (white Cs held far back) floors the lever arm at BLACK_FRONT_DEPTH so it
+    // never amplifies vertical noise into a steeper angle than normal depth.
+    val shortDepth = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .8285f, -.524f)))!!
+    assertEquals(tilted.pitchDeg, shortDepth.pitchDeg, .01f)
+
     // Extreme rise still clamps safely at MAX_PITCH_DEG (6 deg).
-    val extreme = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .840f, -.548f)))!!
+    val extreme = KeyboardSpan.measure(c3, c5, GuidePoint(54, Vector3(fSharpX, .840f, -.554f)))!!
     assertEquals(KeyboardSpan.MAX_PITCH_DEG, extreme.pitchDeg, .001f)
+  }
+
+  @Test fun threePointCalibrationWithRealisticRecordedNoiseDoesNotMakeTheGuideWorseThanTwoPoints() {
+    // Extract empirical (along, height, depth) fingertip residuals in metres directly from the two
+    // recorded XREAL sessions in src/test/resources, via the same KeyboardLearner pipeline the app uses.
+    val empiricalNoise = mutableListOf<FloatArray>()
+    for (resource in listOf("/hand-at-key-presses.csv", "/finger-at-key-presses.csv")) {
+      val marks = RecordedPress.read(resource).mapNotNull { it.mark() }
+      val learner = KeyboardLearner()
+      for ((white, tip) in marks) learner.saw(white, tip)
+      val line = learner.line!!
+      for ((white, tip) in marks) {
+        val off = line.from(white.toFloat(), tip)
+        if (kotlin.math.abs(off[0]) <= .6f && kotlin.math.abs(off[1]) <= .020f && kotlin.math.abs(off[2]) <= .050f) {
+          empiricalNoise.add(floatArrayOf(off[0] * line.pitch, off[1], off[2]))
+        }
+      }
+    }
+    assertTrue("expected real recorded fingertip residuals, got ${empiricalNoise.size}", empiricalNoise.size >= 25)
+
+    // Four published keyboard profiles: (name, true black-key tip depth from Z=0 in m, true vertical step in m).
+    // DIN 8995 acoustic, Fatar TP/8O & TP/9S, Roland GO:KEYS 3, Fatar TP/40GH hammer action.
+    data class KeyboardProfile(val name: String, val blackDepth: Float, val blackStep: Float, val keyScale: Float = 1f)
+    val profiles = listOf(
+      KeyboardProfile("DIN 8995", .049f, .0125f),
+      KeyboardProfile("Fatar TP/8O & TP/9S", .052f, .0105f),
+      KeyboardProfile("Roland GO:KEYS 3", .053f, .0110f),
+      KeyboardProfile("Fatar TP/40GH", .059f, .0120f),
+      KeyboardProfile("Mini 17 mm keys", .054f * (.017f / .0235f), .0115f * (.017f / .0235f), .017f / .0235f),
+    )
+    val blackMidis = intArrayOf(49, 51, 54, 56, 58, 61, 63, 66, 68, 70)
+
+    fun evaluate(profile: KeyboardProfile, whiteDepthBias: Float, trials: Int = 600): Triple<Float, Float, Float> {
+      val rng = java.util.Random(13_2026L)
+      val pitch = KeyboardSpan.FULL_SIZE_PITCH * profile.keyScale
+      val spanWidth = 14f * pitch
+      val midX = spanWidth / 2f
+      val gateBack = .100f * profile.keyScale
+      var sum2Front = 0.0; var sum3Front = 0.0
+      var sum2Gate = 0.0; var sum3Gate = 0.0
+      var sumAbsTilt = 0.0
+      repeat(trials) {
+        val n1 = empiricalNoise[rng.nextInt(empiricalNoise.size)]
+        val n2 = empiricalNoise[rng.nextInt(empiricalNoise.size)]
+        val nb = empiricalNoise[rng.nextInt(empiricalNoise.size)]
+        val midi = blackMidis[rng.nextInt(blackMidis.size)]
+        val blackX = (Math.floorDiv(midi - 48, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(midi, 12))) * pitch
+        // True horizontal keyboard along +X at y = 0.80, z = -0.50 (back is -Z).
+        val c3 = GuidePoint(48, Vector3(n1[0], .80f + n1[1], -.50f - whiteDepthBias - n1[2]))
+        val c5 = GuidePoint(72, Vector3(spanWidth + n2[0], .80f + n2[1], -.50f - whiteDepthBias - n2[2]))
+        val black = GuidePoint(midi, Vector3(blackX + nb[0], .80f + profile.blackStep + nb[1], -.50f - profile.blackDepth - nb[2]))
+        val two = KeyboardSpan.measure(c3, c5) ?: return@repeat
+        val three = KeyboardSpan.measure(c3, c5, black) ?: two
+
+        fun errSq(span: KeyboardSpan, backDist: Float): Double {
+          val mid = span.at(35) + span.standBack * backDist
+          val dx = (mid.x - midX).toDouble()
+          val dy = (mid.y - .80f).toDouble()
+          val dz = (mid.z - (-.50f - backDist)).toDouble()
+          return dx * dx + dy * dy + dz * dz
+        }
+        sum2Front += errSq(two, 0f); sum3Front += errSq(three, 0f)
+        sum2Gate += errSq(two, gateBack); sum3Gate += errSq(three, gateBack)
+        sumAbsTilt += kotlin.math.abs(three.pitchDeg)
+      }
+      val rms2F = kotlin.math.sqrt(sum2Front / trials).toFloat() * 1000f
+      val rms3F = kotlin.math.sqrt(sum3Front / trials).toFloat() * 1000f
+      val rms2G = kotlin.math.sqrt(sum2Gate / trials).toFloat() * 1000f
+      val rms3G = kotlin.math.sqrt(sum3Gate / trials).toFloat() * 1000f
+      val meanTilt = (sumAbsTilt / trials).toFloat()
+      assertTrue("${profile.name} (bias ${whiteDepthBias * 1000} mm): 3-pt front RMS ($rms3F mm) should not exceed 2-pt ($rms2F mm)",
+        rms3F <= rms2F)
+      assertTrue("${profile.name} (bias ${whiteDepthBias * 1000} mm): 3-pt gate RMS ($rms3G mm) should not exceed 2-pt ($rms2G mm)",
+        rms3G <= rms2G)
+      return Triple(rms2F - rms3F, rms2G - rms3G, meanTilt)
+    }
+
+    for (profile in profiles) {
+      // Well-placed two Cs: 3-point never degrades front or black-key/gate accuracy, and stays level.
+      val (_, _, meanTilt) = evaluate(profile, whiteDepthBias = 0f)
+      assertTrue("${profile.name}: mean false tilt ($meanTilt deg) should stay under 0.5 deg", meanTilt < .5f)
+      // Large front/back offset on the two Cs (only on full-size profiles): 3-point clearly improves over 2-point.
+      if (profile.keyScale == 1f) {
+        val (fwdGainF, fwdGainG, _) = evaluate(profile, whiteDepthBias = -.018f)
+        assertTrue("${profile.name} 18 mm forward bias: expected >= 4 mm improvement (got front $fwdGainF, gate $fwdGainG)",
+          fwdGainF >= 4f && fwdGainG >= 4f)
+        val (backGainF, backGainG, _) = evaluate(profile, whiteDepthBias = .020f)
+        assertTrue("${profile.name} 20 mm back bias: expected >= 4 mm improvement (got front $backGainF, gate $backGainG)",
+          backGainF >= 4f && backGainG >= 4f)
+      }
+    }
   }
 
   @Test fun threePointCalibrationRejectsInvalidBlackKeysOrOutOfRangePositions() {
