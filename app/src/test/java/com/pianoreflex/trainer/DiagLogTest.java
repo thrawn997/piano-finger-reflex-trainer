@@ -107,4 +107,99 @@ public class DiagLogTest {
     assertEquals(1, log.size());
     DiagLog.use(null);
   }
+
+  @Test public void uncleanExitCapturesLastTwentyLinesOnceAndPlacesThemAtTopOfReport() throws Exception {
+    File f = folder.newFile("diagnostics.txt");
+    DiagLog firstSession = new DiagLog(f, 100);
+    for (int i = 1; i <= 30; i++) firstSession.add("studio", "step " + i);
+    firstSession.flush();
+
+    // Next launch after a native renderer abort (reason 5 = REASON_CRASH_NATIVE).
+    DiagLog secondSession = new DiagLog(f, 100);
+    assertTrue(secondSession.recordLastExit(
+        1_700_000_000_000L, 5, " (a crash in native code)", 6, 100, "SIGABRT in scenecore"));
+    secondSession.add("app", "==== app started ====");
+    secondSession.flush();
+
+    String unclean = secondSession.uncleanExitReport();
+    assertTrue(unclean != null && unclean.contains("---- last session ended without a clean exit ----"));
+    assertTrue(unclean.contains("reason 5 (a crash in native code), status 6, importance 100, SIGABRT in scenecore"));
+    assertTrue(unclean.contains("Last 20 log lines before it:"));
+    assertFalse("must keep only the last 20 lines", unclean.contains("step 10\n"));
+    assertTrue("must include line 11", unclean.contains("step 11\n"));
+    assertTrue("must include line 30", unclean.contains("step 30\n"));
+    assertFalse("must not include new-session lines in the prior tail", unclean.contains("==== app started ===="));
+
+    // DiagnosticReport puts the unclean-exit block right at the top, before the chronological log.
+    String header = "Piano Finger Reflex Trainer diagnostic log\nApp test\n---- oldest first, newest last ----\n";
+    DiagnosticReport report = new DiagnosticReport(header, secondSession, java.util.Collections.emptyList(), () -> new byte[0]);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    report.writeTo(() -> out);
+    String rendered = out.toString("UTF-8");
+    int uncleanAt = rendered.indexOf("---- last session ended without a clean exit ----");
+    int fullLogAt = rendered.indexOf("---- oldest first, newest last ----");
+    assertTrue("unclean block present", uncleanAt > 0);
+    assertTrue("unclean block placed before full chronological log", uncleanAt < fullLogAt);
+
+    // A later launch seeing the same exit timestamp must not report it a second time.
+    DiagLog thirdSession = new DiagLog(f, 100);
+    assertFalse(thirdSession.recordLastExit(
+        1_700_000_000_000L, 5, " (a crash in native code)", 6, 100, "SIGABRT in scenecore"));
+    assertEquals(null, thirdSession.uncleanExitReport());
+
+    // A brand-new unclean exit with a newer timestamp IS reported once.
+    DiagLog fourthSession = new DiagLog(f, 100);
+    assertTrue(fourthSession.recordLastExit(
+        1_700_000_060_000L, 2, " (a signal)", 11, 100, "SIGSEGV"));
+    assertTrue(fourthSession.uncleanExitReport().contains("reason 2 (a signal)"));
+  }
+
+  @Test public void cleanExitsDoNotTriggerUncleanExitReport() throws Exception {
+    File f = folder.newFile("diagnostics.txt");
+    DiagLog firstSession = new DiagLog(f, 100);
+    firstSession.add("app", "app in view");
+    firstSession.add("app", "app out of view");
+    firstSession.flush();
+
+    for (int cleanReason : new int[] {1, 8, 10, 11, 13, 14, 15, 16}) {
+      assertFalse("reason " + cleanReason + " should be clean", DiagLog.isUncleanExit(cleanReason));
+    }
+    DiagLog next = new DiagLog(f, 100);
+    assertFalse(next.recordLastExit(1_700_000_010_000L, 10, " (closed by the user)", 0, 400, "remove task"));
+    assertEquals(null, next.uncleanExitReport());
+    assertTrue(next.text().contains("the app last ended"));
+
+    DiagnosticReport report = new DiagnosticReport("Header\n---- oldest first, newest last ----\n",
+        next, java.util.Collections.emptyList(), () -> new byte[0]);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    report.writeTo(() -> out);
+    assertFalse(out.toString("UTF-8").contains("without a clean exit"));
+  }
+
+  @Test public void missingCleanExitFallbackReportsOnceWhenPlatformHasNoExitHistory() throws Exception {
+    File f = folder.newFile("diagnostics.txt");
+    DiagLog crashed = new DiagLog(f, 100);
+    crashed.add("app", "==== app started ====");
+    crashed.add("app", "app in view");
+    crashed.add("studio", "loading strike_ok");
+    crashed.flush();
+
+    DiagLog next = new DiagLog(f, 100);
+    assertTrue(next.recordMissingCleanExit());
+    assertTrue(next.uncleanExitReport().contains("loading strike_ok"));
+    next.flush();
+
+    // Subsequent launch without another unclosed session must not repeat the notice.
+    DiagLog third = new DiagLog(f, 100);
+    assertFalse(third.recordMissingCleanExit());
+    assertEquals(null, third.uncleanExitReport());
+
+    // A session that logged "app out of view" is clean.
+    third.add("app", "app in view");
+    third.add("app", "app out of view");
+    third.flush();
+    DiagLog fourth = new DiagLog(f, 100);
+    assertFalse(fourth.recordMissingCleanExit());
+    assertEquals(null, fourth.uncleanExitReport());
+  }
 }

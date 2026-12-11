@@ -20,7 +20,7 @@ internal fun expandedSongs() = listOf(
     "G6 | F G A | E F G | F C4 | " +
     "R6 | C+6 | F G A | G6 | " +
     "C6 | F6 | G6 | D6 | " +
-    "D4 F | Bb6 | A F4 | F6",
+    "D4 F | Bb6 | A F4",
     SongMeter.WALTZ, opening = 3 to 3),
 
   // Erik Satie — Gymnopédie No. 3 (Public Domain, Mutopia). Complete melody in original A minor.
@@ -36,7 +36,7 @@ internal fun expandedSongs() = listOf(
     "G4 A | D E F | B A G | A6 | " +
     "D6 | E6 | F G F | E D E | " +
     "E6 | R D C | B C B | A6",
-    SongMeter.WALTZ, opening = 4 to 2),
+    SongMeter.WALTZ, opening = 5 to 1),
 
   // Frédéric Chopin — Prelude in E minor, Op. 28 No. 4 (Public Domain, Mutopia). Complete 25-bar melody, in C minor.
   SongChart("prelude-in-e-minor", "Prelude in E minor, Op. 28 No. 4", "Frédéric Chopin", 66,
@@ -67,9 +67,9 @@ internal fun expandedSongs() = listOf(
   // Ludwig van Beethoven — Pathétique Sonata, Op. 13, Adagio cantabile (Public Domain, Mutopia). Complete opening theme, in Bb major.
   SongChart("pathetique-adagio", "Pathétique Sonata, Adagio", "Beethoven", 68,
     "D4 C4 | F6 Eb | D F Bb C+ | F6 F# | " +
-    "G4 C3 Eb1 | F4 C4 | Eb4 D1 C1 Bb1 A1 | C4 Bb4 | " +
+    "G4 C3 Eb1 | F4 B4 | Eb4 D1 C1 Bb1 A1 | C4 Bb4 | " +
     "D4 C4 | F6 Eb | D F Bb C+ | F6 F# | " +
-    "G4 C3 Eb1 | F4 C4 | Eb4 D1 C1 Bb1 A1 | C4 Bb4",
+    "G4 C3 Eb1 | F4 B4 | Eb4 D1 C1 Bb1 A1 | C4 Bb4",
     opening = 2 to 4),
 
   // Ludwig van Beethoven — Moonlight Sonata, Op. 27 No. 2, 1st mvt (Public Domain, Mutopia). Singing theme in C minor (C–B).
@@ -87,18 +87,18 @@ internal fun expandedSongs() = listOf(
     "C5 B1 C1 E1 | G1 Bb1 Bb4 A1 G1 | F1 A1 D1 E1 F3 E1 | D3 A1 A R1 C1 | " +
     "F5 E1 F1 A1 | C+1 F1 F4 E1 D1 | C+1 E1 A1 B1 C+3 B1 | A3 E1 E D | " +
     "C5 B1 C1 E1 | G1 C+1 C+4 B1 A1 | G1 C+1 D1 E1 F1 A1 C1 D1 | E1 G1 D4 G | " +
-    "C5 B1 C1 E1 | G1 E1 E3 D1 C+1 A1 | G1 C+1 D1 E1 F1 A1 D1 C#1 | D1 A1 A1 G1 C",
-    pickup = 2, opening = 3 to 3),
+    "C5 B1 C1 E1 | G1 E1 E3 D1 C+1 A1 | G1 C+1 D1 E1 F1 A1 D1 E1 | F1 A1 A1 B1 C",
+    pickup = 2, opening = 5 to 1),
 
   // Johannes Brahms — Waltz in A-flat major, Op. 39 No. 15 (Public Domain, Mutopia). Complete A–B–A' waltz, in C major.
   SongChart("waltz-in-a-flat", "Waltz, Op. 39 No. 15", "Johannes Brahms", 104,
-    "E3 C1 C1 E1 | E3 C1 C1 E1 | F1 G1 F1 E1 D | E3 C1 C1 G1 | " +
+    "E3 C1 C1 E1 | E3 C1 C1 E1 | F1 G1 E D | E3 C1 C1 G1 | " +
     "A3 E1 E1 G1 | A3 E1 E1 G1 | B1 A1 G F# | G3 B1 B1 E1 | " +
-    "E3 C1 C1 E1 | E3 C1 C1 E1 | F1 G1 F1 E1 D | E3 C1 C1 G1 | " +
+    "E3 C1 C1 E1 | E3 C1 C1 E1 | F1 G1 E D | E3 C1 C1 G1 | " +
     "A3 E1 E1 G1 | A3 E1 E1 G1 | B1 A1 G F# | G3 E1 E1 G1 | " +
-    "G3 F1 F1 G1 | G3 E1 E1 G1 | C+3 Bb1 Bb1 C+1 | C+3 A1 A1 C+1 | " +
-    "D3 C+1 C+1 C+1 | C+1 B1 A G | E3 C1 C1 E1 | E3 C1 C1 E1 | " +
-    "F1 G1 F1 E1 D | E3 C1 C1 G1 | A3 E1 E1 G1 | A3 E1 E1 G1 | " +
+    "G3 D1 D1 G1 | G3 E1 E1 G1 | C+3 G1 G1 C+1 | C+3 A1 A1 C+1 | " +
+    "D3 A1 A1 C+1 | C+1 B1 A G | E3 C1 C1 E1 | E3 C1 C1 E1 | " +
+    "F1 G1 E D | E3 C1 C1 G1 | A3 E1 E1 G1 | A3 E1 E1 G1 | " +
     "C+1 G1 F D | C4 R | C+1 G1 F D | C6",
     SongMeter.WALTZ, opening = 3 to 3),
 
@@ -121,8 +121,8 @@ internal fun expandedSongs() = listOf(
     "G Eb1 F1 G1 A1 | Bb C+ D | Eb C+1 D1 Eb1 C+1 | D C+1 D1 Bb | " +
     "Bb1 C1 D1 Eb1 F1 G1 | Ab G F | Bb Eb D | Eb6 | " +
     "C G1 F1 G | C Ab1 G1 Ab | C1 G1 B1 F1 C1 Eb1 | D4 R | " +
-    "G1 A1 B1 C1 D1 Eb1 | F Eb D | Eb1 F1 G1 D1 B | C6",
-    SongMeter.WALTZ, opening = 2 to 4),
+    "G1 A1 B1 C1 D1 Eb1 | F Eb D | Eb1 F1 C B | C6",
+    SongMeter.WALTZ, opening = 3 to 3),
 
   // J. S. Bach — Musette in D, BWV Anh. 126 (Public Domain, Mutopia). Complete piece, transposed to C major.
   SongChart("musette-in-d", "Musette in D", "J. S. Bach", 104,
@@ -131,66 +131,66 @@ internal fun expandedSongs() = listOf(
     "B1 C+1 D B1 C+1 D | G D D4 | G D G D | C+1 B1 A1 G1 A D | " +
     "D C# D C | R B G F# | D C# D C | R B G F# | " +
     "D1 C#1 B1 C#1 D1 C#1 B1 C#1 | D F# G C | B1 C+1 D G C | B1 C+1 D G4",
-    opening = 4 to 2),
+    opening = 5 to 1),
 
-  // J. S. Bach — Bist du bei mir, BWV 508 (Public Domain, Mutopia). Complete aria melody, in G major.
+  // J. S. Bach — Bist du bei mir, BWV 508 (Public Domain, Mutopia). The aria melody without its closing phrase, in G major.
   SongChart("bist-du-bei-mir", "Bist du bei mir", "J. S. Bach", 92,
     "D G3 A1 | F#4 R | G C C | C4 B | " +
-    "R1 D1 F#1 D1 C#1 D1 | A1 D1 F#1 D1 C#1 D1 | G E3 F#1 | G E E | " +
+    "R1 D1 F#1 D1 C#1 D1 | A1 D1 F#1 D1 C#1 D1 | G E3 F#1 | F# D A | " +
     "D4 R | G B1 G1 F1 E1 | E6 | C+ A3 G1 | " +
     "F# F#1 E1 G | R1 G1 B1 G1 F#1 G1 | D1 G1 B1 G1 F#1 G1 | C A3 B1 | " +
-    "C+ A A | G4 R | B G3 F#1 | E4 R | " +
+    "B G D | G4 R | B G3 F#1 | E4 R | " +
     "A D3 E1 | C# B1 C#1 A | R1 E1 G1 E1 D#1 E1 | B1 E1 G1 E1 D#1 E1 | " +
-    "A F#3 G1 | A F# F# | E4 R | D G3 A1 | " +
+    "A F#3 G1 | G E B | E4 R | D G3 A1 | " +
     "F#4 R | G C C | C4 B | G6",
     SongMeter.WALTZ, opening = 1 to 5),
 
-  // J. S. Bach — Air on the G String, BWV 1068 (Public Domain, Mutopia). Singing violin melody, transposed to F major.
+  // J. S. Bach — Air on the G String, BWV 1068 (Public Domain, Mutopia). The melody with one ending, in F major: the note on each eighth, without its ornaments.
   SongChart("air-on-the-g-string", "Air on the G String", "J. S. Bach", 68,
-    "A8 | A1 D1 Bb1 E1 F1 G1 D1 E1 | C+4 A1 Eb1 G1 C+1 | Bb4 G1 D1 F1 Bb1 | " +
-    "A3 B1 C+1 G1 A1 G1 | F1 E1 F1 E1 D4 | E1 E1 F1 E1 D4 | E F1 E1 C+3 Eb1 | " +
-    "D1 D1 C+1 Bb1 Bb A1 F1 | D1 E1 F1 G1 A1 Bb A1 | G1 E1 F1 G1 D4 | F A1 G1 D3 C+1 | " +
-    "C+1 C1 D F3 D1 | F3 A1 G3 Bb1 | A3 C+1 Bb4 | C1 E1 G1 Bb1 A3 G1 | " +
-    "C+3 A1 C+1 Eb1 G1 F1 | G1 Bb1 D1 C1 G1 Bb A1 | G3 F1 E1 F3",
+    "A8 | R1 D1 G1 E1 E C | C+4 A1 Eb1 G1 C+1 | Bb4 G1 D1 F1 Bb1 | " +
+    "A3 B1 F1 A1 G1 F1 | E1 D1 F1 E1 C4 | E F1 E1 C+3 Eb1 | D1 D1 C+1 Bb1 Bb A1 E1 | " +
+    "D1 E1 F1 G1 A1 Bb A1 | G1 E1 E1 F1 D4 | F A1 G1 D3 C+1 | A1 C1 D E1 D1 C | " +
+    "F3 A1 G3 Bb1 | A3 C+1 Bb4 | C E1 G1 Bb1 A3 | F A1 Eb1 D3 F1 | " +
+    "E1 Bb D1 C1 G1 Bb1 A1 | F1 D1 F1 E1 F4",
     opening = 4 to 2),
 
   // Pyotr Ilyich Tchaikovsky — Morning Prayer, Op. 39 No. 1 (Public Domain, Mutopia). Complete 24-bar chorale, in Eb major.
   SongChart("morning-prayer", "Morning Prayer, Op. 39 No. 1", "Pyotr Ilyich Tchaikovsky", 72,
     "G G3 F1 | Ab G4 | F Eb F | G6 | " +
-    "G C3 F1 | F Bb Ab1 D1 | Eb Eb C+ | F D1 C1 D | " +
+    "G C3 F1 | F Bb3 D1 | Eb Eb C+ | F6 | " +
     "G G3 F1 | Ab G3 G1 | Ab Bb C+ | D4 D | " +
-    "B C+ F1 A1 | Bb G Ab | G F D1 Ab1 | Eb R Eb | " +
-    "D Ab1 G1 F | G R Eb | D Ab1 G1 F | G C Bb | " +
-    "C4 D | Eb4 G | Bb Eb G | Eb6",
+    "B C+3 A1 | Bb G Ab | G F D | Eb R Eb | " +
+    "D Ab G1 F1 | G R Eb | D Ab G1 F1 | G C Bb | " +
+    "C4 D | Eb4 R | R Eb G | Bb6",
     SongMeter.WALTZ, opening = 3 to 3),
 
   // Pyotr Ilyich Tchaikovsky — March of the Wooden Soldiers, Op. 39 No. 5 (Public Domain, Mutopia). Complete 24-bar march, 0 folded notes.
   SongChart("march-of-the-wooden-soldiers", "March of the Wooden Soldiers", "Pyotr Ilyich Tchaikovsky", 116,
-    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | Bb1 R1 A1 R1 G1 R3 | " +
-    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | G1 R1 F1 R1 D1 R3 | " +
-    "C1 R1 C1 R1 Db Db1 R1 | C1 R1 C1 R1 Db Db1 R1 | C1 R1 D1 R1 E1 R1 E1 R1 | F1 R1 E1 R1 C1 R3 | " +
-    "C1 R1 C1 R1 Db Db1 R1 | C1 R1 C1 R1 Db Db1 R1 | C1 R1 D1 R1 E1 R1 E1 R1 | F1 R1 E1 R1 E1 R3 | " +
-    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | Bb1 R1 A1 R1 G1 R3 | " +
-    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | G1 R1 F1 R1 D4",
+    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | Bb1 R1 G1 R1 G1 R3 | " +
+    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | G1 R1 E1 R1 C1 R3 | " +
+    "C1 R1 C1 R1 Db Db1 R1 | C1 R1 C1 R1 Db Db1 R1 | C1 R1 D1 R1 E1 R1 E1 R1 | F1 R1 D1 R1 B1 R3 | " +
+    "C1 R1 C1 R1 Db Db1 R1 | C1 R1 C1 R1 Db Db1 R1 | C1 R1 D1 R1 E1 R1 E1 R1 | F1 R1 D1 R1 C1 R3 | " +
+    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | Bb1 R1 G1 R1 G1 R3 | " +
+    "F1 R1 F1 R1 D D1 R1 | F1 R1 F1 R1 D D1 R1 | F1 R1 G1 R1 A1 R1 A1 R1 | G1 R1 G1 R1 F4",
     opening = 3 to 3),
 
   // Franz Schubert — Moment Musical No. 3 in F minor, D. 780 (Public Domain, Mutopia). Complete A–B melody, in A minor.
   SongChart("moment-musical-no-3", "Moment Musical No. 3", "Franz Schubert", 96,
-    "D1 R1 C1 D1 C B | E4 E4 | D1 R1 C1 D1 C E | A4 A4 | " +
-    "Bb1 R1 A1 Bb1 A A | A D1 R1 A4 | E1 D1 C1 D1 E1 F1 E1 Ab1 | A4 A4 | " +
-    "D1 R1 C1 D1 C B | E4 E4 | D1 R1 C1 D1 C E | A4 A4 | " +
-    "Bb1 R1 A1 Bb1 A A | A D1 R1 A4 | E1 D1 C1 D1 E1 F1 E1 Ab1 | A4 A4 | " +
-    "E4 E4 | E1 F1 G1 F1 F3 E1 | E1 R1 D E1 D1 C1 D1 | D4 E4 | " +
-    "C+4 C+4 | B1 A1 Ab1 A1 A4 | A1 G1 G1 C1 D G1 B1 | G4 G4",
+    "C C1 D1 C B | E4 E4 | C C1 D1 C E | A4 A4 | " +
+    "A A1 Bb1 A A | A D1 R1 A4 | E1 D1 C1 D1 E1 F1 E1 Ab1 | A4 A4 | " +
+    "C C1 D1 C B | E4 E4 | C C1 D1 C E | A4 A4 | " +
+    "A A1 Bb1 A A | A D1 R1 A4 | E1 D1 C1 D1 E1 F1 E1 Ab1 | A4 A4 | " +
+    "E4 E4 | E1 F1 G1 F1 F3 E1 | D D E1 D1 C1 D1 | D4 E4 | " +
+    "C+4 C+4 | B1 A1 Ab1 A1 A4 | A1 G1 G4 G | G4 G4",
     opening = 2 to 4),
 
   // W. A. Mozart — Eine kleine Nachtmusik, K. 525, 1st mvt (Public Domain, Mutopia). Complete opening exposition in F major.
   SongChart("eine-kleine-nachtmusik", "Eine kleine Nachtmusik", "Mozart", 124,
     "F R1 C1 F R1 C1 | F1 C1 F1 A1 C+ R | Bb R1 G1 Bb R1 G1 | Bb1 G1 E1 G1 C R | " +
-    "F1 R1 F3 A1 G1 F1 | G1 F1 E3 G1 Bb1 E1 | G1 F1 F3 A1 G1 F1 | G1 F1 E3 G1 Bb1 E1 | " +
-    "F1 F1 E1 D1 F1 F1 A1 F1 | A1 A1 C+1 A1 C+ R | C4 D4 | C Bb A A | " +
-    "G G F1 E1 D1 E1 | F1 R1 G1 R1 A4 | C4 D4 | C1 Bb1 Bb1 Bb1 Bb1 A1 A1 A1 | " +
-    "A1 G1 G1 G1 F1 E1 D1 E1 | F5 G1 G1 E1 | A5 Bb1 Bb1 G1 | C1 C1 C1 C1 D1 D1 E1 E1 | " +
+    "F1 R1 F3 A1 G1 F1 | F1 E1 E3 G1 Bb1 E1 | G1 F1 F3 A1 G1 F1 | F1 E1 E3 G1 Bb1 E1 | " +
+    "F1 F1 E1 D1 F1 F1 G1 F1 | A1 A1 Bb1 A1 C+ R | C4 D4 | Bb Bb A A | " +
+    "G G F1 E1 D1 E1 | F1 R1 G1 R1 A1 R3 | C4 D4 | C1 Bb1 Bb1 Bb1 Bb1 A1 A1 A1 | " +
+    "A1 G1 G1 G1 F1 E1 D1 E1 | F5 F1 G1 E1 | A5 A1 Bb1 G1 | C1 C1 C1 C1 D1 D1 E1 E1 | " +
     "F1 F1 G1 G1 A1 A1 B1 B1 | C+3 G1 B B | C+3 G1 B B | C+4 C+4",
     opening = 3 to 3),
 
@@ -229,7 +229,7 @@ internal fun expandedSongs() = listOf(
     "C+ Bb A G | A G F4 | D C D E | F4 F4 | " +
     "C C D E | F F G4 | C+ Bb A G | F4 Bb4 | " +
     "F8",
-    opening = 3 to 3),
+    opening = 4 to 2),
 
   // Nine Inch Nails — Ghosts I–IV (CC BY-NC-SA 3.0), transcribed from the official isolated piano stems.
   // Ordered at the end of the library so 1 Ghosts I and 2 Ghosts I appear immediately on the left arc of the initial carousel.
