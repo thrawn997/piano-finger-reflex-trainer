@@ -37,9 +37,16 @@ final class PromptPicker {
   private static final double AIM = .85;
   /** Slower than this many times the usual pace, a prompt was hunted for, and comes back like a missed one. */
   static final double HUNTED = 1.35;
-  static final int[] BACK_GAPS = {3, 8, 18}, BACK_SPREADS = {3, 5, 7};
+  static final int[] BACK_GAPS = {5, 10, 20}, BACK_SPREADS = {4, 5, 7};
   static final int BACK_AFTER = BACK_GAPS[0], BACK_SPREAD = BACK_SPREADS[0];
-  private static final double SHARPNESS = .55, EVEN_SHARE = .20, STALE_AFTER = 70;
+  /** Clean hits within this many prompts of a struggle carry short-term echo and update long-term pace lightly. */
+  static final int ECHO_WINDOW = 12;
+  static final double RETRY_DISCOUNT = .35;
+  /** Rolling live-session window used to softly cap single-finger and single-note clustering. */
+  static final int WINDOW = 20;
+  private static final int NOTE_CAP = 4;
+  private static final double ADJ_FINGER_DECAY = .60, ADJ_NOTE_DECAY = .55, CAP_DECAY = .18;
+  private static final double SHARPNESS = .55, EVEN_SHARE = .16, REFRESH_SHARE = .14, STALE_AFTER = 70;
 
   /** One thing to ask for. */
   static final class Pick {
@@ -53,10 +60,12 @@ final class PromptPicker {
 
   private final double[][][] time = new double[2][FINGERS][NOTES], miss = new double[2][FINGERS][NOTES];
   private final int[][][] count = new int[2][FINGERS][NOTES], last = new int[2][FINGERS][NOTES], retries = new int[2][FINGERS][NOTES];
+  private final boolean[][][] struggled = new boolean[2][FINGERS][NOTES];
   private final double[][] fingerTime = new double[2][FINGERS], fingerMiss = new double[2][FINGERS];
   private final double[] noteTime = new double[NOTES], noteMiss = new double[NOTES];
   private final int[] pace = new int[PACE_OVER];
-  private int paced, clock, warmAt;
+  private final int[] recentHand = new int[WINDOW], recentFinger = new int[WINDOW], recentNote = new int[WINDOW];
+  private int paced, clock, warmAt, recentCount;
   /** Combinations to come back to, and the prompt each is due at. */
   private final List<int[]> back = new ArrayList<>();
 
@@ -89,6 +98,7 @@ final class PromptPicker {
       i = j + 1;
     }
     picker.back.clear();
+    picker.recentCount = 0;
     if (picker.clock > 0) picker.warmAt = picker.clock + WARMUP_PROMPTS;
     return picker;
   }
@@ -106,25 +116,47 @@ final class PromptPicker {
    */
   void answered(boolean right, int finger, int note, boolean firstTry, int ms, Random rng) {
     int h = right ? 1 : 0;
+    int gap = count[h][finger][note] == 0 ? Integer.MAX_VALUE : clock - last[h][finger][note];
     clock++;
-    double missed = firstTry ? 0 : 1;
-    miss[h][finger][note] += CELL * (missed - miss[h][finger][note]);
-    fingerMiss[h][finger] += GROUP * (missed - fingerMiss[h][finger]);
-    noteMiss[note] += NOTE * (missed - noteMiss[note]);
-    count[h][finger][note]++;
-    last[h][finger][note] = clock;
     boolean hunted = false;
+    int took = -1;
     if (ms >= 0) {
-      int took = Math.min(ms, LONGEST_MS);
+      took = Math.min(ms, LONGEST_MS);
       boolean distracted = ms > DISTRACTED_MS;
       hunted = !distracted && clock > warmAt && paced >= PACE_FROM && took > HUNTED * usual();
-      time[h][finger][note] += CELL * (took - time[h][finger][note]);
-      fingerTime[h][finger] += GROUP * (took - fingerTime[h][finger]);
-      noteTime[note] += NOTE * (took - noteTime[note]);
-      pace[paced++ % PACE_OVER] = took;
+    }
+    // A fast clean hit right after a miss or slow hunt reflects short-term echo; discount its EMA pull
+    // and wait for a clean cold hit before clearing the struggle flag.
+    boolean echo = firstTry && !hunted && struggled[h][finger][note] && gap <= ECHO_WINDOW
+        && (took < 0 || took < time[h][finger][note]);
+    double rate = echo ? RETRY_DISCOUNT : 1.0;
+    double missed = firstTry ? 0 : 1;
+    miss[h][finger][note] += CELL * rate * (missed - miss[h][finger][note]);
+    fingerMiss[h][finger] += GROUP * rate * (missed - fingerMiss[h][finger]);
+    noteMiss[note] += NOTE * rate * (missed - noteMiss[note]);
+    count[h][finger][note]++;
+    last[h][finger][note] = clock;
+    if (took >= 0) {
+      time[h][finger][note] += CELL * rate * (took - time[h][finger][note]);
+      fingerTime[h][finger] += GROUP * rate * (took - fingerTime[h][finger]);
+      noteTime[note] += NOTE * rate * (took - noteTime[note]);
+      if (!echo) pace[paced++ % PACE_OVER] = took;
+    }
+    if (!firstTry || hunted) {
+      struggled[h][finger][note] = true;
+    } else if (!echo) {
+      struggled[h][finger][note] = false;
     }
     if (rng != null) {
+      int slot = recentCount++ % WINDOW;
+      recentHand[slot] = h;
+      recentFinger[slot] = finger;
+      recentNote[slot] = note;
       if (firstTry && !hunted) {
+        for (int i = back.size() - 1; i >= 0; i--) {
+          int[] due = back.get(i);
+          if (due[0] == h && due[1] == finger && due[2] == note) back.remove(i);
+        }
         retries[h][finger][note] = 0;
       } else {
         for (int[] due : back) if (due[0] == h && due[1] == finger && due[2] == note) return;
@@ -149,6 +181,15 @@ final class PromptPicker {
   /** How many are waiting to come back. */
   int waiting() { return back.size(); }
 
+  private boolean inBack(int h, int finger, int note) {
+    for (int[] due : back) if (due[0] == h && due[1] == finger && due[2] == note) return true;
+    return false;
+  }
+
+  private int ageOf(int h, int finger, int note) {
+    return count[h][finger][note] == 0 ? clock : clock - last[h][finger][note];
+  }
+
   private double blended(double own, double ofFinger, double ofNote, int times) {
     double trust = times / (times + 4.0);
     return trust * own + (1 - trust) * (ofFinger + ofNote) / 2;
@@ -160,7 +201,9 @@ final class PromptPicker {
     double aim = AIM * usual();
     double slow = blended(time[h][finger][note], fingerTime[h][finger], noteTime[note], count[h][finger][note]);
     double missed = blended(miss[h][finger][note], fingerMiss[h][finger], noteMiss[note], count[h][finger][note]);
-    double stale = count[h][finger][note] == 0 ? 1 : Math.min(1, (clock - last[h][finger][note]) / STALE_AFTER);
+    double age = ageOf(h, finger, note);
+    double stale = count[h][finger][note] == 0 ? 1 : Math.min(1, age / STALE_AFTER);
+    if (age > STALE_AFTER) stale += Math.min(.8, (age - STALE_AFTER) / STALE_AFTER * .5);
     return Math.max(-1, Math.min(2.5, (slow - aim) / aim + 2 * missed + .3 * stale));
   }
 
@@ -183,37 +226,137 @@ final class PromptPicker {
       return new Pick(right, due[1], due[2], "back after a miss or a slow one");
     }
     List<int[]> cells = new ArrayList<>();
-    List<Double> weights = new ArrayList<>();
-    double total = 0;
     for (int h = 0; h < 2; h++) {
       if (h == 1 ? !rightAllowed : !leftAllowed) continue;
       for (int f = fingerFrom; f <= fingerTo; f++) {
         for (int n = 0; n < NOTES; n++) {
           if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
-          double need = need(h == 1, f, n);
-          // A reach along the keys with the same hand is practice the same key twice over is not,
-          // centred so staying on the same hand is not favoured over switching hands.
-          if (was != null && was.right == (h == 1)) need += .05 * (Math.abs(n - was.note) - 2.3);
-          double weight = Math.exp(need / SHARPNESS);
+          // Do not steal a combo already queued for spaced retry during normal sampling.
+          if (inBack(h, f, n)) continue;
           cells.add(new int[] {h, f, n});
-          weights.add(weight);
-          total += weight;
+        }
+      }
+    }
+    if (cells.isEmpty()) {
+      for (int h = 0; h < 2; h++) {
+        if (h == 1 ? !rightAllowed : !leftAllowed) continue;
+        for (int f = fingerFrom; f <= fingerTo; f++) {
+          for (int n = 0; n < NOTES; n++) {
+            if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
+            cells.add(new int[] {h, f, n});
+          }
         }
       }
     }
     if (cells.isEmpty()) return new Pick(rightAllowed, fingerFrom, rng.nextInt(NOTES), "nothing else to ask for");
-    // What is quick and sure is still asked for now and then: a share of the prompts is dealt evenly.
+
+    int handsAllowed = (rightAllowed ? 1 : 0) + (leftAllowed ? 1 : 0);
+    int fingerChoices = handsAllowed * (fingerTo - fingerFrom + 1);
+    int poolSize = fingerChoices * NOTES;
+    int fingerCap = fingerChoices > 1 ? Math.max(3, (WINDOW + fingerChoices - 1) / fingerChoices + 1) : Integer.MAX_VALUE;
+    int[][] fingerWindow = new int[2][FINGERS];
+    int[] noteWindow = new int[NOTES];
+    int win = Math.min(recentCount, WINDOW);
+    for (int i = 0; i < win; i++) {
+      fingerWindow[recentHand[i]][recentFinger[i]]++;
+      noteWindow[recentNote[i]]++;
+    }
+
+    // Anti-starvation floor: reserve a share of draws for combinations unseen for a full pool cycle,
+    // preferring the neediest among the most overdue so slow combos cannot fall off the radar.
+    if (poolSize >= 14 && clock > 0) {
+      int staleAt = Math.max(poolSize, 20);
+      int rescueAt = staleAt * 3;
+      List<int[]> staleCells = new ArrayList<>();
+      int maxAge = 0;
+      for (int[] c : cells) {
+        int age = ageOf(c[0], c[1], c[2]);
+        if (age > maxAge) maxAge = age;
+        if (age >= staleAt) staleCells.add(c);
+      }
+      boolean hardRescue = maxAge >= rescueAt;
+      if (!staleCells.isEmpty() && (hardRescue || rng.nextDouble() < REFRESH_SHARE)) {
+        int[] best = pickStale(staleCells, hardRescue, fingerWindow, noteWindow, win >= 6 ? fingerCap : Integer.MAX_VALUE, win >= 6 ? NOTE_CAP : Integer.MAX_VALUE);
+        return new Pick(best[0] == 1, best[1], best[2],
+            String.format(Locale.US, "due for a refresh after %d prompts, usual pace %d ms", ageOf(best[0], best[1], best[2]), usual()));
+      }
+    }
+
+    double[] raw = new double[cells.size()];
+    double totalRaw = 0;
+    for (int i = 0; i < cells.size(); i++) {
+      int[] c = cells.get(i);
+      double need = need(c[0] == 1, c[1], c[2]);
+      // A reach along the keys with the same hand is practice the same key twice over is not,
+      // centred so staying on the same hand is not favoured over switching hands.
+      if (was != null && was.right == (c[0] == 1)) need += .05 * (Math.abs(c[2] - was.note) - 2.3);
+      raw[i] = Math.exp(need / SHARPNESS);
+      totalRaw += raw[i];
+    }
+    // What is quick and sure is still asked for now and then: a share of the prompts is dealt evenly,
+    // then softly dampened when one finger or key starts dominating the rolling 20-prompt window.
     double even = 1.0 / cells.size();
-    double r = rng.nextDouble(), sum = 0;
+    double[] probs = new double[cells.size()];
+    double total = 0;
+    for (int i = 0; i < cells.size(); i++) {
+      int[] c = cells.get(i);
+      double p = (1 - EVEN_SHARE) * raw[i] / totalRaw + EVEN_SHARE * even;
+      if (was != null) {
+        if (fingerChoices > 1 && was.right == (c[0] == 1) && was.finger == c[1]) p *= ADJ_FINGER_DECAY;
+        if (was.note == c[2]) p *= ADJ_NOTE_DECAY;
+      }
+      if (win >= 6) {
+        int fc = fingerWindow[c[0]][c[1]];
+        int nc = noteWindow[c[2]];
+        if (fc >= fingerCap) p *= Math.pow(CAP_DECAY, fc - fingerCap + 1);
+        if (nc >= NOTE_CAP) p *= Math.pow(CAP_DECAY, nc - NOTE_CAP + 1);
+      }
+      probs[i] = p;
+      total += p;
+    }
+    double r = rng.nextDouble() * total, sum = 0;
     int chosen = cells.size() - 1;
     double share = even;
     for (int i = 0; i < cells.size(); i++) {
-      double p = (1 - EVEN_SHARE) * weights.get(i) / total + EVEN_SHARE * even;
-      sum += p;
-      if (r < sum) { chosen = i; share = p; break; }
+      sum += probs[i];
+      if (r < sum) { chosen = i; share = probs[i] / total; break; }
     }
     int[] cell = cells.get(chosen);
     return new Pick(cell[0] == 1, cell[1], cell[2], String.format(Locale.US, "%.1f times an even share, usual pace %d ms", share / even, usual()));
+  }
+
+  private int[] pickStale(List<int[]> staleCells, boolean hardRescue, int[][] fingerWindow, int[] noteWindow, int fingerCap, int noteCap) {
+    if (hardRescue) {
+      int[] oldest = staleCells.get(0);
+      int oldestAge = ageOf(oldest[0], oldest[1], oldest[2]);
+      double oldestNeed = need(oldest[0] == 1, oldest[1], oldest[2]);
+      for (int i = 1; i < staleCells.size(); i++) {
+        int[] c = staleCells.get(i);
+        int age = ageOf(c[0], c[1], c[2]);
+        double nd = need(c[0] == 1, c[1], c[2]);
+        if (age > oldestAge || (age == oldestAge && nd > oldestNeed)) {
+          oldest = c;
+          oldestAge = age;
+          oldestNeed = nd;
+        }
+      }
+      return oldest;
+    }
+    List<int[]> pool = new ArrayList<>();
+    for (int[] c : staleCells) {
+      if (fingerWindow[c[0]][c[1]] < fingerCap && noteWindow[c[2]] < noteCap) pool.add(c);
+    }
+    if (pool.isEmpty()) pool = staleCells;
+    pool.sort((a, b) -> Integer.compare(ageOf(b[0], b[1], b[2]), ageOf(a[0], a[1], a[2])));
+    int top = Math.min(5, pool.size());
+    int[] best = pool.get(0);
+    double bestNeed = need(best[0] == 1, best[1], best[2]);
+    for (int i = 1; i < top; i++) {
+      int[] c = pool.get(i);
+      double nd = need(c[0] == 1, c[1], c[2]);
+      if (nd > bestNeed) { best = c; bestNeed = nd; }
+    }
+    return best;
   }
 
   /** The chance of each combination being asked for next with nothing waiting to come back, for tests and the log. */
