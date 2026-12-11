@@ -194,18 +194,80 @@ internal class KeyboardSpan private constructor(
     const val STRIKE_UP_BLACK = .034f
     const val STAND_BACK = .245f
     const val STAND_UP = .205f
-    /** Expected depth behind the white-key front calibration line where the front tip of a black key sits (full size). */
-    const val BLACK_FRONT_DEPTH = .048f
-    /** Expected vertical step from depressed white keys up to a depressed black key on a level keyboard. */
-    const val BLACK_STEP_UP = .012f
+    /** Raw offset of a held black key from the 2-C line, in metres: along the keys, up, and back behind the line. */
+    internal data class BlackOffset(val along: Float, val rise: Float, val depth: Float, val scale: Float)
+
+    /**
+     * Expected distance (full-size metres) behind the Z = 0 white-key calibration line where an index
+     * fingertip pad rests when holding the front tip of a black key.
+     *
+     * Key-light and song-slab models place Z = 0 at 8 mm behind the literal white-key front lip
+     * (see `tools/make_strike_effects.py` and `tools/make_song_lanes.py`). Across published keyboard
+     * dimensions, the white front apron (lip to black-key base) and black-key top front edge (past
+     * the front bevel) span:
+     * - DIN 8995 acoustic piano standard (`Pianoteilung.svg`): 45 mm apron (~50 mm to top front edge)
+     * - Fatar TP/8O 61-key semi-weighted (CAD RTEC.733.01): 45.2 mm apron, 54.1 mm top front edge
+     * - Fatar TP/9S 61-key synth (CAD 94163200): 48.0 mm apron, 53.5 mm top front edge
+     * - Roland GO:KEYS 3 61-key portable (950 x 286 mm spec): ~48.4 mm apron, ~53-55 mm top front edge
+     * - Fatar TP/40GH 88-key graded hammer (CAD RTEC.733.01): 49.1 mm apron, 60.9 mm top front edge
+     *
+     * With an index fingertip pad resting ~6-8 mm onto the flat top past the front bevel, the tracked
+     * tip lands ~57-67 mm behind the white lip, or 49-59 mm behind Z = 0; 54 mm is the midpoint.
+     * No black-key fingertip recordings exist in the repository yet, so `RealPianoGuide` logs the raw
+     * measured black-key offset on every 3-point attempt to refine this from device logs.
+     */
+    const val BLACK_FRONT_DEPTH = .054f
+    /**
+     * Soft depth deadzone (in physical metres, unscaled) around [BLACK_FRONT_DEPTH] before shifting
+     * the two-C line front-to-back. Covers both the +-5 mm apron/bevel spread across keyboards
+     * (49-59 mm) and single-fingertip XR depth noise (sigma = 8.1-8.9 mm in the recorded XREAL
+     * sessions under `app/src/test/resources/`), so an already well-placed two-C alignment is not
+     * degraded by replacing a two-point depth average with one noisy point, while larger white-key
+     * front/back offsets are still pulled back onto the keys.
+     */
+    const val DEPTH_DEADZONE = .010f
+    /**
+     * Expected vertical step (full-size metres) from depressed white keys up to a depressed black key
+     * on a level keyboard. Published resting step heights span 10.0 mm on synth/organ keybeds
+     * (Doepfer specs and Fatar CAD drawings: TP/9S 58 vs 48 mm, TP/8O 70 vs 60 mm; ~10.5-11 mm
+     * depressed since shorter black levers dip slightly less) to 12.0-12.7 mm on acoustic pianos and
+     * hammer actions (standard regulation ~12.5 mm with ~10 mm white dip and ~9.5-10 mm black dip,
+     * ~12-13 mm depressed); 11.5 mm is the midpoint of that 10-13 mm range.
+     */
+    const val BLACK_STEP_UP = .0115f
     /** Maximum front-to-back depth shift applied from the third black-key point, in full-size metres. */
     const val MAX_DEPTH_SHIFT = .035f
     /** Maximum lateral centering shift applied from the third black-key point, in full-size metres. */
     const val MAX_ALONG_SHIFT = .008f
-    /** Ignore vertical noise up to this margin (full-size metres) before tilting the keyboard plane. */
-    const val PITCH_DEADZONE = .005f
+    /**
+     * Ignore vertical discrepancy up to this margin (in physical metres, unscaled) before tilting
+     * the keyboard plane. In the recorded XREAL sessions (`hand-at-key-presses.csv` and
+     * `finger-at-key-presses.csv`), single-fingertip height residuals have sigma = 5.2-5.9 mm (range
+     * -9 to +10 mm), giving sigma ~6.7 mm for `black.y - expectedOnLine.y` on a level keyboard plus
+     * +-1.5 mm of key-height variation across instruments. A 12 mm deadzone (~1.8 sigma) keeps level
+     * keyboards flat under normal tracking jitter instead of amplifying height noise across a ~54 mm
+     * lever arm into multi-degree false plane tilts.
+     */
+    const val PITCH_DEADZONE = .012f
     /** Maximum front-to-back keyboard plane pitch in degrees. */
     const val MAX_PITCH_DEG = 6f
+
+    /** Measures where [black] lies relative to the line through [low] and [high], before range checks. */
+    fun blackOffset(low: GuidePoint, high: GuidePoint, black: GuidePoint): BlackOffset? {
+      val base = measure(low, high) ?: return null
+      if (black.midi !in (low.midi + 1) until high.midi || !KeyShape.isBlack(black.midi - low.midi)) return null
+      if (!black.tip.x.isFinite() || !black.tip.y.isFinite() || !black.tip.z.isFinite()) return null
+      val across = high.tip - low.tip
+      val width = hypot(across.x, across.z)
+      val rightUnit = Vector3(across.x / width, 0f, across.z / width)
+      val backUnit = Vector3(across.z / width, 0f, -across.x / width)
+      val blackWhite = Math.floorDiv(black.midi, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(black.midi, 12))
+      val expectedOnLine = low.tip + across * ((blackWhite - base.first) / (base.last - base.first))
+      val d = black.tip - expectedOnLine
+      val alongErr = d.x * rightUnit.x + d.z * rightUnit.z
+      val depth = d.x * backUnit.x + d.z * backUnit.z
+      return BlackOffset(alongErr, d.y, depth, base.keyScale)
+    }
 
     fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null, pitchDeg: Float = 0f): KeyboardSpan? {
       if (low.midi !in 0..127 || high.midi !in 0..127 || high.midi - low.midi !in 1..24 ||
@@ -220,36 +282,35 @@ internal class KeyboardSpan private constructor(
     }
 
     /**
-     * Three-point calibration: anchors the two measured Cs against the front tip of a black key between them.
-     * Cancels front/back white-key touch offset (preventing overlays from jutting out in front or lagging behind),
-     * refines lateral alignment across all three points, and captures gentle keyboard plane tilt while ignoring
-     * small single-point height jitter via a deadzone.
+     * Three-point calibration: checks the two measured Cs against the front tip of a black key between
+     * them. Applies a soft-deadzone depth correction so large front/back white-key touch offsets are
+     * pulled back onto the keys without disturbing an already-good two-C line across different keyboard
+     * geometries, refines lateral centering across all three points, and captures pronounced keyboard
+     * plane tilt while keeping level keyboards steady under realistic fingertip height jitter.
      */
     fun measure(low: GuidePoint, high: GuidePoint, black: GuidePoint, cardAt: Float? = null): KeyboardSpan? {
-      val base = measure(low, high, cardAt) ?: return null
-      if (black.midi !in (low.midi + 1) until high.midi || !KeyShape.isBlack(black.midi - low.midi)) return null
-      if (!black.tip.x.isFinite() || !black.tip.y.isFinite() || !black.tip.z.isFinite()) return null
-      val scale = base.keyScale
+      val off = blackOffset(low, high, black) ?: return null
+      val scale = off.scale
       val across = high.tip - low.tip
       val width = hypot(across.x, across.z)
       val rightUnit = Vector3(across.x / width, 0f, across.z / width)
       val backUnit = Vector3(across.z / width, 0f, -across.x / width)
-      val blackWhite = Math.floorDiv(black.midi, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(black.midi, 12))
-      val expectedOnLine = low.tip + across * ((blackWhite - base.first) / (base.last - base.first))
-      val d = black.tip - expectedOnLine
-      val alongErr = d.x * rightUnit.x + d.z * rightUnit.z
-      val depth = d.x * backUnit.x + d.z * backUnit.z
-      val rise = d.y
-      if (depth !in (.018f * scale)..(.115f * scale)) return null
-      if (abs(alongErr) > .020f * scale) return null
-      if (rise !in (-.015f * scale)..(.045f * scale)) return null
-      val depthShift = (depth - BLACK_FRONT_DEPTH * scale).coerceIn(-MAX_DEPTH_SHIFT * scale, MAX_DEPTH_SHIFT * scale)
-      val alongShift = (alongErr / 3f).coerceIn(-MAX_ALONG_SHIFT * scale, MAX_ALONG_SHIFT * scale)
-      val extraY = rise - BLACK_STEP_UP * scale
-      val deadzone = PITCH_DEADZONE * scale
-      val pitchDeg = if (abs(extraY) <= deadzone) 0f else {
-        val effectiveY = sign(extraY) * (abs(extraY) - deadzone)
-        Math.toDegrees(atan2(effectiveY.toDouble(), depth.toDouble())).toFloat().coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
+      if (off.depth !in (.018f * scale)..(.115f * scale)) return null
+      if (abs(off.along) > .020f * scale) return null
+      if (off.rise !in (-.015f * scale)..(.045f * scale)) return null
+      val expectedDepth = BLACK_FRONT_DEPTH * scale
+      val rawDepthErr = off.depth - expectedDepth
+      val depthShift = if (abs(rawDepthErr) <= DEPTH_DEADZONE) 0f else {
+        (sign(rawDepthErr) * (abs(rawDepthErr) - DEPTH_DEADZONE)).coerceIn(-MAX_DEPTH_SHIFT * scale, MAX_DEPTH_SHIFT * scale)
+      }
+      val alongShift = (off.along / 3f).coerceIn(-MAX_ALONG_SHIFT * scale, MAX_ALONG_SHIFT * scale)
+      val extraY = off.rise - BLACK_STEP_UP * scale
+      val pitchDeg = if (abs(extraY) <= PITCH_DEADZONE) 0f else {
+        val effectiveY = sign(extraY) * (abs(extraY) - PITCH_DEADZONE)
+        // Floor the lever arm at expected black-key depth so white Cs held far back cannot divide
+        // vertical jitter by a short baseline and exaggerate false plane tilt.
+        val lever = maxOf(off.depth, expectedDepth)
+        Math.toDegrees(atan2(effectiveY.toDouble(), lever.toDouble())).toFloat().coerceIn(-MAX_PITCH_DEG, MAX_PITCH_DEG)
       }
       val yShift = if (pitchDeg == 0f) 0f else depthShift * tan(Math.toRadians(pitchDeg.toDouble())).toFloat()
       val shift = rightUnit * alongShift + backUnit * depthShift + Vector3(0f, yShift, 0f)
