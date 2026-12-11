@@ -4,11 +4,8 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
@@ -226,8 +223,6 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
  */
 private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val glassBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(18, 42, 54), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
-  private val glassRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(115, 175, 245, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
   private var top = ""
   private var bottom = ""
   private var key = NO_KEY
@@ -333,18 +328,11 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     canvas.scale(width / units, height / H)
     ink.textAlign = Paint.Align.LEFT
     ink.style = Paint.Style.FILL
-    ink.shader = glassBg
+    ink.color = KeyboardPromptView.CARD
     canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
-    ink.shader = null
-    // Subtle top specular rim highlight for modern obsidian glass depth.
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 1.8f
-    ink.shader = glassRim
-    canvas.drawLine(ROUND, 2.5f, units - ROUND, 2.5f, ink)
-    ink.shader = null
-    // Crisp luminous outer border tinted lightly toward the current timing verdict.
-    ink.strokeWidth = 2.2f
-    ink.color = ColorUtils.blendARGB(Color.rgb(44, 114, 136), tone, .35f)
+    ink.strokeWidth = 2.5f
+    ink.color = tone
     canvas.drawRoundRect(1.5f, 1.5f, units - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
     // Glowing vertical verdict rail along the left edge so timing reads in peripheral vision.
     ink.style = Paint.Style.FILL
@@ -357,10 +345,10 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val from = if (showMap) 152f else 18f
     val room = stopLeft - 14f - from
-    fit(top, 25f, room)
+    fit(top, 26f, room)
     canvas.drawText(top, from, 35f, ink)
     ink.typeface = bold
-    fit(bottom, 38f, room)
+    fit(bottom, 39f, room)
     ink.style = Paint.Style.FILL
     ink.color = Color.WHITE
     canvas.drawText(bottom, from, 80f, ink)
@@ -448,10 +436,6 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
   private val bold = Ui.displayTypeface()
-  private val glassBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(20, 44, 56), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
-  private val glassRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(120, 190, 246, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-  private val goldAura = RadialGradient(W / 2f, 34f, 130f, Color.argb(85, 255, 206, 78), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-  private val cyanAura = RadialGradient(W / 2f, 34f, 110f, Color.argb(50, 104, 229, 238), Color.TRANSPARENT, Shader.TileMode.CLAMP)
   private var headline = ""
   private var result = ""
   private var stars = -1
@@ -553,24 +537,11 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
-    ink.shader = glassBg
+    ink.color = KeyboardPromptView.CARD
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
-    // Celebratory radial aura behind earned stars: golden radiance for 3 stars, soft cyan glow otherwise.
-    if (stars >= 3) {
-      ink.shader = goldAura
-      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
-    } else if (stars > 0) {
-      ink.shader = cyanAura
-      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
-    }
-    ink.shader = null
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 1.8f
-    ink.shader = glassRim
-    canvas.drawLine(ROUND, 2.5f, W - ROUND, 2.5f, ink)
-    ink.shader = null
     ink.strokeWidth = if (stars >= 3) 3f else 2.5f
-    ink.color = if (stars >= 3) STAR_GOLD else Color.rgb(66, 168, 196)
+    ink.color = if (stars >= 3) STAR_GOLD else Color.rgb(95, 211, 230)
     canvas.drawRoundRect(2f, 2f, W - 2f, H - 2f, 16f, 16f, ink)
     ink.style = Paint.Style.FILL
     // The stars, large and in the middle; without them, the words have their room.
@@ -594,9 +565,9 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
       val (view, label) = pair
       val left = BUTTON_LEFT + i * step
       val baseFill = when {
-        view === again -> Color.rgb(22, 92, 76)
-        view === practice -> Color.rgb(66, 48, 22)
-        else -> Color.rgb(34, 54, 64)
+        view === again -> Color.rgb(8, 42, 34)
+        view === practice -> Color.rgb(36, 27, 12)
+        else -> Color.rgb(13, 30, 38)
       }
       val baseEdge = when {
         view === again -> Color.rgb(96, 232, 176)

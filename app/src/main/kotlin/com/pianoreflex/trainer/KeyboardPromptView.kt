@@ -4,12 +4,9 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
@@ -339,35 +336,21 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun frame(c: Canvas, edge: Int) {
     ink.style = Paint.Style.FILL
-    // Subtle obsidian glass gradient washed briefly by the result flash color.
-    val topColor = ColorUtils.blendARGB(Color.rgb(22, 48, 60), flashColor, .24f * flash)
-    val bottomColor = ColorUtils.blendARGB(Color.rgb(9, 21, 28), flashColor, .18f * flash)
-    ink.shader = LinearGradient(0f, 0f, 0f, H, topColor, bottomColor, Shader.TileMode.CLAMP)
+    // Keep the centre dark on additive displays. Feedback travels around the bright rim.
+    ink.color = CARD
     c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
-    ink.shader = null
-    // Crisp luminous specular sheen along the top edge.
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 1.6f
-    ink.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(115, 200, 248, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-    c.drawLine(ROUND, 3.2f, W - ROUND, 3.2f, ink)
-    ink.shader = null
     ink.strokeWidth = 3.2f + 2.6f * flash + if (pointedAt) 2f else 0f
     ink.color = edge
     c.drawRoundRect(3f, 3f, W - 3f, H - 3f, 18.5f, 18.5f, ink)
     ink.style = Paint.Style.FILL
   }
 
-  /** The round badge on the left, with a soft radial aura, tinted middle, and bright rim. */
+  /** Keep a bright rim and a quiet centre behind the letter. */
   private fun badge(c: Canvas, accent: Int, inside: Canvas.() -> Unit) {
-    // Soft luminous radial aura behind the badge so the active hand color radiates cleanly on XR optics.
-    ink.style = Paint.Style.FILL
-    ink.shader = RadialGradient(BADGE_X, BADGE_Y, BADGE_R * 1.48f,
-      ColorUtils.setAlphaComponent(accent, 78), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-    c.drawCircle(BADGE_X, BADGE_Y, BADGE_R * 1.48f, ink)
-    ink.shader = null
     c.withScale(landed, landed, BADGE_X, BADGE_Y) {
       ink.style = Paint.Style.FILL
-      ink.color = ColorUtils.blendARGB(CARD, accent, .38f)
+      ink.color = ColorUtils.blendARGB(CARD, accent, .16f)
       drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
       // Delicate inner specular highlight ring.
       ink.style = Paint.Style.STROKE
@@ -473,26 +456,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     text(c, "?", W - 21f, 21f, 15f, accent, bold, Paint.Align.CENTER, middle = true)
   }
 
-  /** A word about the hand that played, in a band of amber along the bottom. False when there is nothing to say. */
-  private fun cautionBand(c: Canvas): Boolean {
-    val word = cautionShown ?: return false
-    ink.style = Paint.Style.FILL
-    ink.color = AMBER
-    c.drawRoundRect(14f, 84.5f, W - 14f, 102.5f, 9f, 9f, ink)
-    ink.letterSpacing = .05f
-    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, CARD, bold, W - 44f, Paint.Align.CENTER)
-    ink.letterSpacing = 0f
-    return true
-  }
+  private fun cautionBand(c: Canvas) = messageBand(c, cautionShown, AMBER)
+  private fun cheerBand(c: Canvas) = messageBand(c, cheerShown, GOLD)
 
-  /** What was won with the last answer, in a band of gold along the bottom. False when there is nothing to say. */
-  private fun cheerBand(c: Canvas): Boolean {
-    val word = cheerShown ?: return false
+  /** Dark lettering disappears against a bright piano. Light the words and keep the tint at the ends. */
+  private fun messageBand(c: Canvas, word: String?, accent: Int): Boolean {
+    if (word == null) return false
     ink.style = Paint.Style.FILL
-    ink.color = GOLD
-    c.drawRoundRect(14f, 84.5f, W - 14f, 102.5f, 9f, 9f, ink)
+    ink.color = accent
+    c.drawRoundRect(14f, 86f, 19f, 101f, 2.5f, 2.5f, ink)
+    c.drawRoundRect(W - 19f, 86f, W - 14f, 101f, 2.5f, 2.5f, ink)
     ink.letterSpacing = .05f
-    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, CARD, bold, W - 44f, Paint.Align.CENTER)
+    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, accent, bold, W - 44f, Paint.Align.CENTER)
     ink.letterSpacing = 0f
     return true
   }
