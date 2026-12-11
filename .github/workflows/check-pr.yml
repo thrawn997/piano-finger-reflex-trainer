@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: The version and the release notes agree
+        run: python3 tools/cut_release.py --check
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
