@@ -1584,6 +1584,24 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun aDelayedTenthKeyReplacesTheMissAndCheersOnce() {
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.NONE, SongPace.FULL)
+    val run = s.run
+    var cheers = 0
+    s.songs.onMark = { _, _, cheered -> if (cheered) cheers++ }
+    for (i in 0..9) {
+      s.advanceTo(run.due[i] + if (i == 9) run.reach + 32 else 0)
+      if (i == 9) assertTrue(run.nextExpired > i)
+      s.songs.press(run.baseMidi + run.chart.notes[i].semitone, run.due[i])
+    }
+    assertTrue(s.readout.contentDescription.toString(), s.readout.contentDescription.contains("On time"))
+    assertTrue(s.readout.contentDescription.contains("10 in a row"))
+    s.advanceTo(run.due[10])
+    assertEquals(1, cheers)
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun aRunOfRightKeysIsCountedAtTheKeysAndTheHubLeapsAtEveryTenth() {
     val s = Studio()
     s.start("Mary Had a Little Lamb", SongHand.NONE, SongPace.FULL)
