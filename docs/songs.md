@@ -4,8 +4,8 @@ Try the first few notes of *Ode to Joy*. In **Step by step**, each note travels 
 
 ## Play your first tune
 
-1. Open **Practice → Enter spatial studio**. With a MIDI piano, line up the note guide and open **Songs** on the console. If the guide is already aligned, you can go straight to Songs. You can also choose **Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
-2. Choose **All songs**, search for a title or composer, and tap the piece you want. You’ll see its card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
+1. Spatial Studio opens automatically on launch on supported XR glasses (or tap **Practice → Enter spatial studio**). With a MIDI piano, line up the note guide (**Align**) and open **Songs** on the mini dock. If the guide is already aligned, go straight to **Songs**. You can also open **More → Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
+2. Browse the 5-card curved carousel or choose **All songs** to search for a title or composer. You’ll see your chosen card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
 3. Choose **Step by step**. The bold cue names the next note. Play it when its tip reaches the bar on the key. A check marks the key you played. If you press a neighbour, a cross appears there and the note waits so you can try again.
 
 ![The cue reads “Next G4 · right 3” with a smaller line showing the timing of the previous note.](xr-song-cue.png)
@@ -20,11 +20,11 @@ Try the first few notes of *Ode to Joy*. In **Step by step**, each note travels 
 | A piano favourite | Beethoven’s *Für Elise*, Joplin’s *The Entertainer*, Petzold’s *Minuet in G*, Mozart’s *Rondo alla turca* |
 | Something written for the trainer | *Glasswater* opens with a rippling arpeggio. *Night Ferry* returns to a low D. *Lantern Waltz* reaches up to high C, and *Switchback* puts the accents between the beats. |
 
-The v2.23.0 release includes 25 pieces. The expanded catalog on `main` includes 50. If you’re playing that version, try Chopin’s *Prelude in E minor* for a slow melody, Joplin’s *Maple Leaf Rag* for syncopation, or *1 Ghosts I*, *2 Ghosts I* and *13 Ghosts II* by Nine Inch Nails for something sparse. The three *Ghosts* arrangements are shared under CC BY-NC-SA 3.0. [Music credits and licences](../app/src/main/assets/song-credits.txt)
+The v2.25.0 catalog includes 50 pieces, including Chopin’s *Prelude in E minor* for a slow melody, Joplin’s *Maple Leaf Rag* for syncopation, and *1 Ghosts I*, *2 Ghosts I* and *13 Ghosts II* by Nine Inch Nails — placed on the initial left arc of the carousel so you can reach them right away. The three *Ghosts* arrangements are shared under CC BY-NC-SA 3.0. [Music credits and licences](../app/src/main/assets/song-credits.txt)
 
 The library includes short studies and longer single-note melodies. Some phrases change key or octave to fit the playing area. The recording includes all four original pieces, in the order above. [Listen to the originals](piano-originals.mp3)
 
-The wheel opens on the last piece you played. Tap an arrow to hear the opening of the next piece. In **All songs**, you can also jump to a letter with **A–Z** or find the last eight pieces under **Recent**. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
+The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening. In **All songs**, you can also jump to a letter with **A–Z** or find the last eight pieces under **Recent**. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
 ## Find a comfortable pace
 

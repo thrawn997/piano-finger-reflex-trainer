@@ -259,8 +259,8 @@ class SpatialSongsTest {
       s.settle()
       val i = s.wheel.chosen
       assertSame(chart, SongChart.library[i])
-      assertEquals(listOf((i + SongChart.library.lastIndex) % SongChart.library.size, i,
-        (i + 1) % SongChart.library.size).sorted(), s.visibleSongs())
+      assertEquals((-2..2).map { (i + it + SongChart.library.size) % SongChart.library.size }.sorted(),
+        s.visibleSongs())
       assertTrue(s.deck.contentDescription.toString().startsWith(chart.title))
       s.deck.next.performClick()
     }
@@ -317,8 +317,10 @@ class SpatialSongsTest {
       val chart = s.cards[slot].chart
       assertEquals("${chart.title}, ${chart.composer}", s.cards[slot].contentDescription)
     }
-    // Three cards are seen: the chosen one at the front of the hub, nearest the player, and one each side of it, smaller.
-    assertEquals(listOf(0, 1, last), s.visibleSongs())
+    // Five cards are seen: the chosen one at the front of the hub, nearest the player, and two each side of it, smaller.
+    assertEquals(listOf(0, 1, 2, last - 1, last), s.visibleSongs())
+    assertEquals("1-ghosts-i", SongChart.library[last].id)
+    assertEquals("2-ghosts-i", SongChart.library[last - 1].id)
     assertEquals(listOf(0), s.cards.indices.filter { s.cards[it].chosen })
     val hub = s.view.hubOnStage
     near(s.hub.getPose().translation * s.where.scale, hub)
@@ -371,7 +373,7 @@ class SpatialSongsTest {
     s.settle()
     assertFalse(s.wheel.turning)
     near(hub + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[1].getPose().translation)
-    assertEquals(listOf(0, 1, 2), s.visibleSongs())
+    assertEquals(listOf(0, 1, 2, 3, last), s.visibleSongs())
     assertNull(getField<SongRun?>(s.songs, "run"))
     // Mary goes up to G: four keys now.
     assertEquals(4 to 0, shown(s.pads) to shown(s.rays))
@@ -391,7 +393,7 @@ class SpatialSongsTest {
     s.settle()
     val finalChart = SongChart.library.last()
     assertEquals("${finalChart.title}. ${finalChart.composer} · ${last + 1} of ${last + 1}", s.deck.contentDescription.toString())
-    assertEquals(listOf(0, last - 1, last), s.visibleSongs())
+    assertEquals(listOf(0, 1, last - 2, last - 1, last), s.visibleSongs())
     near(hub + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panel(last).getPose().translation)
     assertEquals(SongChart.library.last().lanes.size to 0, shown(s.pads) to shown(s.rays))
     // The arrows at the ends of the console go round and round: after the last song comes the first.
@@ -755,7 +757,7 @@ class SpatialSongsTest {
     index.close.performClick()
     assertFalse(s.wheel.listing || list.isEnabled())
     assertTrue(s.sign.isEnabled())
-    assertEquals(listOf(0, 1, SongChart.library.lastIndex), s.visibleSongs())
+    assertEquals(listOf(0, 1, 2, SongChart.library.lastIndex - 1, SongChart.library.lastIndex), s.visibleSongs())
     assertEquals(0, s.wheel.chosen)
     s.own()
     s.turnPage(s.deck.all)
@@ -1692,5 +1694,40 @@ class SpatialSongsTest {
     assertEquals(Math.round(SongPlacement.GATE * 1000), callInstanceMethod<Int>(s.songs, "getGate"))
     assertEquals(0, callInstanceMethod<Int>(s.songs, "getSlide"))
     s.controller.pause().stop().destroy()
+  }
+
+  @Test fun keysSettlingMidSongMovesTheRunwayWithoutAbortingTheSong() {
+    val songPrefs = RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0)
+    for (parallel in listOf(false, true)) {
+      songPrefs.edit().putBoolean("parallelLanes", parallel).commit()
+      val s = Studio()
+      s.click(R.id.studioInstrument)
+      s.midi.onDevicesChanged(listOf("MIDI piano"))
+      val guide = getField<RealPianoGuide>(s.studio, "guide")
+      val low = GuidePoint(48, Vector3(.10f, .80f, -.50f))
+      val high = GuidePoint(60, Vector3(.10f, .81f, -.6645f))
+      setField(guide, "span", KeyboardSpan.measure(low, high)!!)
+      s.start("In the Hall of the Mountain King", SongHand.RIGHT, SongPace.PRACTICE)
+      val game = s.run
+      val ebIndex = game.chart.notes.indexOfFirst { it.semitone == 3 }
+      assertTrue(ebIndex >= 2)
+      for (i in 0..1) {
+        s.advanceTo(game.due[i])
+        s.midi.onNoteOn(game.baseMidi + game.chart.notes[i].semitone, 90, "MIDI piano", game.due[i])
+      }
+      val shift = Vector3(.008f, 0f, 0f)
+      setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, low.tip + shift), GuidePoint(60, high.tip + shift))!!)
+      val was = s.root.getPose().translation
+      s.songs.keysMoved()
+      assertEquals(was.x + .008f, s.root.getPose().translation.x, .0005f)
+      assertSame(game, s.run)
+      assertTrue(s.songs.active)
+      for (i in 2..ebIndex) {
+        s.advanceTo(game.due[i])
+        s.midi.onNoteOn(game.baseMidi + game.chart.notes[i].semitone, 90, "MIDI piano", game.due[i])
+      }
+      assertTrue(game.matched > ebIndex)
+      s.controller.pause().stop().destroy()
+    }
   }
 }

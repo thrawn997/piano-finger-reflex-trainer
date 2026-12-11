@@ -648,8 +648,11 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         val angle = Math.toRadians(round.toDouble()).toFloat()
         panel.setPose(Pose(hub + Vector3(RADIUS * sin(angle), CARD_UP, RADIUS * cos(angle)),
           Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -(CARD_TILT + leanOffset))))
-        // The one at the front stands out; the others shrink away to the sides.
-        panel.setScale(FRONT - (FRONT - SIDE) * (abs(round) / STEP).coerceAtMost(1f))
+        // Front card stands largest; adjacent and outer cards taper smoothly round the curve.
+        val stepsOut = abs(round) / STEP
+        val scale = if (stepsOut <= 1f) FRONT - (FRONT - SIDE) * stepsOut
+          else SIDE - (SIDE - FAR) * (stepsOut - 1f).coerceAtMost(1f)
+        panel.setScale(scale)
       }
       if (panel.isEnabled() != seen) panel.setEnabled(seen)
     }
@@ -660,24 +663,22 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     const val DECK_WIDTH = .280f
     const val INDEX_WIDTH = .360f
     /**
-     * The cards go round the hub at this distance, a little above its middle, leaning back to face the player.
-     * The one at the front is five centimetres beyond the hit line and seen just under the hub.
+     * Five cards curve round the hub at this distance, a little above its middle, leaning back to face the player.
      */
-    const val RADIUS = .115f
+    const val RADIUS = .148f
     const val CARD_UP = .020f
     const val CARD_TILT = 38f
     /** Degrees from one card to the next. Only those within [SEEN] of the front are shown. */
-    const val STEP = 45f
-    const val SEEN = 80f
+    const val STEP = 40f
+    const val SEEN = 86f
     const val FRONT = 1.12f
-    const val SIDE = .82f
+    const val SIDE = .84f
+    const val FAR = .66f
     /**
-     * The console is under the card at the front: this far below the hub, and this far towards the player
-     * from it. From the keys upward the player sees keys, console, cards and hub, each clear of the next,
-     * in half the height that a sign above the hub took.
+     * The console is under the card at the front: this far below the hub, and lined up beneath the front card.
      */
     const val DECK_UP = -.054f
-    const val DECK_FRONT = .115f
+    const val DECK_FRONT = RADIUS
     /** The list of every song stands where the wheel does. */
     const val INDEX_UP = .010f
     const val INDEX_FRONT = .085f

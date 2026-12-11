@@ -2,6 +2,8 @@ package com.pianoreflex.trainer
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.Button
@@ -75,48 +77,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var songs: SpatialSongs? = null
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
   private var dock: StudioConsole? = null
-  /** The console made of Material components is being tried: written down while it comes up, in case the app does not live through it. */
-  /** The trial console is trusted once it has been in the room a while, not before: it draws nothing until it is shown. */
-  private val consoleTrial = object : Runnable {
-    override fun run() {
-      val trial = dock as? MaterialDock
-      if (trial != null && !trial.proven) {
-        status.postDelayed(this, CONSOLE_TRIAL_MS)
-        return
-      }
-      consoleTrusted()
-    }
-  }
-  /** This run of the app is the one that began the trial, so the mark it left is not from a run that closed. */
-  private var trialMine = false
-
-  private fun consoleTrusted() {
-    status.removeCallbacks(consoleTrial)
-    activity.studioConsoleTrying(false)
-    trialMine = false
-  }
-
-  private fun windowAsWanted() {
-    try { session?.scene?.mainPanelEntity?.let { seen(it, !panelHidden) } } catch (t: Throwable) { log("could not say again whether the app's window is wanted: $t") }
-  }
-
-  /**
-   * Shows the app's window or puts it away. Beside the console drawn by hand it is switched off. Beside the
-   * one made of Material components it is left on and made clear as glass instead: twice, on the glasses,
-   * the app was closed by the device within a second of its window being switched off with that console up,
-   * and never with the window on.
-   */
-  private fun seen(stand: PanelEntity, on: Boolean) {
-    if (dock is MaterialDock) {
-      stand.setEnabled(true)
-      stand.setAlpha(if (on) 1f else 0f)
-      window?.setInteractive(on)
-    } else {
-      stand.setAlpha(1f)
-      window?.setInteractive(true)
-      stand.setEnabled(on)
-    }
-  }
+  /** Shows the app's window or puts it away. */
+  private fun seen(stand: PanelEntity, on: Boolean) = stand.setEnabled(on)
   /** The player asked for the app's own window beside the console, or something had to be shown in it. */
   private var menuOpen = false
   /** The app's own window is put away, and since when. */
@@ -129,14 +91,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var stoppedHidden = 0
   /** The window has been away for a good while with the app left running: this device does not mind, and is not watched for it any more. */
   private var awayProven = false
+  private var leftByHand = false
   /** Where the player's own keyboard is, from one day to the next. */
   // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
   /** Leans what stands at the piano toward the player's head. The console and the window look for themselves a few times a second. */
   private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { activity.studioRoundRunning() || songs?.active == true },
     { activity.studioHeadLean() }, { activity.studioHeadLean(false) }, { refresh() }) { guide?.leanChanged() }
   private val memory = KeyboardMemory(activity, { session }, { say(it) }, { activity.studioRoundRunning() || songs?.active == true }) { refresh() }
-
-  fun isPanelHidden() = panelHidden
 
   fun headLeanChanged(on: Boolean) {
     headLean.changed(on)
@@ -267,34 +228,18 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     activity.findViewById<View>(R.id.studioActions).visibility = View.VISIBLE
     log("this device offers spatial apps, studio buttons shown")
     space.setOnClickListener {
-      activity.lifecycleScope.launch {
-        space.isEnabled = false
-        try {
-          val current = session ?: openSession()
-          if (inStudio) {
-            log("leaving, asking for the home space")
-            current.scene.requestHomeSpace()
-          } else if (supportsStudio(current)) {
-            log("entering, the app is already in a full space")
-            refresh()
-          } else {
-            log("entering, asking for a full space")
-            say(R.string.studio_status_opening)
-            current.scene.requestFullSpace()
-            waitForSpace(current)
-          }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (t: Throwable) {
-          unavailable("opening", t)
-        } finally {
-          if (!loading) space.isEnabled = true
-        }
+      if (inStudio) {
+        leftByHand = true
+        leaveStudio()
+      } else {
+        leftByHand = false
+        enterStudio()
       }
     }
     instrument.setOnClickListener {
       songs?.stop()
       songWaiting = null
+      menuOpen = false
       realPiano = !realPiano
       // Asked for with a keyboard of their own connected, the studio's keyboard is the one the player would
       // rather play, and it stays whatever that connection does. Asked for with none, it says nothing of the kind.
@@ -304,6 +249,56 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (realPiano) activity.updateLogCopy()
     }
     reach.setOnClickListener { if (placed) backToStand() else bringToHands() }
+    if (activity.studioAutoEnter()) {
+      Handler(Looper.getMainLooper()).post {
+        if (!closed && !inStudio && !loading && !leftByHand && practiceVisible) {
+          log("opening the spatial studio on launch")
+          enterStudio()
+        }
+      }
+    }
+  }
+
+  private fun enterStudio() {
+    if (loading || inStudio) return
+    activity.lifecycleScope.launch {
+      space.isEnabled = false
+      try {
+        val current = session ?: openSession()
+        if (supportsStudio(current)) {
+          log("entering, the app is already in a full space")
+          refresh()
+        } else {
+          log("entering, asking for a full space")
+          say(R.string.studio_status_opening)
+          current.scene.requestFullSpace()
+          waitForSpace(current)
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (t: Throwable) {
+        unavailable("opening", t)
+      } finally {
+        if (!loading) space.isEnabled = true
+      }
+    }
+  }
+
+  private fun leaveStudio() {
+    activity.lifecycleScope.launch {
+      space.isEnabled = false
+      try {
+        val current = session ?: return@launch
+        log("leaving, asking for the home space")
+        current.scene.requestHomeSpace()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (t: Throwable) {
+        unavailable("leaving", t)
+      } finally {
+        if (!loading) space.isEnabled = true
+      }
+    }
   }
 
   private suspend fun openSession(): Session {
@@ -391,20 +386,27 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
    */
   private fun home() {
     val current = session ?: return
+    if (dock == null && inStudio && practiceVisible && realPiano && activity.studioConsole() && !keepPanel &&
+      activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      attempt("making the console") {
+        dock = makeConsole(current)
+        dock?.say(brief(status.text.toString()))
+      }
+    }
     val console = dock
     val wanted = console != null && inStudio && practiceVisible && realPiano && activity.studioConsole() && !keepPanel &&
       activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     try {
       val stand = current.scene.mainPanelEntity
-      // At a real piano the window stands over the console, on whichever page it is: asked for from there, it is read there.
+      if (wanted) {
+        // Place the mini dock first so the unfolded window can measure and dock cleanly right above it.
+        try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
+      }
+      // At a real piano the window unfurls compactly above the mini dock when keys are aligned or More is open.
       try {
-        window?.stand(console != null && inStudio && realPiano && activity.studioConsole() && !keepPanel)
+        window?.stand(console != null && inStudio && realPiano && activity.studioConsole() && !keepPanel && (guide?.songSpan() != null || menuOpen))
       } catch (t: Throwable) {
         log("the app's window could not be put in its place: $t")
-      }
-      if (wanted) {
-        // Where it stands is looked at again four times a second: not being able to say so now is no reason to do without it.
-        try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
       }
       // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
       console?.show(wanted && songs?.showing != true)
@@ -426,17 +428,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     panelHidden = away
     hiddenAt = if (away) SystemClock.uptimeMillis() else 0L
     try { statsPanel?.setEnabled(inStudio && practiceVisible && !away) } catch (_: Throwable) {}
-    log(if (away) "the app's window is put away" + (if (dock is MaterialDock) ", left on and made clear" else "") + ": the console stands in for it" else "the app's window is shown again")
+    log(if (away) "the app's window is put away: the console stands in for it" else "the app's window is shown again")
   }
 
   /** Asks for the app's window whatever is thought to have become of it: for when something has gone wrong. */
   private fun windowBack() {
     try {
-      session?.scene?.mainPanelEntity?.let {
-        it.setEnabled(true)
-        it.setAlpha(1f)
-      }
-      window?.setInteractive(true)
+      session?.scene?.mainPanelEntity?.setEnabled(true)
       statsPanel?.setEnabled(inStudio && practiceVisible)
       if (panelHidden) log("the app's window is shown again")
     } catch (t: Throwable) {
@@ -465,65 +463,17 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     home()
   }
 
-  /**
-   * The console: the one drawn by hand, or, where it is asked for in Settings, the one made of Material
-   * components and placed by Compose for XR. That one is a trial. If it cannot be made the other is, and
-   * if the app closed while it was coming up last time it is not tried again until it is asked for again.
-   */
+  /** The compact Material mini dock that stands in for the app's window at a real piano. */
   private fun makeConsole(current: Session): StudioConsole {
     val keys = { guide?.songSpan() }
     val cardAtKeys = { guide?.cardUp == true || songs?.active == true }
     val menu = {
       menuOpen = !menuOpen
+      if (!menuOpen) window?.home()
       log(if (menuOpen) "the app's window asked for from the console" else "the app's window put away from the console")
       home()
     }
-    if (activity.studioConsoleTrying() && !trialMine) {
-      activity.studioConsoleTrying(false)
-      activity.studioMaterialConsole(false)
-      log("the app closed while the Material console was coming up last time: it is switched off. Settings switches it on again")
-      status.post { say(R.string.material_console_stopped) }
-    }
-    if (activity.studioMaterialConsole()) {
-      try {
-        trialMine = true
-        activity.studioConsoleTrying(true)
-        status.removeCallbacks(consoleTrial)
-        status.postDelayed(consoleTrial, CONSOLE_TRIAL_MS)
-        return MaterialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu) {
-          // Compose for XR takes the app's window away and gives it back as it sees fit. It is the studio's to say,
-          // now and once more when Compose has finished.
-          windowAsWanted()
-          status.post { windowAsWanted() }
-        }
-      } catch (t: Throwable) {
-        // It is not tried again each time the studio opens: it is switched off, and Settings switches it on again.
-        consoleTrusted()
-        activity.studioMaterialConsole(false)
-        windowAsWanted()
-        log("the Material console could not be made: it is switched off, and the one drawn by hand is used: $t")
-        status.post { say(R.string.material_console_stopped) }
-      }
-    }
     return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu)
-  }
-
-  /** The kind of console was changed in Settings: the one there is goes, and the other is made. */
-  fun consoleKindChanged() {
-    val current = session ?: return
-    if (dock == null) return
-    try { dock?.close() } catch (t: Throwable) { log("could not put the console away: $t") }
-    dock = null
-    consoleTrusted()
-    try {
-      dock = makeConsole(current)
-      dock?.say(brief(status.text.toString()))
-    } catch (t: Throwable) {
-      log("no console could be made: $t")
-    }
-    // The two kinds of console put the window away in different ways: it is put away in the new one's.
-    windowAsWanted()
-    home()
   }
 
   /** The setting for the console was changed. Asked for again, it is tried again, whatever came of it before. */
@@ -771,11 +721,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           }
         }
         // Last, and done without: with no console the app's window simply stays where it is.
-        attempt("making the app's window movable") { window = StudioWindow(current) { guide?.songSpan() } }
-        attempt("making the console") {
-          dock = makeConsole(current)
-          dock?.say(brief(status.text.toString()))
-        }
+        attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { (dock as? SpatialDock)?.anchorPose() } }
         attempt("preparing key lights") {
           for ((name, model) in flashModels) makeLight(current, model, name.startsWith("flash_white"))
         }
@@ -1399,8 +1345,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     guide?.show(false)
     memory.pause()
     headLean.stop()
-    // An app put out of view has not closed in the middle of the console coming up.
-    consoleTrusted()
     if (virtualVisible) releaseVirtualKeys()
     virtualVisible = false
   }
@@ -1410,13 +1354,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     // window put away there is no other way to a console that is out of sight.
     dock?.home()
     window?.home()
-    // A trial console that had not yet shown what it draws is still on trial when the app comes back.
-    if ((dock as? MaterialDock)?.proven == false) {
-      trialMine = true
-      activity.studioConsoleTrying(true)
-      status.removeCallbacks(consoleTrial)
-      status.postDelayed(consoleTrial, CONSOLE_TRIAL_MS)
-    }
     if (inStudio) refresh()
   }
 
@@ -1431,8 +1368,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   private companion object {
-    /** How long the Material console has to have been up for the app to have lived through it. */
-    const val CONSOLE_TRIAL_MS = 8000L
     const val KEY_TRAVEL = .006f
     const val HOVER_LIFT = .002f
     const val FLASH_MS = 380L

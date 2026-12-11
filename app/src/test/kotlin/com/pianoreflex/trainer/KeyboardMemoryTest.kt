@@ -118,7 +118,7 @@ class KeyboardMemoryTest {
   @Before fun theDeviceHasRoomForPlaces() {
     FakeRuntimeAnchor.anchorsCreatedCount = 0
     RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
-      .edit().putBoolean("materialConsole", false).commit()
+      .edit().putBoolean("autoEnterStudio", false).commit()
   }
   private val low = GuidePoint(48, Vector3(.10f, .80f, -.50f))
   private val high = GuidePoint(60, Vector3(.2645f, .80f, -.50f))

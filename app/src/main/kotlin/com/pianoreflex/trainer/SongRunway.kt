@@ -681,9 +681,30 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   /** Puts the runway on the keys, with nothing of any song on it yet. */
   fun place(where: SongPlacement) {
-    placement = where
     root.setEnabled(false)
     stage.setEnabled(false)
+    panel.setEnabled(false)
+    card.setEnabled(false)
+    shown = null
+    lanes = emptyMap()
+    strung = false
+    clear()
+    for (kind in marks) {
+      kind.pads.forEach { it.setEnabled(false) }
+      kind.rays.forEach { it.setEnabled(false) }
+      kind.used = 0
+    }
+    relocate(where)
+    root.setEnabled(true)
+    stage.setEnabled(true)
+  }
+
+  /**
+   * Moves the runway to [where] without clearing any song currently loaded or playing on it.
+   * Used when key-learning nudges alignment mid-song so active lanes stay valid.
+   */
+  fun relocate(where: SongPlacement) {
+    placement = where
     root.parent = where.parent
     stage.parent = where.parent
     if (where.parent === session.scene.activitySpace) refreshPhysicalOrigin() else {
@@ -697,26 +718,34 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     val scale = where.scale
     val level = where.blackUp * scale
     val line = where.gate * scale
-    panel.setEnabled(false)
+    panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
+      (CUE_WHITE * rise + where.blackUp) * scale + CUE_UP,
+      -(line + SongLane.HUB_BACK * scale + CUE_BACK)), facing(where.adjustable)))
     // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
     card.setPose(Pose(Vector3(hubAt.x * scale, SongLane.HUB_WHITE * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
-    card.setEnabled(false)
-    shown = null
-    lanes = emptyMap()
-    strung = false
-    clear()
-    for (kind in marks) {
-      kind.pads.forEach { it.setEnabled(false) }
-      kind.rays.forEach { it.setEnabled(false) }
-      kind.used = 0
-    }
     for ((index, semitone) in BLACKS.withIndex()) {
       // The studio's own keys are drawn, and what is drawn on them is on them.
       if (where.adjustable) outlines[index].setPose(Pose(where.landing(where.base + semitone)))
       outlines[index].setEnabled(where.adjustable)
     }
-    root.setEnabled(true)
-    stage.setEnabled(true)
+    val activeChart = shown ?: return
+    shown = null
+    lanes(activeChart)
+    if (nextKeyMidi >= 0) {
+      val midi = nextKeyMidi
+      nextKeyMidi = -1
+      placement.key(midi)?.let { at ->
+        nextKey?.setPose(at)
+        nextKeyMidi = midi
+      }
+    }
+    val markedBadge = badgeNote
+    if (markedBadge >= 0) {
+      badgeNote = -1
+      showFinger(activeChart, markedBadge)
+    }
+    parkedNote = -1
+    bracketNote = -1
   }
 
   private fun clear() {

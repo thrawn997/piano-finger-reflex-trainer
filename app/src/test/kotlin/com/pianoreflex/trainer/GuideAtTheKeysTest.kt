@@ -634,7 +634,7 @@ class GuideAtTheKeysTest {
     val studio = getField<SpatialStudio>(activity, "studio")
     val lean = getField<HeadLean>(studio, "headLean")
     assertTrue(lean.asking)
-    assertFalse(studio.isPanelHidden())
+    assertFalse(getField<Boolean>(studio, "panelHidden"))
     controller.pause().stop().destroy()
   }
 

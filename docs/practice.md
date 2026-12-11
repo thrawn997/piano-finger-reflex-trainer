@@ -26,9 +26,9 @@ Both hands and Runs use individual key presses to measure how you played. You ca
 
 ## Find your keys in Android XR
 
-Choose **Practice → Enter spatial studio** on a supported XR device. With a MIDI keyboard connected, the studio opens at your own piano. You can also choose **Use virtual piano** and point and pinch to play. To place the virtual piano under your hands for fingertip taps, choose **Keys to my hands**.
+On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**), and **Exit** returns to Home Space. With a MIDI keyboard connected, the studio opens directly at your own piano with a compact floating mini dock: choose the active drill chip at the top left to switch drills, adjust **Length** and **Hands** in the lower capsule bar, tap **More** to unfurl the full app window compactly above the dock (or **Fold** to tuck it back away), or switch to **Use virtual piano** and pinch to play (choosing **Keys to my hands** to place it under your fingertips).
 
-At your own piano, take a comfortable seat and choose **Align note guide** between rounds. Follow the card by your right index finger. First hold a low C near the front of the key, then a higher C at the same depth, one or two octaves away. The amber tips mark the ends of the area you’ve chosen.
+At your own piano, take a comfortable seat and choose **Align** between rounds. Follow the card by your right index finger. First hold a low C near the front of the key, then a higher C at the same depth, one or two octaves away. The amber tips mark the ends of the area you’ve chosen.
 
 Once the guide is in place, the card near the keys shows what to play. Tap the card if you’d like a hint. A check appears on the key you played correctly. If you play a different key, a cross shows where your finger landed and you can try the prompt again. The console has a grab handle so you can move it to a comfortable spot. **Dock** brings it back above the piano.
 

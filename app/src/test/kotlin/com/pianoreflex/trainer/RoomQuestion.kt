@@ -13,6 +13,6 @@ internal fun roomQuestionAnswered() {
   app.getSharedPreferences("keys", Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
   app.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit()
     .putBoolean("headAsked", true)
-    .putBoolean("materialConsole", false)
+    .putBoolean("autoEnterStudio", false)
     .commit()
 }

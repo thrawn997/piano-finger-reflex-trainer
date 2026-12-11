@@ -129,3 +129,12 @@ Done from real XREAL Android XR Puck & Roland GO:KEYS 3 logs:
 - **Manual calibration protection (`KeyboardLearner`, `RealPianoGuide`):** included sample-count uncertainty and a `2.5 mm` full-size band in `KeyboardLearner.fit()` so 5–8 noisy taps across 2 octaves stay near `23.5 mm`; blocked scale-distorted (`> SURE_SCALE`) lines in `elsewhere()` from overriding manual calibration (`MOVED_MARKS = 8`, `MOVED_KEYS = 1.25f`); preserved manual front-edge depth along `standBack` in `settle()`.
 - **Song Adjust reset & migration (`SpatialSongs`, `SongCarousel`, `SpatialStudio`, `songs.xml`):** added `SpatialSongs.resetAdjustment()`, auto-reset on fresh guide alignment and removal, automatic one-time migration clearing pre-v2.24 (`gateCoord < 2`) offsets on startup, and a one-tap **Reset** button on `SongDeck`'s `Page.ADJUST`.
 
+## Unified Material mini dock, auto-enter & 5-card carousel (v2.25.0)
+
+Done from real XREAL Android XR Puck testing & `v2.24.0` Drive logs:
+- **Unified Material 3 mini dock (`SpatialDock`, `StudioWindow`, `app/build.gradle`):** removed `androidx.xr.compose` (`MaterialDock`) — whose `Orbiter` disposal + scale transition triggered Impress native `SIGABRT` when saved keys were recalled — and replaced both legacy consoles with one Compose Material 3 mini dock rendered on SceneCore `PanelEntity`s (`panel`, depth-offset capsule `under`, expandable `modeWing`, and `prompt`). Added quick **Length** and **Hands** cyclers, shortened **Align**, and compact **More / Fold** that unfurls `StudioWindow` (`WIDTH = 0.42 m`) right above the mini dock even before alignment.
+- **Auto-enter Spatial Studio (`SpatialStudio`, `MainActivity`, `strings.xml`):** XR devices now enter Spatial Studio automatically on launch (`autoEnterStudio` pref defaulting `true`, toggleable in Settings), while manual **Exit** sets `leftByHand` cleanly to stay in Home Space.
+- **5-card carousel & NIN surface (`SongCarousel`, `ExpandedSongs`):** widened the curved carousel to 5 cards (`FRONT 1.12`, `SIDE 0.84`, `FAR 0.66` across `RADIUS 0.148 m`, `STEP 40°`) and moved Nine Inch Nails (*13 Ghosts II*, *2 Ghosts I*, *1 Ghosts I*) to the end of `expandedSongs()` so *1 Ghosts I* and *2 Ghosts I* appear immediately on the initial left arc.
+- **Mid-song key adjustment fix (`SongRunway.relocate`, `SpatialSongs.keysMoved`):** active mid-song `keysMoved()` calls now relocate `SongRunway` without clearing loaded `lanes`, preventing `NoSuchElementException: Key 3 is missing in the map` during real-piano play.
+
+

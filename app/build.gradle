@@ -12,8 +12,8 @@ android {
     applicationId "com.pianoreflex.trainer"
     minSdk 26
     targetSdk 36
-    versionCode 46
-    versionName "2.24.0"
+    versionCode 47
+    versionName "2.25.0"
     manifestPlaceholders = [appLabel: "@string/app_name"]
     // The 3D engine is a large library for each kind of processor; glasses and phones need only these
     // two. Leaving out the two for PC processors takes the download from 44 MB to 25 MB.
@@ -43,7 +43,10 @@ android {
       includeAndroidResources = true
       // The whole suite runs in one process, and every Robolectric test leaves a little behind. At the
       // default of 512 MB it spent half its time collecting garbage and, on a slower machine, ran out.
-      all { maxHeapSize = '2g' }
+      all {
+        maxHeapSize = '2g'
+        forkEvery = 5
+      }
     }
   }
 }
@@ -61,15 +64,12 @@ dependencies {
   implementation 'androidx.xr.runtime:runtime:1.0.0'
   implementation 'androidx.xr.scenecore:scenecore:1.0.0'
   implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.10.0'
-  // The Material console: Compose for XR, with the Material 3 components of ordinary Compose. This is the
-  // newest Compose that builds against SDK 36; Material 3 for XR itself is an alpha that needs SDK 37.
+  // Material 3 Compose panels rendered directly into SceneCore entities in the spatial studio.
   implementation platform('androidx.compose:compose-bom:2026.06.01')
   implementation 'androidx.compose.material3:material3'
   implementation 'androidx.compose.ui:ui'
   implementation 'androidx.compose.material:material-icons-core'
-  implementation 'androidx.xr.compose:compose:1.0.0-rc01'
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.robolectric:robolectric:4.16.1'
   testImplementation 'androidx.xr.scenecore:scenecore-testing:1.0.0'
-  testImplementation 'androidx.xr.compose:compose-testing:1.0.0-rc01'
 }

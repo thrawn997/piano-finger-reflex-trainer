@@ -24,16 +24,20 @@ import java.util.Locale
  *
  * @param keys where the lined-up keys are, in the space they were measured in.
  */
-internal class StudioWindow(private val session: Session, private val keys: () -> KeyboardSpan?) {
+internal class StudioWindow(
+  private val session: Session,
+  private val keys: () -> KeyboardSpan?,
+  private val dockAnchor: () -> Pair<Pose, Float>? = { null }
+) {
   private val stand get() = session.scene.mainPanelEntity
   /** Where the device had the window, and how large, before it was first put at the piano. */
   private var own: Pair<Pose, Float>? = null
   private var put: Pose? = null
+  private var putScale = 0f
   private var overKeys: Pose? = null
   private var held = false
   private var byHand = false
   private var wanted = false
-  private var interactive = true
   private var failure: String? = null
   private var grip: MovableComponent? = null
   private val clock = Handler(Looper.getMainLooper())
@@ -46,17 +50,6 @@ internal class StudioWindow(private val session: Session, private val keys: () -
 
   /** At the piano right now, and not where the device had it. */
   val atKeys get() = own != null
-
-  /** Disables or restores moving the window by hand when kept enabled transparently behind the Material console. */
-  fun setInteractive(on: Boolean) {
-    if (on == interactive) return
-    interactive = on
-    val move = grip ?: return
-    try {
-      if (on) stand.addComponent(move) else stand.removeComponent(move)
-    } catch (_: RuntimeException) {
-    }
-  }
 
   init {
     try {
@@ -111,6 +104,7 @@ internal class StudioWindow(private val session: Session, private val keys: () -
     held = false
     byHand = false
     put = null
+    putScale = 0f
     if (wanted) settle()
   }
 
@@ -124,17 +118,20 @@ internal class StudioWindow(private val session: Session, private val keys: () -
   private fun settle() {
     try {
       keys()?.let { overKeys = it.standPose }
-      val over = overKeys ?: return
       if (put != null && moved) return
       val window = stand
       val scene = session.scene
-      val scale = (WIDTH / window.size.width).coerceIn(.3f, 3f)
-      val console = scene.perceptionSpace.transformPoseTo(over, scene.activitySpace)
-      // Over the console, in the same plane and with the same lean: read together, as one thing.
-      val up = SpatialDock.HEIGHT / 2 + GAP + window.size.height * scale / 2
+      val (console, dockScale) = dockAnchor()
+        ?: overKeys?.let { scene.perceptionSpace.transformPoseTo(it, scene.activitySpace) to 1f }
+        ?: return
+      val scale = (WIDTH * dockScale / window.size.width).coerceIn(.3f, 3f)
+      // Directly above the mini dock, in the same plane and with the same lean: read together, as one thing.
+      val up = (SpatialDock.HEIGHT / 2 + GAP) * dockScale + window.size.height * scale / 2
       val at = Pose(console.translation + console.rotation * Vector3(0f, up, 0f), console.rotation)
       val was = put
-      if (was != null && (was.translation - at.translation).length < SAME && was.rotation.dot(at.rotation).let { it * it } > .9999f) return
+      if (was != null && (was.translation - at.translation).length < SAME &&
+        was.rotation.dot(at.rotation).let { it * it } > .9999f &&
+        kotlin.math.abs(putScale - scale) < .002f) return
       if (own == null) {
         own = now() to try { window.getScale(Space.ACTIVITY) } catch (e: IllegalStateException) { window.getScale() }
         DiagLog.log("studio", String.format(Locale.US, "the app's window over the console at the piano: %.2f %.2f %.2f m, %.2f by %.2f m",
@@ -142,6 +139,7 @@ internal class StudioWindow(private val session: Session, private val keys: () -
       }
       move(at, scale)
       put = at
+      putScale = scale
       failure = null
     } catch (e: RuntimeException) {
       if (failure != e.toString()) DiagLog.log("studio", "the app's window could not be put at the piano: $e")
@@ -153,6 +151,7 @@ internal class StudioWindow(private val session: Session, private val keys: () -
     val (pose, scale) = own ?: return
     own = null
     put = null
+    putScale = 0f
     held = false
     byHand = false
     try {

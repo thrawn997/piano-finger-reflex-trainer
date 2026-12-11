@@ -1,11 +1,7 @@
-<!-- v2.24.0 -->
-**Reliable Material console on XREAL glasses, true front-of-key alignment across calibration, overlays and songs, one-tap Song Adjust reset, and smoother adaptive pacing.**
-
-- **Crash-free Material console & clean XR anchoring:** Removed the native `SIGABRT` crash triggers from v2.23.0—out-of-band `SceneCoreEntity` reparenting in Compose's `Subspace` and concurrent background 3D model loading during console startup. `MaterialDock` stays the default spatial console, reads Compose's room root without mutating scene parenting so it stays anchored to your keys and moves 1:1 by hand, and loads all strike and mastery 3D models cleanly before opening.
-- **Front-of-key alignment across key lights, song lanes & calibration:** Aligned `key_*` key lights and `song_key*` slabs flush with the front lip of white keys (`Z = 0`) and real black-key positions, with matching prompt, strike, console stand, and physical song hit-line depth (`80 mm` behind the front edge).
-- **Protected manual calibration against fingertip drift & scale distortion:** Holding two Cs at the front edge now keeps its measured key scale and front-edge depth—`KeyboardLearner` applies a firmer full-size prior on wide noisy taps, `elsewhere()` rejects scale-distorted fits (`> 4%`), and `settle()` preserves your manual front-edge depth while still refining lateral/vertical placement.
-- **Song Adjust auto-reset & one-tap Reset button:** Re-aligning or removing the guide clears any prior song hit-line/slide offset, pre-v2.24 stored song offsets are cleared automatically on open for the new front-edge coordinates, and **Options → Adjust** now includes a one-tap **Reset** button.
-- **Tuned adaptive prompt scheduler:** Adds an 8-prompt session warm-up grace period before slow-only re-queues, expanding retry gaps (`3 → 8 → 18` prompts, capped at 3 retries and cleared on clean fast solves), a `> 10s` pause guard so distractions don't flood your deck, balanced coverage across all hand/finger/note combos, and centered same-hand reach scoring.
-- **50-piece song catalog:** Ships 25 additional full-length one-octave arrangements (50 pieces total), including Chopin preludes, *Maple Leaf Rag*, and three pieces from *Ghosts I–IV* by Nine Inch Nails.
-
-Install the APK below over your existing trainer. Your statistics, stars and settings carry over.
+<!-- v2.25.0 -->
+Unified Material 3 mini dock, compact unfurling menu, auto-enter Spatial Studio, 5-card carousel, and mid-song stability fixes:
+- One spatial-first Material 3 mini dock renders directly on SceneCore 3D panels over your keyboard — removing Compose XR Subspace/Orbiter and ending the native startup crash.
+- Shows your active drill selector chip (opens the 4-mode wing), concise status, three large primary buttons (**Start**, **Songs**, **Align**), and a depth-offset bottom pill bar with **More / Fold**, **Length**, **Hands**, and **Exit**.
+- Tapping **More** unfurls the full app window compactly directly above the mini dock (even before keys are aligned), and **Fold** tucks it cleanly away again; **Open spatial studio on launch** enters Spatial Studio automatically on Android XR glasses.
+- Expanded the 3D Song Carousel to 5 curved cards and moved Nine Inch Nails (*1 Ghosts I*, *2 Ghosts I*) onto the initial left arc so they are visible as soon as Songs opens.
+- Relocating keys mid-song now moves active lanes in place without clearing the lane map.

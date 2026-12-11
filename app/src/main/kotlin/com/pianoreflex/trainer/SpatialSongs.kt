@@ -589,10 +589,18 @@ internal class SpatialSongs(
 
   /** The keys have been found a little way from where they were: everything at them goes where they are. */
   fun keysMoved() {
-    if (!active || runway == null) return
+    val board = runway ?: return
+    if (!active) return
     placement(hand(), null)?.let {
       found = it
-      lay()
+      val at = it.nudged(gate / 1000f, slide / 1000f)
+      where = at
+      if (run != null) {
+        board.relocate(at)
+      } else {
+        lay()
+        if (browsing) board.lanes(chosenChart())
+      }
       DiagLog.log("song", "the lanes moved with the keys as the playing found them")
     }
   }

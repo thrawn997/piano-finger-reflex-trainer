@@ -17,7 +17,6 @@ import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -166,7 +165,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private SpatialStudio studio;
   /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
   private MaterialSwitch rememberKeysSwitch;
-  private MaterialSwitch materialConsoleSwitch;
   private MaterialSwitch headLeanSwitch;
   private MaterialSwitch masteryGlowSwitch;
   private boolean studioActive, studioMidiConnected;
@@ -212,7 +210,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** How much the phone layout has been tightened to fit a short window: 0 not at all, 2 the most. */
   private int tight;
   private Insets bars = Insets.NONE;
-  private MaterialButtonToggleGroup modeGroup, statsModeGroup;
+  private MaterialButtonToggleGroup modeGroup, statsModeGroup, roundChoices, handsChoices;
   private TextView tvHand, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog;
   private View fingerCol, promptArrow;
   private PromptBadgeView badge;
@@ -796,20 +794,36 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether a console in the room stands in for this window while a real piano is played in the spatial studio. */
   boolean studioConsole() { return prefs.getBoolean("spatialConsole", true); }
 
-  /** Whether the console is the Material 3 one placed by Compose for XR (the default; switch off for the hand-drawn fallback). */
-  boolean studioMaterialConsole() { return prefs.getBoolean("materialConsole", true); }
+  /** Whether Android XR devices automatically open the spatial studio on launch. */
+  boolean studioAutoEnter() { return prefs.getBoolean("autoEnterStudio", true); }
 
-  void studioMaterialConsole(boolean on) {
-    prefs.edit().putBoolean("materialConsole", on).apply();
-    if (materialConsoleSwitch != null) materialConsoleSwitch.setChecked(on);
+  int studioHandFilter() { return handFilter; }
+  boolean studioBothHandsMode() { return bothHands; }
+
+  void studioCycleRoundLength() {
+    if (running) return;
+    final int[] rounds = {10, 20, 30, SPRINT_60, 0};
+    int next = (indexOf(rounds, roundLength, 1) + 1) % rounds.length;
+    if (roundChoices != null && roundChoices.getChildCount() > next) {
+      roundChoices.check(roundChoices.getChildAt(next).getId());
+    } else {
+      roundLength = rounds[next];
+      prefs.edit().putInt("roundLength", roundLength).apply();
+      updateRoundHeader();
+    }
+    if (studio != null) studio.updateCue();
   }
 
-  /** Whether the trial console was coming up when this was last written: still set at the next start, the app did not live through it. */
-  boolean studioConsoleTrying() { return prefs.getBoolean("materialConsoleTrying", false); }
-
-  void studioConsoleTrying(boolean on) {
-    if (on == studioConsoleTrying()) return;
-    prefs.edit().putBoolean("materialConsoleTrying", on).commit();
+  void studioCycleHands() {
+    if (running || bothHands) return;
+    int next = (handFilter + 1) % 3;
+    if (handsChoices != null && handsChoices.getChildCount() > next) {
+      handsChoices.check(handsChoices.getChildAt(next).getId());
+    } else {
+      handFilter = next;
+      prefs.edit().putInt("handFilter", handFilter).apply();
+    }
+    if (studio != null) studio.updateCue();
   }
 
   /** Something is about to be shown in this window: in the spatial studio it may have been put away. */
@@ -899,11 +913,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   void studioHeadLean(boolean on) {
     prefs.edit().putBoolean("headLean", on).apply();
     if (headLeanSwitch != null) headLeanSwitch.setChecked(on);
-  }
-
-  @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-    if (studio != null && studio.isPanelHidden()) return true;
-    return super.dispatchTouchEvent(ev);
   }
 
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
@@ -2417,7 +2426,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     LayoutInflater inf = getLayoutInflater();
     LinearLayout practice = findViewById(R.id.groupPractice);
     final int[] rounds = {10, 20, 30, SPRINT_60, 0}, goals = {25, 50, 100};
-    addChoice(inf, practice, R.string.pref_round, R.string.pref_round_summary,
+    roundChoices = addChoice(inf, practice, R.string.pref_round, R.string.pref_round_summary,
         new String[]{"10", "20", "30", getString(R.string.round_sprint_choice), getString(R.string.round_endless_choice)},
         indexOf(rounds, roundLength, 1), i -> {
           roundLength = rounds[i];
@@ -2430,7 +2439,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           prefs.edit().putInt("dailyGoal", dailyGoal).apply();
           updateDaily();
         });
-    addChoice(inf, practice, R.string.pref_hands, R.string.pref_hands_summary,
+    handsChoices = addChoice(inf, practice, R.string.pref_hands, R.string.pref_hands_summary,
         new String[]{getString(R.string.hands_both), getString(R.string.hand_right_title), getString(R.string.hand_left_title)}, handFilter, i -> {
           handFilter = i;
           prefs.edit().putInt("handFilter", handFilter).apply();
@@ -2441,13 +2450,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (studio != null) studio.setLabelsVisible(on);
     });
     if (studio != null) {
+      addSwitch(inf, practice, R.string.pref_auto_enter, R.string.pref_auto_enter_summary, studioAutoEnter(), on -> {
+        save("autoEnterStudio", on);
+      });
       addSwitch(inf, practice, R.string.pref_console, R.string.pref_console_summary, studioConsole(), on -> {
         save("spatialConsole", on);
         studio.consoleChanged();
-      });
-      materialConsoleSwitch = addSwitch(inf, practice, R.string.pref_material_console, R.string.pref_material_console_summary, studioMaterialConsole(), on -> {
-        save("materialConsole", on);
-        studio.consoleKindChanged();
       });
       rememberKeysSwitch = addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
         save("rememberKeys", on);
@@ -2543,7 +2551,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** A settings row with a connected button group; the buttons are tagged with their index. */
-  private void addChoice(LayoutInflater inf, LinearLayout group, int title, int summary, String[] labels, int selected, Choice onPick) {
+  private MaterialButtonToggleGroup addChoice(LayoutInflater inf, LinearLayout group, int title, int summary, String[] labels, int selected, Choice onPick) {
     View row = inf.inflate(R.layout.row_choice, group, false);
     ((TextView) row.findViewById(R.id.rowTitle)).setText(title);
     ((TextView) row.findViewById(R.id.rowSummary)).setText(summary);
@@ -2563,6 +2571,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (checked) onPick.pick((Integer) g.findViewById(id).getTag());
     });
     group.addView(row);
+    return choices;
   }
 
   private void save(String key, boolean value) { prefs.edit().putBoolean(key, value).apply(); }

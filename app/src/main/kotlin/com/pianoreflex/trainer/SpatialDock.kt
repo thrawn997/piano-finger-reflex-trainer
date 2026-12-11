@@ -1,24 +1,73 @@
 package com.pianoreflex.trainer
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Color as AndroidColor
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Checkable
+import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -30,256 +79,50 @@ import androidx.xr.scenecore.MovableComponent
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.Space
 import androidx.xr.scenecore.scene
-import kotlin.math.roundToInt
 
 /**
  * One thing to tap on the console. Most of them stand for a button of the app's own window, which is
  * out of sight: the console shows what that button says and whether it can be used now, and a tap here
- * is a tap there. So the console can never disagree with the app about what a button does.
+ * is a tap there.
  *
  * @param source the button it stands for, or null for one that is the console's own.
- * @param label what it says, where that is not what the button says: the button's words were written for a wider place.
+ * @param label what it says, where that is not what the button says.
  */
 internal class DockControl(val name: String, val source: View?, val at: RectF, val look: Look, val label: (() -> String)? = null,
   val act: (() -> Unit)? = null) {
   enum class Look { MODE, GO, BRIGHT, QUIET }
 
-  /**
-   * Whether the button is there to be used: itself and everything it is in, as far up as the app's own
-   * content. Not further: what the system does with the frame of a window that is put away is its own affair.
-   */
   val shown get() = source == null ||
     generateSequence(source) { it.parent as? View }.takeWhile { it.id != android.R.id.content }.all { it.visibility == View.VISIBLE }
   val usable get() = shown && source?.isEnabled != false
   val checked get() = (source as? Checkable)?.isChecked == true
-  /** A button too narrow for its words has only an icon in the app's window, and says what it is for those who cannot see it. */
   val text get() = label?.invoke() ?: (source as? TextView)?.text?.toString()?.takeIf { it.isNotEmpty() } ?: source?.contentDescription?.toString() ?: ""
 }
 
-/**
- * The console as it is drawn: what the trainer has to say, the four drills with the one that is chosen
- * marked, Start, and under them Songs, the note guide, the other piano, the app's own window and the way
- * out. Dark where there is nothing, since on see-through glasses dark is not there: bright edges are the
- * buttons, as on the song console it shares its look with.
- */
-internal class DockView(context: Context, private val controls: List<DockControl>) : ViewGroup(context) {
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val words = TextPaint(Paint.ANTI_ALIAS_FLAG)
-  private val shape = Path()
-  private var said = ""
-  private var layout: StaticLayout? = null
-  private var seen = ""
-  private var tappedAt = -TAP_GAP_MS
-  val targets = controls.associateWith { control ->
-    HoverTarget(context, this).also {
-      it.isFocusable = true
-      it.setOnClickListener { tap(control) }
-      addView(it)
-    }
-  }
+/** One control rendered in the spatial Material 3 dock. */
+internal data class DockButton(val name: String, val text: String, val look: DockControl.Look, val shown: Boolean, val usable: Boolean,
+  val checked: Boolean, val stopping: Boolean)
 
-  init { setWillNotDraw(false) }
+/** Immutable snapshot of everything the Material 3 mini dock renders at one moment. */
+internal data class DockFace(
+  val status: String,
+  val activeMode: String,
+  val modes: List<DockButton>,
+  val start: DockButton,
+  val songs: DockButton,
+  val guide: DockButton,
+  val leave: DockButton,
+  val today: String = "",
+  val goalMet: Boolean = false,
+  val menuOpen: Boolean = false,
+  val modeOpen: Boolean = false,
+  val canDock: Boolean = false,
+  val lengthLabel: String = "",
+  val lengthUsable: Boolean = true,
+  val handsLabel: String = "",
+  val handsUsable: Boolean = true
+)
 
-  /** What the trainer has to say. Three lines are room for all but the longest of it, which ends in an ellipsis. */
-  var status = ""
-    set(value) {
-      if (field == value) return
-      field = value
-      sync()
-    }
-
-  /**
-   * Today's presses against the day's goal. Shown during a round, where Songs is while there is no round:
-   * with the console standing in for the app's window, it is the one place the goal can be seen from the keys.
-   */
-  var today = 0 to 0
-    set(value) {
-      if (field == value) return
-      field = value
-      sync()
-    }
-
-  private fun tap(control: DockControl) {
-    val now = SystemClock.elapsedRealtime()
-    val taps = PanelTaps.of(context)
-    // One tap can arrive as two. Start would then be Stop, and Menu would open and shut.
-    if (now - tappedAt < TAP_GAP_MS || !control.usable || taps.stray(this)) return
-    tappedAt = now
-    taps.taken(this)
-    DiagLog.log("studio", "console: ${control.name} tapped")
-    control.act?.invoke() ?: control.source?.performClick()
-    sync()
-  }
-
-  /** Reads the app's buttons again, and draws again if any of them has changed. Returns whether one had. */
-  fun sync(): Boolean {
-    val now = controls.joinToString("|") { "${it.shown}${it.usable}${it.checked}${it.text}" } + status + today
-    if (now == seen) return false
-    seen = now
-    for ((control, target) in targets) {
-      target.visibility = if (control.usable) VISIBLE else GONE
-      target.contentDescription = control.text
-    }
-    contentDescription = status
-    invalidate()
-    return true
-  }
-
-  override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-    setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
-
-  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    val sx = (r - l) / W
-    val sy = (b - t) / H
-    for ((control, target) in targets) {
-      val at = reach(control.at)
-      target.layout((at.left * sx).roundToInt(), (at.top * sy).roundToInt(), (at.right * sx).roundToInt(), (at.bottom * sy).roundToInt())
-    }
-  }
-
-  /**
-   * What takes a tap is larger than what is drawn, as the design guide for these devices asks: a target
-   * of 56dp for a button drawn 48dp or more. Over the piano the console is seen from a little over half
-   * a metre, where 56dp is 26 mm, and its rows are drawn 24 and 22 mm tall. Each button takes the taps
-   * half-way to its neighbours and out to the console's edges, which makes both rows 28 mm, and no two overlap.
-   */
-  private fun reach(drawn: RectF): RectF {
-    val upper = drawn.centerY() < SEAM
-    return RectF(if (drawn.left <= EDGE) 0f else drawn.left - 2f, if (upper) drawn.top - 4f else SEAM,
-      if (drawn.right >= W - EDGE) W else drawn.right + 2f, if (upper) SEAM else H)
-  }
-
-  private fun fit(text: String, size: Float, room: Float) {
-    ink.textSize = size
-    while (ink.measureText(text) > room && ink.textSize > 11f) ink.textSize -= .5f
-  }
-
-  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, width: Float = 2.5f, hovered: Boolean = false, pressed: Boolean = false) {
-    ink.style = Paint.Style.FILL
-    ink.color = when {
-      pressed -> ColorUtils.blendARGB(fill, Color.WHITE, .28f)
-      hovered -> ColorUtils.blendARGB(fill, colour, .20f)
-      else -> fill
-    }
-    canvas.drawRoundRect(at, 12f, 12f, ink)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = width + if (pressed) 2f else if (hovered) 1.5f else 0f
-    ink.color = when {
-      pressed -> Color.WHITE
-      hovered -> ColorUtils.blendARGB(colour, Color.WHITE, .45f)
-      else -> colour
-    }
-    canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, 11f, 11f, ink)
-    ink.style = Paint.Style.FILL
-  }
-
-  override fun onDraw(canvas: Canvas) {
-    val bold = Ui.displayTypeface()
-    canvas.save()
-    canvas.scale(width / W, height / H)
-    ink.style = Paint.Style.FILL
-    ink.color = Color.rgb(13, 28, 34)
-    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2f
-    ink.color = Color.rgb(40, 104, 124)
-    canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, 19f, 19f, ink)
-    ink.style = Paint.Style.FILL
-    ink.color = ColorUtils.setAlphaComponent(QUIET, 178)
-    canvas.drawRoundRect(W / 2 - 22f, 4f, W / 2 + 22f, 8f, 2f, 2f, ink)
-
-    if (status != said || layout == null) {
-      said = status
-      words.textSize = 16.5f
-      words.color = BRIGHT
-      words.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      layout = StaticLayout.Builder.obtain(status, 0, status.length, words, (W - 32f).toInt())
-        .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0f, 1.02f).build()
-    }
-    layout?.let {
-      canvas.save()
-      // In the middle of its room, however many lines there are.
-      canvas.translate(16f, 8f + (STATUS_ROOM - it.height).coerceAtLeast(0f) / 2)
-      it.draw(canvas)
-      canvas.restore()
-    }
-
-    for (control in controls) {
-      if (!control.shown) continue
-      val at = control.at
-      val usable = control.usable
-      val target = targets[control]
-      val hovered = usable && target?.isHovered == true
-      val pressed = usable && target?.isPressed == true
-      val text = control.text
-      val stopping = control.look == DockControl.Look.GO && control.source != null && text == context.getString(R.string.stop)
-      val (colour, fill) = when {
-        !usable -> DIM to Color.rgb(13, 28, 34)
-        control.look == DockControl.Look.MODE && control.checked -> STAR_GOLD to Color.rgb(52, 44, 20)
-        stopping -> QUIET to Color.rgb(40, 58, 66)
-        control.look == DockControl.Look.GO -> GO to Color.rgb(24, 92, 78)
-        control.look == DockControl.Look.BRIGHT -> BRIGHT to Color.rgb(18, 50, 62)
-        else -> QUIET to Color.rgb(30, 46, 54)
-      }
-      edge(canvas, at, colour, fill, if (control.look == DockControl.Look.MODE && control.checked) 3.5f else 2.5f, hovered, pressed)
-      var inset = 0f
-      if (control.look == DockControl.Look.GO) {
-        // The triangle that means play, as on the song console; a square once there is something to stop.
-        inset = 22f
-        ink.color = colour
-        val x = at.left + 22f
-        if (stopping) canvas.drawRect(x - 7f, at.centerY() - 7f, x + 7f, at.centerY() + 7f, ink) else {
-          shape.rewind()
-          shape.moveTo(x + 8f, at.centerY())
-          shape.lineTo(x - 7f, at.centerY() - 9f)
-          shape.lineTo(x - 7f, at.centerY() + 9f)
-          shape.close()
-          canvas.drawPath(shape, ink)
-        }
-      }
-      ink.color = if (usable) Color.WHITE else DIM
-      ink.textAlign = Paint.Align.CENTER
-      ink.typeface = if (control.look == DockControl.Look.GO || control.checked) bold else Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      fit(text, if (control.look == DockControl.Look.GO) 23f else 19f, at.width() - 14f - inset)
-      canvas.drawText(text, at.centerX() + inset / 2, at.centerY() + ink.textSize * .36f, ink)
-    }
-    val (done, goal) = today
-    val room = controls.firstOrNull { it.name == "Songs" }
-    if (room != null && !room.shown && goal > 0) {
-      // No button: no edge. A count and what it is a count of, gold once the day's goal is reached.
-      val at = room.at
-      ink.textAlign = Paint.Align.CENTER
-      ink.typeface = bold
-      ink.color = if (done >= goal) STAR_GOLD else BRIGHT
-      ink.textSize = 20f
-      canvas.drawText("$done/$goal", at.centerX(), at.centerY() + 2f, ink)
-      ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      ink.color = QUIET
-      ink.textSize = 12.5f
-      canvas.drawText(context.getString(R.string.dock_today), at.centerX(), at.centerY() + 17f, ink)
-    }
-    canvas.restore()
-  }
-
-  companion object {
-    const val W = 640f
-    const val H = 180f
-    const val ROUND = 20f
-    /** Where the taps for the upper row of buttons end and those for the lower begin, half-way between the two as drawn. */
-    private const val SEAM = 124f
-    /** The buttons at the ends are drawn this far in from the sides, and take the taps out to them. */
-    private const val EDGE = 8f
-    const val STATUS_ROOM = 58f
-    /** A second tap this soon after one that was taken is the same tap, come twice. */
-    const val TAP_GAP_MS = 400L
-    private val BRIGHT = Color.rgb(104, 229, 238)
-    private val QUIET = Color.rgb(160, 186, 196)
-    private val DIM = Color.rgb(72, 92, 100)
-    private val GO = Color.rgb(96, 232, 176)
-  }
-}
-
-/** The trainer's console in the room, as the studio uses it: the one drawn by hand, or the one made of Material components. */
 internal interface StudioConsole {
   val shown: Boolean
   fun home()
@@ -295,105 +138,144 @@ internal interface StudioConsole {
 }
 
 /**
- * The trainer's home in the room when it is played on a real piano: a small console in place of the
- * app's own window, which in a full space is a sheet of ordinary Android screen hanging in the air. The
- * console has what is wanted there and no more: what the trainer has to say, the drills, Start, Songs,
- * the note guide and the way out. Everything else is in the app's window, one tap away under Menu.
+ * Spatial-first Material 3 mini dock rendered on SceneCore 3D panels over the player's piano (or under
+ * the app's window until the keys are aligned).
  *
- * The note to play is on a card above it, the same card that stands at the keys once they are lined
- * up: until then there is nowhere at the keys to put one, and the app's window, where the note would
- * have been read, is away.
- *
- * It starts under where the app's window was. Once the keys are lined up it stands over the back of the
- * piano, where a music stand would be and where Songs then opens, unless the player has moved it: it can
- * be taken hold of and put anywhere. It goes back to its own place when the app comes back into view, so
- * that a console left somewhere out of sight is never lost for good: without the app's window there
- * would be no other way to it.
- *
- * @param keys where the piano's keys are, once they have been lined up.
- * @param cardAtKeys whether the note to play is shown on a card at the keys, or that card is busy with the steps of lining up.
- * @param menuOpen whether the app's own window is showing beside the console.
- * @param menu the player asks for that window, or to have it put away again.
+ * - Primary panel (`panel`): active drill pill + grab handle + optional **Dock** chip, concise status,
+ *   and large **Start**, **Songs**, and **Align** CTAs.
+ * - Floating capsule pill bar (`under`), offset slightly forward for 3D parallax: **More / Fold** (which
+ *   unfurls the compact app window directly above this dock), quick round **Length** & **Hands** cyclers,
+ *   and **Exit**.
+ * - Expandable drill strip (`modeWing`) above the dock when tapping the drill chip.
  */
-internal class SpatialDock(private val activity: MainActivity, private val session: Session, private val keys: () -> KeyboardSpan?,
-  private val cardAtKeys: () -> Boolean, private val menuOpen: () -> Boolean, menu: () -> Unit) : StudioConsole {
+internal class SpatialDock(
+  private val activity: MainActivity,
+  private val session: Session,
+  private val keys: () -> KeyboardSpan?,
+  private val cardAtKeys: () -> Boolean,
+  private val menuOpen: () -> Boolean,
+  menu: () -> Unit
+) : StudioConsole {
   private fun button(id: Int) = activity.findViewById<View>(id)
+  private val nowhere = RectF()
 
-  private val controls = run {
-    val modes = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
-      R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs)
-    modes.mapIndexed { i, (id, label) ->
-      DockControl(activity.getString(label), button(id), RectF(8f + i * 121f, ROW_A, 125f + i * 121f, ROW_A + 48f), DockControl.Look.MODE,
-        { activity.getString(label) })
-    } + listOf(
-      DockControl("Start", button(R.id.btnStart), RectF(496f, ROW_A, 632f, ROW_A + 48f), DockControl.Look.GO),
-      DockControl("Songs", button(R.id.studioSongs), RectF(8f, ROW_B, 118f, ROW_B + 44f), DockControl.Look.BRIGHT),
-      DockControl("Note guide", button(R.id.studioGuide), RectF(124f, ROW_B, 306f, ROW_B + 44f), DockControl.Look.QUIET),
-      DockControl("Piano", button(R.id.studioInstrument), RectF(312f, ROW_B, 474f, ROW_B + 44f), DockControl.Look.QUIET),
-      DockControl("Menu", null, RectF(480f, ROW_B, 562f, ROW_B + 44f), DockControl.Look.QUIET,
-        { activity.getString(if (menuOpen()) R.string.dock_menu_hide else R.string.dock_menu) }, menu),
-      DockControl("Leave", button(R.id.studioSpace), RectF(568f, ROW_B, 632f, ROW_B + 44f), DockControl.Look.QUIET,
-        { activity.getString(R.string.dock_leave) }))
+  private val modeControls = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
+    R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs)
+    .map { (id, label) -> DockControl(activity.getString(label), button(id), nowhere, DockControl.Look.MODE, { activity.getString(label) }) }
+  private val startControl = DockControl("Start", button(R.id.btnStart), nowhere, DockControl.Look.GO)
+  private val songsControl = DockControl("Songs", button(R.id.studioSongs), nowhere, DockControl.Look.BRIGHT)
+  private val guideControl = DockControl("Note guide", button(R.id.studioGuide), nowhere, DockControl.Look.QUIET)
+  private val menuControl = DockControl("Menu", null, nowhere, DockControl.Look.QUIET,
+    { activity.getString(if (menuOpen()) R.string.dock_fold else R.string.dock_more) }, menu)
+  private val leaveControl = DockControl("Leave", button(R.id.studioSpace), nowhere, DockControl.Look.QUIET,
+    { activity.getString(R.string.dock_leave) })
+  val controls = modeControls + listOf(startControl, songsControl, guideControl, menuControl, leaveControl)
+  private val byName = controls.associateBy { it.name }
+
+  private var status = ""
+  private var modeOpen = false
+  private var put: Pose? = null
+  private var putScale = 1f
+  private var atKeys = false
+  private var overKeys: Pose? = null
+  private var held = false
+  private var byHand = false
+  private var stand: PanelEntity? = null
+  private var prompting = false
+  private var tappedAt = -TAP_GAP_MS
+  private var failure: String? = null
+  override var shown = false
+    private set
+
+  var face by mutableStateOf(read())
+    private set
+
+  private val composeViews = mutableListOf<ComposeView>()
+
+  private fun makeComposePanel(width: Float, height: Float, units: Float, name: String, pose: Pose, parent: Entity, cornerRadius: Float,
+    content: @Composable () -> Unit): PanelEntity {
+    val host = FrameLayout(activity).apply {
+      setBackgroundColor(AndroidColor.TRANSPARENT)
+      layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+      setViewTreeLifecycleOwner(activity)
+      setViewTreeViewModelStoreOwner(activity)
+      setViewTreeSavedStateRegistryOwner(activity)
+    }
+    val compose = ComposeView(activity).apply {
+      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(activity))
+      setViewTreeLifecycleOwner(activity)
+      setViewTreeViewModelStoreOwner(activity)
+      setViewTreeSavedStateRegistryOwner(activity)
+      setContent {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+          val density = (constraints.maxWidth.toFloat() / units).takeIf { it > 0f } ?: LocalDensity.current.density
+          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
+            MaterialTheme(colorScheme = DockPalette, content = content)
+          }
+        }
+      }
+    }
+    composeViews += compose
+    host.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    return PanelEntity.create(session, host, FloatSize2d(width, height), name, pose, parent).apply {
+      this.cornerRadius = cornerRadius
+      setEnabled(false)
+    }
   }
-  val view = DockView(activity, controls)
-  private val panel = PanelEntity.create(session, view, FloatSize2d(WIDTH, HEIGHT), "Piano trainer", Pose()).apply {
-    cornerRadius = .010f
-    setEnabled(false)
-    parent = session.scene.activitySpace
+
+  private val panel = makeComposePanel(WIDTH, HEIGHT, UNITS, "Piano trainer", Pose(), session.scene.activitySpace, .011f) {
+    DockPanel(face, ::tap, ::toggleModes, ::dockHome)
   }
+
+  private val under = makeComposePanel(UNDER_WIDTH, UNDER_HEIGHT, UNDER_UNITS, "Piano controls",
+    Pose(Vector3(0f, -(HEIGHT / 2 + ORBITER_GAP + UNDER_HEIGHT / 2), ORBITER_FORWARD)), panel, UNDER_HEIGHT / 2f) {
+    UnderPillBar(face, ::tap, ::cycleLength, ::cycleHands)
+  }
+
+  private val modeWing = makeComposePanel(WIDTH, WING_HEIGHT, UNITS, "Practice modes",
+    Pose(Vector3(0f, HEIGHT / 2 + WING_GAP + WING_HEIGHT / 2, ORBITER_FORWARD)), panel, .016f) {
+    ModeWingBar(face) { modeName ->
+      tap(modeName)
+      modeOpen = false
+      sync()
+      cue()
+    }
+  }
+
   /** The note to play, and between rounds the way into one. */
   val card = KeyboardPromptView(activity).apply {
     setOnClickListener { if (offersStart) activity.studioStartRound() }
-    // Having a listener makes a view clickable. It is only so while a tap would do something.
     isClickable = false
     isFocusable = false
   }
+
   /** Above the console and part of it: where the console is taken, the card goes. */
   private val prompt = try {
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_HEIGHT), "Piano hand and note",
       Pose(Vector3(0f, HEIGHT / 2 + CARD_GAP + CARD_HEIGHT / 2, 0f)), panel).apply {
-      // As the card is drawn. It is drawn larger here than at the keys, and its corners with it.
       cornerRadius = CARD_WIDTH * KeyboardPromptView.ROUND / KeyboardPromptView.W
       setEnabled(false)
     }
   } catch (e: RuntimeException) {
-    // No console without its card: and none of it left behind in the room.
-    try { panel.parent = null } catch (ignored: RuntimeException) { }
+    close()
     throw e
   }
-  private var prompting = false
+
   private val clock = Handler(Looper.getMainLooper())
   private val watch = object : Runnable {
     override fun run() {
-      view.today = activity.studioToday()
-      view.sync()
-      // The card at the keys comes and goes with the note guide, which lines itself up when it can.
+      sync()
       if (prompting != promptWanted) cue()
-      // The keys may have been lined up since, or the space they are drawn in moved.
       try {
         stand?.let { settle(it) }
         failure = null
       } catch (e: RuntimeException) {
-        // Four times a second: said once for each thing that goes wrong, not each time it does.
         if (failure != e.toString()) DiagLog.log("studio", "the console could not be put in its place: $e")
         failure = e.toString()
       }
       clock.postDelayed(this, WATCH_MS)
     }
   }
-  private var failure: String? = null
-  /** Where the console was last put by the app, at what size, and whether that was at the keys. */
-  private var put: Pose? = null
-  private var putScale = 1f
-  private var atKeys = false
-  /** Where the console stands over the piano, in the space the keys were measured in: kept once the keys themselves are forgotten. */
-  private var overKeys: Pose? = null
-  /** The player has hold of the console, or has put it somewhere of their own. */
-  private var held = false
-  private var byHand = false
-  private var stand: PanelEntity? = null
-  override var shown = false
-    private set
 
   init {
     try {
@@ -406,9 +288,8 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
         override fun onMoveEnd(entity: Entity, finalInputRay: Ray, finalPose: Pose, finalScale: Float, updatedParent: Entity?) {
           held = false
           byHand = true
-          DiagLog.log("studio", String.format(java.util.Locale.US, "console moved by hand to %.2f %.2f %.2f m: it is left there until the app comes back into view",
+          DiagLog.log("studio", String.format(java.util.Locale.US, "console moved by hand to %.2f %.2f %.2f m: left there until docked",
             finalPose.translation.x, finalPose.translation.y, finalPose.translation.z))
-          // The device stands what it moves upright. It is read from above here: leant back again, where it was put.
           clock.post {
             try {
               val at = panel.getPose()
@@ -417,6 +298,7 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
             } catch (e: RuntimeException) {
               DiagLog.log("studio", "the console could not be leant back where it was put: $e")
             }
+            sync()
           }
         }
       })
@@ -424,46 +306,143 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "the console cannot be moved by hand on this device: $e")
     }
+    DiagLog.log("studio", "the Material mini dock is made: compact 3-CTA panel with floating pill bar and expandable mode wing")
   }
 
-  /**
-   * Whether the player has taken the console somewhere of their own. It is left there. The device says
-   * so when it will; where it does not, the console turning up somewhere the app did not put it says the same.
-   */
   private val moved get() = held || byHand || put?.let { (panel.getPose().translation - it.translation).length > MOVED } == true
 
-  /** Forgets where the player put the console: the next time it is settled it is back in its own place. */
+  /** Current pose and scale of the mini dock so [StudioWindow] can unfold directly above it. */
+  fun anchorPose(): Pair<Pose, Float>? = if (put != null) panel.getPose() to panel.getScale() else null
+
+  private fun takeTap(): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    val taps = PanelTaps.of(activity)
+    if (now - tappedAt < TAP_GAP_MS || taps.stray(this)) return false
+    tappedAt = now
+    taps.taken(this)
+    return true
+  }
+
+  fun tap(name: String) {
+    val control = byName[name] ?: return
+    if (!control.usable || !takeTap()) return
+    DiagLog.log("studio", "console: ${control.name} tapped")
+    control.act?.invoke() ?: control.source?.performClick()
+    if (menuOpen()) modeOpen = false
+    sync()
+  }
+
+  fun toggleModes() {
+    if (!shown || activity.studioRoundRunning() || !takeTap()) return
+    modeOpen = !modeOpen
+    sync()
+    cue()
+  }
+
+  fun cycleLength() {
+    if (!shown || activity.studioRoundRunning() || !takeTap()) return
+    activity.studioCycleRoundLength()
+    DiagLog.log("studio", "console: round length cycled to ${lengthText()}")
+    sync()
+  }
+
+  fun cycleHands() {
+    if (!shown || activity.studioRoundRunning() || activity.studioBothHandsMode() || !takeTap()) return
+    activity.studioCycleHands()
+    DiagLog.log("studio", "console: hands cycled to ${handsText()}")
+    sync()
+  }
+
+  private fun dockHome() {
+    if (!takeTap()) return
+    home()
+  }
+
+  private fun shortGuideLabel(raw: String): String = when (raw) {
+    activity.getString(R.string.guide_align) -> activity.getString(R.string.dock_align_short)
+    activity.getString(R.string.guide_hide) -> activity.getString(R.string.dock_remove_short)
+    activity.getString(R.string.guide_cancel) -> activity.getString(R.string.dock_cancel_short)
+    else -> raw
+  }
+
+  private fun lengthText(): String = when (val len = activity.studioRoundLength()) {
+    MainActivity.SPRINT_60 -> activity.getString(R.string.dock_length_sprint)
+    0 -> activity.getString(R.string.dock_length_endless)
+    else -> activity.getString(R.string.dock_length_keys, len)
+  }
+
+  private fun handsText(): String = if (activity.studioBothHandsMode()) activity.getString(R.string.hands_both)
+  else when (activity.studioHandFilter()) {
+    1 -> activity.getString(R.string.hand_right_title)
+    2 -> activity.getString(R.string.hand_left_title)
+    else -> activity.getString(R.string.hands_both)
+  }
+
+  private fun read(): DockFace {
+    val stop = activity.getString(R.string.stop)
+    fun of(control: DockControl, display: String = control.text) = DockButton(
+      control.name, display, control.look, control.shown, control.usable, control.checked,
+      control.look == DockControl.Look.GO && control.source != null && control.text == stop)
+    val modes = modeControls.map { of(it) }
+    val activeMode = modes.firstOrNull { it.checked }?.text ?: activity.getString(R.string.mode_finger)
+    val running = activity.studioRoundRunning()
+    val (done, goal) = activity.studioToday()
+    val today = if (running && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
+    val menu = menuOpen()
+    if (menu || running) modeOpen = false
+    val guideLabel = guideControl.text.let { raw -> shortGuideLabel(raw) }
+    return DockFace(
+      status = status,
+      activeMode = activeMode,
+      modes = modes,
+      start = of(startControl),
+      songs = of(songsControl),
+      guide = of(guideControl, guideLabel),
+      leave = of(leaveControl),
+      today = today,
+      goalMet = done >= goal,
+      menuOpen = menu,
+      modeOpen = modeOpen && !menu && !running,
+      canDock = byHand,
+      lengthLabel = lengthText(),
+      lengthUsable = !running,
+      handsLabel = handsText(),
+      handsUsable = !running && !activity.studioBothHandsMode()
+    )
+  }
+
+  private fun sync(): Boolean {
+    val now = read()
+    val changed = now != face
+    if (changed) face = now
+    val wantWing = shown && now.modeOpen
+    if (modeWing.isEnabled(false) != wantWing) modeWing.setEnabled(wantWing)
+    return changed
+  }
+
   override fun home() {
     if (byHand || put != null && moved) DiagLog.log("studio", "console back in its own place")
     held = false
     byHand = false
     put = null
+    modeOpen = false
+    stand?.let { settle(it) }
+    sync()
+    cue()
   }
 
-  /**
-   * Puts the console where it belongs now: over the keys once they are lined up, and until then where the
-   * app's window is. Not if the player has put it somewhere themselves.
-   *
-   * @param stand the app's own window.
-   */
   override fun settle(stand: PanelEntity) {
     this.stand = stand
     if (put != null && moved) return
     val scene = session.scene
-    // Kept in the space the keys were measured in: the device moves that against the space things are
-    // drawn in now and then, and the piano has not moved.
     keys()?.let { overKeys = it.standPose }
     val over = overKeys
     if (over != null && (keys() != null || atKeys)) {
-      // Over the back of the piano, facing the player, at its own size: what is at the keys is seen from half a metre.
       place(scene.perceptionSpace.transformPoseTo(over, scene.activitySpace), 1f, true)
-    } else if (put == null || !atKeys) {
-      // Under the app's window and a little nearer, so that the two can be seen together when the window is
-      // asked for, and as much larger than drawn as that window is: it is as far away.
+    } else if (put == null) {
       val (at, scale) = try {
         stand.getPose(Space.ACTIVITY) to stand.getScale(Space.ACTIVITY)
       } catch (e: IllegalStateException) {
-        // A window that is not in the activity's space is taken at its word about where it is.
         stand.getPose() to stand.getScale()
       }
       val down = stand.size.height / 2 + STAND_GAP + HEIGHT / 2
@@ -472,7 +451,6 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
   }
 
   private fun place(at: Pose, scale: Float, keys: Boolean) {
-    // Worked out afresh each time, the same place comes out a hair different: that is not a reason to move.
     val was = put
     if (was != null && atKeys == keys && putScale == scale && (was.translation - at.translation).length < SAME &&
       was.rotation.dot(at.rotation).let { it * it } > .9999f) return
@@ -485,12 +463,13 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     atKeys = keys
   }
 
-  override fun say(text: String) { view.status = text }
+  override fun say(text: String) {
+    status = text
+    sync()
+  }
 
-  /** With the app's window showing, the note to play is read there. */
-  private val promptWanted get() = shown && !cardAtKeys() && !menuOpen()
+  private val promptWanted get() = shown && !cardAtKeys() && !menuOpen() && !modeOpen
 
-  /** The prompt has changed, a round has begun or ended, or the card at the keys has come or gone. */
   override fun cue() {
     val wanted = promptWanted
     if (wanted) {
@@ -500,20 +479,17 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
         if (asked != null) {
           display(asked)
         } else if (between) {
-          // Between rounds the card is the way back in, as it is at the keys.
           val summary = activity.studioRoundSummary()
           display(if (summary == null) KeyboardNotice(KeyboardNotice.Badge.PLAY, activity.getString(R.string.dock_card_ready),
             activity.getString(R.string.dock_card_ready_detail), KeyboardNotice.Tone.GOOD)
           else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
-        // Otherwise the answered prompt stays for the brief pause before the next.
         progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
         sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)
         }
-        // Where the note is cannot be shown until the keys are known.
         offerHint(false)
         offerStart(between)
       }
@@ -523,7 +499,6 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     prompt.setEnabled(wanted)
   }
 
-  /** A scored press: the time of a right one, a shake of the head for a wrong one. */
   override fun answered(right: Boolean, time: String?, quick: Boolean) {
     if (!prompting) return
     if (right) {
@@ -544,25 +519,27 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     card.sprint(left, total)
   }
 
-  /** The right key, with a hand or a finger that was not asked for. */
   override fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
 
   override fun show(show: Boolean) {
     if (show == shown) {
       if (show) {
-        view.sync()
-        // The app's window may have come or gone beside it, and with it the note to play.
+        sync()
         cue()
       }
       return
     }
     clock.removeCallbacks(watch)
-    // Put away, it is no longer kept up, whatever the device makes of being asked.
-    if (!show) shown = false
+    if (!show) {
+      shown = false
+      modeOpen = false
+      modeWing.setEnabled(false)
+    }
     panel.setEnabled(show)
+    under.setEnabled(show)
     shown = show
+    sync()
     cue()
-    // The app's buttons change under their own steam: a round ends, a guide lines itself up.
     if (show) watch.run()
   }
 
@@ -570,28 +547,284 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     clock.removeCallbacks(watch)
     shown = false
     prompting = false
-    try {
-      prompt.parent = null
-      panel.parent = null
-    } catch (e: RuntimeException) {
-      DiagLog.log("studio", "console already unavailable: $e")
+    modeOpen = false
+    for (view in composeViews) {
+      try {
+        view.disposeComposition()
+        view.setViewTreeLifecycleOwner(null)
+        view.setViewTreeViewModelStoreOwner(null)
+        view.setViewTreeSavedStateRegistryOwner(null)
+        (view.parent as? ViewGroup)?.let { host ->
+          host.removeView(view)
+          host.setViewTreeLifecycleOwner(null)
+          host.setViewTreeViewModelStoreOwner(null)
+          host.setViewTreeSavedStateRegistryOwner(null)
+        }
+      } catch (_: Throwable) { }
+    }
+    composeViews.clear()
+    for (entity in listOf(prompt, modeWing, under, panel)) {
+      try { entity.parent = null } catch (e: RuntimeException) { DiagLog.log("studio", "console already unavailable: $e") }
     }
   }
 
   companion object {
+    const val UNITS = 640f
+    const val PANEL_UNITS = 208f
+    const val UNDER_UNITS = 608f
+    const val UNDER_PANEL_UNITS = 88f
+    const val WING_PANEL_UNITS = 88f
     const val WIDTH = .320f
-    const val HEIGHT = WIDTH * DockView.H / DockView.W
+    const val HEIGHT = WIDTH * PANEL_UNITS / UNITS
+    const val UNDER_WIDTH = WIDTH * UNDER_UNITS / UNITS
+    const val UNDER_HEIGHT = WIDTH * UNDER_PANEL_UNITS / UNITS
+    const val WING_HEIGHT = WIDTH * WING_PANEL_UNITS / UNITS
+    const val ORBITER_GAP = .010f
+    const val ORBITER_FORWARD = .012f
+    const val WING_GAP = .010f
     /** Wider than the card at the keys, which is read from half a metre: this one may be read from across the room. */
     const val CARD_WIDTH = .200f
     const val CARD_HEIGHT = CARD_WIDTH * KeyboardPromptView.H / KeyboardPromptView.W
     const val CARD_GAP = .010f
-    private const val ROW_A = 72f
-    private const val ROW_B = 128f
+    const val TAP_GAP_MS = 350L
     private const val WATCH_MS = 250L
     private const val MOVED = .02f
     private const val SAME = .004f
-    /** Between the app's window and the console under it, and how much nearer the console is, in that window's own metres. */
     const val STAND_GAP = .012f
     const val STAND_NEARER = .040f
+  }
+}
+
+private val BRIGHT = Color(104, 229, 238)
+private val QUIET = Color(160, 186, 196)
+private val GO = Color(96, 232, 176)
+private val GOLD = Color(255, 201, 71)
+private val DARK = Color(13, 28, 34)
+
+/** See-through glasses render dark as transparent, so cards keep near-black fills with crisp luminous edges. */
+private val DockPalette = darkColorScheme(
+  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(24, 92, 78), onPrimaryContainer = Color.White,
+  secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(52, 44, 20), onSecondaryContainer = Color.White,
+  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(30, 46, 54), onSurfaceVariant = QUIET,
+  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(18, 50, 62), outline = QUIET, outlineVariant = Color(40, 104, 124))
+
+@Composable
+internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () -> Unit, dockHome: () -> Unit) {
+  Surface(
+    Modifier.fillMaxSize().semantics { contentDescription = face.status },
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+    shape = RoundedCornerShape(22.dp)
+  ) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+      Box(Modifier.fillMaxWidth().height(38.dp)) {
+        Surface(
+          modifier = Modifier.align(Alignment.CenterStart).height(36.dp).clickable(enabled = face.lengthUsable) { toggleModes() },
+          color = if (face.modeOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(2.dp, (if (face.modeOpen) BRIGHT else GOLD).copy(alpha = if (face.lengthUsable) 1f else .4f)),
+          shape = RoundedCornerShape(18.dp)
+        ) {
+          Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(face.activeMode, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(2.dp))
+            Icon(
+              if (face.modeOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+              tint = BRIGHT.copy(alpha = if (face.lengthUsable) 1f else .4f)
+            )
+          }
+        }
+        Box(Modifier.align(Alignment.Center).width(48.dp).height(4.dp).background(QUIET.copy(alpha = .7f), CircleShape))
+        if (face.canDock) {
+          Surface(
+            modifier = Modifier.align(Alignment.CenterEnd).height(34.dp).clickable { dockHome() },
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.5.dp, BRIGHT),
+            shape = RoundedCornerShape(17.dp)
+          ) {
+            Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+              Text(stringResource(R.string.dock_back_to_keys), color = BRIGHT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+          }
+        }
+      }
+      Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+        Text(
+          face.status,
+          color = MaterialTheme.colorScheme.secondary,
+          fontSize = 16.5.sp,
+          lineHeight = 19.sp,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center,
+          maxLines = 3,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+      Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (face.start.shown) {
+          if (face.start.stopping) {
+            FilledTonalButton(
+              onClick = { tap(face.start.name) },
+              modifier = Modifier.weight(1.25f).height(58.dp),
+              enabled = face.start.usable,
+              contentPadding = PaddingValues(horizontal = 10.dp),
+              colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(40, 58, 66), contentColor = Color.White),
+              border = BorderStroke(2.5.dp, QUIET)
+            ) {
+              Icon(Icons.Filled.Close, null, Modifier.size(22.dp), tint = Color.White)
+              Spacer(Modifier.width(5.dp))
+              Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          } else {
+            Button(
+              onClick = { tap(face.start.name) },
+              modifier = Modifier.weight(1.25f).height(58.dp),
+              enabled = face.start.usable,
+              contentPadding = PaddingValues(horizontal = 10.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
+              border = BorderStroke(2.5.dp, if (face.start.usable) GO else QUIET.copy(alpha = .4f))
+            ) {
+              Icon(Icons.Filled.PlayArrow, null, Modifier.size(24.dp), tint = GO)
+              Spacer(Modifier.width(5.dp))
+              Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          }
+        }
+        if (face.songs.shown) {
+          OutlinedButton(
+            onClick = { tap(face.songs.name) },
+            modifier = Modifier.weight(1f).height(58.dp),
+            enabled = face.songs.usable,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = Color.White),
+            border = BorderStroke(2.5.dp, BRIGHT.copy(alpha = if (face.songs.usable) 1f else .4f))
+          ) {
+            Text(face.songs.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          }
+        } else if (face.today.isNotEmpty()) {
+          Surface(
+            modifier = Modifier.weight(1f).height(58.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(2.dp, if (face.goalMet) GOLD else QUIET),
+            shape = RoundedCornerShape(29.dp)
+          ) {
+            Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+              Text(face.today, color = if (face.goalMet) GOLD else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          }
+        }
+        if (face.guide.shown) {
+          OutlinedButton(
+            onClick = { tap(face.guide.name) },
+            modifier = Modifier.weight(1.05f).height(58.dp),
+            enabled = face.guide.usable,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+            border = BorderStroke(2.5.dp, QUIET.copy(alpha = if (face.guide.usable) 1f else .4f))
+          ) {
+            Text(face.guide.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: () -> Unit, cycleHands: () -> Unit) {
+  Surface(
+    Modifier.fillMaxSize(),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+    shape = RoundedCornerShape(44.dp)
+  ) {
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      OutlinedButton(
+        onClick = { tap("Menu") },
+        modifier = Modifier.weight(1.1f).height(62.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+          containerColor = if (face.menuOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+          contentColor = Color.White),
+        border = BorderStroke(2.5.dp, if (face.menuOpen) BRIGHT else QUIET)
+      ) {
+        Icon(Icons.Filled.Menu, null, Modifier.size(20.dp), tint = if (face.menuOpen) BRIGHT else Color.White)
+        Spacer(Modifier.width(5.dp))
+        Text(if (face.menuOpen) stringResource(R.string.dock_fold) else stringResource(R.string.dock_more),
+          fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Spacer(Modifier.width(2.dp))
+        Icon(if (face.menuOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+          null, Modifier.size(18.dp), tint = if (face.menuOpen) BRIGHT else QUIET)
+      }
+      OutlinedButton(
+        onClick = cycleLength,
+        modifier = Modifier.weight(1f).height(62.dp),
+        enabled = face.lengthUsable,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.lengthUsable) 1f else .4f))
+      ) {
+        Text(face.lengthLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+      }
+      OutlinedButton(
+        onClick = cycleHands,
+        modifier = Modifier.weight(1f).height(62.dp),
+        enabled = face.handsUsable,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.handsUsable) 1f else .4f))
+      ) {
+        Text(face.handsLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      OutlinedButton(
+        onClick = { tap("Leave") },
+        modifier = Modifier.weight(.85f).height(62.dp),
+        enabled = face.leave.usable,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.leave.usable) 1f else .4f))
+      ) {
+        Text(face.leave.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+      }
+    }
+  }
+}
+
+@Composable
+internal fun ModeWingBar(face: DockFace, choose: (String) -> Unit) {
+  Surface(
+    Modifier.fillMaxSize(),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(2.dp, BRIGHT),
+    shape = RoundedCornerShape(20.dp)
+  ) {
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      for (button in face.modes) {
+        if (!button.shown) continue
+        FilterChip(
+          selected = button.checked,
+          onClick = { choose(button.name) },
+          label = {
+            Text(button.text, Modifier.fillMaxWidth(), fontSize = 15.sp, maxLines = 1, softWrap = false,
+              textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
+          },
+          modifier = Modifier.weight(1f).height(62.dp),
+          enabled = button.usable,
+          colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            labelColor = Color.White,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = Color.White),
+          border = FilterChipDefaults.filterChipBorder(
+            enabled = button.usable,
+            selected = button.checked,
+            borderColor = QUIET,
+            selectedBorderColor = GOLD,
+            borderWidth = 2.dp,
+            selectedBorderWidth = 3.dp)
+        )
+      }
+    }
   }
 }

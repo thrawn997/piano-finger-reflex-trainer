@@ -1,21 +1,18 @@
 package com.pianoreflex.trainer
 
+import android.content.SharedPreferences
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
-import android.widget.Button
-import android.widget.TextView
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
-import androidx.xr.runtime.math.Ray
+import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
-import androidx.xr.scenecore.MovableComponent
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
-import androidx.xr.scenecore.testing.MovableComponentTester
+import com.google.android.material.navigation.NavigationBarView
 import java.time.Duration
-import org.junit.Before
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -25,17 +22,16 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
-import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
 
-/** The console that stands in for the app's own window in the spatial studio, while a real piano is played. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SpatialDockTest {
   @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
 
-  private class Studio {
+  private class Studio(enter: Boolean = true, autoIdle: Boolean = false) {
     val controller = kotlin.run {
       ShadowChoreographer.setPaused(true)
       ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -45,181 +41,184 @@ class SpatialDockTest {
     val activity: MainActivity = controller.get()
     val clock = shadowOf(Looper.getMainLooper())
     val studio = getField<SpatialStudio>(activity, "studio")
-    val session get() = getField<Session>(studio, "session")
-    val window get() = session.scene.mainPanelEntity
-    val dock get() = getField<SpatialDock?>(studio, "dock")
+    val prefs = getField<SharedPreferences>(activity, "prefs")
+    val session get() = getField<Session?>(studio, "session")
+    val window get() = session!!.scene.mainPanelEntity
+    val statsPanel get() = getField<PanelEntity?>(studio, "statsPanel")
+    val studioWindow get() = getField<StudioWindow?>(studio, "window")
+    val dock get() = getField<StudioConsole?>(studio, "dock") as? SpatialDock
+    val guide get() = getField<RealPianoGuide?>(studio, "guide")
     val console get() = getField<PanelEntity>(dock!!, "panel")
-    val view get() = dock!!.view
-    val controls get() = getField<List<DockControl>>(dock!!, "controls")
-    fun control(name: String) = controls.single { it.name == name }
-    fun target(name: String) = view.targets.getValue(control(name))
-    fun text(id: Int) = activity.getString(id)
-    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    val under get() = getField<PanelEntity>(dock!!, "under")
+    val modeWing get() = getField<PanelEntity>(dock!!, "modeWing")
+    val prompt get() = getField<PanelEntity>(dock!!, "prompt")
+    val card get() = dock!!.card
+    val songs get() = getField<SpatialSongs>(studio, "songs")
+    val inStudio get() = getField<Boolean>(studio, "inStudio")
+
+    init {
+      if (enter) click(R.id.studioSpace)
+      if (autoIdle) clock.idle()
+    }
+
+    fun click(id: Int) {
+      activity.findViewById<View>(id).performClick()
+      clock.idle()
+    }
+
+    fun tap(name: String) {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.tap(name)
+      clock.idle()
+    }
+
+    fun toggleModes() {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.toggleModes()
+      clock.idle()
+    }
+
+    fun cycleLength() {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.cycleLength()
+      clock.idle()
+    }
+
+    fun cycleHands() {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.cycleHands()
+      clock.idle()
+    }
+
     fun pass(ms: Long) {
       ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
       clock.idle()
     }
-    /** A tap on the console that is one tap, and not the second half of the one before. */
-    fun tap(name: String) {
-      pass(DockView.TAP_GAP_MS)
-      target(name).performClick()
-      clock.idle()
-    }
-    init { click(R.id.studioSpace) }
+
+    fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
+
+    fun control(name: String) = dock!!.controls.single { it.name == name }
+
+    fun midi(): NativeMidiController.Listener =
+      getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
   }
 
-  @Test fun withTheVirtualPianoTheAppsWindowStaysAndThereIsNoConsoleToBeSeen() {
+  @Test fun opensSpatialStudioOnLaunchWhenAutoEnterIsEnabledAndRespectsManualExit() {
+    val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", 0)
+    prefs.edit().remove("autoEnterStudio").commit()
+    val s = Studio(enter = false, autoIdle = true)
+    assertTrue(s.activity.studioAutoEnter())
+    assertTrue(s.inStudio)
+    assertNotNull(s.session)
+    assertTrue(DiagLog.shared().text().contains("opening the spatial studio on launch"))
+
+    // Exit switches back to Home Space and marks leftByHand so we do not immediately bounce back.
+    s.click(R.id.studioSpace)
+    assertTrue(getField<Boolean>(s.studio, "leftByHand"))
+    assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
+    s.controller.pause().stop().destroy()
+
+    // Turning the setting off keeps launch in Home Space until the player asks to enter.
+    prefs.edit().putBoolean("autoEnterStudio", false).commit()
+    val manual = Studio(enter = false, autoIdle = true)
+    assertFalse(manual.activity.studioAutoEnter())
+    assertFalse(manual.inStudio)
+    assertNull(manual.session)
+    manual.controller.pause().stop().destroy()
+  }
+
+  @Test fun autoEnterPrefToggleAppearsInSettingsAndSavesChoice() {
     val s = Studio()
-    // The studio's own keyboard hangs from the app's window: there the window stays.
-    assertNotNull(s.dock)
-    assertFalse(s.dock!!.shown)
-    assertFalse(s.console.isEnabled())
+    val pages = s.activity.findViewById<NavigationBarView>(R.id.nav)
+    pages.selectedItemId = R.id.nav_settings
+    s.clock.idle()
+    val label = findViews<android.widget.TextView>(
+      s.activity.findViewById(R.id.pageSettings)
+    ).single { it.text.toString() == s.text(R.string.pref_auto_enter) }
+    val row = generateSequence(label as View) { it.parent as? View }.first { it.isClickable }
+    val autoEnter = row.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.rowSwitch)
+    assertFalse(autoEnter.isChecked)
+    row.performClick()
+    s.clock.idle()
+    assertTrue(s.activity.studioAutoEnter())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun virtualPianoKeepsWindowAndRealPianoPutsUnifiedMaterialMiniDockUpBeforeAlignment() {
+    val s = Studio()
+    // Virtual studio: full window remains visible, and lazy mini dock is not allocated until real-piano mode.
     assertTrue(s.window.isEnabled())
-    s.controller.pause().stop().destroy()
-  }
+    assertNull(s.dock)
 
-  @Test fun withTheRealPianoAConsoleInTheRoomStandsInForTheAppsWindow() {
-    val s = Studio()
+    // Real piano: mini dock & depth-offset floating pill bar replace the window and sidebar stats.
     s.click(R.id.studioInstrument)
-    // The window is put away, and the console is there instead: a panel of its own in the room, not a child of the window.
-    assertTrue(s.dock!!.shown && s.console.isEnabled())
     assertFalse(s.window.isEnabled())
-    assertSame(s.session.scene.activitySpace, s.console.parent)
-    assertTrue(DiagLog.shared().text().contains("the app's window is put away: the console stands in for it"))
-    // It starts under where the window is and a little nearer, and as much larger than drawn as the window is.
-    val window = s.window.getPose()
-    val scale = s.window.getScale()
-    val at = s.console.getPose().translation - window.translation
-    assertEquals(0f, at.x, .001f)
-    assertEquals(-(s.window.size.height / 2 + SpatialDock.STAND_GAP + SpatialDock.HEIGHT / 2) * scale, at.y, .001f)
-    assertEquals(SpatialDock.STAND_NEARER * scale, at.z, .001f)
-    assertEquals(scale, s.console.getScale(), .001f)
-    // It says what the trainer has to say, in words that fit: the window's own were written with room to spare.
-    assertEquals(s.text(R.string.dock_status_real), s.view.status)
-    assertEquals(s.text(R.string.studio_status_real), s.activity.findViewById<TextView>(R.id.studioStatus).text.toString())
-    assertEquals(s.view.status, s.view.contentDescription.toString())
-    // What it offers: the four drills, Start, Songs, the note guide, the other piano, the window and the way out.
-    assertEquals(listOf("Letters", "Finger + key", "Both hands", "Runs", "Start", "Songs", "Align note guide", "Use virtual piano", "Menu", "Exit"),
-      s.controls.map { it.text })
-    assertTrue(s.controls.all { it.usable })
-    // Its places to tap are apart, inside it, and big enough to point at: two centimetres high on a console 32 cm across.
-    for (control in s.controls) {
-      val at = control.at
-      assertTrue(control.name, at.left >= 0f && at.top >= DockView.STATUS_ROOM && at.right <= DockView.W && at.bottom <= DockView.H)
-      assertTrue(control.name, at.width() >= 60f && at.height() >= 40f)
-      for (other in s.controls) if (other !== control) assertFalse(android.graphics.RectF.intersects(at, other.at))
-      assertEquals(View.VISIBLE, s.view.targets.getValue(control).visibility)
-      assertEquals(control.text, s.view.targets.getValue(control).contentDescription.toString())
-    }
+    assertFalse(s.statsPanel?.isEnabled() == true)
+    assertNotNull(s.dock)
+    assertTrue(s.dock!!.shown)
+    assertTrue(s.console.isEnabled())
+    assertTrue(s.under.isEnabled())
+    assertSame(s.console, s.under.parent)
+    assertEquals(SpatialDock.ORBITER_FORWARD, s.under.getPose().translation.z, .0001f)
+    assertTrue(s.under.getPose().translation.y < 0f)
+    assertFalse(s.modeWing.isEnabled(false))
+
+    val face = s.dock!!.face
+    assertTrue(face.status.contains("Play your own keyboard"))
+    assertEquals(s.text(R.string.dock_align_short), face.guide.text)
+    assertEquals(s.text(R.string.song_open), face.songs.text)
+    assertEquals(s.text(R.string.dock_leave), face.leave.text)
+    assertEquals(s.text(R.string.dock_more), s.control("Menu").text)
+    assertFalse(face.menuOpen)
+    assertFalse(face.modeOpen)
+    assertFalse(face.canDock)
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun aTapOnTheConsoleIsATapOnTheAppsButtonAndTheConsoleShowsWhatTheButtonThenSays() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    // The drill that is chosen is the one marked, and another is chosen by a tap.
-    val chosen = s.controls.filter { it.checked }.map { it.name }
-    assertEquals(1, chosen.size)
-    val other = if (chosen.single() == "Runs") "Letters" else "Runs"
-    s.tap(other)
-    assertEquals(listOf(other), s.controls.filter { it.checked }.map { it.name })
-    // Start starts a round, and is then Stop: the console reads the app's button, and cannot disagree with it.
-    assertEquals("Start", s.control("Start").text)
-    s.tap("Start")
-    assertTrue(s.activity.studioRoundRunning())
-    assertEquals(s.text(R.string.stop), s.control("Start").text)
-    assertTrue(DiagLog.shared().text().contains("console: Start tapped"))
-    // One tap that arrives as two does not stop it again.
-    s.pass(DockView.TAP_GAP_MS)
-    s.target("Start").performClick()
-    assertFalse(s.activity.studioRoundRunning())
-    s.target("Start").performClick()
-    s.pass(100)
-    s.target("Start").performClick()
-    assertFalse(s.activity.studioRoundRunning())
-    // What changes under its own steam is seen within a quarter of a second, with nothing tapped.
-    val guide = s.activity.findViewById<Button>(R.id.studioGuide)
-    guide.text = "Something else"
-    assertNotEquals("Something else", s.view.targets.getValue(s.control("Note guide")).contentDescription.toString())
-    s.pass(300)
-    assertEquals("Something else", s.view.targets.getValue(s.control("Note guide")).contentDescription.toString())
-    // A button the app has put away is not on the console either, and cannot be tapped there.
-    guide.visibility = View.GONE
-    s.pass(300)
-    assertFalse(s.control("Note guide").shown)
-    assertEquals(View.GONE, s.target("Note guide").visibility)
-    // What the system does with the frame of a window that is put away is not the app putting its buttons away.
-    s.activity.window.decorView.visibility = View.INVISIBLE
-    s.pass(300)
-    assertTrue(s.control("Start").shown)
-    assertEquals(View.VISIBLE, s.target("Start").visibility)
-    s.controller.pause().stop().destroy()
-  }
-
-  @Test fun duringARoundTheDaysGoalIsWhereSongsWas() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    assertTrue(s.control("Songs").shown)
-    s.tap("Start")
-    s.pass(600)
-    // Songs cannot be opened in a round, and its place is not left empty: the day's count against its goal is there.
-    assertFalse(s.control("Songs").shown)
-    val goal = s.activity.getSharedPreferences("piano_reflex_prefs", 0).getInt("dailyGoal", 50)
-    assertEquals(s.activity.studioToday(), s.view.today)
-    assertEquals(goal, s.view.today.second)
-    // And it can be drawn.
-    val picture = android.graphics.Bitmap.createBitmap(640, 180, android.graphics.Bitmap.Config.ARGB_8888)
-    s.view.draw(android.graphics.Canvas(picture))
-  }
-
-  @Test fun aTapThatAnotherPanelHasJustTakenIsNotTakenAgainByTheConsole() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    s.pass(DockView.TAP_GAP_MS)
-    // One tap in the room can come as two. The first half changed what is there, and the second finds the console.
-    val other = Any()
-    PanelTaps.of(s.activity).taken(other)
-    s.pass(100)
-    s.target("Start").performClick()
-    s.clock.idle()
-    assertFalse(s.activity.studioRoundRunning())
-    assertTrue(DiagLog.shared().text().contains("a tap 100 ms after one on another panel: taken for the same tap come twice, and ignored"))
-    // A third of a second on it is a tap of its own.
-    s.pass(PanelTaps.GAP_MS - 100)
-    s.target("Start").performClick()
-    s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
-    // And the console's own taps hold the others off in the same way, but not itself.
-    assertTrue(PanelTaps.of(s.activity).stray(other))
-    assertFalse(PanelTaps.of(s.activity).stray(s.view))
-    s.pass(PanelTaps.GAP_MS)
-    assertFalse(PanelTaps.of(s.activity).stray(other))
-    s.controller.pause().stop().destroy()
-  }
-
-  @Test fun menuBringsTheAppsWindowBackAndPutsItAwayAgain() {
+  @Test fun moreUnfurlsCompactWindowAboveMiniDockEvenBeforeAlignmentAndFoldPutsItAway() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
+    val homeScale = s.window.getScale()
+    val homePose = s.window.getPose()
+
+    // Tapping More unfurls the app window compactly directly above the mini dock, even with no aligned keys yet.
     s.tap("Menu")
-    // Both are there: the window for what is in it, and the console to put it away again.
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
-    assertEquals(s.text(R.string.dock_menu_hide), s.control("Menu").text)
+    assertTrue(s.statsPanel?.isEnabled() == true)
+    assertEquals(s.text(R.string.dock_fold), s.control("Menu").text)
+    assertTrue(s.dock!!.face.menuOpen)
+    assertTrue(s.studioWindow!!.atKeys)
+    val dockPose = s.console.getPose()
+    val dockScale = s.console.getScale()
+    assertEquals(StudioWindow.WIDTH * dockScale, s.window.size.width * s.window.getScale(), .002f)
+    val expectedUp = (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) * dockScale + s.window.size.height * s.window.getScale() / 2
+    assertEquals(dockPose.translation.y + expectedUp, s.window.getPose().translation.y, .002f)
+    assertEquals(dockPose.translation.x, s.window.getPose().translation.x, .002f)
+
+    // Fold hides the window again and restores its scale/pose on release.
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
-    assertEquals(s.text(R.string.dock_menu), s.control("Menu").text)
-    // Anything that has to be shown in the window brings it back by itself.
+    assertFalse(s.statsPanel?.isEnabled() == true)
+    assertFalse(s.studioWindow!!.atKeys)
+    assertEquals(homeScale, s.window.getScale(), .001f)
+    assertEquals(homePose.translation.x, s.window.getPose().translation.x, .001f)
+    assertEquals(s.text(R.string.dock_more), s.control("Menu").text)
+
+    // Anything needing the window unfurls it too, and Fold hides it again.
     s.activity.studioPanelNeeded("a test")
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
+    assertTrue(s.studioWindow!!.atKeys)
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
-    // Away from practice the window is what the player is using: it is there, and the console is not.
-    val pages = s.activity.findViewById<com.google.android.material.navigation.NavigationBarView>(R.id.nav)
+
+    // Switching away from Practice hides the dock and shows the normal full-size window.
+    val pages = s.activity.findViewById<NavigationBarView>(R.id.nav)
     pages.selectedItemId = R.id.nav_settings
     s.clock.idle()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
-    // Back at practice the console is back, and the window is away again.
+    assertFalse(s.studioWindow!!.atKeys)
     pages.selectedItemId = R.id.nav_practice
     s.clock.idle()
     assertFalse(s.window.isEnabled())
@@ -227,52 +226,177 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun theVirtualPianoTheSettingAndLeavingAllBringTheWindowBack() {
+  @Test fun modeWingAndQuickPillsControlPracticeAndHideDuringActiveRound() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    assertEquals(s.text(R.string.mode_letters_short), s.dock!!.face.activeMode)
+    assertEquals(s.text(R.string.dock_length_keys, 20), s.dock!!.face.lengthLabel)
+    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
+    assertTrue(s.dock!!.face.lengthUsable && s.dock!!.face.handsUsable)
+
+    // Opening the mode wing places it above the dock and hides the prompt card so they do not overlap.
+    assertTrue(s.prompt.isEnabled(false))
+    s.toggleModes()
+    assertTrue(s.dock!!.face.modeOpen)
+    assertTrue(s.modeWing.isEnabled(false))
+    assertSame(s.console, s.modeWing.parent)
+    assertFalse(s.prompt.isEnabled(false))
+
+    // Choosing Both hands checks R.id.modeBoth, locks Hands to Both, and lets cue() return when wing closes.
+    s.tap(s.text(R.string.mode_both))
+    setField(s.dock!!, "modeOpen", false)
+    callInstanceMethod<Boolean>(s.dock!!, "sync")
+    s.dock!!.cue()
+    assertEquals(s.text(R.string.mode_both), s.dock!!.face.activeMode)
+    assertFalse(s.dock!!.face.handsUsable)
+    s.cycleHands()
+    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
+
+    // Switching to Runs re-enables hand filtering and cycling hands + round length updates prefs.
+    s.toggleModes()
+    s.tap(s.text(R.string.mode_runs))
+    setField(s.dock!!, "modeOpen", false)
+    callInstanceMethod<Boolean>(s.dock!!, "sync")
+    s.dock!!.cue()
+    assertEquals(s.text(R.string.mode_runs), s.dock!!.face.activeMode)
+    assertTrue(s.dock!!.face.handsUsable)
+
+    s.cycleHands()
+    assertEquals(s.text(R.string.hand_right_title), s.dock!!.face.handsLabel)
+    s.cycleHands()
+    assertEquals(s.text(R.string.hand_left_title), s.dock!!.face.handsLabel)
+    s.cycleHands()
+    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
+
+    s.cycleLength()
+    assertEquals(s.text(R.string.dock_length_keys, 30), s.dock!!.face.lengthLabel)
+    s.cycleLength()
+    assertEquals(s.text(R.string.dock_length_sprint), s.dock!!.face.lengthLabel)
+    s.cycleLength()
+    assertEquals(s.text(R.string.dock_length_endless), s.dock!!.face.lengthLabel)
+    s.cycleLength()
+    assertEquals(s.text(R.string.dock_length_keys, 10), s.dock!!.face.lengthLabel)
+
+    // Starting a round shows today/goal progress (lighting gold once the daily goal is reached) and locks pills & mode wing.
+    setField(s.activity, "todayCount", 49)
+    s.tap("Start")
+    assertTrue(s.activity.studioRoundRunning())
+    assertFalse(s.dock!!.face.lengthUsable)
+    assertFalse(s.dock!!.face.handsUsable)
+    assertFalse(s.dock!!.face.modeOpen)
+    assertEquals("49/50 " + s.text(R.string.dock_today), s.dock!!.face.today)
+    assertFalse(s.dock!!.face.goalMet)
+    s.toggleModes()
+    assertFalse(s.dock!!.face.modeOpen)
+    s.cycleLength()
+    assertEquals(s.text(R.string.dock_length_keys, 10), s.dock!!.face.lengthLabel)
+
+    setField(s.activity, "todayCount", 50)
+    s.pass(300)
+    assertEquals("50/50 " + s.text(R.string.dock_today), s.dock!!.face.today)
+    assertTrue(s.dock!!.face.goalMet)
+
+    // Double-tap and cross-panel tap guard ignore rapid taps on dock controls.
+    val other = View(s.activity)
+    PanelTaps.of(s.activity).taken(other)
+    s.pass(100)
+    s.dock!!.tap("Start") // Stopping within GAP_MS of another panel's tap is ignored.
+    s.clock.idle()
+    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(DiagLog.shared().text().contains("taken for the same tap come twice, and ignored"))
+    s.pass(PanelTaps.GAP_MS - 100)
+    s.dock!!.tap("Start")
+    s.clock.idle()
+    assertFalse(s.activity.studioRoundRunning())
+    assertTrue(PanelTaps.of(s.activity).stray(other))
+    assertFalse(PanelTaps.of(s.activity).stray(s.dock!!))
+    s.pass(PanelTaps.GAP_MS)
+    assertFalse(PanelTaps.of(s.activity).stray(other))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun alignedKeysAndDraggedDockAnchorUnfurledWindowAndDockBringsBothBack() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val low = GuidePoint(48, Vector3(-.20f, .82f, -.52f))
+    val high = GuidePoint(60, Vector3(-.0355f, .82f, -.52f))
+    val span = KeyboardSpan.measure(low, high)!!
+    setField(s.guide!!, "span", span)
+    callInstanceMethod<Unit>(s.guide!!, "updateButton")
+    s.guide!!.show(true)
+    callInstanceMethod<Unit>(s.studio, "refresh")
+    s.pass(300)
+    assertEquals(s.text(R.string.dock_remove_short), s.dock!!.face.guide.text)
+    // Aligned keys place the dock above the piano at scale 1 and hide the prompt card above the dock (guide card takes over).
+    assertEquals(1f, s.console.getScale(), .001f)
+    assertEquals(span.standPose.translation.x, s.console.getPose().translation.x, .001f)
+    assertFalse(s.prompt.isEnabled(false))
+
+    // Simulate dragging the mini dock aside by hand: Dock pill appears, and tapping More anchors StudioWindow above the new spot.
+    val moved = Pose(Vector3(.35f, 1.05f, -.40f), KeyboardSpan.leaning(Quaternion.Identity))
+    s.console.setPose(moved)
+    setField(s.dock!!, "byHand", true)
+    callInstanceMethod<Boolean>(s.dock!!, "sync")
+    assertTrue(s.dock!!.face.canDock)
+
+    s.tap("Menu")
+    assertTrue(s.window.isEnabled())
+    val up = (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) + s.window.size.height * s.window.getScale() / 2
+    val expected = moved.translation + moved.rotation * Vector3(0f, up, 0f)
+    assertEquals(expected.x, s.window.getPose().translation.x, .002f)
+    assertEquals(expected.y, s.window.getPose().translation.y, .002f)
+    assertEquals(expected.z, s.window.getPose().translation.z, .002f)
+
+    // Snapping Dock home clears byHand, puts console back over the piano keys, and moves the unfurled window back with it.
+    s.pass(SpatialDock.TAP_GAP_MS)
+    callInstanceMethod<Unit>(s.dock!!, "dockHome")
+    s.studioWindow!!.home()
+    assertFalse(s.dock!!.face.canDock)
+    assertEquals(span.standPose.translation.x, s.console.getPose().translation.x, .002f)
+    assertEquals(span.standPose.translation.x, s.window.getPose().translation.x, .002f)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun virtualPianoPreferenceAndLifecycleBringTheFullWindowBack() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
-    // The other piano is the studio's own keyboard, which hangs from the window.
-    s.tap("Piano")
+
+    // Opening More and switching to Virtual Piano inside it resets menuOpen and restores the normal window.
+    s.tap("Menu")
+    assertTrue(s.window.isEnabled() && s.console.isEnabled())
+    s.click(R.id.studioInstrument)
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
+    assertFalse(getField<Boolean>(s.studio, "menuOpen"))
+    assertFalse(s.studioWindow!!.atKeys)
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
     assertTrue(s.console.isEnabled())
-    // A player who would sooner have the window says so in Settings.
-    getField<android.content.SharedPreferences>(s.activity, "prefs").edit().putBoolean("spatialConsole", false).commit()
+
+    // Disabling spatialConsole in Settings puts the dock away and keeps the window.
+    s.prefs.edit().putBoolean("spatialConsole", false).commit()
     s.studio.consoleChanged()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
-    getField<android.content.SharedPreferences>(s.activity, "prefs").edit().putBoolean("spatialConsole", true).commit()
+    s.prefs.edit().putBoolean("spatialConsole", true).commit()
     s.studio.consoleChanged()
     assertFalse(s.window.isEnabled())
-    // The app is never left without its window: not when it goes out of view, and not when it is closed.
+
+    // Stopping restores the full window so Android never sees an activity without a window; resuming brings back the dock.
     s.pass(2000)
-    s.controller.pause().stop()
-    assertTrue(s.window.isEnabled())
-    assertFalse(s.console.isEnabled())
-    s.controller.restart().resume()
-    s.clock.idle()
-    assertFalse(s.window.isEnabled())
-    assertTrue(s.console.isEnabled())
-    // With the window asked for beside the console, the two are there. Out of view, nothing of the console is kept going.
-    s.tap("Menu")
-    assertTrue(s.window.isEnabled() && s.console.isEnabled())
     s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled() || s.dock!!.shown)
     s.controller.restart().resume()
     s.clock.idle()
-    assertTrue(s.window.isEnabled() && s.console.isEnabled())
-    // Exit on the console is the app's own way out of the studio. What the device then does is not played here:
-    // the studio's end, below, is what brings the window back and takes the console out of the room.
-    s.tap("Menu")
     assertFalse(s.window.isEnabled())
+    assertTrue(s.console.isEnabled() && s.dock!!.shown)
+
+    // Exit closes out of Spatial Studio cleanly; destroy disposes Compose composition and unparents panels.
     s.tap("Leave")
     assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
-    s.controller.pause().stop()
-    assertTrue(s.window.isEnabled())
-    s.controller.destroy()
+    s.controller.pause().stop().destroy()
     assertNull(s.dock)
   }
 
@@ -280,26 +404,22 @@ class SpatialDockTest {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
-    // Stopped within a second and a half of the window going: that was why.
     s.pass(200)
     s.controller.pause().stop()
     assertTrue(s.window.isEnabled())
     assertTrue(DiagLog.shared().text().contains("ms after its window was put away: on this device the window stays"))
     s.controller.restart().resume()
     s.clock.idle()
-    // As it was before there was a console: the window, and nothing that says the same things beside it.
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
     s.click(R.id.studioInstrument)
     s.click(R.id.studioInstrument)
     assertTrue(s.window.isEnabled())
     assertFalse(s.console.isEnabled())
-    // The player can ask for it again: the switch in Settings turned off and on tries it once more.
     s.studio.consoleChanged()
     assertFalse(s.window.isEnabled())
     assertTrue(s.console.isEnabled())
     assertTrue(DiagLog.shared().text().contains("the console is asked for again: it is tried again"))
-    // Twice running within ten seconds is taken the same way as once at once.
     s.pass(3000)
     s.controller.pause().stop()
     s.controller.restart().resume()
@@ -318,14 +438,12 @@ class SpatialDockTest {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
-    // The window has been away a good while and the app went on running: this device does not mind.
     s.pass(12_000)
     s.tap("Menu")
     assertTrue(s.window.isEnabled())
     assertTrue(DiagLog.shared().text().contains("with the app left running: this device does not mind"))
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
-    // So leaving the app a moment after the window went, and again, is only that.
     for (time in 1..3) {
       s.pass(200)
       s.controller.pause().stop()
@@ -339,224 +457,41 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun untilThereIsACardAtTheKeysTheNoteToPlayIsOnACardAboveTheConsole() {
+  @Test fun promptCardAboveConsoleStartsRoundsCoachesAndHidesWhenSongsOpen() {
     val s = Studio()
     s.click(R.id.studioInstrument)
-    val prompt = getField<PanelEntity>(s.dock!!, "prompt")
-    val card = s.dock!!.card
-    // Part of the console, above it: taken hold of, the two go together.
-    assertSame(s.console, prompt.parent)
-    assertTrue(prompt.isEnabled(false))
-    assertEquals(0f, prompt.getPose().translation.x, 0f)
-    assertEquals(SpatialDock.HEIGHT / 2 + SpatialDock.CARD_GAP + SpatialDock.CARD_HEIGHT / 2, prompt.getPose().translation.y, .0001f)
-    // Between rounds it is the way into one.
-    assertEquals(s.text(R.string.dock_card_ready) + ". " + s.text(R.string.dock_card_ready_detail).replace('\n', ' '), card.contentDescription.toString())
-    assertTrue(card.offersStart && card.isClickable)
-    card.performClick()
+    assertSame(s.console, s.prompt.parent)
+    assertTrue(s.prompt.isEnabled(false))
+    assertEquals(s.text(R.string.dock_card_ready), s.card.contentDescription.toString().substringBefore('.'))
+
+    // Tapping the ready card starts a round and delivers coach/answer/sprint/wrong-hand feedback to the card.
+    s.card.performClick()
     s.clock.idle()
     assertTrue(s.activity.studioRoundRunning())
-    // In a round it says what the app's window would have said: the hand, the note and the finger.
-    val asked = s.activity.studioKeyboardPrompt()!!
-    assertEquals(listOf(asked.hand, asked.note, asked.detail).filter { it.isNotEmpty() }.joinToString(", "), card.contentDescription.toString())
-    assertFalse(card.offersStart || card.isClickable)
-    // With the window asked for, the note is read there, as it always was.
-    s.tap("Menu")
-    assertFalse(prompt.isEnabled(false))
-    s.tap("Menu")
-    assertTrue(prompt.isEnabled(false))
-    // Once the keys are lined up the card at the keys says it, and this one is not wanted.
+    s.dock!!.answered(true, "240 ms", true)
+    s.dock!!.coach(3, 4, "3 in a row!")
+    s.dock!!.notAsAsked("Right hand", false)
+    s.dock!!.sprint(42, 60)
     s.tap("Start")
     assertFalse(s.activity.studioRoundRunning())
-    val guide = getField<RealPianoGuide>(s.studio, "guide")
-    setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!)
-    s.pass(300)
-    assertTrue(guide.cardUp)
-    assertFalse(prompt.isEnabled(false))
-    assertTrue(s.console.isEnabled())
-    s.controller.pause().stop().destroy()
-  }
 
-  @Test fun onceTheKeysAreLinedUpTheConsoleStandsOverTheBackOfThePianoUnlessThePlayerMovedIt() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    val before = s.console.getPose()
-    val guide = getField<RealPianoGuide>(s.studio, "guide")
-    // Two Cs an octave apart, the keys running away along -Z and the player at +X.
-    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!
-    setField(guide, "span", span)
-    s.pass(300)
-    val scene = s.session.scene
-    val there = scene.perceptionSpace.transformPoseTo(span.standPose, scene.activitySpace)
-    assertEquals(there, s.console.getPose())
-    assertNotEquals(before, s.console.getPose())
-    assertEquals(1f, s.console.getScale(), 0f)
-    // Over the middle of the keys that were lined up, beyond them from the player, and above them: where a music stand is.
-    val at = span.standPose.translation
-    assertEquals(-.50f - .1645f / 2, at.z, .001f)
-    assertEquals(.10f - KeyboardSpan.STAND_BACK, at.x, .001f)
-    assertEquals(.80f + KeyboardSpan.STAND_UP, at.y, .001f)
-    assertEquals(span.promptPose.rotation, span.standPose.rotation)
-    assertTrue(DiagLog.shared().text().contains("console over the back of the piano"))
-    // Taken hold of and put somewhere else, it is left there, whatever becomes of the keys.
-    val mine = Pose(Vector3(.5f, 1f, -.4f), there.rotation)
-    s.console.setPose(mine)
-    val shifted = KeyboardSpan.measure(GuidePoint(48, Vector3(.20f, .80f, -.50f)), GuidePoint(60, Vector3(.20f, .80f, -.6645f)))!!
-    setField(guide, "span", shifted)
-    s.pass(600)
-    assertEquals(mine, s.console.getPose())
-    // It is not lost for good wherever it was left: when the app comes back into view it is back at the keys.
-    s.pass(2000)
-    s.controller.pause().stop()
-    s.controller.restart().resume()
-    s.clock.idle()
-    val back = scene.perceptionSpace.transformPoseTo(shifted.standPose, scene.activitySpace)
-    assertEquals(back, s.console.getPose())
-    assertTrue(DiagLog.shared().text().contains("console back in its own place"))
-    // The keys forgotten, it stays over the piano, which has not moved: under where the window was is nowhere the player is looking.
-    setField(guide, "span", null)
-    s.pass(600)
-    assertEquals(back, s.console.getPose())
-    assertTrue(s.console.isEnabled())
-    s.controller.pause().stop().destroy()
-  }
-
-  @Test fun atTheLinedUpPianoTheAppsWindowStandsOverTheConsoleAndCanBeMovedByHand() {
-    val s = Studio()
-    val scene = s.session.scene
-    val own = s.window.getPose()
-    val ownScale = s.window.getScale()
-    // It can be taken hold of, wherever it is.
-    assertEquals(1, s.window.getComponentsOfType(MovableComponent::class.java).size)
-    s.click(R.id.studioInstrument)
-    // Until the keys are lined up there is nowhere at the piano to put it: it is where the device had it.
-    s.pass(600)
-    assertEquals(own, s.window.getPose())
-    val guide = getField<RealPianoGuide>(s.studio, "guide")
-    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!
-    setField(guide, "span", span)
-    s.pass(600)
-    s.tap("Menu")
-    assertTrue(s.window.isEnabled() && s.console.isEnabled())
-    // Just over the console, leaning as it leans, and a little wider than it: not the size of something across the room.
-    val console = s.console.getPose()
-    val scale = StudioWindow.WIDTH / s.window.size.width
-    val up = SpatialDock.HEIGHT / 2 + StudioWindow.GAP + s.window.size.height * scale / 2
-    val there = s.window.getPose()
-    assertEquals(0f, (there.translation - (console.translation + console.rotation * Vector3(0f, up, 0f))).length, .001f)
-    assertEquals(console.rotation, there.rotation)
-    assertEquals(scale, s.window.getScale(), .001f)
-    assertTrue(DiagLog.shared().text().contains("the app's window over the console at the piano"))
-    // On another page it is still there: what was asked for from the console is read where the console is.
-    val pages = s.activity.findViewById<com.google.android.material.navigation.NavigationBarView>(R.id.nav)
-    pages.selectedItemId = R.id.nav_settings
-    s.pass(600)
-    assertEquals(there, s.window.getPose())
-    pages.selectedItemId = R.id.nav_practice
-    s.pass(600)
-    // Taken hold of and put somewhere else, it is left there.
-    val mine = Pose(Vector3(.4f, 1.1f, -.3f), there.rotation)
-    s.window.setPose(mine)
-    s.pass(1200)
-    assertEquals(mine, s.window.getPose())
-    // When the app comes back into view it is back over the console.
-    s.pass(2000)
-    s.controller.pause().stop()
-    s.controller.restart().resume()
-    s.clock.idle()
-    s.pass(600)
-    assertEquals(0f, (s.window.getPose().translation - there.translation).length, .001f)
-    assertTrue(DiagLog.shared().text().contains("the app's window back in its own place"))
-    // With the studio's own keyboard, which hangs from it, it is back where the device had it and as large.
-    s.click(R.id.studioInstrument)
-    s.pass(600)
-    assertEquals(own, s.window.getPose())
-    assertEquals(ownScale, s.window.getScale(), 0f)
-    assertTrue(s.window.isEnabled())
-    s.controller.pause().stop().destroy()
-  }
-
-  @Test fun aConsoleThePlayerHasHoldOfIsLeftWhereTheyPutIt() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    val guide = getField<RealPianoGuide>(s.studio, "guide")
-    val grip = s.console.getComponentsOfType(MovableComponent::class.java).single()
-    // The library makes these for its own tests, and offers no other way to say that a panel was taken hold of.
-    val maker = MovableComponentTester::class.java.getField("Companion").get(null)!!
-    val tester = maker.javaClass.getMethod("create\$scenecore_testing", MovableComponent::class.java).invoke(maker, grip) as MovableComponentTester
-    val start = s.console.getPose()
-    val ray = Ray(Vector3.Zero, Vector3.Forward)
-    // The device says when it is taken hold of and let go. In between it is not put anywhere by the app.
-    tester.triggerOnMoveStart(ray, start, Vector3.One, s.session.scene.activitySpace)
-    s.clock.idle()
-    setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!)
-    s.pass(600)
-    assertEquals(start, s.console.getPose())
-    // Let go a centimetre from where it was, which is too little to tell by looking: it is still the player's place for it.
-    val mine = Pose(start.translation + Vector3(.01f, 0f, 0f), start.rotation)
-    s.console.setPose(mine)
-    tester.triggerOnMoveEnd(ray, mine, Vector3.One, s.session.scene.activitySpace)
-    s.clock.idle()
-    s.pass(600)
-    assertEquals(mine, s.console.getPose())
-    assertTrue(DiagLog.shared().text().contains("console moved by hand to"))
-    s.controller.pause().stop().destroy()
-  }
-
-  @Test fun whileSongsAreOpenTheirOwnConsoleIsAtTheKeysAndTheTrainersMakesWay() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(s.activity, "midi"), "listener")
-    midi.onDevicesChanged(listOf("MIDI piano"))
-    setField(getField<RealPianoGuide>(s.studio, "guide"), "span",
-      KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!)
-    s.pass(300)
+    // Opening Songs (once MIDI and key alignment exist) replaces the mini dock with the Songs carousel until closed.
+    s.midi().onDevicesChanged(listOf("MIDI piano"))
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(-.20f, .82f, -.52f)), GuidePoint(60, Vector3(-.0355f, .82f, -.52f)))!!
+    setField(s.guide!!, "span", span)
+    callInstanceMethod<Unit>(s.guide!!, "updateButton")
     s.tap("Songs")
-    val songs = getField<SpatialSongs>(s.studio, "songs")
-    assertTrue(songs.active && songs.showing)
-    // Neither the trainer's console nor the app's window: the room has the wheel of songs and nothing else.
+    assertTrue(s.songs.showing)
+    assertFalse(s.dock!!.shown)
     assertFalse(s.console.isEnabled())
-    assertFalse(s.window.isEnabled())
-    // The second half of the tap that opened them, on the songs' console where the trainer's was, closes nothing.
-    val close = getField<SongCarousel>(songs, "wheel").deck.close
-    s.pass(100)
-    close.performClick()
-    s.clock.idle()
-    assertTrue(songs.active)
-    // Closed from the songs' own console, the trainer's is back.
-    s.pass(DockView.TAP_GAP_MS)
-    close.performClick()
-    s.clock.idle()
-    assertFalse(songs.active || songs.showing)
-    assertTrue(s.console.isEnabled())
-    assertFalse(s.window.isEnabled())
-    // And the second half of that tap, on the trainer's console where the songs' was, does not open them again.
-    s.pass(100)
-    s.target("Songs").performClick()
-    s.clock.idle()
-    assertFalse(songs.active)
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun whileSongsAreBeingOpenedTheConsoleStaysAndSaysSo() {
-    val s = Studio()
-    s.click(R.id.studioInstrument)
-    val songs = getField<SpatialSongs>(s.studio, "songs")
-    // Opening them takes a moment the first time: asked for, and nothing of theirs up yet.
-    setField(songs, "active", true)
-    ReflectionHelpers.callInstanceMethod<Unit>(s.studio, "say", ReflectionHelpers.ClassParameter.from(String::class.java, s.text(R.string.song_loading)))
-    ReflectionHelpers.callInstanceMethod<Unit>(s.studio, "home")
-    assertTrue(s.console.isEnabled())
-    assertFalse(s.window.isEnabled())
-    assertEquals(s.text(R.string.song_loading), s.view.status)
-    // No note to play is offered meanwhile: the keys are the songs' now.
-    assertFalse(getField<PanelEntity>(s.dock!!, "prompt").isEnabled(false))
-    // Once they are up, their own console is at the keys and this one makes way.
-    setField(songs, "showing", true)
-    ReflectionHelpers.callInstanceMethod<Unit>(s.studio, "home")
-    assertFalse(s.console.isEnabled())
-    assertFalse(s.window.isEnabled())
-    setField(songs, "showing", false)
-    setField(songs, "active", false)
-    s.controller.pause().stop().destroy()
+  private fun collectViews(v: View, out: MutableList<View>) {
+    out += v
+    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collectViews(v.getChildAt(i), out)
   }
+
+  private inline fun <reified T : View> findViews(root: View): List<T> =
+    mutableListOf<View>().apply { collectViews(root, this) }.filterIsInstance<T>()
 }

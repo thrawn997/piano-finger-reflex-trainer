@@ -6,33 +6,6 @@ package com.pianoreflex.trainer
  * a numeric suffix is duration in eighths, R is a rest, and C+ is the upper C.
  */
 internal fun expandedSongs() = listOf(
-  // Nine Inch Nails — Ghosts I–IV (CC BY-NC-SA 3.0), transcribed from the official isolated piano stems.
-  // Complete A theme and B ostinato in original A minor (white keys D–B).
-  SongChart("1-ghosts-i", "1 Ghosts I", "Nine Inch Nails", 60,
-    "E A3 B1 | F4 F | E6 | E6 | " +
-    "E A3 B1 | A G F | E6 | E6 | " +
-    "A A3 B1 | A G F | E D3 F1 | E D D1 E1 | " +
-    "A A4 | F G4 | F6 | D6 | " +
-    "R D4 | F D4 | R F4 | D E4 | " +
-    "E D4 | F D4 | R E4 | D6",
-    SongMeter.WALTZ, opening = 2 to 4),
-
-  // Complete solo piano melody from Piano 2.wav, transposed from G minor to C minor (C–Ab) with 1-bar breaths.
-  SongChart("2-ghosts-i", "2 Ghosts I", "Nine Inch Nails", 63,
-    "G Ab | D4 Eb | R G Ab | D4 Eb | " +
-    "R G F | C4 Db | R G Ab | D4 Eb | " +
-    "R G Ab | D4 Eb | R G Ab | D4 Eb | " +
-    "R G F | C4 Db | R Db C | G4 Ab | R",
-    SongMeter.WALTZ, pickup = 4, opening = 4 to 2),
-
-  // Complete piano theme from Piano 13.wav, transposed a whole step from G major to F major (C–Bb).
-  SongChart("13-ghosts-ii", "13 Ghosts II", "Nine Inch Nails", 59,
-    "F3 D5 | A3 D5 | E F1 Bb5 | G F1 C5 | " +
-    "F3 D5 | A3 D5 | E F1 Bb5 | G1 F2 F5 | " +
-    "F3 D5 | A3 D5 | E F1 Bb5 | G F1 C5 | " +
-    "F3 D5 | A3 D5 | E F1 Bb5 | G1 F2 F5",
-    opening = 3 to 3),
-
   // Erik Satie — Gymnopédie No. 2 (Public Domain, Mutopia). Complete melody in original key, fitting C–C+.
   SongChart("gymnopedie-no-2", "Gymnopédie No. 2", "Erik Satie", 72,
     "G6 | A G F | E F G | D6 | " +
@@ -256,5 +229,33 @@ internal fun expandedSongs() = listOf(
     "C+ Bb A G | A G F4 | D C D E | F4 F4 | " +
     "C C D E | F F G4 | C+ Bb A G | F4 Bb4 | " +
     "F8",
-    opening = 3 to 3)
+    opening = 3 to 3),
+
+  // Nine Inch Nails — Ghosts I–IV (CC BY-NC-SA 3.0), transcribed from the official isolated piano stems.
+  // Ordered at the end of the library so 1 Ghosts I and 2 Ghosts I appear immediately on the left arc of the initial carousel.
+  // Complete piano theme from Piano 13.wav, transposed a whole step from G major to F major (C–Bb).
+  SongChart("13-ghosts-ii", "13 Ghosts II", "Nine Inch Nails", 59,
+    "F3 D5 | A3 D5 | E F1 Bb5 | G F1 C5 | " +
+    "F3 D5 | A3 D5 | E F1 Bb5 | G1 F2 F5 | " +
+    "F3 D5 | A3 D5 | E F1 Bb5 | G F1 C5 | " +
+    "F3 D5 | A3 D5 | E F1 Bb5 | G1 F2 F5",
+    opening = 3 to 3),
+
+  // Complete solo piano melody from Piano 2.wav, transposed from G minor to C minor (C–Ab) with 1-bar breaths.
+  SongChart("2-ghosts-i", "2 Ghosts I", "Nine Inch Nails", 63,
+    "G Ab | D4 Eb | R G Ab | D4 Eb | " +
+    "R G F | C4 Db | R G Ab | D4 Eb | " +
+    "R G Ab | D4 Eb | R G Ab | D4 Eb | " +
+    "R G F | C4 Db | R Db C | G4 Ab | R",
+    SongMeter.WALTZ, pickup = 4, opening = 4 to 2),
+
+  // Complete A theme and B ostinato in original A minor (white keys D–B).
+  SongChart("1-ghosts-i", "1 Ghosts I", "Nine Inch Nails", 60,
+    "E A3 B1 | F4 F | E6 | E6 | " +
+    "E A3 B1 | A G F | E6 | E6 | " +
+    "A A3 B1 | A G F | E D3 F1 | E D D1 E1 | " +
+    "A A4 | F G4 | F6 | D6 | " +
+    "R D4 | F D4 | R F4 | D E4 | " +
+    "E D4 | F D4 | R E4 | D6",
+    SongMeter.WALTZ, opening = 2 to 4)
 )
