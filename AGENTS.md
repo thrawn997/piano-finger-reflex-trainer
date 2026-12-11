@@ -7,10 +7,11 @@ Several AI agents and one person work here from a shared queue of GitHub issues.
 1. The person tells you what to pull: "the next ready issue", "the next `area:songs` issue", or a number.
 2. A **ready** issue is open and has neither the `in-progress` nor the `blocked` label. Take `priority:1` before `priority:2` before `priority:3`, lowest number first.
 3. **Collision rule.** Issues carry `touches:` labels for the large shared files. Do not take an issue if any open `in-progress` issue has one of the same `touches:` labels. `touches:strings` is the exception: it only warns of small conflicts in `strings.xml`.
-4. **Claim before you write code.** Add the `in-progress` label and comment with the name of your branch. If the label is already there when you look again, someone got there first: pick another.
+4. **Claim before you write code.** Add the `in-progress` label and comment "Claimed by <which agent you are>. Branch: `<name>`." Then read the issue again: if another claim comment is older than yours, theirs stands. Delete your comment and pick another issue.
 5. One issue per branch, and one pull request per issue.
 6. If you find more work than the issue covers, open a new issue for it with the same four sections and labels. Do not widen the one you hold.
 7. If you stop without finishing, say so in a comment and remove `in-progress`.
+8. **Stale claims.** An `in-progress` issue whose branch has had no commit, and whose issue no comment, for 24 hours may be taken over. Comment that you are doing so, and build on the branch that is there if it has work on it.
 
 ## Before opening a pull request
 
@@ -23,7 +24,7 @@ gradle :app:assembleDebug
 ```
 
 - Never skip, disable or delete a test to get a pass. If a test is wrong, fix it and say why in the pull request.
-- Do not change `versionCode` or `versionName` in `app/build.gradle`, or the first line of `docs/release-notes.md`, on a branch. See "Releases".
+- Do not change `versionCode` or `versionName` in `app/build.gradle`, or `docs/release-notes.md`, on a branch. If your change is something a player would notice, add one file under [docs/changes/](docs/changes/README.md) instead. See "Releases".
 - Do not commit scratch files, build output, or any recording of a person's hands or practice history. The reduced recordings already under `app/src/test/resources` are the only ones that belong here.
 - Keep personal details out of code, commits, issues and pull requests: this repository is public.
 
@@ -42,13 +43,11 @@ gradle :app:assembleDebug
 
 ## Releases
 
-A push to `main` builds the app. It publishes a release only when `versionName` names a version that has no release yet, and it fails if the first line of `docs/release-notes.md` is not `<!-- vX.Y.Z -->` for that version. So:
+A push to `main` builds the app. It publishes a release only when `versionName` names a version that has no release yet. So a merge that leaves the version alone publishes nothing, and that is every ordinary merge.
 
-- A merge that leaves the version alone publishes nothing. That is the normal case.
-- Cutting a release is a separate step, done on its own branch only when the person asks for one: raise `versionCode` and `versionName`, rewrite `docs/release-notes.md` for everything merged since the last release, and update the version marker quoted in the README.
-- `versionCode` only ever goes up. Android will not install a lower one over a higher one.
-
-Issue #7 is to replace this with a scheme where branches cannot conflict over release notes. When it lands, this section changes.
+- **On a branch:** never touch the version or `docs/release-notes.md`. Describe a change a player would notice in one small file under `docs/changes/`, as [its README](docs/changes/README.md) says. The pull request check fails if the notes and the version disagree.
+- **Cutting a release** is its own step, done only when the person asks for one. On a branch from the latest `main`, run `python3 tools/cut_release.py X.Y.Z "One-line headline"`. It gathers the files under `docs/changes/` into `docs/release-notes.md`, deletes them, and raises `versionCode` and `versionName`. Read the notes it wrote, tidy the wording, open a pull request and merge it like any other. The build on `main` then publishes.
+- `versionCode` only ever goes up, and the script refuses a version that is not above the current one. Android will not install a lower one over a higher one.
 
 ## Things learnt the hard way
 
