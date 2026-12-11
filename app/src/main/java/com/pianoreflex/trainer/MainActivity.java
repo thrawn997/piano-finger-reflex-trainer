@@ -226,8 +226,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private LinearLayout masteryRows;
   private TextView kpiGap, kpiGapNote, kpiGapLabel;
   private View handsCard;
-  private TextView kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary;
-  private TrendView trendRecent, trendDays;
+  private TextView kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary, tvNextPractice, tvWeeklySummary;
+  private TrendView trendRecent, trendWeekly, trendDays;
   private LinearLayout rowFingers, dayRows;
   private final View[] masteryCells = new View[7], fingerCells = new View[5];
   private int colorPrimary, colorOnPrimary, colorTertiary, colorOnTertiary, colorOnSurfaceVariant;
@@ -476,7 +476,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvByFinger = findViewById(R.id.tvByFinger);
     tvRecentNote = findViewById(R.id.tvRecentNote);
     tvDaysSummary = findViewById(R.id.tvDaysSummary);
+    tvNextPractice = findViewById(R.id.tvNextPractice);
+    tvWeeklySummary = findViewById(R.id.tvWeeklySummary);
     trendRecent = findViewById(R.id.trendRecent);
+    trendWeekly = findViewById(R.id.trendWeekly);
     trendDays = findViewById(R.id.trendDays);
     rowFingers = findViewById(R.id.rowFingers);
     dayRows = findViewById(R.id.dayRows);
@@ -1815,6 +1818,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (checked && m != statsMode) { statsMode = m; renderProgress(); }
     });
     trendRecent.setEmptyText(getString(R.string.recent_empty));
+    trendWeekly.setEmptyText(getString(R.string.weekly_empty));
     trendDays.setEmptyText(getString(R.string.days_empty));
     LayoutInflater inf = getLayoutInflater();
     int gap = getResources().getDimensionPixelSize(R.dimen.space_xs);
@@ -1904,6 +1908,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
     }
     kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : getString(R.string.percent, ms.size() * 100 / latest.size()));
+    tvNextPractice.setText(adviceSentence(Progress.recommend(history, statsMode)));
+    renderWeeklyTrend(mine, now);
     trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())), statsMode);
 
     String[] levels = getResources().getStringArray(R.array.level_names);
@@ -1977,6 +1983,95 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (d.correct == 0) { avg.setText(R.string.dash); avg.setTextColor(colorOnSurfaceVariant); }
       else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(this, Progress.paced(d.avgMs(), statsMode))); }
       dayRows.addView(row);
+    }
+  }
+
+  private void renderWeeklyTrend(List<Rep> modeReps, long now) {
+    List<Progress.Week> weeks = Progress.weeklyMedians(modeReps, 12);
+    long thisWeekStart = Progress.weekStartMs(now);
+    List<Integer> values = new ArrayList<>(weeks.size());
+    List<String> labels = new ArrayList<>(weeks.size());
+    for (Progress.Week w : weeks) {
+      values.add(w.medianMs);
+      labels.add(weekLabel(w.startMs, thisWeekStart));
+    }
+    trendWeekly.setValues(values, labels, statsMode);
+    if (weeks.isEmpty()) {
+      tvWeeklySummary.setText(R.string.weekly_none);
+      tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
+    } else if (weeks.size() == 1) {
+      Progress.Week only = weeks.get(0);
+      tvWeeklySummary.setText(only.startMs == thisWeekStart
+          ? getString(R.string.weekly_one_current, Ui.seconds(only.medianMs))
+          : getString(R.string.weekly_one_past, weekLabel(only.startMs, -1), Ui.seconds(only.medianMs)));
+      tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
+    } else {
+      int delta = Progress.weekDeltaMs(weeks);
+      Progress.Week first = weeks.get(0), last = weeks.get(weeks.size() - 1);
+      if (Math.abs(delta) < 30) {
+        tvWeeklySummary.setText(getString(R.string.weekly_steady, weeks.size(), Ui.seconds(last.medianMs)));
+        tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
+      } else {
+        tvWeeklySummary.setText(getString(delta > 0 ? R.string.weekly_faster : R.string.weekly_slower,
+            weeks.size(), Ui.seconds(Math.abs(delta)), Ui.seconds(first.medianMs), Ui.seconds(last.medianMs)));
+        tvWeeklySummary.setTextColor(delta > 0 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
+      }
+    }
+  }
+
+  private String weekLabel(long startMs, long currentWeekStart) {
+    if (currentWeekStart > 0 && startMs == currentWeekStart) return getString(R.string.week_this_short);
+    return new SimpleDateFormat("MMM d", Locale.getDefault()).format(new Date(startMs));
+  }
+
+  private String modeLabel(int mode) {
+    if (mode == StatsStore.LETTERS) return getString(R.string.mode_letters);
+    if (mode == StatsStore.FINGER) return getString(R.string.mode_finger);
+    if (mode == StatsStore.BOTH) return getString(R.string.mode_both);
+    return getString(R.string.mode_runs);
+  }
+
+  private String adviceSentence(Progress.Advice a) {
+    String hand = getString(a.rightHand ? R.string.hand_right_word : R.string.hand_left_word);
+    String otherHand = getString(a.rightHand ? R.string.hand_left_word : R.string.hand_right_word);
+    switch (a.kind) {
+      case Progress.Advice.START:
+        return getString(R.string.next_practice_start, modeLabel(a.mode));
+      case Progress.Advice.NEXT_HAND:
+        return getString(R.string.next_practice_next_hand, otherHand, modeLabel(a.mode), hand);
+      case Progress.Advice.EVENNESS:
+        return getString(R.string.next_practice_evenness, hand, a.metric, Progress.EVEN_GOOD);
+      case Progress.Advice.HANDS_GAP:
+        return getString(R.string.next_practice_hands_gap, a.metric);
+      case Progress.Advice.ADVANCE:
+        return getString(R.string.next_practice_advance, modeLabel(a.mode), modeLabel(a.nextMode));
+      case Progress.Advice.KEEP_SHARP:
+        return getString(R.string.next_practice_keep_sharp);
+      default:
+        boolean hasTime = a.typicalMs > 0;
+        boolean hasMiss = a.missPct >= 15;
+        if (a.mode == StatsStore.LETTERS) {
+          if (a.hasHand) {
+            if (hasTime && hasMiss) return getString(R.string.next_practice_letter_hand_miss, a.note, hand, Ui.seconds(a.typicalMs), a.missPct);
+            if (hasTime) return getString(R.string.next_practice_letter_hand, a.note, hand, Ui.seconds(a.typicalMs));
+            return getString(R.string.next_practice_letter_hand_plain, a.note, hand);
+          }
+          if (hasTime && hasMiss) return getString(R.string.next_practice_letter_miss, a.note, Ui.seconds(a.typicalMs), a.missPct);
+          if (hasTime) return getString(R.string.next_practice_letter, a.note, Ui.seconds(a.typicalMs));
+          return getString(R.string.next_practice_letter_plain, a.note);
+        }
+        if (a.mode == StatsStore.FINGER) {
+          if (hasTime && hasMiss) return getString(R.string.next_practice_finger_miss, hand, a.finger, a.note, Ui.seconds(a.typicalMs), a.missPct);
+          if (hasTime) return getString(R.string.next_practice_finger, hand, a.finger, a.note, Ui.seconds(a.typicalMs));
+          return getString(R.string.next_practice_finger_plain, hand, a.finger, a.note);
+        }
+        if (a.mode == StatsStore.BOTH) {
+          if (hasTime && hasMiss) return getString(R.string.next_practice_both_miss, a.finger, a.note, Ui.seconds(a.typicalMs), a.missPct);
+          if (hasTime) return getString(R.string.next_practice_both, a.finger, a.note, Ui.seconds(a.typicalMs));
+          return getString(R.string.next_practice_both_plain, a.finger, a.note);
+        }
+        if (hasTime) return getString(R.string.next_practice_run_start, hand, a.note, Ui.seconds(a.typicalMs));
+        return getString(R.string.next_practice_run_start_plain, hand, a.note);
     }
   }
 

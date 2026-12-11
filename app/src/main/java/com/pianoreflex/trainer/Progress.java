@@ -289,4 +289,255 @@ final class Progress {
     }
     return n == 0 ? 0 : (int) (sum / n);
   }
+
+  /** One calendar week (Monday to Sunday, local time) of saved practice in a single drill. */
+  static final class Week {
+    /** Monday of this week as yyyy-MM-dd in the device's time zone. */
+    final String startDay;
+    /** Local epoch milliseconds of Monday 00:00 for this week. */
+    final long startMs;
+    /** Median correct reaction time for this week, in milliseconds. */
+    final int medianMs;
+    /** Total saved presses and correct presses in this week. */
+    final int reps, correct;
+
+    Week(String startDay, long startMs, int medianMs, int reps, int correct) {
+      this.startDay = startDay; this.startMs = startMs;
+      this.medianMs = medianMs; this.reps = reps; this.correct = correct;
+    }
+  }
+
+  /** Local epoch milliseconds of the Monday 00:00 that starts the calendar week containing [ts]. */
+  static long weekStartMs(long ts) {
+    Calendar cal = Calendar.getInstance();
+    cal.setTimeInMillis(ts);
+    cal.setFirstDayOfWeek(Calendar.MONDAY);
+    cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY);
+    cal.set(Calendar.HOUR_OF_DAY, 0);
+    cal.set(Calendar.MINUTE, 0);
+    cal.set(Calendar.SECOND, 0);
+    cal.set(Calendar.MILLISECOND, 0);
+    return cal.getTimeInMillis();
+  }
+
+  /** Exact median of one or more values, or -1 if empty. */
+  static int medianAny(List<Integer> values) {
+    if (values.isEmpty()) return -1;
+    List<Integer> sorted = new ArrayList<>(values);
+    java.util.Collections.sort(sorted);
+    int n = sorted.size();
+    return n % 2 == 1 ? sorted.get(n / 2) : (sorted.get(n / 2 - 1) + sorted.get(n / 2)) / 2;
+  }
+
+  /**
+   * Per-week median correct reaction time for one drill, in chronological order, keeping up to the
+   * latest [maxWeeks] weeks (or all weeks when maxWeeks <= 0). Weeks with no correct presses are
+   * omitted. Works with empty history and single-day history.
+   */
+  static List<Week> weeklyMedians(List<Rep> modeReps, int maxWeeks) {
+    if (modeReps.isEmpty()) return new ArrayList<>();
+    java.util.TreeMap<String, List<Integer>> timesByWeek = new java.util.TreeMap<>();
+    Map<String, Long> startByWeek = new HashMap<>();
+    Map<String, Integer> repsByWeek = new HashMap<>();
+    for (Rep r : modeReps) {
+      long start = weekStartMs(r.ts);
+      String key = dayKey(start);
+      startByWeek.putIfAbsent(key, start);
+      repsByWeek.merge(key, 1, Integer::sum);
+      if (r.correct) {
+        List<Integer> list = timesByWeek.get(key);
+        if (list == null) { list = new ArrayList<>(); timesByWeek.put(key, list); }
+        list.add(r.ms);
+      }
+    }
+    List<Week> all = new ArrayList<>(timesByWeek.size());
+    for (Map.Entry<String, List<Integer>> e : timesByWeek.entrySet()) {
+      String key = e.getKey();
+      List<Integer> times = e.getValue();
+      int med = medianAny(times);
+      if (med >= 0) {
+        all.add(new Week(key, startByWeek.get(key), med, repsByWeek.get(key), times.size()));
+      }
+    }
+    if (maxWeeks > 0 && all.size() > maxWeeks) {
+      return new ArrayList<>(all.subList(all.size() - maxWeeks, all.size()));
+    }
+    return all;
+  }
+
+  /**
+   * Overall change across [weeks], in milliseconds: earliest median minus latest median (positive
+   * means the player got faster). Returns 0 when fewer than two weeks are present.
+   */
+  static int weekDeltaMs(List<Week> weeks) {
+    if (weeks.size() < 2) return 0;
+    return weeks.get(0).medianMs - weeks.get(weeks.size() - 1).medianMs;
+  }
+
+  /** One plain recommendation of what to practise next, derived purely from saved history. */
+  static final class Advice {
+    static final int START = 0;
+    static final int FOCUS = 1;
+    static final int NEXT_HAND = 2;
+    static final int EVENNESS = 3;
+    static final int HANDS_GAP = 4;
+    static final int ADVANCE = 5;
+    static final int KEEP_SHARP = 6;
+
+    final int kind;
+    final int mode;
+    final int nextMode;
+    final boolean rightHand;
+    final boolean hasHand;
+    final int finger;
+    final String note;
+    final int typicalMs;
+    final int missPct;
+    final int metric;
+
+    Advice(int kind, int mode, int nextMode, boolean rightHand, boolean hasHand,
+        int finger, String note, int typicalMs, int missPct, int metric) {
+      this.kind = kind; this.mode = mode; this.nextMode = nextMode;
+      this.rightHand = rightHand; this.hasHand = hasHand;
+      this.finger = finger; this.note = note;
+      this.typicalMs = typicalMs; this.missPct = missPct; this.metric = metric;
+    }
+
+    static Advice start(int mode) { return new Advice(START, mode, -1, true, false, 0, null, 0, 0, 0); }
+    static Advice focus(int mode, boolean right, boolean hasHand, int finger, String note, int typicalMs, int missPct) {
+      return new Advice(FOCUS, mode, -1, right, hasHand, finger, note, typicalMs, missPct, 0);
+    }
+    static Advice nextHand(int mode, boolean nextRight) {
+      return new Advice(NEXT_HAND, mode, -1, nextRight, true, 0, null, 0, 0, 0);
+    }
+    static Advice evenness(boolean right, int evenPct) {
+      return new Advice(EVENNESS, StatsStore.RUNS, -1, right, true, 1, null, 0, 0, evenPct);
+    }
+    static Advice handsGap(int gapMs) {
+      return new Advice(HANDS_GAP, StatsStore.BOTH, -1, true, false, 0, null, 0, 0, gapMs);
+    }
+    static Advice advance(int mode, int nextMode) {
+      return new Advice(ADVANCE, mode, nextMode, true, false, 0, null, 0, 0, 0);
+    }
+    static Advice keepSharp(int mode) {
+      return new Advice(KEEP_SHARP, mode, -1, true, false, 0, null, 0, 0, 0);
+    }
+  }
+
+  /**
+   * Pure function recommending what to practise next across the whole history, following the lesson
+   * order and delegating to [PromptPicker]'s per-(hand, finger, key) model for the active drill.
+   */
+  static Advice recommend(List<Rep> all) {
+    if (all.isEmpty()) return Advice.start(StatsStore.LETTERS);
+    Step[] steps = lesson(all);
+    if (!steps[0].mastered() || !steps[1].mastered()) return recommend(all, StatsStore.LETTERS);
+    if (!steps[2].mastered()) return recommend(all, StatsStore.FINGER);
+    if (!steps[3].mastered()) return recommend(all, StatsStore.BOTH);
+    return recommend(all, StatsStore.RUNS);
+  }
+
+  /**
+   * Pure function recommending what to practise next for a given drill [mode], using the same
+   * prompt-grouping and [PromptPicker.need] model that schedules practice prompts.
+   */
+  static Advice recommend(List<Rep> all, int mode) {
+    List<Rep> modeReps = StatsStore.forMode(all, mode);
+    if (modeReps.isEmpty()) return Advice.start(mode);
+    Step[] steps = lesson(all);
+    if (mode == StatsStore.LETTERS) {
+      if (steps[0].mastered() && steps[1].mastered()) return Advice.advance(mode, StatsStore.FINGER);
+      if (steps[0].mastered() && !steps[1].started) return Advice.nextHand(mode, false);
+      if (steps[1].mastered() && !steps[0].started) return Advice.nextHand(mode, true);
+    } else if (mode == StatsStore.FINGER) {
+      if (steps[2].mastered()) return Advice.advance(mode, StatsStore.BOTH);
+      List<Rep> r = StatsStore.forHand(all, true), l = StatsStore.forHand(all, false);
+      if (keysAt(r, MASTERED) == KEYS.length && l.isEmpty()) return Advice.nextHand(mode, false);
+      if (keysAt(l, MASTERED) == KEYS.length && r.isEmpty()) return Advice.nextHand(mode, true);
+    } else if (mode == StatsStore.BOTH) {
+      if (steps[3].mastered()) {
+        int gap = typicalGap(modeReps, GAP_WINDOW);
+        if (gap > TOGETHER_MS) return Advice.handsGap(gap);
+        return Advice.advance(mode, StatsStore.RUNS);
+      }
+    } else if (mode == StatsStore.RUNS) {
+      if (steps[4].mastered()) return Advice.keepSharp(mode);
+      List<Rep> runsR = new ArrayList<>(), runsL = new ArrayList<>();
+      for (Rep r : modeReps) (r.rightHand ? runsR : runsL).add(r);
+      int evenR = typical(runsR, GAP_WINDOW, r -> r.evenness);
+      int evenL = typical(runsL, GAP_WINDOW, r -> r.evenness);
+      if (evenR >= EVEN_GOOD && runsL.isEmpty()) return Advice.nextHand(mode, false);
+      if (evenL >= EVEN_GOOD && runsR.isEmpty()) return Advice.nextHand(mode, true);
+      boolean rLow = evenR >= 0 && evenR < EVEN_GOOD;
+      boolean lLow = evenL >= 0 && evenL < EVEN_GOOD;
+      if (rLow && lLow) return Advice.evenness(evenR <= evenL, Math.min(evenR, evenL));
+      if (rLow) return Advice.evenness(true, evenR);
+      if (lLow) return Advice.evenness(false, evenL);
+    }
+
+    PromptPicker picker = PromptPicker.from(modeReps);
+    int[][][] prompts = new int[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    int[][][] misses = new int[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    boolean[][][] knownHand = new boolean[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    @SuppressWarnings("unchecked")
+    List<Integer>[][][] times = new List[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    int i = 0;
+    while (i < modeReps.size()) {
+      Rep first = modeReps.get(i);
+      int j = i;
+      while (j + 1 < modeReps.size() && !modeReps.get(j).correct && samePrompt(first, modeReps.get(j + 1))) j++;
+      Rep end = modeReps.get(j);
+      int note = first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
+      if (note >= 0 && first.finger >= 0 && first.finger < PromptPicker.FINGERS) {
+        int h = first.rightHand ? 1 : 0;
+        int f = first.finger;
+        prompts[h][f][note]++;
+        if (!first.correct) misses[h][f][note]++;
+        if (first.handKnown) knownHand[h][f][note] = true;
+        if (end.correct) {
+          if (times[h][f][note] == null) times[h][f][note] = new ArrayList<>();
+          times[h][f][note].add(Math.min(end.ms, PromptPicker.LONGEST_MS));
+        }
+      }
+      i = j + 1;
+    }
+
+    int fingerFrom = mode == StatsStore.LETTERS ? 0 : 1;
+    int fingerTo = mode == StatsStore.LETTERS ? 0 : (mode == StatsStore.RUNS ? 1 : 5);
+    int bestH = -1, bestF = -1, bestN = -1;
+    double bestNeed = Double.NEGATIVE_INFINITY;
+    int bestPrompts = -1, bestMissPct = -1, bestMs = -1;
+    for (int h = 0; h < 2; h++) {
+      for (int f = fingerFrom; f <= fingerTo; f++) {
+        for (int n = 0; n < PromptPicker.NOTES; n++) {
+          int pc = prompts[h][f][n];
+          if (pc == 0) continue;
+          double nd = picker.need(h == 1, f, n);
+          int mp = misses[h][f][n] * 100 / pc;
+          int tms = recentMedian(times[h][f][n]);
+          boolean better = bestH < 0
+              || nd > bestNeed + 1e-6
+              || (Math.abs(nd - bestNeed) <= 1e-6 && (pc > bestPrompts
+                  || (pc == bestPrompts && (mp > bestMissPct || (mp == bestMissPct && tms > bestMs)))));
+          if (better) {
+            bestH = h; bestF = f; bestN = n;
+            bestNeed = nd; bestPrompts = pc; bestMissPct = mp; bestMs = tms;
+          }
+        }
+      }
+    }
+    if (bestH < 0) return Advice.start(mode);
+    boolean hasHand = mode != StatsStore.BOTH && (mode != StatsStore.LETTERS || knownHand[bestH][bestF][bestN]);
+    return Advice.focus(mode, bestH == 1, hasHand, bestF, KEYS[bestN], bestMs, bestMissPct);
+  }
+
+  private static boolean samePrompt(Rep a, Rep b) {
+    return a.rightHand == b.rightHand && a.finger == b.finger && a.note != null && a.note.equals(b.note);
+  }
+
+  private static int recentMedian(List<Integer> list) {
+    if (list == null || list.isEmpty()) return 0;
+    List<Integer> tail = list.size() > WINDOW ? list.subList(list.size() - WINDOW, list.size()) : list;
+    return medianAny(tail);
+  }
 }
