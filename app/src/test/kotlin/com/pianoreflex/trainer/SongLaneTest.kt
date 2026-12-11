@@ -14,6 +14,39 @@ class SongLaneTest {
   private fun near(expected: Vector3, actual: Vector3, within: Float = .0002f) =
     assertTrue("expected $expected but was $actual", (expected - actual).length <= within)
 
+  @Test fun beatLinesStayWithUpcomingNotesThroughPausesAndEarlySteps() {
+    val chart = SongChart.library.single { it.title == "Ode to Joy" }
+    for (delay in listOf(-300L, 0L, 300L, 21_000L)) {
+      val run = SongRun(chart, 60, 96, 0, waits = true)
+      run.press(64, run.due[0])
+      val now = run.due[1] + delay
+      run.hold(now)
+      run.press(64, now)
+      val lines = mutableListOf<Pair<Long, Boolean>>()
+      run.visibleBeats(now) { ms, bar -> lines.add(ms to bar) }
+      assertTrue("F after $delay ms", (run.due[2] - now to false) in lines)
+      assertEquals(625L, run.due[2] - now)
+    }
+  }
+
+  @Test fun visibleLinesMatchTheScoreAcrossMetersPickupsAndPartBoundaries() {
+    for (chart in SongChart.library.flatMap { listOf(it) + it.parts }) {
+      val run = SongRun(chart, 60, chart.bpm, 0)
+      for (at in run.due + run.end) {
+        val expected = mutableListOf<Pair<Long, Boolean>>()
+        for (e in 0..chart.eighths) {
+          val offset = e - chart.pickup
+          if (offset % chart.meter.eighthsPerBeat != 0) continue
+          val remaining = run.firstBeat + run.timeFor(e) - at
+          if (remaining in 0..run.approachMs) expected.add(remaining to (offset % chart.meter.eighths == 0))
+        }
+        val actual = mutableListOf<Pair<Long, Boolean>>()
+        run.visibleBeats(at) { ms, bar -> actual.add(ms to bar) }
+        assertEquals(chart.title, expected, actual)
+      }
+    }
+  }
+
   @Test fun everyNoteLeavesTheHubAndComesDownOnTheHitLineOfItsOwnKey() {
     val gate = SongPlacement.GATE
     val hub = SongLane.hub(0f, gate)
