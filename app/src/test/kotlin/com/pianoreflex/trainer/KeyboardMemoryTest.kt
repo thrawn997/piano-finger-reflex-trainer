@@ -115,7 +115,11 @@ class KeyboardMemoryTest {
 
   private fun allowed() = shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(KeyboardMemory.PERMISSION)
   /** These fakes count the places ever made, in every test together, and refuse more after a few. */
-  @Before fun theDeviceHasRoomForPlaces() { FakeRuntimeAnchor.anchorsCreatedCount = 0 }
+  @Before fun theDeviceHasRoomForPlaces() {
+    FakeRuntimeAnchor.anchorsCreatedCount = 0
+    RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
+      .edit().putBoolean("materialConsole", false).commit()
+  }
   private val low = GuidePoint(48, Vector3(.10f, .80f, -.50f))
   private val high = GuidePoint(60, Vector3(.2645f, .80f, -.50f))
   private fun near(expected: Vector3, actual: Vector3) = assertTrue("$expected and $actual", (expected - actual).length < .0005f)

@@ -185,6 +185,8 @@ internal class DockView(context: Context, private val controls: List<DockControl
     ink.color = Color.rgb(40, 104, 124)
     canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, 19f, 19f, ink)
     ink.style = Paint.Style.FILL
+    ink.color = ColorUtils.setAlphaComponent(QUIET, 178)
+    canvas.drawRoundRect(W / 2 - 22f, 4f, W / 2 + 22f, 8f, 2f, 2f, ink)
 
     if (status != said || layout == null) {
       said = status

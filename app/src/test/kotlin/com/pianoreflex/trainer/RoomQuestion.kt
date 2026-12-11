@@ -11,5 +11,8 @@ import org.robolectric.RuntimeEnvironment
 internal fun roomQuestionAnswered() {
   val app = RuntimeEnvironment.getApplication()
   app.getSharedPreferences("keys", Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
-  app.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putBoolean("headAsked", true).commit()
+  app.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit()
+    .putBoolean("headAsked", true)
+    .putBoolean("materialConsole", false)
+    .commit()
 }

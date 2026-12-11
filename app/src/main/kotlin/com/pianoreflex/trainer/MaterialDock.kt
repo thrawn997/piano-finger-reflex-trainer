@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,15 +39,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,16 +64,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
+import androidx.xr.compose.subspace.SceneCoreEntity
 import androidx.xr.compose.subspace.SpatialPanel
+import androidx.xr.compose.subspace.layout.MovePolicy
+import androidx.xr.compose.subspace.layout.SpatialMoveEvent
+import androidx.xr.compose.subspace.layout.SpatialMoveEventType
 import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
 import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.height
+import androidx.xr.compose.subspace.layout.movable
 import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.Space
 import androidx.xr.scenecore.scene
@@ -77,11 +90,12 @@ internal data class DockButton(val name: String, val text: String, val look: Doc
 
 /** Everything the Material console shows, at one moment. A new one is made only when something in it has changed. */
 internal data class DockFace(val status: String, val upper: List<DockButton>, val lower: List<DockButton>, val at: Pose, val scale: Float,
-  val shown: Boolean, val card: Boolean, val today: String = "", val goalMet: Boolean = false)
+  val shown: Boolean, val card: Boolean, val today: String = "", val goalMet: Boolean = false,
+  val homeVersion: Int = 0, val canDock: Boolean = false)
 
 /**
- * The console, made of Material 3 components and placed by Compose for XR: a trial, beside the console
- * drawn by hand, which stays as it was and is the one used unless this is asked for in Settings.
+ * The console, made of Material 3 components and placed by Compose for XR: anchored in activity space
+ * over the keys, or under the app's window while keys are not aligned.
  *
  * It has the same buttons, standing for the same buttons of the app's own window, and stands in the
  * same places. What is different is what it is made of. The drills are filter chips and Start a filled
@@ -94,7 +108,8 @@ internal data class DockFace(val status: String, val upper: List<DockButton>, va
  * little over half a metre, so inside it a dp is a third of that: 640 of them across 32 cm, which is
  * what the console drawn by hand is drawn in, and makes a 48dp button 24 mm tall.
  *
- * What it does not do that the other does: it cannot be taken hold of and moved.
+ * It can be taken hold of and moved by hand, and docked back above the keys from its top bar or when
+ * the keys are aligned again.
  *
  * Compose for XR takes the app's own window away the first time anything of it is put in the room, and
  * gives it back when the last of it goes. The studio decides that for itself, so [windowTaken] is called
@@ -130,6 +145,11 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   private var putScale = 1f
   private var atKeys = false
   private var overKeys: Pose? = null
+  private var held = false
+  private var byHand = false
+  private var movedTo: Pose? = null
+  private var movedScale = 1f
+  private var homeVersion = 0
   private var stand: PanelEntity? = null
   private var prompting = false
   private var tappedAt = -DockView.TAP_GAP_MS
@@ -163,7 +183,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
 
   /** In the app's own window, where it takes up no room: what it makes is in the room, not there. */
   private val host = ComposeView(activity).apply {
-    setContent { Room(face, { tap(it) }, card, session) { windowTaken() } }
+    setContent { Room(face, { tap(it) }, { home() }, { onMove(it) }, card, session) { windowTaken() } }
   }
 
   init {
@@ -191,7 +211,8 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     // During a round, when Songs cannot be opened, the day's count against its goal: as on the other console.
     val (done, goal) = activity.studioToday()
     val today = if (activity.studioRoundRunning() && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
-    return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting, today, done >= goal)
+    return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting, today, done >= goal,
+      homeVersion, byHand)
   }
 
   private fun sync() {
@@ -212,13 +233,48 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     sync()
   }
 
-  /** It cannot be moved by hand, so there is nowhere of the player's own to forget. */
+  private fun pxToMeters(pose: Pose): Pose {
+    val d = session.scene.virtualPixelDensity
+    val t = pose.translation
+    return Pose(Vector3(d.convertPixelsToMeters(t.x), d.convertPixelsToMeters(t.y), d.convertPixelsToMeters(t.z)), pose.rotation)
+  }
+
+  private fun onMove(event: SpatialMoveEvent) {
+    when (event.type) {
+      SpatialMoveEventType.Start -> held = true
+      SpatialMoveEventType.Moving -> {
+        held = true
+        byHand = true
+      }
+      SpatialMoveEventType.End -> {
+        held = false
+        byHand = true
+        val pose = pxToMeters(event.pose)
+        val scale = event.scale
+        movedTo = Pose(pose.translation - pose.rotation * Vector3(0f, RAISED * scale, 0f), pose.rotation)
+        movedScale = scale
+        DiagLog.log("studio", String.format(java.util.Locale.US, "Material console moved by hand: %.2f %.2f %.2f m, scale %.2f",
+          pose.translation.x, pose.translation.y, pose.translation.z, scale))
+      }
+    }
+    sync()
+  }
+
+  /** Snap back over the aligned keys, or under the app's window when keys are not aligned. */
   override fun home() {
+    if (byHand) DiagLog.log("studio", "Material console returned to its place")
+    held = false
+    byHand = false
+    movedTo = null
     put = null
+    homeVersion++
+    val s = stand
+    if (s != null) settle(s) else sync()
   }
 
   override fun settle(stand: PanelEntity) {
     this.stand = stand
+    if (held || byHand) return
     val scene = session.scene
     keys()?.let { overKeys = it.standPose }
     val over = overKeys
@@ -310,6 +366,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
       return
     }
     clock.removeCallbacks(watch)
+    if (!show && byHand) movedTo?.let { put = it; putScale = movedScale }
     shown = show
     if (show && shownAt == 0L) shownAt = SystemClock.elapsedRealtime()
     cue()
@@ -362,14 +419,36 @@ private val Palette = darkColorScheme(
 
 /** What is in the room: the panel, with its two orbiters, wherever the console stands. Nothing while it is put away. */
 @Composable
-private fun Room(face: DockFace, tap: (String) -> Unit, card: View, session: Session, taken: () -> Unit) {
+private fun Room(face: DockFace, tap: (String) -> Unit, dock: () -> Unit, onMove: (SpatialMoveEvent) -> Unit,
+  card: View, session: Session, taken: () -> Unit) {
   // Compose takes the app's window away when the first of this is put in the room: the studio is told, each time anything changes.
   SideEffect(taken)
-  Subspace { if (face.shown) Console(face, tap, card, session) }
+  Subspace {
+    // Anchor a dedicated root entity directly in activitySpace so SceneCore's recommended subspaceRootNode
+    // never drifts or scales the console away from the piano keys.
+    val root = remember(session) { Entity.create(session, "MaterialDockRoot", parent = session.scene.activitySpace) }
+    // Declared before SceneCoreEntity so SceneCoreEntity detaches before root.dispose() runs on teardown.
+    DisposableEffect(root) {
+      onDispose {
+        try { root.parent = null } catch (_: RuntimeException) {}
+      }
+    }
+    SceneCoreEntity(factory = { root }) {
+      if (face.shown) {
+        key(face.homeVersion) { Console(face, tap, dock, onMove, card, session) }
+      }
+    }
+    // SubspaceNodeApplier attaches SceneCoreEntity bottom-up to SubspaceRoot; re-parent to activitySpace right after apply.
+    SideEffect {
+      if (root.parent !== session.scene.activitySpace) root.parent = session.scene.activitySpace
+      if (root.getPose() != Pose.Identity) root.setPose(Pose.Identity)
+      if (root.getScale() != 1f) root.setScale(1f)
+    }
+  }
 }
 
 @Composable
-private fun Console(face: DockFace, tap: (String) -> Unit, card: View, session: Session) {
+private fun Console(face: DockFace, tap: (String) -> Unit, dock: () -> Unit, onMove: (SpatialMoveEvent) -> Unit, card: View, session: Session) {
   val perMetre = session.scene.virtualPixelDensity
   val screen = LocalDensity.current.density
   fun metres(m: Float) = (perMetre.convertMetersToPixels(m) / screen).dp
@@ -378,9 +457,10 @@ private fun Console(face: DockFace, tap: (String) -> Unit, card: View, session: 
   val at = face.at.translation + face.at.rotation * Vector3(0f, MaterialDock.RAISED * face.scale, 0f)
   SpatialPanel(
     SubspaceModifier.offset(metres(at.x), metres(at.y), metres(at.z)).rotate(face.at.rotation)
+      .movable(enabled = true, movePolicy = MovePolicy.system(scaleWithDistance = false, onMove = onMove))
       .width(metres(MaterialDock.WIDTH * face.scale)).height(metres(MaterialDock.HEIGHT * face.scale)),
     shape = SpatialRoundedCornerShape(CornerSize(16))) {
-    Inside(inside) { Panel(face, tap) }
+    Inside(inside) { Panel(face, tap, dock) }
     Orbiter(OrbiterPosition.BottomCenter(), shape = SpatialRoundedCornerShape(CornerSize(50))) {
       Inside(inside) { Under(face, tap) }
     }
@@ -402,17 +482,30 @@ internal fun Inside(density: Density, content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalDensity provides density) { MaterialTheme(colorScheme = Palette, content = content) }
 }
 
-/** The panel: what the trainer has to say, the four drills with the one chosen marked, and Start. */
+/** The panel: grab bar, what the trainer has to say, the four drills with the one chosen marked, and Start. */
 @Composable
-internal fun Panel(face: DockFace, tap: (String) -> Unit) {
+internal fun Panel(face: DockFace, tap: (String) -> Unit, dock: () -> Unit = {}) {
   Surface(Modifier.fillMaxSize().semantics { contentDescription = face.status }, color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant), shape = RoundedCornerShape(20.dp)) {
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
-        Text(face.status, color = MaterialTheme.colorScheme.secondary, fontSize = 16.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+      Box(Modifier.fillMaxWidth().height(14.dp)) {
+        Box(Modifier.align(Alignment.Center).width(44.dp).height(4.dp)
+          .background(QUIET.copy(alpha = .7f), CircleShape))
+        if (face.canDock) {
+          Box(Modifier.align(Alignment.CenterEnd).height(14.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(7.dp))
+            .clickable { dock() }.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.dock_back_to_keys), color = BRIGHT,
+              fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          }
+        }
+      }
+      Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
+        Text(face.status, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
           textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
-      Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().height(50.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (button in face.upper) {
           if (!button.shown) continue
           if (button.look == DockControl.Look.MODE) {

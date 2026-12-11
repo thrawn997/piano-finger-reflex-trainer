@@ -796,8 +796,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether a console in the room stands in for this window while a real piano is played in the spatial studio. */
   boolean studioConsole() { return prefs.getBoolean("spatialConsole", true); }
 
-  /** Whether the console is the trial one, made of Material components and placed by Compose for XR. */
-  boolean studioMaterialConsole() { return prefs.getBoolean("materialConsole", false); }
+  /** Whether the console is the Material 3 one placed by Compose for XR (the default; switch off for the hand-drawn fallback). */
+  boolean studioMaterialConsole() { return prefs.getBoolean("materialConsole", true); }
 
   void studioMaterialConsole(boolean on) {
     prefs.edit().putBoolean("materialConsole", on).apply();

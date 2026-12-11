@@ -4,9 +4,14 @@ import android.content.Context
 import android.os.Looper
 import android.widget.Button
 import androidx.xr.runtime.Session
+import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Ray
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.MovableComponent
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.Space
 import androidx.xr.scenecore.scene
+import androidx.xr.scenecore.testing.MovableComponentTester
 import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Before
@@ -20,12 +25,16 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers.getField
+import org.robolectric.util.ReflectionHelpers.setField
 
-/** The trial console: Material components placed by Compose for XR, asked for in Settings, with the usual console to fall back on. */
+/** The Material 3 console placed by Compose for XR (default), with the hand-drawn console to fall back on. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MaterialDockTest {
-  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+  @Before fun theRoomQuestionWasAnsweredBefore() {
+    roomQuestionAnswered()
+    settings.edit().remove("materialConsole").commit()
+  }
 
   private val settings get() = RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
 
@@ -62,7 +71,8 @@ class MaterialDockTest {
     init { click(R.id.studioSpace) }
   }
 
-  @Test fun unlessItIsAskedForTheConsoleIsTheOneDrawnByHand() {
+  @Test fun whenSwitchedOffTheConsoleIsTheOneDrawnByHand() {
+    settings.edit().putBoolean("materialConsole", false).commit()
     val s = Studio()
     assertTrue(s.dock is SpatialDock)
     s.close()
@@ -70,8 +80,7 @@ class MaterialDockTest {
 
   // One test for everything the Material console does: Compose keeps its clock for the whole run of tests, and
   // under Robolectric a second activity's composition is never drawn again after the first has gone.
-  @Test fun askedForItStandsWhereTheOtherDoesWithItsButtonsOnAPanelAndAnOrbiterUnderIt() {
-    settings.edit().putBoolean("materialConsole", true).commit()
+  @Test fun byDefaultItStandsWhereTheOtherDoesWithItsButtonsOnAPanelAndAnOrbiterUnderIt() {
     val s = Studio()
     assertTrue(s.dock is MaterialDock)
     assertTrue(s.log.contains("the Material console is made: Compose for XR, 5 buttons on the panel and 5 in the orbiter under it"))
@@ -88,7 +97,7 @@ class MaterialDockTest {
     assertTrue(s.window.isEnabled() && s.window.getAlpha() == 0f)
     val statsPanel = getField<PanelEntity?>(s.studio, "statsPanel")!!
     assertFalse(statsPanel.isEnabled())
-    assertTrue(s.window.getComponentsOfType(androidx.xr.scenecore.MovableComponent::class.java).isEmpty())
+    assertTrue(s.window.getComponentsOfType(MovableComponent::class.java).isEmpty())
     val touch = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
     try {
       assertTrue(s.activity.dispatchTouchEvent(touch))
@@ -107,15 +116,17 @@ class MaterialDockTest {
     s.pass(300)
     assertTrue(s.seen)
     assertTrue(statsPanel.isEnabled())
-    assertFalse(s.window.getComponentsOfType(androidx.xr.scenecore.MovableComponent::class.java).isEmpty())
+    assertFalse(s.window.getComponentsOfType(MovableComponent::class.java).isEmpty())
     s.tap("Menu")
     s.pass(300)
     assertFalse(s.seen)
     assertFalse(statsPanel.isEnabled())
     // A panel of its own in the room, the size the other console's upper part is, under where the window is.
     val made = s.panels(before)
-    val panel = made.single { kotlin.math.abs(it.size.width - MaterialDock.WIDTH * s.window.getScale()) < .002f }
+    val panel = made.single { s.inRoom(it) && kotlin.math.abs(it.size.width - MaterialDock.WIDTH * s.window.getScale()) < .002f }
     assertEquals(MaterialDock.HEIGHT * s.window.getScale(), panel.size.height, .002f)
+    assertSame(s.session.scene.activitySpace, panel.parent?.parent)
+    assertEquals(1, panel.getComponentsOfType(MovableComponent::class.java).size)
     val window = s.window.getPose(Space.ACTIVITY)
     val scale = s.window.getScale(Space.ACTIVITY)
     val at = panel.getPose(Space.ACTIVITY).translation - window.translation
@@ -127,6 +138,70 @@ class MaterialDockTest {
     assertEquals(2, hung.size)
     assertTrue(hung.any { it.getPose(Space.ACTIVITY).translation.y < panel.getPose(Space.ACTIVITY).translation.y })
     assertTrue(hung.any { it.getPose(Space.ACTIVITY).translation.y > panel.getPose(Space.ACTIVITY).translation.y })
+
+    // Aligning the keys anchors the panel right behind and above them at scale 1, with the prompt card above it.
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)), GuidePoint(60, Vector3(.10f, .80f, -.6645f)))!!
+    setField(guide, "span", span)
+    s.pass(300)
+    val keyDock = s.session.scene.perceptionSpace.transformPoseTo(span.standPose, s.session.scene.activitySpace)
+    val expectedKeyPanel = Pose(keyDock.translation + keyDock.rotation * Vector3(0f, MaterialDock.RAISED, 0f), keyDock.rotation)
+    assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .002f)
+    assertEquals(1f, panel.getScale(Space.ACTIVITY), .002f)
+    // Drifting or scaling SceneCore's recommended subspaceRootNode does not pull this panel into the room.
+    for (other in s.session.scene.activitySpace.children) {
+      if (other !== panel.parent && other !== s.window && other !== statsPanel) {
+        other.setPose(Pose(Vector3(1.2f, .8f, -2.5f)))
+        other.setScale(3.5f)
+      }
+    }
+    s.pass(300)
+    assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .002f)
+    assertEquals(1f, panel.getScale(Space.ACTIVITY), .002f)
+    assertFalse(s.material.face.card)
+    val underAligned = s.panels(before).filter { it.parent === panel }
+    assertEquals(1, underAligned.size)
+    assertTrue(underAligned.single().getPose(Space.ACTIVITY).translation.y < panel.getPose(Space.ACTIVITY).translation.y)
+
+    // Taken hold of and moved by hand, it stays where left, remembers across Menu open/close and show(false)/show(true), and snaps back on home().
+    assertFalse(s.material.face.canDock)
+    val grip = panel.getComponentsOfType(MovableComponent::class.java).single()
+    val maker = MovableComponentTester::class.java.getField("Companion").get(null)!!
+    val tester = maker.javaClass.getMethod("create\$scenecore_testing", MovableComponent::class.java).invoke(maker, grip) as MovableComponentTester
+    val ray = Ray(Vector3.Zero, Vector3.Forward)
+    tester.triggerOnMoveStart(ray, panel.getPose(Space.ACTIVITY), Vector3.One, s.session.scene.activitySpace)
+    s.clock.idle()
+    val moved = Pose(expectedKeyPanel.translation + Vector3(.22f, .10f, .15f), expectedKeyPanel.rotation)
+    tester.triggerOnMoveUpdate(ray, moved, Vector3.One)
+    s.pass(100)
+    assertTrue(s.material.face.canDock)
+    tester.triggerOnMoveEnd(ray, moved, Vector3.One, s.session.scene.activitySpace)
+    s.pass(400)
+    assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - moved.translation).length, .003f)
+    assertTrue(s.material.face.canDock)
+    s.material.show(false)
+    s.pass(200)
+    s.material.show(true)
+    s.pass(300)
+    val shownAgain = s.panels(before).single { s.inRoom(it) && kotlin.math.abs(it.size.width - MaterialDock.WIDTH) < .002f }
+    assertEquals(0f, (shownAgain.getPose(Space.ACTIVITY).translation - moved.translation).length, .003f)
+    assertTrue(s.material.face.canDock)
+    s.tap("Menu")
+    s.pass(300)
+    assertTrue(s.seen)
+    s.tap("Menu")
+    s.pass(300)
+    assertFalse(s.seen)
+    val activeMoved = s.panels(before).single { s.inRoom(it) && kotlin.math.abs(it.size.width - MaterialDock.WIDTH) < .002f }
+    assertEquals(0f, (activeMoved.getPose(Space.ACTIVITY).translation - moved.translation).length, .003f)
+    assertTrue(s.material.face.canDock)
+    s.material.home()
+    s.pass(300)
+    assertFalse(s.material.face.canDock)
+    val docked = s.panels(before).single { s.inRoom(it) && kotlin.math.abs(it.size.width - MaterialDock.WIDTH) < .002f }
+    assertEquals(0f, (docked.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .003f)
+    val dockedHung = s.panels(before).filter { it.parent === docked }
+
     // What it says and what its buttons say are the app's own.
     val face = s.material.face
     assertEquals(s.activity.getString(R.string.dock_status_real), face.status)
@@ -156,7 +231,7 @@ class MaterialDockTest {
     s.pass(300)
     assertFalse(s.dock!!.shown)
     assertTrue(s.seen)
-    assertTrue((hung + panel).none { s.inRoom(it) })
+    assertTrue((dockedHung + docked).none { s.inRoom(it) })
     // Up for long enough, the app has lived through it.
     s.pass(9000L)
     assertFalse(s.activity.studioConsoleTrying())
@@ -190,7 +265,7 @@ class MaterialDockTest {
   }
 
   @Test fun anAppThatClosedWhileItWasComingUpGoesBackToTheUsualConsoleAndSaysSo() {
-    settings.edit().putBoolean("materialConsole", true).putBoolean("materialConsoleTrying", true).commit()
+    settings.edit().putBoolean("materialConsoleTrying", true).commit()
     val s = Studio()
     assertTrue(s.dock is SpatialDock)
     assertFalse(s.activity.studioMaterialConsole())

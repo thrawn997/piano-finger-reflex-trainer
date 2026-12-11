@@ -728,7 +728,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           lights[KeyLight.WHITE_OK]?.let { put(Progress.INSTANT, it) }
         }
         guide?.setMasteryModels(initialMastery)
-        guide?.onAligned = { songAfterAligning(); maybeStartHeadLean() }
+        guide?.onAligned = { dock?.home(); window?.home(); songAfterAligning(); maybeStartHeadLean() }
         guide?.onKeys = { memory.keep(it); maybeStartHeadLean() }
         guide?.onRemoved = { memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
