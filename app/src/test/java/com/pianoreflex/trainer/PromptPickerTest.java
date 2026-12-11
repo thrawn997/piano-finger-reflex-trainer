@@ -148,4 +148,87 @@ public class PromptPickerTest {
     // Nothing is waiting to come back from a day that is over.
     assertEquals(0, b.waiting());
   }
+
+  private static int nextBackGap(PromptPicker p, Random rng, boolean right, int finger, int note) {
+    PromptPicker.Pick was = new PromptPicker.Pick(right, finger, note, "");
+    for (int i = 1; i <= 30; i++) {
+      PromptPicker.Pick next = p.pick(true, true, 1, 5, was, rng);
+      was = next;
+      if (next.why.startsWith("back") && next.right == right && next.finger == finger && next.note == note) return i;
+      boolean otherRight = (next.right == right && next.finger == finger && next.note == note) ? !right : next.right;
+      p.answered(otherRight, next.finger, next.note, true, 2000, rng);
+    }
+    return -1;
+  }
+
+  @Test public void repeatedRetriesExpandTheirSpacingAndStopLoopingForever() {
+    Random rng = new Random(19);
+    PromptPicker p = even(2, 2000);
+    for (int stage = 0; stage < PromptPicker.BACK_GAPS.length; stage++) {
+      p.answered(false, 4, G, false, 2500, rng);
+      assertEquals(1, p.waiting());
+      int gap = nextBackGap(p, rng, false, 4, G);
+      int min = PromptPicker.BACK_GAPS[stage], max = min + PromptPicker.BACK_SPREADS[stage] - 1;
+      assertTrue("stage " + stage + " came back at " + gap, gap >= min && gap <= max);
+    }
+    // A fourth consecutive miss does not immediately re-queue into a tight hammering loop.
+    p.answered(false, 4, G, false, 2500, rng);
+    assertEquals(0, p.waiting());
+    // A clean on-pace solve resets the retry ladder for future misses.
+    p.answered(false, 4, G, true, 2000, rng);
+    p.answered(false, 4, G, false, 2500, rng);
+    assertEquals(1, p.waiting());
+    int resetGap = nextBackGap(p, rng, false, 4, G);
+    assertTrue("reset gap " + resetGap, resetGap >= PromptPicker.BACK_GAPS[0] && resetGap < PromptPicker.BACK_GAPS[0] + PromptPicker.BACK_SPREADS[0]);
+  }
+
+  @Test public void aNewSessionWarmsUpBeforeRequeuingSlowSolves() {
+    List<Rep> saved = new ArrayList<>();
+    long t = 2_000_000L;
+    for (int round = 0; round < 2; round++)
+      for (int f = 1; f <= 5; f++) for (String n : new String[] {"C", "D", "E", "F", "G", "A", "B"}) {
+        saved.add(new Rep(t += 2000, true, f, n, 2000, true));
+        saved.add(new Rep(t += 2000, false, f, n, 2000, true));
+      }
+    PromptPicker p = PromptPicker.from(saved);
+    Random rng = new Random(5);
+    // Slow clean solves during the warm-up grace do not trigger re-queues.
+    p.answered(true, 2, A, true, 4000, rng);
+    assertEquals(0, p.waiting());
+    // Outright misses still come back during warm-up.
+    p.answered(false, 3, D, false, 4000, rng);
+    assertEquals(1, p.waiting());
+    nextBackGap(p, rng, false, 3, D);
+    for (int i = 0; i < PromptPicker.WARMUP_PROMPTS; i++) p.answered(true, 1, C, true, 2000, rng);
+    // After warm-up has finished, slow solves re-queue normally.
+    p.answered(true, 2, A, true, 4000, rng);
+    assertEquals(1, p.waiting());
+  }
+
+  @Test public void aLongPauseDoesNotTriggerAHuntedRequeue() {
+    PromptPicker p = even(2, 2000);
+    Random rng = new Random(13);
+    p.answered(true, 5, A, true, PromptPicker.DISTRACTED_MS + 3000, rng);
+    assertEquals(0, p.waiting());
+    // A miss after a distraction pause still queues, and a normal hunted solve still queues.
+    p.answered(true, 5, A, true, 4000, rng);
+    assertEquals(1, p.waiting());
+    nextBackGap(p, rng, true, 5, A);
+    p.answered(false, 4, G, false, PromptPicker.DISTRACTED_MS + 3000, rng);
+    assertEquals(1, p.waiting());
+  }
+
+  @Test public void sameHandReachBonusDoesNotBiasAgainstSwitchingHands() {
+    PromptPicker p = even(3, 2000);
+    Random rng = new Random(29);
+    PromptPicker.Pick was = p.pick(true, true, 1, 5, null, rng);
+    int switches = 0, total = 2000;
+    for (int i = 0; i < total; i++) {
+      PromptPicker.Pick next = p.pick(true, true, 1, 5, was, rng);
+      if (next.right != was.right) switches++;
+      was = next;
+    }
+    double ratio = switches / (double) total;
+    assertTrue("expected balanced hand switching around 50%, got " + ratio, ratio >= 0.46 && ratio <= 0.54);
+  }
 }

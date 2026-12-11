@@ -25,6 +25,10 @@ final class PromptPicker {
   static final int FINGERS = 6;
   /** A prompt left unanswered while the player looked away says nothing about the fingers: times count up to this. */
   static final int LONGEST_MS = 6000;
+  /** Longer clean solves are treated as pauses away from the keys, not slow hunts to re-queue. */
+  static final int DISTRACTED_MS = 10000;
+  /** Slow-only re-queues wait this many prompts into a resumed session so cold hands can warm up. */
+  static final int WARMUP_PROMPTS = 8;
   static final int START_MS = 2600;
   static final double START_MISS = .10;
   private static final double CELL = .28, GROUP = .15, NOTE = .12;
@@ -33,8 +37,9 @@ final class PromptPicker {
   private static final double AIM = .85;
   /** Slower than this many times the usual pace, a prompt was hunted for, and comes back like a missed one. */
   static final double HUNTED = 1.35;
-  static final int BACK_AFTER = 3, BACK_SPREAD = 3;
-  private static final double SHARPNESS = .45, EVEN_SHARE = .15, STALE_AFTER = 70;
+  static final int[] BACK_GAPS = {3, 8, 18}, BACK_SPREADS = {3, 5, 7};
+  static final int BACK_AFTER = BACK_GAPS[0], BACK_SPREAD = BACK_SPREADS[0];
+  private static final double SHARPNESS = .55, EVEN_SHARE = .20, STALE_AFTER = 70;
 
   /** One thing to ask for. */
   static final class Pick {
@@ -47,11 +52,11 @@ final class PromptPicker {
   }
 
   private final double[][][] time = new double[2][FINGERS][NOTES], miss = new double[2][FINGERS][NOTES];
-  private final int[][][] count = new int[2][FINGERS][NOTES], last = new int[2][FINGERS][NOTES];
+  private final int[][][] count = new int[2][FINGERS][NOTES], last = new int[2][FINGERS][NOTES], retries = new int[2][FINGERS][NOTES];
   private final double[][] fingerTime = new double[2][FINGERS], fingerMiss = new double[2][FINGERS];
   private final double[] noteTime = new double[NOTES], noteMiss = new double[NOTES];
   private final int[] pace = new int[PACE_OVER];
-  private int paced, clock;
+  private int paced, clock, warmAt;
   /** Combinations to come back to, and the prompt each is due at. */
   private final List<int[]> back = new ArrayList<>();
 
@@ -84,6 +89,7 @@ final class PromptPicker {
       i = j + 1;
     }
     picker.back.clear();
+    if (picker.clock > 0) picker.warmAt = picker.clock + WARMUP_PROMPTS;
     return picker;
   }
 
@@ -110,15 +116,24 @@ final class PromptPicker {
     boolean hunted = false;
     if (ms >= 0) {
       int took = Math.min(ms, LONGEST_MS);
-      hunted = paced >= PACE_FROM && took > HUNTED * usual();
+      boolean distracted = ms > DISTRACTED_MS;
+      hunted = !distracted && clock > warmAt && paced >= PACE_FROM && took > HUNTED * usual();
       time[h][finger][note] += CELL * (took - time[h][finger][note]);
       fingerTime[h][finger] += GROUP * (took - fingerTime[h][finger]);
       noteTime[note] += NOTE * (took - noteTime[note]);
       pace[paced++ % PACE_OVER] = took;
     }
-    if (rng != null && (!firstTry || hunted)) {
-      for (int[] due : back) if (due[0] == h && due[1] == finger && due[2] == note) return;
-      back.add(new int[] {h, finger, note, clock + BACK_AFTER + rng.nextInt(BACK_SPREAD)});
+    if (rng != null) {
+      if (firstTry && !hunted) {
+        retries[h][finger][note] = 0;
+      } else {
+        for (int[] due : back) if (due[0] == h && due[1] == finger && due[2] == note) return;
+        int stage = retries[h][finger][note];
+        if (stage < BACK_GAPS.length) {
+          back.add(new int[] {h, finger, note, clock + BACK_GAPS[stage] + rng.nextInt(BACK_SPREADS[stage])});
+          retries[h][finger][note] = stage + 1;
+        }
+      }
     }
   }
 
@@ -176,8 +191,9 @@ final class PromptPicker {
         for (int n = 0; n < NOTES; n++) {
           if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
           double need = need(h == 1, f, n);
-          // A reach along the keys with the same hand is practice the same key twice over is not.
-          if (was != null && was.right == (h == 1)) need += .05 * Math.abs(n - was.note);
+          // A reach along the keys with the same hand is practice the same key twice over is not,
+          // centred so staying on the same hand is not favoured over switching hands.
+          if (was != null && was.right == (h == 1)) need += .05 * (Math.abs(n - was.note) - 2.3);
           double weight = Math.exp(need / SHARPNESS);
           cells.add(new int[] {h, f, n});
           weights.add(weight);
