@@ -37,8 +37,9 @@ gradle :app:assembleDebug
 ## Merging
 
 - You merge your own pull request, and only your own. No approval from a person is needed.
-- Merge when the **Test, lint and build** check on the pull request has passed and the branch is up to date with `main`. It runs the same three commands; wait for it, and do not merge over a failure.
-- If `main` has moved, merge `main` into your branch and run the checks again. Never force-push over commits you did not write.
+- Merge when the **Test, lint and build** check on the pull request has passed and GitHub reports no conflict with `main`. Wait for the check, and do not merge over a failure. The check runs the same three commands on your branch merged with `main` as it was when the run started.
+- `main` moving while you wait is not by itself a reason to check again. Merge `main` into your branch and wait for a new check only when there is a conflict, or when `main` has since changed a file your pull request also changes. Never force-push over commits you did not write.
+- **`main` is where it all comes together.** Every merge builds and tests `main`. Look at that build after you merge. If it fails, mending it is the next thing you do, before any other issue, and nobody merges anything else onto a failing `main`.
 - After merging: make sure the issue is closed, remove `in-progress`, delete the branch, and remove `blocked` from any issue that was waiting on yours.
 
 ## Releases
@@ -46,7 +47,7 @@ gradle :app:assembleDebug
 A push to `main` builds the app. It publishes a release only when `versionName` names a version that has no release yet. So a merge that leaves the version alone publishes nothing, and that is every ordinary merge.
 
 - **On a branch:** never touch the version or `docs/release-notes.md`. Describe a change a player would notice in one small file under `docs/changes/`, as [its README](docs/changes/README.md) says. The pull request check fails if the notes and the version disagree.
-- **Cutting a release** is its own step, done only when the person asks for one. On a branch from the latest `main`, run `python3 tools/cut_release.py X.Y.Z "One-line headline"`. It gathers the files under `docs/changes/` into `docs/release-notes.md`, deletes them, and raises `versionCode` and `versionName`. Read the notes it wrote, tidy the wording, open a pull request and merge it like any other. The build on `main` then publishes.
+- **Cutting a release** is its own step, done only when the person asks for one. Cut it only from a `main` whose last build passed. On a branch from the latest `main`, run `python3 tools/cut_release.py X.Y.Z "One-line headline"`. It gathers the files under `docs/changes/` into `docs/release-notes.md`, deletes them, and raises `versionCode` and `versionName`. Read the notes it wrote, tidy the wording, open a pull request and merge it like any other. The build on `main` then publishes.
 - `versionCode` only ever goes up, and the script refuses a version that is not above the current one. Android will not install a lower one over a higher one.
 
 ## Things learnt the hard way
