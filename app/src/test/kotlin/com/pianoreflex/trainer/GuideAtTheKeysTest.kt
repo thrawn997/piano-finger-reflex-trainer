@@ -189,7 +189,7 @@ class GuideAtTheKeysTest {
     assertTrue(getField<Boolean>(activity, "running"))
     together(60, 72, .1845f, .349f)
     assertSame(kept, span())
-    assertTrue(getField<Int>(activity, "roundDone") + getField<Int>(activity, "roundMisses") >= 1)
+    assertTrue(getField<Int>(getField<Any>(activity, "round"), "done") + getField<Int>(getField<Any>(activity, "round"), "misses") >= 1)
     click(R.id.btnStart)
     assertFalse(getField<Boolean>(activity, "running"))
 
@@ -541,7 +541,7 @@ class GuideAtTheKeysTest {
     pass(KeyboardPromptView.CAUTION_MS + 100)
     assertNull(card()!!.cheerShown)
     // A wrong key costs two notches of what the round has really built, which is what the gauge then shows.
-    val built = getField<Int>(activity, "momentum")
+    val built = getField<Int>(getField<Any>(activity, "round"), "momentum")
     assertEquals(4, built)
     pass(700)
     // (The white key next to it.)

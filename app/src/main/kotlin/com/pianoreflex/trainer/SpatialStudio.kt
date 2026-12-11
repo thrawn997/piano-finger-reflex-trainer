@@ -156,6 +156,16 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var lastCaps = ""
   private var asked: Job? = null
   private var askedOpacity: Int? = null
+  /** When entering a full space was requested (uptime ms), or -1 when no entry is pending. */
+  private var spaceRequestedAt = -1L
+  /** When full-space capability was first observed for the pending entry, or -1 while waiting. */
+  private var fullSpaceGrantedAt = -1L
+  /** Duration of the most recent model-loading pass in ms. */
+  private var modelsLoadMs = 0L
+  /** Whether the pending studio entry is showing models freshly loaded in this pass. */
+  private var freshModelLoad = false
+  /** Most recent measured studio start-up time in ms, surfaced in [summary]. */
+  private var lastStartUpMs: Long? = null
 
   // Fingertip play.
   private val touch = StudioKeys()
@@ -266,17 +276,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       try {
         val current = session ?: openSession()
         if (supportsStudio(current)) {
+          spaceRequestedAt = SystemClock.uptimeMillis()
+          fullSpaceGrantedAt = spaceRequestedAt
           log("entering, the app is already in a full space")
           refresh()
         } else {
+          spaceRequestedAt = SystemClock.uptimeMillis()
+          fullSpaceGrantedAt = -1L
           log("entering, asking for a full space")
           say(R.string.studio_status_opening)
           current.scene.requestFullSpace()
           waitForSpace(current)
         }
       } catch (e: CancellationException) {
+        clearStartUpTiming()
         throw e
       } catch (t: Throwable) {
+        clearStartUpTiming()
         unavailable("opening", t)
       } finally {
         if (!loading) space.isEnabled = true
@@ -285,6 +301,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   private fun leaveStudio() {
+    clearStartUpTiming()
     activity.lifecycleScope.launch {
       space.isEnabled = false
       try {
@@ -348,6 +365,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun setPracticeVisible(visible: Boolean) {
     practiceVisible = visible
+    if (!visible && !inStudio && !loading) clearStartUpTiming()
     refresh()
   }
 
@@ -511,6 +529,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       log("could not read what the device allows: $t")
       false
     }
+    if (fullSpace && spaceRequestedAt >= 0L && fullSpaceGrantedAt < 0L) {
+      fullSpaceGrantedAt = SystemClock.uptimeMillis()
+    }
     if (fullSpace && practiceVisible && piano == null && !loading) {
       loadStudio(current)
       return
@@ -557,6 +578,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     maybeStartHeadLean()
     activity.setStudioLayout(practicing)
     home()
+    if (practicing && spaceRequestedAt >= 0L) logStartUp()
 
     // A headset that shows the room through cameras can hide it behind the studio, or show it for a
     // real keyboard. Glasses the room is seen through have no such control and are left alone.
@@ -574,6 +596,29 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     } catch (t: Throwable) {
       log("could not set how much of the room shows: $t")
     }
+  }
+
+  private fun clearStartUpTiming() {
+    spaceRequestedAt = -1L
+    fullSpaceGrantedAt = -1L
+    freshModelLoad = false
+  }
+
+  private fun logStartUp() {
+    val askedAt = spaceRequestedAt
+    if (askedAt < 0L) return
+    val now = SystemClock.uptimeMillis()
+    val totalMs = (now - askedAt).coerceAtLeast(0L)
+    val spaceMs = if (fullSpaceGrantedAt >= 0L) (fullSpaceGrantedAt - askedAt).coerceAtLeast(0L) else 0L
+    lastStartUpMs = totalMs
+    if (freshModelLoad) {
+      val sceneMs = (totalMs - spaceMs - modelsLoadMs).coerceAtLeast(0L)
+      log("studio start-up: $totalMs ms from full-space request to first model shown " +
+        "(full space $spaceMs ms, models $modelsLoadMs ms, scene $sceneMs ms)")
+    } else {
+      log("studio start-up: $totalMs ms from full-space request to studio shown (models already loaded)")
+    }
+    clearStartUpTiming()
   }
 
   /** Whether dark colours would vanish on this device, as far as it will say. */
@@ -595,6 +640,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun loadStudio(current: Session) {
     loading = true
+    if (spaceRequestedAt < 0L) {
+      spaceRequestedAt = SystemClock.uptimeMillis()
+      fullSpaceGrantedAt = spaceRequestedAt
+    } else if (fullSpaceGrantedAt < 0L) {
+      fullSpaceGrantedAt = SystemClock.uptimeMillis()
+    }
+    freshModelLoad = true
     space.isEnabled = false
     asked?.cancel()
     say(R.string.studio_status_loading)
@@ -637,7 +689,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
         val room = if (glow) null else extra("alcove")
-        log("models ready in " + (SystemClock.uptimeMillis() - began) + " ms")
+        modelsLoadMs = (SystemClock.uptimeMillis() - began).coerceAtLeast(0L)
+        log("models ready in $modelsLoadMs ms")
         if (closed) return@launch
         if (!practiceVisible || !supportsStudio(current)) {
           log("no longer wanted, models put away")
@@ -754,6 +807,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         attempt("describing the keyboard") { log("keyboard " + describe(board.getPose(Space.ACTIVITY))) }
         refresh()
       } catch (e: CancellationException) {
+        clearStartUpTiming()
         throw e
       } catch (t: Throwable) {
         clearModels()
@@ -1279,12 +1333,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     (if (session == null) "not opened" else if (inStudio) "open" else "session open, not in a full space") +
       (if (piano != null) ", keyboard built" + (if (glow) " (bright models)" else " (dark models)") else "") +
       (if (placed) ", keys at the hands" else "") + (if (realPiano) ", own piano" else "") +
+      (lastStartUpMs?.let { ", start-up $it ms" } ?: "") +
       (if (effectsLoaded.isEmpty()) "" else ", $effectsLoaded") + ", " + memory.summary() +
       ", head for the lean of the panels: ${headLean.state}, lean ${PanelLean.degrees.toInt()} degrees" +
       ", session totals: $pointerKeys/${keys.size} pointer keys, $pointerDowns pointer downs, $pinches played, " +
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
   private fun clearModels() {
+    clearStartUpTiming()
     songs?.close()
     songs = null
     dock?.close()

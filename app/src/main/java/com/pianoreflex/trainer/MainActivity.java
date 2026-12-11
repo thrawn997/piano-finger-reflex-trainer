@@ -101,11 +101,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private final long[] runTimes = new long[RUN_OFFSET.length];
 
   // Current round
-  private int roundDone = 0, roundMisses = 0, momentum = 0, weekAvgAtStart = 0;
-  /** Right notes of this round that the finger check saw played with the other hand, or another finger, and that stood as right. */
-  private int roundWrongHand = 0, roundWrongFinger = 0;
-  /** Right keys of this round turned down for the hand, or the finger, that played them: counted among the wrong, and asked for again. */
-  private int roundAgainHand = 0, roundAgainFinger = 0;
+  /** The figures of the round being played. */
+  private final RoundTally round = new RoundTally();
   /** Whether the right key played with the hand or finger that was not asked for has to be played again. Settings. */
   private boolean repeatAsAsked = true;
   /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
@@ -123,11 +120,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private String ttsStatus;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
   private String[] roundLine;
-  private long roundSum = 0L;
-  private final int[] roundKeySum = new int[7], roundKeyCount = new int[7], roundKeyMiss = new int[7];
-  private final List<String> roundLevelUps = new ArrayList<>();
-  private final List<Integer> roundGaps = new ArrayList<>(), roundEven = new ArrayList<>(), roundRunMs = new ArrayList<>();
   private boolean showingSummary = false;
+  /** Where the average of the last round is kept, for each way of practising. */
+  private static final String[] LAST_ROUND = {"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"};
 
   private List<Rep> history = new ArrayList<>();
   private List<Rep> recent = new ArrayList<>();
@@ -862,7 +857,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         lettersOnly ? 0 : finger, lettersOnly ? "" : fingerName, runs ? runStep : 0, runs ? RUN_OFFSET.length : 0);
   }
 
-  int studioRoundDone() { return roundDone; }
+  int studioRoundDone() { return round.done; }
   /** How many prompts make up the round, 0 for endless, or negative (-60) for a timed sprint. */
   int studioRoundLength() { return roundLength; }
   private boolean isSprint() { return roundLength < 0; }
@@ -901,6 +896,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
   }
 
+  /** Tag delayed feedback so stopping a round can cancel just its own work, including a chime in flight. */
+  private void afterAnswer(Runnable action, long delayMs) {
+    ui.postAtTime(action, round, SystemClock.uptimeMillis() + delayMs);
+  }
+
   /** Distinct celesta arpeggio per milestone: 0 momentum, 1 personal best, 2 key level-up, 3 daily goal. */
   void studioMilestoneChime(int kind) {
     if (!soundOn) return;
@@ -914,7 +914,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     for (int i = 0; i < notes.length; i++) {
       final int pitch = notes[i];
-      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
+      afterAnswer(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
     }
   }
 
@@ -1091,13 +1091,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (hands.getRunning() && lettersOnly) snack(getString(R.string.hands_need_fingers));
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     resetRound();
-    weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, mode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
+    round.weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, mode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
     showPrompt();
     styleStartButton();
     say(getString(bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs : R.string.hint_round_start), false);
     nextCard();
     if (studio != null) {
-      studio.guideCoach(momentum, Progress.MOMENTUM_MAX, null);
+      studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, null);
       if (isSprint()) studio.updateSprint(sprintShownSec, sprintTotalSec());
     }
     ui.removeCallbacks(tick);
@@ -1114,6 +1114,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     held = null;
     ui.removeCallbacks(heldTooLong);
     if (waiting != null) score(waiting, AS_ASKED);
+    // Scoring the held key above can itself schedule a new prompt or an end-of-round callback.
+    ui.removeCallbacksAndMessages(round);
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -1124,20 +1126,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       studio.updateSprint(0, 0);
       studio.roundEnded();
     }
-    log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : "")
-        + (roundAgainHand > 0 ? ", " + roundAgainHand + " of the wrong ones the right key with the other hand" : "")
-        + (roundAgainFinger > 0 ? ", " + roundAgainFinger + " of the wrong ones the right key with another finger" : "")
-        + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : "")
-        + (roundWrongFinger > 0 ? ", " + roundWrongFinger + " of the right ones with another finger" : ""));
+    log(round.endedLine());
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    if (roundDone >= Progress.MIN_SAMPLES) {
+    if (round.done >= Progress.MIN_SAMPLES) {
       if (isSprint()) {
         String sbKey = "sprintBest" + mode();
         int prevBest = prefs.getInt(sbKey, 0);
-        sprintNewBest = roundDone > prevBest;
-        if (sprintNewBest) prefs.edit().putInt(sbKey, roundDone).apply();
+        sprintNewBest = round.done > prevBest;
+        if (sprintNewBest) prefs.edit().putInt(sbKey, round.done).apply();
       }
-      roundLine = recap();
+      roundLine = round.recap(getResources(), prefs.getInt(LAST_ROUND[mode()], 0), runs, isSprint(), sprintNewBest);
       showSummary();
     } else {
       showIdleTimer();
@@ -1152,12 +1150,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void resetRound() {
-    roundDone = 0; roundMisses = 0; roundSum = 0L; roundWrongHand = 0; roundWrongFinger = 0; roundAgainHand = 0; roundAgainFinger = 0;
-    java.util.Arrays.fill(roundKeySum, 0);
-    java.util.Arrays.fill(roundKeyCount, 0);
-    java.util.Arrays.fill(roundKeyMiss, 0);
-    roundLevelUps.clear();
-    roundGaps.clear(); roundEven.clear(); roundRunMs.clear();
+    round.reset();
     updateRoundHeader();
   }
 
@@ -1227,21 +1220,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (isSprint()) {
       int total = sprintTotalSec();
       int left = running ? sprintShownSec : total;
-      tvRound.setText(getString(R.string.round_sprint_header, left, roundDone));
+      tvRound.setText(getString(R.string.round_sprint_header, left, round.done));
       roundBar.setVisibility(View.VISIBLE);
       roundBar.setMax(total);
       roundBar.setProgressCompat(left, running);
     } else if (roundLength > 0) {
-      tvRound.setText(getString(R.string.round_progress, roundDone, roundLength));
+      tvRound.setText(getString(R.string.round_progress, round.done, roundLength));
       roundBar.setVisibility(View.VISIBLE);
       roundBar.setMax(roundLength);
-      roundBar.setProgressCompat(roundDone, running);
+      roundBar.setProgressCompat(round.done, running);
     } else {
-      tvRound.setText(getResources().getQuantityString(R.plurals.round_endless, roundDone, roundDone));
+      tvRound.setText(getResources().getQuantityString(R.plurals.round_endless, round.done, round.done));
       roundBar.setVisibility(View.INVISIBLE);
     }
-    momentumView.setLevel(momentum);
-    momentumView.setContentDescription(getString(R.string.momentum_description, momentum, Progress.MOMENTUM_MAX));
+    momentumView.setLevel(round.momentum);
+    momentumView.setContentDescription(getString(R.string.momentum_description, round.momentum, Progress.MOMENTUM_MAX));
   }
 
   /** Today's count and the day streak, shown on both the Practice strip and the Progress tiles. */
@@ -1522,15 +1515,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (ok) learnt.answered(curRight, lettersOnly ? 0 : curFinger, idxOf(curNote), !promptMissed, el, rng);
     else promptMissed = true;
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
-    int momentumBefore = momentum;
-    momentum = Progress.momentumAfter(momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
+    int momentumBefore = round.momentum;
+    round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
     int key = idxOf(curNote);
 
     if (!ok) {
-      roundMisses++; roundKeyMiss[key]++;
+      round.missed(key);
       if (fault != AS_ASKED) {
         // The key was right and has been answered as right; the hand or the finger was not. The prompt is open again.
-        if (fault == WRONG_HAND) roundAgainHand++; else roundAgainFinger++;
+        if (fault == WRONG_HAND) round.againHand++; else round.againFinger++;
         turnedDown++;
         awaiting = false;
         buzz(false);
@@ -1547,14 +1540,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       badgeShake.setStartValue(Ui.dp(this, 14)).start();
       updateRoundHeader();
-      if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, null);
+      if (studio != null) studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, null);
       return;
     }
 
     awaiting = true;
-    if (gap >= 0) roundGaps.add(gap);
-    if (runMs >= 0) { roundEven.add(even); roundRunMs.add(runMs); }
-    roundDone++; roundSum += el; roundKeySum[key] += el; roundKeyCount[key]++;
+    round.answered(key, el, gap, runMs, even);
     // After a run the clock shows how long the nine notes took; everywhere else, the reaction time.
     tvTimer.setText(Ui.seconds(runMs >= 0 ? runMs : el));
     tvTimer.setTextColor(runMs >= 0 ? Ui.attr(this, com.google.android.material.R.attr.colorOnSurface) : Ui.tierColor(this, Progress.paced(el, mode())));
@@ -1571,7 +1562,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       milestoneKind = 3;
     } else if (now.level > was.level && was.level != Progress.NEW) {
       say(getString(R.string.feedback_level_up, curNote, levels[now.level]), true);
-      roundLevelUps.add(getString(R.string.summary_key_time, curNote, levels[now.level]));
+      round.levelUps.add(getString(R.string.summary_key_time, curNote, levels[now.level]));
       cheer = getString(R.string.card_level, curNote, levels[now.level]);
       celebrate = true;
       milestoneKind = 2;
@@ -1606,26 +1597,26 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     } else {
       say(getString(R.string.feedback_usual, curNote), true);
     }
-    if (cheer == null && momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) {
+    if (cheer == null && round.momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) {
       cheer = getString(R.string.card_momentum);
       milestoneKind = 0;
     }
-    if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, cheer);
+    if (studio != null) studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, cheer);
     pop(celebrate ? 1.3f : 1.14f);
     if (celebrate) {
       celebrate();
     }
     if (milestoneKind >= 0 && soundOn) {
       final int chimeKind = milestoneKind;
-      ui.postDelayed(() -> studioMilestoneChime(chimeKind), 100L);
+      afterAnswer(() -> studioMilestoneChime(chimeKind), 100L);
     }
     updateRoundHeader();
     if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
 
-    final boolean roundOver = roundLength > 0 && roundDone >= roundLength;
+    final boolean roundOver = roundLength > 0 && round.done >= roundLength;
     // Timed from the key, so that a press that waited for the finger check moves on no later than any other.
     long since = Math.max(0L, SystemClock.elapsedRealtime() - press.at);
-    ui.postDelayed(() -> {
+    afterAnswer(() -> {
       if (!running) return;
       if (roundOver) stop(); else nextCard();
     }, Math.max(0L, (roundOver ? 900L : runs ? 800L : 460L) - since));
@@ -1639,47 +1630,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     burst.burst(at[0] - origin[0] + badge.getWidth() / 2f, at[1] - origin[1] + badge.getHeight() / 2f);
   }
 
-  /**
-   * The round in three short lines for the card at the keys, where the summary in the app's window is out of
-   * sight: the average, how that and the accuracy compare, and the key to watch with the way back in.
-   */
-  private String[] recap() {
-    int avg = (int) (roundSum / roundDone);
-    int last = prefs.getInt(new String[]{"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"}[mode()], 0);
-    String right = getString(R.string.card_recap_right, roundDone * 100 / (roundDone + roundMisses));
-    int slowest = -1, played = 0;
-    for (int i = 0; i < 7; i++) {
-      if (roundKeyCount[i] == 0) continue;
-      played++;
-      if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
-    }
-    boolean needsWatch = !runs && played > 1 && (roundKeyMiss[slowest] > 0 || roundKeySum[slowest] / roundKeyCount[slowest] > avg + 150);
-    String again = needsWatch ? getString(R.string.card_recap_watch, WHITE[slowest])
-        : getString(roundMisses == 0 ? R.string.card_recap_clean : R.string.card_recap_again);
-    if (isSprint()) {
-      String headline = getString(R.string.sprint_summary_headline, roundDone);
-      String prefix = sprintNewBest ? getString(R.string.sprint_new_best) + " · " : "";
-      String avgStr = getString(R.string.guide_card_summary, Ui.seconds(avg));
-      return new String[]{headline, prefix + avgStr + " · " + right + "\n" + again};
-    }
-    String against = last == 0 ? getResources().getQuantityString(runs ? R.plurals.card_recap_runs : R.plurals.card_recap_notes, roundDone, roundDone)
-        : last - avg >= 50 ? getString(R.string.card_recap_faster, Ui.seconds(last - avg))
-        : avg - last >= 50 ? getString(R.string.card_recap_slower, Ui.seconds(avg - last))
-        : getString(R.string.card_recap_level);
-    return new String[]{getString(R.string.guide_card_summary, Ui.seconds(avg)), against + " · " + right + "\n" + again};
-  }
-
   private void showSummary() {
     showingSummary = true;
-    int avg = (int) (roundSum / roundDone);
-    String key = new String[]{"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"}[mode()];
+    int avg = round.average();
+    String key = LAST_ROUND[mode()];
     int last = prefs.getInt(key, 0);
     // A round cut short after a few keys isn't a fair benchmark for the next one.
-    if (roundDone >= Math.min(10, roundLength <= 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
+    if (round.done >= Math.min(10, roundLength <= 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
 
     ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
     ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mode())));
-    ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(runs ? R.plurals.round_count_runs : R.plurals.round_count, roundDone, roundDone));
+    ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(runs ? R.plurals.round_count_runs : R.plurals.round_count, round.done, round.done));
     TextView verdict = findViewById(R.id.tvSummaryVerdict);
     boolean improved = last > 0 && last - avg >= 50;
     verdict.setText(last == 0 ? getString(R.string.round_first)
@@ -1691,51 +1652,46 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     LinearLayout rows = findViewById(R.id.summaryRows);
     rows.removeAllViews();
     if (isSprint()) {
-      int best = prefs.getInt("sprintBest" + mode(), roundDone);
+      int best = prefs.getInt("sprintBest" + mode(), round.done);
       summaryRow(rows, 95, R.string.summary_sprint_best, sprintNewBest
           ? getString(R.string.sprint_new_best)
           : getString(R.string.summary_sprint_best_value, best));
     }
-    if (weekAvgAtStart > 0) {
-      int d = weekAvgAtStart - avg;
-      summaryRow(rows, 50, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(weekAvgAtStart)
-          : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(weekAvgAtStart), Ui.seconds(Math.abs(d))));
+    if (round.weekAvgAtStart > 0) {
+      int d = round.weekAvgAtStart - avg;
+      summaryRow(rows, 50, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(round.weekAvgAtStart)
+          : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(round.weekAvgAtStart), Ui.seconds(Math.abs(d))));
     }
-    summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, roundDone * 100 / (roundDone + roundMisses)));
+    summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, round.accuracy()));
     // Whether they stood as right or were asked for again, they were the right key played not as asked.
-    int otherHand = roundWrongHand + roundAgainHand, otherFinger = roundWrongFinger + roundAgainFinger;
+    int otherHand = round.wrongHand + round.againHand, otherFinger = round.wrongFinger + round.againFinger;
     if (otherHand > 0) {
       summaryRow(rows, 85, R.string.summary_wrong_hand, getResources().getQuantityString(R.plurals.summary_wrong_hand_value, otherHand, otherHand));
     }
     if (otherFinger > 0) {
       summaryRow(rows, 84, R.string.summary_wrong_finger, getResources().getQuantityString(R.plurals.summary_wrong_finger_value, otherFinger, otherFinger));
     }
-    int fastest = -1, slowest = -1;
-    for (int i = 0; i < 7; i++) {
-      if (roundKeyCount[i] == 0) continue;
-      if (fastest < 0 || keyScore(i) < keyScore(fastest)) fastest = i;
-      if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
-    }
-    int typicalGap = Progress.median(roundGaps);
+    int fastest = round.fastest(), slowest = round.slowest();
+    int typicalGap = Progress.median(round.gaps);
     if (typicalGap >= 0) {
       int together = 0;
-      for (int g : roundGaps) if (g <= Progress.TOGETHER_MS) together++;
-      summaryRow(rows, 80, R.string.summary_hands, getString(R.string.summary_hands_value, typicalGap, together, roundGaps.size()));
+      for (int g : round.gaps) if (g <= Progress.TOGETHER_MS) together++;
+      summaryRow(rows, 80, R.string.summary_hands, getString(R.string.summary_hands_value, typicalGap, together, round.gaps.size()));
     }
-    int typicalEven = Progress.median(roundEven);
+    int typicalEven = Progress.median(round.even);
     if (typicalEven >= 0) {
       summaryRow(rows, 80, R.string.summary_even, getString(R.string.percent, typicalEven));
-      summaryRow(rows, 60, R.string.summary_run_time, Ui.seconds(Progress.median(roundRunMs)));
+      summaryRow(rows, 60, R.string.summary_run_time, Ui.seconds(Progress.median(round.runMs)));
     }
     // Modes with rows of their own drop the fastest key (and Runs the slowest too) to keep the card the same height.
     boolean spread = fastest >= 0 && fastest != slowest && typicalEven < 0;
     if (spread && typicalGap < 0) {
-      summaryRow(rows, 40, R.string.summary_fastest, getString(R.string.summary_key_time, WHITE[fastest], Ui.seconds(roundKeySum[fastest] / roundKeyCount[fastest])));
+      summaryRow(rows, 40, R.string.summary_fastest, getString(R.string.summary_key_time, WHITE[fastest], Ui.seconds(round.keyAverage(fastest))));
     }
     if (spread) {
-      summaryRow(rows, 70, R.string.summary_work_on, getString(R.string.summary_key_time, WHITE[slowest], Ui.seconds(roundKeySum[slowest] / roundKeyCount[slowest])));
+      summaryRow(rows, 70, R.string.summary_work_on, getString(R.string.summary_key_time, WHITE[slowest], Ui.seconds(round.keyAverage(slowest))));
     }
-    if (!roundLevelUps.isEmpty()) summaryRow(rows, 30, R.string.summary_levels, String.join(", ", roundLevelUps));
+    if (!round.levelUps.isEmpty()) summaryRow(rows, 30, R.string.summary_levels, String.join(", ", round.levelUps));
     // The pointer to the next mode leads the list and is the one row that is never dropped for space.
     int next = nextStep();
     if (next >= 0) {
@@ -1752,9 +1708,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     summaryContent.announceForAccessibility(getString(R.string.round_complete) + ". " + verdict.getText());
     if (improved) summaryContent.post(() -> burst.burst(burst.getWidth() / 2f, burst.getHeight() * 0.3f));
   }
-
-  /** Average time on a key this round, with each wrong key counted as half a second lost. */
-  private int keyScore(int i) { return roundKeySum[i] / roundKeyCount[i] + 500 * roundKeyMiss[i]; }
 
   /** @param priority when the card is too short for every row, the lowest priority goes first. */
   private View summaryRow(LinearLayout rows, int priority, int label, String value) {
@@ -2126,9 +2079,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void copyLog() {
     DiagLog record = DiagLog.shared();
-    String text = diagnosticHeader() + (record == null ? "" : record.text());
+    String top = DiagnosticReport.withUncleanExit(diagnosticHeader(), record == null ? null : record.uncleanExitReport());
+    String text = top + (record == null ? "" : record.text());
     // The clipboard has a size limit. The newest part is the part that matters.
-    if (text.length() > LOG_CLIP_CHARS) text = text.substring(0, text.indexOf("----")) + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
+    if (text.length() > LOG_CLIP_CHARS) {
+      int split = top.indexOf(DiagnosticReport.LOG_MARKER);
+      String prefix = split >= 0 ? top.substring(0, split + 1) : text.substring(0, text.indexOf("----"));
+      text = prefix + "---- the newest part only ----\n" + text.substring(text.length() - LOG_CLIP_CHARS);
+    }
     ClipboardManager cm = getSystemService(ClipboardManager.class);
     if (cm == null) return;
     try {
@@ -2501,11 +2459,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFingerCheck.setTextColor(good ? ContextCompat.getColor(this, R.color.tier_fast) : bad ? ContextCompat.getColor(this, R.color.tier_slow) : colorOnSurfaceVariant);
     log("finger check shown: " + msg);
     if (wrongHand) {
-      if (running && !again) roundWrongHand++;
+      if (running && !again) round.wrongHand++;
       if (studio != null) studio.guideWrongHand(note, askedRight, again);
       notAsAsked(again ? "wrong hand, asked for again" : "wrong hand", R.string.voice_wrong_hand, note);
     } else if (wrongFinger) {
-      if (running && !again) roundWrongFinger++;
+      if (running && !again) round.wrongFinger++;
       if (studio != null) studio.guideWrongFinger(note, askedRight, askedFinger, again);
       notAsAsked(again ? "wrong finger, asked for again" : "wrong finger", R.string.voice_wrong_finger, note);
     }
@@ -2902,18 +2860,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    * there, and this is the only word of it.
    */
   private void logLastExit() {
-    if (android.os.Build.VERSION.SDK_INT < 30) return;
+    DiagLog record = DiagLog.shared();
+    if (record == null) return;
+    if (android.os.Build.VERSION.SDK_INT < 30) {
+      record.recordMissingCleanExit();
+      return;
+    }
     try {
       android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
-      java.util.List<android.app.ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 1);
-      if (exits.isEmpty()) return;
+      java.util.List<android.app.ApplicationExitInfo> exits = manager == null
+          ? java.util.Collections.emptyList()
+          : manager.getHistoricalProcessExitReasons(null, 0, 1);
+      if (exits.isEmpty()) {
+        record.recordMissingCleanExit();
+        return;
+      }
       android.app.ApplicationExitInfo exit = exits.get(0);
-      String what = exit.getDescription();
-      DiagLog.log("app", "the app last ended " + new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date(exit.getTimestamp()))
-          + ": reason " + exit.getReason() + exitName(exit.getReason()) + ", status " + exit.getStatus() + ", importance " + exit.getImportance()
-          + (what == null ? "" : ", " + what));
+      record.recordLastExit(exit.getTimestamp(), exit.getReason(), exitName(exit.getReason()),
+          exit.getStatus(), exit.getImportance(), exit.getDescription());
     } catch (RuntimeException e) {
       DiagLog.log("app", "how the app last ended could not be read: " + e);
+      record.recordMissingCleanExit();
     }
   }
 
@@ -2933,6 +2900,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case 12: return " (something it depends on died)";
       case 13: return " (closed by the system)";
       case 14: return " (frozen)";
+      case 15: return " (package state changed)";
+      case 16: return " (app updated)";
       default: return "";
     }
   }

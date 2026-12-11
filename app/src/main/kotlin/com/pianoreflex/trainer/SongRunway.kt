@@ -132,6 +132,22 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
 /** Whose finger numbers a song shows at the keys. */
 internal enum class SongHand { NONE, RIGHT, LEFT }
 
+/** Times to the gate for just the beat and bar lines currently in view. */
+internal inline fun SongRun.visibleBeats(now: Long, draw: (remaining: Long, isBar: Boolean) -> Unit) {
+  // Step moves the end by exactly the same amount as every unplayed note, even after an early
+  // press. The first note stops moving once it has been played.
+  val origin = end - timeFor(chart.eighths)
+  val spacing = chart.meter.eighthsPerBeat
+  val position = ((now - origin).coerceAtLeast(0L) * bpm * spacing / 60_000).toInt()
+  val first = position - (position - chart.pickup).mod(spacing)
+  for (e in first..chart.eighths step spacing) {
+    if (e < 0) continue
+    val remaining = origin + timeFor(e) - now
+    if (remaining > approachMs) break
+    if (remaining >= 0) draw(remaining, (e - chart.pickup).mod(chart.meter.eighths) == 0)
+  }
+}
+
 /**
  * The way of one key's notes: out of the hub that floats behind the keys, along a low arch, and down
  * onto the key where its notes land. In the runway's own frame.
@@ -1049,26 +1065,14 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private fun drawBeats(run: SongRun, now: Long) {
     val barPool = barlines ?: return
     val beatPool = beatlines ?: return
-    val step = run.chart.meter.eighthsPerBeat
-    val barEighths = run.chart.meter.eighths
-    val anchor = run.chart.pickup
-    val songStart = if (run.matched > 0) run.due[0] - run.timeFor(run.chart.notes[0].eighth) else run.firstBeat
     val baseAt = Vector3(0f, placement.blackUp - .0006f, -placement.gate)
     val beatTurn = if (rise == 0f) SongLane.PARALLEL_TILT else SongLane.PARALLEL_TILT *
       Quaternion.fromEulerAngles(0f, 0f, Math.toDegrees(atan2(rise.toDouble(), KeyboardSpan.FULL_SIZE_PITCH.toDouble())).toFloat())
     val window = run.approachMs.toFloat()
-    val firstK = (-anchor) / step - 1
-    val lastK = (run.chart.eighths - anchor) / step
-    for (k in firstK..lastK) {
-      val e = anchor + k * step
-      if (e < 0 || e > run.chart.eighths) continue
-      val remaining = songStart + run.timeFor(e) - now
-      if (remaining > run.approachMs) break
-      if (remaining < 0L) continue
-      val progress = (remaining.toFloat() / window).coerceIn(0f, 1f)
-      val isBar = (e - anchor).mod(barEighths) == 0
+    run.visibleBeats(now) { remaining, isBar ->
+      val progress = remaining / window
       val pool = if (isBar) barPool else beatPool
-      val entity = pool.take() ?: continue
+      val entity = pool.take() ?: return@visibleBeats
       entity.setPose(Pose(baseAt + SongLane.PARALLEL_TRAVEL * progress, beatTurn))
       pool.show(entity)
     }
