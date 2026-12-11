@@ -108,7 +108,7 @@ Material console has survived a session; a pace ring on every prompt; start-mode
 Later, after a session on the glasses: mastery colours on the keys between rounds; beat lines and a
 count-in pulse in the lanes; practise the part of a song that went worst; a 60-second sprint.
 
-## Bug fixes, optical-XR polish, mastery key glow & 60s sprint
+## Anchored Material console, optical-XR polish, mastery key glow & 60s sprint (v2.23.0)
 
 Done:
 - **Head lean (`HeadLean`, `SpatialStudio`):** front-of-piano check (`standBack`) ignores head poses behind the keys; time-based EMA (`TAU_MS = 2500`, `SETTLED_MS = 2000`) smooths consistently regardless of refresh rate; permission guards keep the window visible while asking (`!headLean.asking`) and switching off resets panels to 45°.

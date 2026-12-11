@@ -38,19 +38,18 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
   meanwhile. With the virtual piano the prompt stays on the app's panel, with a movable stats
   panel beside it.
   - **A console in the room, not an app window.** With your own piano, the app's window is put
-    away and a small console takes its place: what the trainer is telling you, the four drills,
+    away and a compact Material 3 console takes its place: what the trainer is telling you, the four drills,
     **Start**, **Songs**, the note guide and the way out. The card with the note to play also
     says how the round is going: a gauge up its right-hand edge fills with quick right answers and
     turns gold when full, a gold line along the bottom names a new best, a key gone up a level or
     the day's goal, a run shows its nine notes as dots, and between rounds it gives the average,
-    how that compares with the last round, how many were right and the key to watch. During a round, where Songs cannot be
+    how that compares with the last round, how many were right and the key to watch (plus a sprint countdown bar in **60s sprint** rounds). During a round, where Songs cannot be
     opened, its place shows today's right presses against the day's goal, gold once it is reached. The note to play is on a card above it
-    until the note guide is lined up at your keys; from then on the card is at the keys and the
-    console stands over the back of the piano, where a music stand would be. Take hold of it to
-    put it anywhere; it is back in its own place the next time the app comes into view, so it
-    cannot be lost. **Menu** brings the app's window back for statistics and settings, and puts
+    until the note guide is lined up at your keys; from then on the card is at the keys (along with between-round mastery tier glows under **Settings > Key mastery glow**) and the
+    console stands anchored in activity space directly behind and above the piano, where a music stand would be. Grab it by hand to
+    move it anywhere (it remembers your placement across menus); tap **Dock** at its top right—or align the keys again—to snap it back over the piano. **Menu** brings the app's window back for statistics and settings, and puts
     it away again; it also comes back by itself on any page but Practice and with the virtual
-    piano. **Settings > Console in the spatial studio** keeps the window instead.
+    piano. **Settings > Console in the spatial studio** keeps the window instead, and **Settings > Material console** switches back to the hand-drawn console.
   - **On your own piano.** This is where the studio opens with a MIDI keyboard connected; without
     one, choose **Use my piano**. With the finger
     check on, the note guide lines itself up: play a few notes, in a round or before one, and the
@@ -140,12 +139,13 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       open the app too, until you hold two Cs at once or choose **Align note guide**. From there,
       line it up by hand, or choose **Cancel alignment** to have it line itself up from your
       playing again.
-    - **A trial console made of Material 3 components.** **Settings > Try the Material console**
-      rebuilds the console with Compose for XR: the drills as filter chips, Start as a filled
-      button, and Songs, the note guide, the other piano, Menu and Exit in an orbiter under the
-      panel. It does what the usual console does, in the same places, but cannot be moved by
-      hand. It is off unless asked for; if it cannot be made the usual console is used, and if
-      the app closed while it was coming up the switch goes off by itself.
+    - **Material 3 console by default.** Rebuilt with Compose for XR—using filter chips for drills,
+      a filled button for Start, and an orbiter underneath for Songs, the note guide, the other piano,
+      Menu and Exit—the console is anchored in activity space behind and above your aligned keys. It shows
+      a top grab bar, can be dragged anywhere by hand, and offers a one-tap **Dock** reset at the top
+      right; if it cannot be made or the app closes while starting, the hand-drawn console takes over
+      (also selectable anytime via **Settings > Material console**). **Settings > Tilt panels to face me**
+      controls head-lean panel tilting.
     - **Where your keyboard is, is remembered from one day to the next.** The first time you are
       at your own piano the glasses ask for permission to recognise the room. With it, a few
       seconds after the guide is lined up the app asks the device to keep a place at the middle
@@ -173,12 +173,12 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
     **Practice** for a slower tempo, or **Full tempo**; the timed ones lay the song out and count in
     from the first key you play. **Listen** plays the song by itself, and **Whole song** goes round
     its four-bar parts to practise one at a time. Each pace earns up to three stars, shown on its
-    button and on the song's card, and when a song is over **Again**, **Next song** and **Songs**
-    are on a card over the keys. Behind **Options** are the finger numbers, the practice speed, and
-    **Parallel lanes**, where each note travels straight toward its key, or **Hub path**. The key to
-    play next is lit as a whole key, and the key you press flashes green or red. Play the leading tip on its bar: gold on the
-    hit line for a white key, violet and 2 cm further up for a black one, which is violet all the
-    way down. Marks are drawn on the part of each key that shows between the black keys, to the
+    button and on the song's card, and when a song is over **Again**, **Next song**, **Songs**,
+    and a direct **Part N** shortcut for the weakest phrase sit on a card over the keys. Behind **Options** are the finger numbers, the practice speed, and
+    **Parallel lanes**, where each note travels straight toward its key along barlines and beatlines, or **Hub path**. The key to
+    play next is lit as a whole key, with pulsing count-in brackets on the opening note, and the key you press flashes green or red. Play the leading tip on its bar: gold on the
+    hit line for a white key, violet and 2 cm further up for a black one (which also closes in violet brackets and is violet all the
+    way down). Marks are drawn on the part of each key that shows between the black keys, to the
     measurements of a full-sized keyboard.
     The length of the ribbon shows how long the note lasts. A compact cue centered beyond the active keys gives the
     next pitch and optional fingering. The miniature keyboard is available under **Options → Key map**.
@@ -279,7 +279,7 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
 - **On-screen keyboard** with a built-in piano-like synth: one low-latency audio stream stays open,
   so notes start at once and ring out to silence. It is multi-touch, so chords work, and the black
   keys play too (prompts only ever use the white keys).
-- **Rounds**: practice runs in rounds (20 keys by default) that end with a summary comparing you
+- **Rounds**: practice runs in rounds (20 keys by default, or a **60s sprint** with a countdown bar on the card and saved per-mode best counts) that end with a summary comparing you
   with your last round and your 7-day average.
 - **Practice that goes where it is needed**: the app follows every combination of hand, finger and
   key on its own: how long it has taken you lately and how often you miss it at the first try. What
@@ -344,7 +344,7 @@ colours the way the strike symbols do, which is the form known to show on see-th
 
 Pushing to `main` runs the tests, Android lint, and the APK build. To publish an update, bump
 `versionCode` and `versionName` in `app/build.gradle` and rewrite `docs/release-notes.md`, whose
-first line names the version it is for (`<!-- v2.22.0 -->`).
+first line names the version it is for (`<!-- v2.23.0 -->`).
 The workflow reads the version from the signed trainer APK and publishes one GitHub release for that version.
 It refuses to publish notes written for a different version.
 
