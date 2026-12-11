@@ -136,13 +136,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private SharedPreferences prefs;
   private static final String PREF_LOG_COPY = "logCopy", PREF_LOG_COPY_NAME = "logCopyName";
   private static final String PREF_LOG_UPDATED = "logCopyUpdated";
+  private static final String PREF_STATS_COPY = "statsCopy", PREF_STATS_COPY_NAME = "statsCopyName";
+  private static final String PREF_STATS_UPDATED = "statsCopyUpdated";
+  private static final String PREF_STATS_SYNC_COUNT = "statsCopyCount", PREF_STATS_SYNC_TS = "statsCopyTs";
   // Keep provider writes ordered across activity recreation, away from the executor that saves practice history.
   private static final ExecutorService logCopies = Executors.newSingleThreadExecutor();
+  private static final ExecutorService statsCopies = Executors.newSingleThreadExecutor();
   private static final int LOG_COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
   private static final int LOG_CLIP_CHARS = 150000;
-  private TextView tvDiag, tvFingerCheck;
+  private TextView tvDiag, tvFingerCheck, tvStatsSync;
   private boolean handsResumed;
-  private MaterialButton btnDiagSave;
+  private MaterialButton btnDiagSave, btnStatsSync, btnStatsSyncNow;
   private String keyboardsLogged;
 
   private final Random rng = new Random();
@@ -239,6 +243,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private final ActivityResultLauncher<String> saveLauncher =
       registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), this::writeCopyTo);
+  private final ActivityResultLauncher<String> statsSyncLauncher =
+      registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), this::keepStatsIn);
   private final ActivityResultLauncher<String> logLauncher =
       registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), this::keepLogIn);
   private final ActivityResultLauncher<String[]> bluetoothPermission =
@@ -1138,7 +1144,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       resetRound();
     }
     styleStartButton();
-    if (saveRoundLog) updateLogCopy();
+    if (saveRoundLog) {
+      updateLogCopy();
+      updateStatsCopy(false, STATS_REPORT_NONE);
+    }
   }
 
   private void resetRound() {
@@ -1855,6 +1864,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       masteryRows.addView(masteryCells[i]);
     }
     for (int i = 0; i < 5; i++) fingerCells[i] = addCell(inf, rowFingers, String.valueOf(i + 1), i == 4 ? 0 : gap);
+    btnStatsSync = findViewById(R.id.btnStatsSync);
+    btnStatsSyncNow = findViewById(R.id.btnStatsSyncNow);
+    tvStatsSync = findViewById(R.id.tvStatsSync);
+    btnStatsSync.setOnClickListener(v -> toggleStatsSync());
+    btnStatsSyncNow.setOnClickListener(v -> updateStatsCopy(true, STATS_REPORT_SYNCED));
+    showStatsCopy();
     findViewById(R.id.btnSave).setOnClickListener(v -> saveCopy());
     findViewById(R.id.btnShare).setOnClickListener(v -> shareFile());
     findViewById(R.id.btnImport).setOnClickListener(v -> {
@@ -2242,6 +2257,130 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvDiag.setText(status);
   }
 
+  private static final int STATS_REPORT_NONE = 0, STATS_REPORT_LINKED = 1, STATS_REPORT_SYNCED = 2;
+
+  /** The first tap chooses a CSV file in Google Drive or Files; after that the app keeps it up to date automatically. */
+  private void toggleStatsSync() {
+    String kept = prefs.getString(PREF_STATS_COPY, null);
+    if (kept != null) {
+      try { getContentResolver().releasePersistableUriPermission(Uri.parse(kept), LOG_COPY_FLAGS); } catch (RuntimeException ignored) {}
+      prefs.edit()
+          .remove(PREF_STATS_COPY)
+          .remove(PREF_STATS_COPY_NAME)
+          .remove(PREF_STATS_UPDATED)
+          .remove(PREF_STATS_SYNC_COUNT)
+          .remove(PREF_STATS_SYNC_TS)
+          .apply();
+      log("stopped auto-syncing stats CSV");
+      showStatsCopy();
+      snack(getString(R.string.data_sync_stopped));
+      return;
+    }
+    try { statsSyncLauncher.launch("piano-reflex-stats.csv"); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
+  }
+
+  private void keepStatsIn(Uri uri) {
+    if (uri == null) return;
+    boolean lasting = true;
+    try { getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
+    catch (RuntimeException e) { lasting = false; }
+    String name = null;
+    try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) name = c.getString(0);
+    } catch (RuntimeException ignored) {}
+    log("stats CSV saved to chosen file" + (lasting ? " with auto-sync" : " once; provider did not grant persistable access"));
+    if (lasting) {
+      prefs.edit()
+          .putString(PREF_STATS_COPY, uri.toString())
+          .putString(PREF_STATS_COPY_NAME, name)
+          .remove(PREF_STATS_UPDATED)
+          .remove(PREF_STATS_SYNC_COUNT)
+          .remove(PREF_STATS_SYNC_TS)
+          .apply();
+    }
+    showStatsCopy();
+    writeStatsTo(uri, lasting, STATS_REPORT_LINKED);
+  }
+
+  private long latestRepTs() {
+    return history.isEmpty() ? 0L : history.get(history.size() - 1).ts;
+  }
+
+  private boolean needsStatsSync() {
+    long updated = prefs.getLong(PREF_STATS_UPDATED, 0L);
+    if (updated <= 0L) return true;
+    int syncedCount = prefs.getInt(PREF_STATS_SYNC_COUNT, -1);
+    long syncedTs = prefs.getLong(PREF_STATS_SYNC_TS, -1L);
+    return history.size() != syncedCount || latestRepTs() != syncedTs;
+  }
+
+  /** Updates the live Drive/Files stats CSV if linked and dirty (or forced). */
+  void updateStatsCopy(boolean force, int reportKind) {
+    String kept = prefs.getString(PREF_STATS_COPY, null);
+    if (kept == null) return;
+    if (!force && !needsStatsSync()) return;
+    writeStatsTo(Uri.parse(kept), true, reportKind);
+  }
+
+  private void writeStatsTo(Uri uri, boolean keep, int reportKind) {
+    final List<Rep> snapshot = new ArrayList<>(history);
+    final long lastTs = latestRepTs();
+    statsCopies.execute(() -> {
+      if (keep && !uri.toString().equals(prefs.getString(PREF_STATS_COPY, null))) return;
+      boolean ok = true;
+      try {
+        if (keep && !uri.toString().equals(prefs.getString(PREF_STATS_COPY, null))) return;
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+          if (out == null) throw new java.io.IOException("document provider unavailable");
+          StatsStore.write(out, snapshot);
+        }
+      } catch (Exception e) {
+        ok = false;
+        log("could not update the auto-synced stats CSV (" + e.getClass().getSimpleName() + ")");
+      }
+      if (keep && uri.toString().equals(prefs.getString(PREF_STATS_COPY, null))) {
+        SharedPreferences.Editor ed = prefs.edit().putLong(PREF_STATS_UPDATED, ok ? System.currentTimeMillis() : -1L);
+        if (ok) ed.putInt(PREF_STATS_SYNC_COUNT, snapshot.size()).putLong(PREF_STATS_SYNC_TS, lastTs);
+        ed.apply();
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (isFinishing() || isDestroyed()) return;
+        showStatsCopy();
+        if (reportKind == STATS_REPORT_NONE) return;
+        if (!written) {
+          snack(getString(R.string.data_sync_failed));
+        } else if (!keep) {
+          snack(getString(R.string.data_sync_saved_once));
+        } else if (reportKind == STATS_REPORT_SYNCED) {
+          snack(getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size()));
+        } else {
+          snack(getString(R.string.data_sync_saved));
+        }
+      });
+    });
+  }
+
+  private void showStatsCopy() {
+    if (btnStatsSync == null || tvStatsSync == null) return;
+    boolean kept = prefs.getString(PREF_STATS_COPY, null) != null;
+    btnStatsSync.setText(kept ? R.string.data_sync_stop : R.string.data_sync_start);
+    if (btnStatsSyncNow != null) btnStatsSyncNow.setVisibility(kept ? View.VISIBLE : View.GONE);
+    tvStatsSync.setVisibility(kept ? View.VISIBLE : View.GONE);
+    if (!kept) return;
+    String name = prefs.getString(PREF_STATS_COPY_NAME, null);
+    String status = getString(R.string.data_sync_active,
+        name != null && !name.isEmpty() ? name : getString(R.string.data_sync_file));
+    long updated = prefs.getLong(PREF_STATS_UPDATED, 0L);
+    if (updated < 0L) status += "\n" + getString(R.string.data_sync_retry);
+    if (updated > 0L) {
+      int count = prefs.getInt(PREF_STATS_SYNC_COUNT, history.size());
+      java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+      status += "\n" + getResources().getQuantityString(R.plurals.data_sync_updated, count, format.format(new Date(updated)), count);
+    }
+    tvStatsSync.setText(status);
+  }
+
   private void saveCopy() {
     if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
     try { saveLauncher.launch(exportName()); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
@@ -2274,7 +2413,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (got.isEmpty()) { snack(getString(R.string.data_import_empty)); return; }
         int added = StatsStore.merge(history, got);
         picker = null;
-        if (added > 0) saveAllStats();
+        if (added > 0) {
+          saveAllStats();
+          updateStatsCopy(true, STATS_REPORT_NONE);
+        }
         updateStats();
         snack(getResources().getQuantityString(R.plurals.data_imported, added, added, got.size() - added));
       });
@@ -2464,6 +2606,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           hands.clear();
           saveAllStats();
           updateLogCopy();
+          updateStatsCopy(true, STATS_REPORT_NONE);
           updateStats();
           snack(getString(R.string.data_deleted));
         })
@@ -2728,6 +2871,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     flushStats();
     log("app out of view");
     updateLogCopy();
+    updateStatsCopy(false, STATS_REPORT_NONE);
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

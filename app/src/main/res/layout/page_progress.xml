@@ -315,10 +315,45 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_md">
+            android:layout_marginTop="@dimen/space_md"
+            android:gravity="center_vertical">
+
+          <com.google.android.material.button.MaterialButton
+              android:id="@+id/btnStatsSync"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="@string/data_sync_start"
+              app:icon="@drawable/ic_save" />
+
+          <com.google.android.material.button.MaterialButton
+              android:id="@+id/btnStatsSyncNow"
+              style="?attr/materialButtonTonalStyle"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginStart="@dimen/space_sm"
+              android:text="@string/data_sync_now"
+              android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvStatsSync"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm">
 
           <com.google.android.material.button.MaterialButton
               android:id="@+id/btnSave"
+              style="?attr/materialButtonTonalStyle"
               android:layout_width="0dp"
               android:layout_height="wrap_content"
               android:layout_weight="1"

@@ -207,7 +207,21 @@
   </plurals>
 
   <string name="data_title">Back up and share</string>
-  <string name="data_body">Every press is saved on this phone. Save a copy to Google Drive or Files, or share the file with another app such as an AI assistant.</string>
+  <string name="data_body">Every press is saved on this device. Keep a live CSV in Google Drive or Files so Gemini, Claude, or another tool always has your latest stats, or save and share a copy anytime.</string>
+  <string name="data_sync_start">Keep live copy in Drive or Files</string>
+  <string name="data_sync_stop">Stop auto-sync</string>
+  <string name="data_sync_now">Sync now</string>
+  <string name="data_sync_active">Auto-syncing your stats CSV to %1$s after every round and when you leave.</string>
+  <string name="data_sync_retry">The last sync failed. Your stats are still on this device and will retry after a round or when you leave.</string>
+  <plurals name="data_sync_updated">
+    <item quantity="one">Last synced: %1$s · %2$,d press</item>
+    <item quantity="other">Last synced: %1$s · %2$,d presses</item>
+  </plurals>
+  <string name="data_sync_saved">Auto-sync on. Stats saved to Drive or Files.</string>
+  <string name="data_sync_saved_once">Saved once. This location did not grant ongoing access. Choose a file in Drive or Files again for automatic updates.</string>
+  <string name="data_sync_file">the file you chose</string>
+  <string name="data_sync_stopped">Auto-sync stopped.</string>
+  <string name="data_sync_failed">Couldn\'t sync stats to that file. Try choosing another file, or use Share.</string>
   <string name="data_save">Save a copy</string>
   <string name="data_share">Share</string>
   <string name="data_import">Import</string>
