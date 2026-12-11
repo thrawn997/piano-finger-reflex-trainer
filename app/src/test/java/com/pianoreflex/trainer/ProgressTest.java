@@ -316,4 +316,150 @@ public class ProgressTest {
     assertEquals(80, Progress.typical(reps, 20, r -> r.evenness));
     assertEquals(2200, Progress.typical(reps, 20, r -> r.runMs));
   }
+
+  @Test public void weeklyMediansHandleEmptyAndOneDayHistory() {
+    assertTrue(Progress.weeklyMedians(new ArrayList<>(), 12).isEmpty());
+    assertEquals(0, Progress.weekDeltaMs(new ArrayList<>()));
+
+    // Single day with just one correct press still produces a weekly point.
+    List<Rep> onePress = new ArrayList<>();
+    onePress.add(new Rep(NOON, StatsStore.LETTERS, true, 0, "C", 1320, true, -1, -1, -1, true));
+    List<Progress.Week> single = Progress.weeklyMedians(onePress, 12);
+    assertEquals(1, single.size());
+    assertEquals(1320, single.get(0).medianMs);
+    assertEquals(1, single.get(0).reps);
+    assertEquals(1, single.get(0).correct);
+    assertEquals(0, Progress.weekDeltaMs(single));
+
+    // Only wrong presses produce no weekly reaction-time point.
+    List<Rep> onlyWrong = new ArrayList<>();
+    onlyWrong.add(new Rep(NOON, StatsStore.LETTERS, true, 0, "C", 1500, false, -1, -1, -1, true));
+    assertTrue(Progress.weeklyMedians(onlyWrong, 12).isEmpty());
+  }
+
+  @Test public void weeklyMediansGroupByCalendarWeekResistOutliersAndCapCount() {
+    // NOON is Monday 2026-06-15 12:00 local time.
+    List<Rep> reps = new ArrayList<>();
+    // 3 weeks ago: median of {1800, 1900, 12000} = 1900 (outlier ignored by median), plus 1 miss.
+    reps.add(new Rep(NOON - 21 * DAY, StatsStore.LETTERS, true, 0, "C", 1800, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON - 20 * DAY, StatsStore.LETTERS, true, 0, "D", 1900, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON - 19 * DAY, StatsStore.LETTERS, true, 0, "E", 12000, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON - 19 * DAY + 500, StatsStore.LETTERS, true, 0, "E", 500, false, -1, -1, -1, true));
+    // 2 weeks ago: skipped (no practice).
+    // 1 week ago: median of {1400, 1600} = 1500.
+    reps.add(new Rep(NOON - 7 * DAY, StatsStore.LETTERS, true, 0, "F", 1400, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON - 6 * DAY, StatsStore.LETTERS, true, 0, "G", 1600, true, -1, -1, -1, true));
+    // This week: median of {1000, 1100, 1200} = 1100.
+    reps.add(new Rep(NOON, StatsStore.LETTERS, true, 0, "A", 1000, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON + 1000, StatsStore.LETTERS, true, 0, "B", 1100, true, -1, -1, -1, true));
+    reps.add(new Rep(NOON + 2000, StatsStore.LETTERS, true, 0, "C", 1200, true, -1, -1, -1, true));
+
+    List<Progress.Week> weeks = Progress.weeklyMedians(reps, 12);
+    assertEquals(3, weeks.size());
+    assertEquals(1900, weeks.get(0).medianMs);
+    assertEquals(4, weeks.get(0).reps);
+    assertEquals(3, weeks.get(0).correct);
+    assertEquals(1500, weeks.get(1).medianMs);
+    assertEquals(1100, weeks.get(2).medianMs);
+    assertEquals(800, Progress.weekDeltaMs(weeks));
+
+    // Capping to latest 2 weeks drops the oldest week.
+    List<Progress.Week> capped = Progress.weeklyMedians(reps, 2);
+    assertEquals(2, capped.size());
+    assertEquals(1500, capped.get(0).medianMs);
+    assertEquals(1100, capped.get(1).medianMs);
+    assertEquals(400, Progress.weekDeltaMs(capped));
+  }
+
+  @Test public void recommendationIsPureAndWorksWithEmptyAndOneDayHistory() {
+    List<Rep> empty = java.util.Collections.unmodifiableList(new ArrayList<>());
+    Progress.Advice a0 = Progress.recommend(empty);
+    assertEquals(Progress.Advice.START, a0.kind);
+    assertEquals(StatsStore.LETTERS, a0.mode);
+    assertEquals(Progress.Advice.START, Progress.recommend(empty, StatsStore.FINGER).kind);
+
+    // One day of Finger + key history: several quick prompts plus one slow, missed target (left finger 4 on G).
+    List<Rep> oneDay = new ArrayList<>();
+    oneDay.add(new Rep(NOON, StatsStore.FINGER, true, 2, "C", 900, true, -1, -1, -1, true));
+    oneDay.add(new Rep(NOON + 1000, StatsStore.FINGER, true, 3, "D", 950, true, -1, -1, -1, true));
+    oneDay.add(new Rep(NOON + 2000, StatsStore.FINGER, false, 2, "E", 1000, true, -1, -1, -1, true));
+    // Left finger 4 on G: missed once, then solved slowly; repeated once more slowly.
+    oneDay.add(new Rep(NOON + 3000, StatsStore.FINGER, false, 4, "G", 1100, false, -1, -1, -1, true));
+    oneDay.add(new Rep(NOON + 4000, StatsStore.FINGER, false, 4, "G", 2900, true, -1, -1, -1, true));
+    oneDay.add(new Rep(NOON + 5000, StatsStore.FINGER, false, 4, "G", 2700, true, -1, -1, -1, true));
+    List<Rep> frozen = java.util.Collections.unmodifiableList(oneDay);
+
+    Progress.Advice first = Progress.recommend(frozen, StatsStore.FINGER);
+    Progress.Advice second = Progress.recommend(frozen, StatsStore.FINGER);
+    assertEquals(Progress.Advice.FOCUS, first.kind);
+    assertEquals(first.kind, second.kind);
+    assertFalse("left hand", first.rightHand);
+    assertTrue(first.hasHand);
+    assertEquals(4, first.finger);
+    assertEquals("G", first.note);
+    assertEquals(2800, first.typicalMs);
+    assertEquals(50, first.missPct);
+  }
+
+  @Test public void recommendationFollowsPromptPickerAndLessonProgression() {
+    // Legacy Letters rows without handRecorded keep hasHand = false.
+    List<Rep> legacy = new ArrayList<>();
+    legacy.add(new Rep(NOON, true, 0, "C", 900, true));
+    legacy.add(new Rep(NOON + 1000, true, 0, "B", 2400, true));
+    legacy.add(new Rep(NOON + 2000, true, 0, "B", 2600, true));
+    Progress.Advice leg = Progress.recommend(legacy, StatsStore.LETTERS);
+    assertEquals(Progress.Advice.FOCUS, leg.kind);
+    assertFalse(leg.hasHand);
+    assertEquals("B", leg.note);
+
+    // Right-hand Letters mastered, left-hand not started -> recommends left hand.
+    List<Rep> reps = new ArrayList<>();
+    addLetters(reps, true, 900);
+    Progress.Advice nextHand = Progress.recommend(reps, StatsStore.LETTERS);
+    assertEquals(Progress.Advice.NEXT_HAND, nextHand.kind);
+    assertFalse(nextHand.rightHand);
+
+    // Both hands Letters mastered -> recommends advancing to Finger + key.
+    addLetters(reps, false, 950);
+    Progress.Advice advFinger = Progress.recommend(reps, StatsStore.LETTERS);
+    assertEquals(Progress.Advice.ADVANCE, advFinger.kind);
+    assertEquals(StatsStore.FINGER, advFinger.nextMode);
+    // Whole-history recommendation now points at Finger + key (START since unplayed).
+    assertEquals(StatsStore.FINGER, Progress.recommend(reps).mode);
+
+    // Both hands mastered on speed, but hands land 110 ms apart -> recommends landing together.
+    List<Rep> bothWide = new ArrayList<>();
+    for (String k : KEYS) for (int i = 0; i < 3; i++) {
+      bothWide.add(new Rep(NOON + bothWide.size() * 1000L, true, 2, k, 1300, true, true, 110));
+    }
+    Progress.Advice gapAdv = Progress.recommend(bothWide, StatsStore.BOTH);
+    assertEquals(Progress.Advice.HANDS_GAP, gapAdv.kind);
+    assertEquals(110, gapAdv.metric);
+
+    // Runs with uneven left hand (70% < 85%) -> recommends evenness for left hand.
+    List<Rep> runs = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      runs.add(new Rep(NOON + i * 1000L, StatsStore.RUNS, true, 1, "C", 900, true, -1, 2200, 91, true));
+      runs.add(new Rep(NOON + (i + 3) * 1000L, StatsStore.RUNS, false, 1, "G", 950, true, -1, 3100, 70, true));
+    }
+    Progress.Advice runAdv = Progress.recommend(runs, StatsStore.RUNS);
+    assertEquals(Progress.Advice.EVENNESS, runAdv.kind);
+    assertFalse(runAdv.rightHand);
+    assertEquals(70, runAdv.metric);
+
+    // All 5 lesson levels mastered -> KEEP_SHARP.
+    List<Rep> allMastered = new ArrayList<>();
+    addLetters(allMastered, true, 900);
+    addLetters(allMastered, false, 900);
+    addAllKeys(allMastered, true, 2, 1400);
+    addAllKeys(allMastered, false, 2, 1400);
+    for (String k : KEYS) for (int i = 0; i < 3; i++) {
+      allMastered.add(new Rep(NOON + allMastered.size() * 1000L, true, 3, k, 1400, true, true, 35));
+    }
+    for (int i = 0; i < 3; i++) {
+      allMastered.add(new Rep(NOON + allMastered.size() * 1000L, StatsStore.RUNS, true, 1, "C", 900, true, -1, 2200, 92, true));
+      allMastered.add(new Rep(NOON + allMastered.size() * 1000L, StatsStore.RUNS, false, 1, "C", 900, true, -1, 2200, 90, true));
+    }
+    assertEquals(Progress.Advice.KEEP_SHARP, Progress.recommend(allMastered).kind);
+  }
 }

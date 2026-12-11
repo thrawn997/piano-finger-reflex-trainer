@@ -1,0 +1,1 @@
+**Weekly trend and practice recommendation on Progress.** The Progress page now charts your per-week median reaction time for each drill and gives a one-sentence recommendation of what to practise next from the same history the prompt picker uses.

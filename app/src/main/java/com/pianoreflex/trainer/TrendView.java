@@ -17,6 +17,7 @@ public class TrendView extends View {
   private final Path line = new Path(), area = new Path();
   private final int lineColor, gridColor, textColor, surface;
   private List<Integer> values = new ArrayList<>();
+  private List<String> labels = new ArrayList<>();
   private String emptyText = "";
   private final DashPathEffect dash;
   private final float[] thresholds = {Ui.FAST_MS / 1000f, Ui.SLOW_MS / 1000f};
@@ -38,7 +39,13 @@ public class TrendView extends View {
 
   /** The mode sets where the two guide lines sit and how each point is coloured. */
   public void setValues(List<Integer> ms, int mode) {
+    setValues(ms, new ArrayList<>(), mode);
+  }
+
+  /** Same as {@link #setValues(List, int)}, with optional X-axis labels matching each point. */
+  public void setValues(List<Integer> ms, List<String> xLabels, int mode) {
     values = ms;
+    labels = xLabels != null && xLabels.size() == ms.size() ? xLabels : new ArrayList<>();
     this.mode = mode;
     float slower = Progress.fingerPaced(mode) ? 1.5f : 1f;
     thresholds[0] = Ui.FAST_MS * slower / 1000f;
@@ -46,7 +53,10 @@ public class TrendView extends View {
     xs = new float[ms.size()];
     ys = new float[ms.size()];
     StringBuilder sb = new StringBuilder();
-    for (int v : ms) sb.append(Ui.seconds(v)).append(", ");
+    for (int i = 0; i < ms.size(); i++) {
+      if (!labels.isEmpty()) sb.append(labels.get(i)).append(": ");
+      sb.append(Ui.seconds(ms.get(i))).append(", ");
+    }
     setContentDescription(ms.isEmpty() ? emptyText : sb.toString());
     invalidate();
   }
@@ -54,7 +64,9 @@ public class TrendView extends View {
   @Override protected void onDraw(Canvas c) {
     Context ctx = getContext();
     float w = getWidth(), h = getHeight();
-    float padL = Ui.dp(ctx, 38), padR = Ui.dp(ctx, 8), padT = Ui.dp(ctx, 10), padB = Ui.dp(ctx, 10);
+    boolean showLabels = !labels.isEmpty() && !values.isEmpty();
+    float padL = Ui.dp(ctx, 38), padR = Ui.dp(ctx, 8), padT = Ui.dp(ctx, 10);
+    float padB = Ui.dp(ctx, showLabels ? 24 : 10);
     float plotH = h - padT - padB, plotW = w - padL - padR;
     float maxS = thresholds[1] + 0.7f;
     for (int ms : values) maxS = Math.max(maxS, ms / 1000f + 0.3f);
@@ -112,6 +124,35 @@ public class TrendView extends View {
       c.drawCircle(xs[i], ys[i], r + Ui.dp(ctx, 1.5f), p);
       p.setColor(Ui.tierColor(ctx, Progress.paced(values.get(i), mode)));
       c.drawCircle(xs[i], ys[i], r, p);
+    }
+    if (showLabels) {
+      p.setTextSize(Ui.sp(ctx, 10.5f));
+      p.setColor(textColor);
+      float widest = 0f;
+      for (String s : labels) widest = Math.max(widest, p.measureText(s));
+      float minGap = widest + Ui.dp(ctx, 10);
+      float baseline = h - Ui.dp(ctx, 4);
+      if (n == 1) {
+        p.setTextAlign(Paint.Align.CENTER);
+        c.drawText(labels.get(0), xs[0], baseline, p);
+      } else {
+        int maxLabels = Math.max(2, (int) (plotW / Math.max(1f, minGap)) + 1);
+        int step = Math.max(1, (n - 1 + maxLabels - 2) / (maxLabels - 1));
+        float lastX = -Float.MAX_VALUE;
+        for (int i = 0; i < n; i += step) {
+          boolean first = i == 0;
+          boolean last = i == n - 1;
+          if (!first && !last && xs[n - 1] - xs[i] < minGap) continue;
+          if (!first && xs[i] - lastX < minGap) continue;
+          p.setTextAlign(first ? Paint.Align.LEFT : last ? Paint.Align.RIGHT : Paint.Align.CENTER);
+          c.drawText(labels.get(i), xs[i], baseline, p);
+          lastX = xs[i];
+        }
+        if ((n - 1) % step != 0 && xs[n - 1] - lastX >= minGap * 0.75f) {
+          p.setTextAlign(Paint.Align.RIGHT);
+          c.drawText(labels.get(n - 1), xs[n - 1], baseline, p);
+        }
+      }
     }
   }
 }
