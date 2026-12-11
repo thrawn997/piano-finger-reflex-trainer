@@ -182,8 +182,8 @@ def key_slab(name, half, near, far, rim, fill, edge=1.7):
     inside = quad((-half + edge, 0, near - edge / 2), (half - edge, 0, near - edge / 2), (half - edge, 0, far + edge / 2), (-half + edge, 0, far + edge / 2))
     mesh(name, [(rim, around), (fill, inside)])
 
-WHITE_SLAB = dict(half=9.8, near=27, far=-8)
-BLACK_SLAB = dict(half=4.7, near=-17, far=-90)
+WHITE_SLAB = dict(half=9.8, near=8, far=-36)
+BLACK_SLAB = dict(half=4.7, near=-40, far=-112)
 key_slab('song_key', rim=(.30, .95, 1), fill=(.03, .34, .44), **WHITE_SLAB)
 key_slab('song_key_black', rim=(1, .58, .98), fill=(.40, .13, .46), **BLACK_SLAB)
 # What was played, on the key it was played on: green for the key that was wanted, red for any other.

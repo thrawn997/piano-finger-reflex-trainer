@@ -723,8 +723,15 @@ internal class RealPianoGuide(
     if (line.count < SURE_MARKS) return false
     if (current.first < line.low - KeyboardLearner.REACH || current.last > line.high + KeyboardLearner.REACH) return false
     val (first, second) = current.ends
-    val moved = KeyboardSpan.measure(GuidePoint(first.midi, line.at(current.first.toFloat())),
-      GuidePoint(second.midi, line.at(current.last.toFloat())), current.cardAt) ?: return false
+    fun tipFor(white: Int): Vector3 {
+      val raw = line.at(white.toFloat())
+      if (learnt != null || recalled) return raw
+      val back = current.standBack
+      val d = raw - current.at(white)
+      return raw - back * (d.x * back.x + d.z * back.z)
+    }
+    val moved = KeyboardSpan.measure(GuidePoint(first.midi, tipFor(current.first)),
+      GuidePoint(second.midi, tipFor(current.last)), current.cardAt) ?: return false
     if (kotlin.math.abs(moved.keyScale / current.keyScale - 1f) > SURE_SCALE) return false
     val off = maxOf((moved.at(current.first) - current.at(current.first)).length, (moved.at(current.last) - current.at(current.last)).length)
     if (off < SETTLE_FROM || off > SETTLE_TO) return false
@@ -760,6 +767,8 @@ internal class RealPianoGuide(
    */
   private fun elsewhere(byHand: KeyboardSpan, line: KeyboardLearner.Line): Boolean {
     if (line.count < MOVED_MARKS) return false
+    val byHandPitch = byHand.keyScale * KeyboardSpan.FULL_SIZE_PITCH
+    if (!recalled && kotlin.math.abs(line.pitch / byHandPitch - 1f) > SURE_SCALE) return false
     return intArrayOf(line.low, line.high).any { white ->
       val off = line.from(white.toFloat(), byHand.at(white))
       kotlin.math.abs(off[0]) > MOVED_KEYS || kotlin.math.abs(off[1]) > MOVED_UP || kotlin.math.abs(off[2]) > MOVED_BACK
@@ -836,6 +845,9 @@ internal class RealPianoGuide(
 
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
   fun songSpan(): KeyboardSpan? = if (aligning) null else span
+
+  /** Whether the current guide came from room memory rather than an explicit 2-C hold. */
+  val isRecalled get() = recalled
 
   /** Whether the card is in use at the keys: for the note to play once they are lined up, or for the steps of lining them up. */
   val cardUp get() = visible && (aligning || span != null)
@@ -1177,7 +1189,7 @@ internal class RealPianoGuide(
      * and a C more than this far from where it was held, along the keys in white keys or in height or
      * depth in metres.
      */
-    const val MOVED_MARKS = 6
+    const val MOVED_MARKS = 8
     /** How many times a fingertip held on its C is looked at: the one furthest from the rest is left out. */
     const val HOLD_SAMPLES = 5
     /** This many fingertips that agree say where the keys are better than two held on two Cs do. */
@@ -1187,7 +1199,7 @@ internal class RealPianoGuide(
     /** Nearer than this the guide is where it should be; further than a key and a half it is not a matter of settling. */
     const val SETTLE_FROM = .003f
     const val SETTLE_TO = .035f
-    const val MOVED_KEYS = 1f
+    const val MOVED_KEYS = 1.25f
     const val MOVED_UP = .030f
     const val MOVED_BACK = .070f
   }

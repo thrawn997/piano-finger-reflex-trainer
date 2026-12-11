@@ -734,10 +734,10 @@ def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tal
 
 
 def key_lights():
-    # A white key is pressed near its front, which is where the keyboard is measured. A black key
-    # starts a little behind that line and stands higher.
-    for key, shape in (("white", dict(wide=20.5 * MM, front=30 * MM, back=58 * MM, corner=3 * MM)),
-                       ("black", dict(wide=10.5 * MM, front=-24 * MM, back=100 * MM, corner=2.5 * MM, lift=12 * MM))):
+    # A white key is held near its front edge (Z=0), so extend only slightly in front for fingertip margin
+    # and reach back into the white key body; start black keys behind the white key front apron.
+    for key, shape in (("white", dict(wide=20.5 * MM, front=8 * MM, back=76 * MM, corner=3 * MM)),
+                       ("black", dict(wide=10.5 * MM, front=-40 * MM, back=115 * MM, corner=2.5 * MM, lift=12 * MM))):
         key_light("key_%s_ok" % key, MINT, **shape)
         key_light("key_%s_bad" % key, CORAL, **shape)
         # A black key is never the right note, so only a white one can be right but for the hand.

@@ -284,5 +284,16 @@ class KeyboardLearnerTest {
     val many = KeyboardLearner()
     for (round in 0..1) for (i in 0..14) many.saw(28 + i, Vector3(i * .0231f, .8f, -.5f))
     assertEquals(.0231f, many.line!!.pitch, .0002f)
+
+    // Even when 6 noisy marks span two octaves (e.g. left pinky skewed left and right pinky skewed right),
+    // key width stays faithful to full size instead of stretching to 1.05x-1.06x (24.8 mm).
+    val skewed = KeyboardLearner()
+    skewed.saw(28, Vector3(0 * .0235f - .010f, .8f, -.5f))
+    skewed.saw(31, Vector3(3 * .0235f - .006f, .8f, -.5f))
+    skewed.saw(35, Vector3(7 * .0235f - .001f, .8f, -.5f))
+    skewed.saw(42, Vector3(14 * .0235f + .004f, .8f, -.5f))
+    skewed.saw(44, Vector3(16 * .0235f + .006f, .8f, -.5f))
+    skewed.saw(47, Vector3(19 * .0235f + .012f, .8f, -.5f))
+    assertEquals(.0235f, skewed.line!!.pitch, .0005f)
   }
 }

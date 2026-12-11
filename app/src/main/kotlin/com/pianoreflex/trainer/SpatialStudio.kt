@@ -633,14 +633,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       ", so " + (if (glow) "bright see-through models" else "dark opaque-display models"))
   }
 
-  private var extraModelsJob: Job? = null
-
   private fun loadStudio(current: Session) {
     loading = true
     space.isEnabled = false
     asked?.cancel()
-    extraModelsJob?.cancel()
-    extraModelsJob = null
     say(R.string.studio_status_loading)
     activity.lifecycleScope.launch {
       var step = "choosing models"
@@ -670,12 +666,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val lettering = (if (glow) extra("letters_glow") else null) ?: extra("letters")
         val marker = extra("guide")
         // A device that refuses an animated effect is offered the symbol standing still, which the app then moves itself.
-        val strikes = Strike.values().filter { it in CORE_STRIKES }.mapNotNull { kind ->
+        val strikes = Strike.values().mapNotNull { kind ->
           (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it }
         }.toMap()
         val lights = KeyLight.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
-        var loadedStrikes = strikes.size
-        effectsLoaded = "$loadedStrikes of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
+        val quick = extra("key_white_quick")
+        val reflex = extra("key_white_reflex")
+        effectsLoaded = "${strikes.size} of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
         flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
@@ -725,12 +722,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
         val initialMastery = buildMap {
           lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
+          quick?.let { put(Progress.QUICK, it) }
           lights[KeyLight.WHITE_OK]?.let { put(Progress.INSTANT, it) }
+          reflex?.let { put(Progress.REFLEX, it) }
         }
         guide?.setMasteryModels(initialMastery)
-        guide?.onAligned = { dock?.home(); window?.home(); songAfterAligning(); maybeStartHeadLean() }
+        guide?.onAligned = { if (guide?.isRecalled != true) songs?.resetAdjustment(); dock?.home(); window?.home(); songAfterAligning(); maybeStartHeadLean() }
         guide?.onKeys = { memory.keep(it); maybeStartHeadLean() }
-        guide?.onRemoved = { memory.forget("the player took the note guide away") }
+        guide?.onRemoved = { songs?.resetAdjustment(); memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
         songs = SpatialSongs(activity, current, { hand, song ->
           when {
@@ -786,33 +785,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         log("keyboard built with " + keys.count { it != null } + " keys")
         attempt("describing the keyboard") { log("keyboard " + describe(board.getPose(Space.ACTIVITY))) }
         refresh()
-        extraModelsJob = activity.lifecycleScope.launch {
-          try {
-            for (kind in Strike.values()) {
-              if (closed || piano == null) return@launch
-              if (kind in CORE_STRIKES) continue
-              val loaded = extra(kind.asset) ?: extra(kind.asset + "_still")
-              if (loaded != null && !closed) {
-                loadedStrikes++
-                guide?.addStrikeModel(kind, loaded)
-              }
-            }
-            val quick = if (!closed && piano != null) extra("key_white_quick") else null
-            val reflex = if (!closed && piano != null) extra("key_white_reflex") else null
-            if (!closed && piano != null) {
-              effectsLoaded = "$loadedStrikes of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
-              val updated = buildMap {
-                lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
-                quick?.let { put(Progress.QUICK, it) }
-                lights[KeyLight.WHITE_OK]?.let { put(Progress.INSTANT, it) }
-                reflex?.let { put(Progress.REFLEX, it) }
-              }
-              guide?.setMasteryModels(updated)
-            }
-          } catch (e: CancellationException) {
-            throw e
-          }
-        }
       } catch (e: CancellationException) {
         throw e
       } catch (t: Throwable) {
@@ -1345,8 +1317,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
   private fun clearModels() {
-    extraModelsJob?.cancel()
-    extraModelsJob = null
     songs?.close()
     songs = null
     dock?.close()
@@ -1482,7 +1452,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     /** Drawn, the white keys are 46 mm apart, twice a real piano's. Under the hands they are shown at 30 mm. */
     const val TOUCH_SCALE = .66f
     val NOTE_NAMES = arrayOf("C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B")
-    val CORE_STRIKES = setOf(Strike.STEP, Strike.RIGHT, Strike.WRONG, Strike.MILESTONE)
 
     fun name(semitone: Int) = NOTE_NAMES[semitone % 12] + (4 + semitone / 12)
   }

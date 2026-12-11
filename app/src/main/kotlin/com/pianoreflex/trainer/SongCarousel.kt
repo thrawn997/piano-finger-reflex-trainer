@@ -199,6 +199,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun close()
     /** The hit line [line] steps further from the player, and the whole runway [slide] steps to the right. */
     fun nudge(line: Int, slide: Int)
+    /** Returns the hit line and runway shift to alignment defaults. */
+    fun resetAdjust()
   }
 
   private enum class Page { MAIN, OPTIONS, ADJUST }
@@ -244,11 +246,12 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val nearer = target(R.string.song_line_nearer, 144f, 6f, 278f, 78f) { listener.nudge(-1, 0) }
   val left = target(R.string.song_slide_left, 282f, 6f, 416f, 78f) { listener.nudge(0, -1) }
   val right = target(R.string.song_slide_right, 420f, 6f, 554f, 78f) { listener.nudge(0, 1) }
-  val adjusted = target(R.string.song_adjust_done, 430f, 86f, 554f, 126f) { page(Page.MAIN) }
+  val reset = target(R.string.song_adjust_reset, 354f, 86f, 448f, 126f) { listener.resetAdjust() }
+  val adjusted = target(R.string.song_adjust_done, 454f, 86f, 554f, 126f) { page(Page.MAIN) }
   private val pages = mapOf(
     Page.MAIN to paces + listOf(previous, next, all, part, listen, options, close),
     Page.OPTIONS to listOf(fingers, path, speed, adjust, keyMap, done),
-    Page.ADJUST to listOf(further, nearer, left, right, adjusted))
+    Page.ADJUST to listOf(further, nearer, left, right, reset, adjusted))
 
   init {
     setWillNotDraw(false)
@@ -419,13 +422,14 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         button(canvas, right, context.getString(R.string.song_slide_right))
         ink.textAlign = Paint.Align.LEFT
         ink.color = BRIGHT
-        fit(adjustLine, 19f, 404f)
+        fit(adjustLine, 18f, 332f)
         canvas.drawText(adjustLine, 12f, 103f, ink)
         // What to go by: the outlines are drawn where the black keys should be.
         val hint = context.getString(R.string.song_adjust_hint)
         ink.color = QUIET
-        fit(hint, 16f, 404f)
+        fit(hint, 15f, 332f)
         canvas.drawText(hint, 12f, 122f, ink)
+        button(canvas, reset, context.getString(R.string.song_adjust_reset))
         button(canvas, adjusted, context.getString(R.string.song_adjust_done), GO, Color.rgb(24, 92, 78))
       }
       Page.OPTIONS -> {

@@ -39,12 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +62,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
-import androidx.xr.compose.subspace.SceneCoreEntity
+import androidx.xr.compose.subspace.SpatialBox
 import androidx.xr.compose.subspace.SpatialPanel
+import androidx.xr.compose.subspace.draw.scale
 import androidx.xr.compose.subspace.layout.MovePolicy
 import androidx.xr.compose.subspace.layout.SpatialMoveEvent
 import androidx.xr.compose.subspace.layout.SpatialMoveEventType
@@ -76,6 +75,8 @@ import androidx.xr.compose.subspace.layout.movable
 import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
+import androidx.xr.compose.subspace.semantics.contentDescription
+import androidx.xr.compose.subspace.semantics.semantics
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
@@ -91,7 +92,7 @@ internal data class DockButton(val name: String, val text: String, val look: Doc
 /** Everything the Material console shows, at one moment. A new one is made only when something in it has changed. */
 internal data class DockFace(val status: String, val upper: List<DockButton>, val lower: List<DockButton>, val at: Pose, val scale: Float,
   val shown: Boolean, val card: Boolean, val today: String = "", val goalMet: Boolean = false,
-  val homeVersion: Int = 0, val canDock: Boolean = false)
+  val homeVersion: Int = 0, val canDock: Boolean = false, val rootPose: Pose = Pose.Identity, val rootScale: Float = 1f)
 
 /**
  * The console, made of Material 3 components and placed by Compose for XR: anchored in activity space
@@ -150,6 +151,9 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
   private var movedTo: Pose? = null
   private var movedScale = 1f
   private var homeVersion = 0
+  private var rootPose = Pose.Identity
+  private var rootScale = 1f
+  private var boxEntity: Entity? = null
   private var stand: PanelEntity? = null
   private var prompting = false
   private var tappedAt = -DockView.TAP_GAP_MS
@@ -170,6 +174,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     override fun run() {
       if (prompting != promptWanted) cue()
       try {
+        readRoot()
         stand?.let { settle(it) }
         failure = null
       } catch (e: RuntimeException) {
@@ -202,6 +207,41 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     DiagLog.log("studio", "the Material console is made: Compose for XR, " + face.upper.size + " buttons on the panel and " + face.lower.size + " in the orbiter under it")
   }
 
+  private fun findBox(entity: Entity, depth: Int): Entity? {
+    if (entity.contentDescription?.toString() == ROOT_TAG) return entity
+    if (depth >= 8) return null
+    for (child in entity.children) findBox(child, depth + 1)?.let { return it }
+    return null
+  }
+
+  private fun readRoot() {
+    val box = boxEntity?.takeIf { it.parent != null } ?: findBox(session.scene.activitySpace, 0)?.also { boxEntity = it } ?: return
+    val parent = box.parent ?: return
+    val (pose, scale) = try {
+      val p = parent.getPose(Space.ACTIVITY)
+      var s = 1f
+      var e: Entity? = parent
+      while (e != null && e !== session.scene.activitySpace) {
+        s *= e.getScale(Space.PARENT)
+        e = e.parent
+      }
+      if (e !== session.scene.activitySpace) return
+      p to s
+    } catch (_: RuntimeException) {
+      return
+    }
+    if (!scale.isFinite() || scale <= .01f) return
+    if ((pose.translation - rootPose.translation).length >= SAME / 2f ||
+      pose.rotation.dot(rootPose.rotation).let { it * it } < .99999f ||
+      kotlin.math.abs(scale - rootScale) > .001f) {
+      rootPose = pose
+      rootScale = scale
+      DiagLog.log("studio", String.format(java.util.Locale.US,
+        "Material console subspace root: %.2f %.2f %.2f m, scale %.2f",
+        pose.translation.x, pose.translation.y, pose.translation.z, scale))
+    }
+  }
+
   private fun read(): DockFace {
     val stop = activity.getString(R.string.stop)
     fun of(control: DockControl) = control.text.let { text ->
@@ -212,7 +252,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     val (done, goal) = activity.studioToday()
     val today = if (activity.studioRoundRunning() && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
     return DockFace(status, upper.map(::of), lower.map(::of), put ?: Pose(), putScale, shown, prompting, today, done >= goal,
-      homeVersion, byHand)
+      homeVersion, byHand, rootPose, rootScale)
   }
 
   private fun sync() {
@@ -274,6 +314,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
 
   override fun settle(stand: PanelEntity) {
     this.stand = stand
+    readRoot()
     if (held || byHand) return
     val scene = session.scene
     keys()?.let { overKeys = it.standPose }
@@ -369,8 +410,12 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     if (!show && byHand) movedTo?.let { put = it; putScale = movedScale }
     shown = show
     if (show && shownAt == 0L) shownAt = SystemClock.elapsedRealtime()
+    if (show) readRoot()
     cue()
-    if (show) watch.run()
+    if (show) {
+      watch.run()
+      host.post { readRoot(); sync() }
+    }
   }
 
   override fun close() {
@@ -389,6 +434,7 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
 
   companion object {
     const val PROVEN_MS = 3000L
+    const val ROOT_TAG = "MaterialDockFrame"
     /** The panel: what the trainer says, the drills and Start. As wide as the console drawn by hand, and as tall as its upper part. */
     const val UNITS = 640f
     const val PANEL_UNITS = 128f
@@ -424,25 +470,23 @@ private fun Room(face: DockFace, tap: (String) -> Unit, dock: () -> Unit, onMove
   // Compose takes the app's window away when the first of this is put in the room: the studio is told, each time anything changes.
   SideEffect(taken)
   Subspace {
-    // Anchor a dedicated root entity directly in activitySpace so SceneCore's recommended subspaceRootNode
-    // never drifts or scales the console away from the piano keys.
-    val root = remember(session) { Entity.create(session, "MaterialDockRoot", parent = session.scene.activitySpace) }
-    // Declared before SceneCoreEntity so SceneCoreEntity detaches before root.dispose() runs on teardown.
-    DisposableEffect(root) {
-      onDispose {
-        try { root.parent = null } catch (_: RuntimeException) {}
-      }
-    }
-    SceneCoreEntity(factory = { root }) {
+    val perMetre = session.scene.virtualPixelDensity
+    val screen = LocalDensity.current.density
+    fun metres(m: Float) = (perMetre.convertMetersToPixels(m) / screen).dp
+    // Counter Compose's SubspaceRootContainer pose & scale purely inside Compose (never mutating entity.parent),
+    // so the console lives in Space.ACTIVITY at scale 1.0 and drags 1:1 in metres.
+    val invRot = face.rootPose.rotation.inverse
+    val invPos = (invRot * (-face.rootPose.translation)) / face.rootScale
+    SpatialBox(
+      SubspaceModifier
+        .semantics { contentDescription = MaterialDock.ROOT_TAG }
+        .offset(metres(invPos.x), metres(invPos.y), metres(invPos.z))
+        .rotate(invRot)
+        .scale(1f / face.rootScale)
+    ) {
       if (face.shown) {
         key(face.homeVersion) { Console(face, tap, dock, onMove, card, session) }
       }
-    }
-    // SubspaceNodeApplier attaches SceneCoreEntity bottom-up to SubspaceRoot; re-parent to activitySpace right after apply.
-    SideEffect {
-      if (root.parent !== session.scene.activitySpace) root.parent = session.scene.activitySpace
-      if (root.getPose() != Pose.Identity) root.setPose(Pose.Identity)
-      if (root.getScale() != 1f) root.setScale(1f)
     }
   }
 }

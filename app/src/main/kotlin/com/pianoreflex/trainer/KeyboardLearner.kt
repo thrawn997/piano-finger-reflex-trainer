@@ -252,8 +252,8 @@ internal class KeyboardLearner {
       // millimetres out, and five of them over five keys once made the keys a twelfth too wide, which
       // is a key and more out two octaves on. Most keyboards are full-sized, so what the marks say is
       // weighed against that by how sure they are, unless they plainly say the keys are another size.
-      val unsure = MARK_OUT / kotlin.math.sqrt(spread)
-      if (abs(pitch - FULL_SIZE) <= OTHER_SIZE * unsure) {
+      val unsure = hypot(MARK_OUT / kotlin.math.sqrt(spread), SAMPLE_OUT / points.size)
+      if (abs(pitch - FULL_SIZE) <= max(OTHER_SIZE * unsure, FULL_SIZE_BAND)) {
         val own = 1 / (unsure * unsure)
         val usual = 1 / (FULL_SIZE_WITHIN * FULL_SIZE_WITHIN)
         val weighed = (pitch * own + FULL_SIZE * usual) / (own + usual)
@@ -278,6 +278,8 @@ internal class KeyboardLearner {
     private const val FULL_SIZE_WITHIN = .0005
     /** How far along the keys one fingertip seen playing is from the middle of its key, on the recordings. */
     private const val MARK_OUT = .006
+    private const val SAMPLE_OUT = .006
+    private const val FULL_SIZE_BAND = .0025
     /** Marks that put the key width this many times their own uncertainty from full size are believed: the keys are another size. */
     private const val OTHER_SIZE = 3.0
     /** How many of the latest marks are kept. */

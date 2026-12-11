@@ -1,19 +1,11 @@
-<!-- v2.23.0 -->
-**The Material console now anchors directly to your keys, moves by hand anywhere in the room, and is the default console — joined by between-round mastery glow on your keys, 60-second sprint rounds, and song rhythm cues.**
+<!-- v2.24.0 -->
+**Reliable Material console on XREAL glasses, true front-of-key alignment across calibration, overlays and songs, one-tap Song Adjust reset, and smoother adaptive pacing.**
 
-- **Material console anchored to your keys, movable by hand, and now the default:** Re-rooted Compose for XR directly into activity space so it stays anchored behind and above your aligned keyboard instead of drifting or scaling with SceneCore's recommended room root. Both consoles now show a top grab handle, you can drag the Material console anywhere by hand and keep it there across menus, and a one-tap **Dock** pill at the top right (or re-aligning your keys) snaps it right back over the piano. The hand-drawn console remains available under **Settings → Material console**.
-
-![The Material console between rounds docked over the keys, and during a 60-second sprint after moving it by hand](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.23.0/docs/material-console.png?raw=true)
-
-*Drawn by the app's own code; not a photograph through the glasses.*
-
-- **Between-round mastery glow on your keys:** Aligned white keys softly light up in their mastery tier colours between rounds (**Settings → Key mastery glow**).
-- **60-second sprint mode:** Choose **60s sprint** under **Settings → Round length** for a timed blitz with a live countdown bar along the card and saved per-mode best counts.
-- **Sharper coaching card at the keys:** Runs light all 9 dots cleanly upon completion, milestone cheers are announced at the card, and between-round recaps call out **"Watch X"** when a key actually slowed or was missed.
-
-![Coaching card states: 60-second sprint with Runs dots and momentum, gold momentum with milestone cheer, and between-round recap](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.23.0/docs/xr-v2.23-highlights.png?raw=true)
-
-- **Song rhythm cues & weak-part shortcut:** Parallel lanes now show barlines and beatlines across rests, opening keys pulse with count-in brackets, black keys show violet closing brackets, and finished songs offer a direct **Part N** button for the phrase you missed most.
-- **Visual, head-lean & startup polish:** Sharper pointer hover states and card borders across XR panels, a gold streak star pop on results, smoother front-of-piano head lean with a **Settings → Tilt panels to face me** toggle, complete hidden-window and stats isolation behind the Material console, and faster studio startup via staged 3D model loading.
+- **Crash-free Material console & clean XR anchoring:** Removed the native `SIGABRT` crash triggers from v2.23.0—out-of-band `SceneCoreEntity` reparenting in Compose's `Subspace` and concurrent background 3D model loading during console startup. `MaterialDock` stays the default spatial console, reads Compose's room root without mutating scene parenting so it stays anchored to your keys and moves 1:1 by hand, and loads all strike and mastery 3D models cleanly before opening.
+- **Front-of-key alignment across key lights, song lanes & calibration:** Aligned `key_*` key lights and `song_key*` slabs flush with the front lip of white keys (`Z = 0`) and real black-key positions, with matching prompt, strike, console stand, and physical song hit-line depth (`80 mm` behind the front edge).
+- **Protected manual calibration against fingertip drift & scale distortion:** Holding two Cs at the front edge now keeps its measured key scale and front-edge depth—`KeyboardLearner` applies a firmer full-size prior on wide noisy taps, `elsewhere()` rejects scale-distorted fits (`> 4%`), and `settle()` preserves your manual front-edge depth while still refining lateral/vertical placement.
+- **Song Adjust auto-reset & one-tap Reset button:** Re-aligning or removing the guide clears any prior song hit-line/slide offset, pre-v2.24 stored song offsets are cleared automatically on open for the new front-edge coordinates, and **Options → Adjust** now includes a one-tap **Reset** button.
+- **Tuned adaptive prompt scheduler:** Adds an 8-prompt session warm-up grace period before slow-only re-queues, expanding retry gaps (`3 → 8 → 18` prompts, capped at 3 retries and cleared on clean fast solves), a `> 10s` pause guard so distractions don't flood your deck, balanced coverage across all hand/finger/note combos, and centered same-hand reach scoring.
+- **50-piece song catalog:** Ships 25 additional full-length one-octave arrangements (50 pieces total), including Chopin preludes, *Maple Leaf Rag*, and three pieces from *Ghosts I–IV* by Nine Inch Nails.
 
 Install the APK below over your existing trainer. Your statistics, stars and settings carry over.

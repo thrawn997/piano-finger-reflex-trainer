@@ -258,9 +258,9 @@ class StrikeModelsTest {
     assertTrue(name, high[1] - low[1] in .0003..0.002)
     assertTrue(name, high[2] - low[2] > .06)
     if (black) {
-      assertTrue(name, high[2] < -.015 && low[1] > .008)
+      assertTrue(name, high[2] < -.035 && low[2] < -.10 && low[1] > .008)
     } else {
-      assertTrue(name, high[2] > .02 && low[2] < -.04 && low[1] == 0.0)
+      assertTrue(name, high[2] in .002..0.012 && low[2] < -.06 && low[1] == 0.0)
     }
   }
 }

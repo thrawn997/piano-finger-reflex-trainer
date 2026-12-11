@@ -68,7 +68,7 @@ class KeyboardGuideTest {
 
   @Test fun lowPromptAndStrikeLocationsFollowThePianoWhenItTurns() {
     val label = span.promptPose
-    assertEquals(.395f, label.translation.x, .0001f) // Behind the keys at this piano's orientation.
+    assertEquals(.415f, label.translation.x, .0001f) // Behind the keys at this piano's orientation.
     assertEquals(.829f, label.translation.y, .0001f)
     assertEquals((low.tip.z + high.tip.z) / 2, label.translation.z, .0001f)
     val normal = label.rotation * Vector3.Backward

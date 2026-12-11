@@ -1128,26 +1128,26 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     assertTrue(s.songs.active && s.wheel.open)
     // The runway is where C was played, turned to the board: here the keys run away along -Z, and the
-    // player sits at +X. The hit line is 60 mm further up the keys than the fingertips were, and the
+    // player sits at +X. The hit line is 80 mm further up the keys than the front edge, and the
     // hub another 165 mm beyond that, over the back of the piano and 100 mm above the keys.
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     assertEquals(-1f, (s.root.getPose().rotation * Vector3.Right).z, .0001f)
     assertEquals(s.root.getPose(), s.stage.getPose())
     assertTrue(s.where.adjustable)
-    assertEquals(.060f, s.where.gate, 0f)
+    assertEquals(.080f, s.where.gate, 0f)
     fun inRoom(entity: Entity) = s.root.getPose().transformPoint(entity.getPose().translation)
-    assertEquals(.10f - .060f, inRoom(s.pads[0]).x, .0005f)
+    assertEquals(.10f - .080f, inRoom(s.pads[0]).x, .0005f)
     // Up among the black keys a C is the strip of it to the left of C sharp: four and a half millimetres
     // to the left of where the middle of its front is, which is where it was held.
     assertEquals(-.50f + .1934f * pitch, inRoom(s.pads[0]).z, .0002f)
-    assertEquals(.10f - .225f, inRoom(s.hub).x, .0005f)
+    assertEquals(.10f - .245f, inRoom(s.hub).x, .0005f)
     // Every black key of the octave is outlined, in the row its notes land in: C sharp and E flat, then
     // F sharp, A flat and B flat, each where a piano has it and not over the crack between its white keys.
     assertEquals(5, shown(s.outlines))
     for ((index, at) in listOf(.4034f, 1.5966f, 3.3549f, 4.5f, 5.6451f).withIndex())
       assertEquals(-.50f - at * pitch, inRoom(s.outlines[index]).z, .0001f)
-    for (outline in s.outlines) assertEquals(.10f - .060f - SongPlacement.BLACK_BACK, inRoom(outline).x, .0005f)
+    for (outline in s.outlines) assertEquals(.10f - .080f - SongPlacement.BLACK_BACK, inRoom(outline).x, .0005f)
     assertEquals(-.50f - 2.25f * pitch, inRoom(s.hub).z, .0005f)
     // The board climbs a centimetre over its seven keys, and the hub is over the third of them.
     assertEquals(.806f + .100f + 2.25f * .01f / 7, inRoom(s.hub).y, .0005f)
@@ -1164,34 +1164,34 @@ class SpatialSongsTest {
     assertFalse(s.deck.adjusting)
     s.turnPage(s.deck.adjust)
     assertTrue(s.deck.adjusting)
-    assertEquals(listOf(View.GONE, View.GONE, View.VISIBLE, View.VISIBLE),
-      listOf(s.deck.paces[0], s.deck.close, s.deck.further, s.deck.adjusted).map { it.visibility })
-    assertEquals("Hit line 60 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals(listOf(View.GONE, View.GONE, View.VISIBLE, View.VISIBLE, View.VISIBLE),
+      listOf(s.deck.paces[0], s.deck.close, s.deck.further, s.deck.reset, s.deck.adjusted).map { it.visibility })
+    assertEquals("Hit line 80 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
     // The page's places to tap are as large as the others, and apart.
     val nudging = getField<Map<View, android.graphics.RectF>>(s.deck, "places").filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(5, nudging.size)
+    assertEquals(6, nudging.size)
     for ((view, at) in nudging) for ((other, there) in nudging) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
     // Five millimetres further up the keys at a tap: the landing places, the hub and the wheel all go with the line.
     s.deck.further.performClick()
-    assertEquals(.065f, s.where.gate, 0f)
-    assertEquals(65, settings.getInt("gate", 0))
-    assertEquals(.10f - .065f, inRoom(s.pads[0]).x, .0005f)
-    assertEquals(.10f - .065f - SongPlacement.BLACK_BACK, inRoom(s.outlines[0]).x, .0005f)
-    assertEquals(.10f - .230f, inRoom(s.hub).x, .0005f)
+    assertEquals(.085f, s.where.gate, 0f)
+    assertEquals(85, settings.getInt("gate", 0))
+    assertEquals(.10f - .085f, inRoom(s.pads[0]).x, .0005f)
+    assertEquals(.10f - .085f - SongPlacement.BLACK_BACK, inRoom(s.outlines[0]).x, .0005f)
+    assertEquals(.10f - .250f, inRoom(s.hub).x, .0005f)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[0].getPose().translation)
-    assertEquals("Hit line 65 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals("Hit line 85 mm up the keys · moved 0 mm", getField<String>(s.deck, "adjustLine"))
     // Two millimetres along the keys at a tap, to the player's right: along the board, away from the low C.
     s.deck.right.performClick()
     assertEquals(2, settings.getInt("slide", 0))
     assertEquals(-.502f, s.root.getPose().translation.z, .0001f)
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(s.root.getPose(), s.stage.getPose())
-    assertEquals("Hit line 65 mm up the keys · moved 2 mm", getField<String>(s.deck, "adjustLine"))
+    assertEquals("Hit line 85 mm up the keys · moved 2 mm", getField<String>(s.deck, "adjustLine"))
     // Neither goes further than could be meant: the line stays on the keys, and the runway within a key of where it was measured.
     repeat(20) { s.deck.nearer.performClick() }
-    assertEquals(.020f, s.where.gate, 0f)
+    assertEquals(.040f, s.where.gate, 0f)
     repeat(40) { s.deck.further.performClick() }
-    assertEquals(.105f, s.where.gate, 0f)
+    assertEquals(.125f, s.where.gate, 0f)
     repeat(30) { s.deck.left.performClick() }
     assertEquals(-24, settings.getInt("slide", 0))
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
@@ -1202,16 +1202,26 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     assertFalse(s.songs.active)
     s.click(R.id.studioSongs)
-    assertEquals(.105f, s.where.gate, 0f)
+    assertEquals(.125f, s.where.gate, 0f)
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
-    // Back to where it was measured.
+    // One tap on Reset brings the hit line and sideways shift right back to alignment defaults.
     s.turnPage(s.deck.options)
     s.turnPage(s.deck.adjust)
-    repeat(9) { s.deck.nearer.performClick() }
-    repeat(12) { s.deck.right.performClick() }
+    s.deck.reset.performClick()
     s.turnPage(s.deck.adjusted)
-    assertEquals(.060f, s.where.gate, 0f)
+    assertEquals(.080f, s.where.gate, 0f)
+    assertEquals(0, settings.getInt("slide", 0))
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
+    // Fresh manual alignment also clears any manual song adjustment automatically.
+    s.turnPage(s.deck.options)
+    s.turnPage(s.deck.adjust)
+    s.deck.further.performClick()
+    s.deck.right.performClick()
+    s.turnPage(s.deck.adjusted)
+    assertEquals(.085f, s.where.gate, 0f)
+    s.songs.resetAdjustment()
+    assertEquals(.080f, s.where.gate, 0f)
+    assertEquals(0, settings.getInt("slide", 0))
     // A key of the piano played at the wheel is nothing to the wheel, and nothing to a round.
     s.midi.onNoteOn(52, 90, "MIDI piano", SystemClock.elapsedRealtime())
     assertTrue(s.songs.active && s.wheel.open)
@@ -1224,10 +1234,10 @@ class SpatialSongsTest {
     assertEquals(48, game.baseMidi)
     val cue = s.panel.getPose().translation
     assertEquals(SongRunway.CUE_WHITE * pitch, cue.x, .0001f)
-    assertEquals(-(.060f + SongLane.HUB_BACK + SongRunway.CUE_BACK), cue.z, .0001f)
+    assertEquals(-(.080f + SongLane.HUB_BACK + SongRunway.CUE_BACK), cue.z, .0001f)
     assertTrue(cue.y < s.view.hubOnStage.y && cue.y > s.where.blackUp * s.where.scale)
     assertNull(getField<GltfModelEntity?>(s.view, "badge"))
-    assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 60 mm up the keys"))
+    assertTrue(DiagLog.shared().text().contains("Ah, vous dirai-je, maman, 104 BPM, base MIDI 48, 42 notes, fingers none, hit line 80 mm up the keys"))
     assertEquals(.10f, s.root.getPose().translation.x, .0001f)
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     val scene = getField<Session>(s.songs, "session").scene
@@ -1253,7 +1263,7 @@ class SpatialSongsTest {
     s.midi.onNoteOn(60, 90, "MIDI piano", game.firstBeat)
     assertTrue(cross.isEnabled())
     // The C above, where the strip of it is: a fifth of a key to the left of its middle.
-    near(Vector3(6.8066f * pitch, .004f + .012f + 6.8066f * s.where.risePerKey, -.060f), cross.getPose().translation, .0001f)
+    near(Vector3(6.8066f * pitch, .004f + .012f + 6.8066f * s.where.risePerKey, -.080f), cross.getPose().translation, .0001f)
     assertEquals(0, game.matched)
     // What the cue says of it is in the colour the key answered in: coral for a wrong key, green for one in time.
     s.advanceTo(game.firstBeat + 260)
@@ -1668,6 +1678,19 @@ class SpatialSongsTest {
     val s = Studio()
     s.click(R.id.studioSongs)
     assertTrue(callInstanceMethod<Boolean>(s.songs, "getParallel"))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun stalePreFrontEdgeSongOffsetsAreClearedAutomatically() {
+    val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0)
+    prefs.edit().putInt("gate", 70).putInt("slide", 4).remove("gateCoord").commit()
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    assertFalse(prefs.contains("gate"))
+    assertFalse(prefs.contains("slide"))
+    assertEquals(2, prefs.getInt("gateCoord", 0))
+    assertEquals(Math.round(SongPlacement.GATE * 1000), callInstanceMethod<Int>(s.songs, "getGate"))
+    assertEquals(0, callInstanceMethod<Int>(s.songs, "getSlide"))
     s.controller.pause().stop().destroy()
   }
 }

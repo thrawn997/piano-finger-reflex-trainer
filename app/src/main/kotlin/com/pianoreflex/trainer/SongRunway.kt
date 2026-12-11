@@ -80,14 +80,14 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     /** The light for a key lies this far above it, clear of the key it is drawn on. */
     const val KEY_LIFT = .0015f
     /**
-     * Where the hit line lies on measured keys unless the player has moved it. The keys are measured where
-     * two Cs were held, three or four centimetres from their front, and are fourteen long or so: this is
-     * four or five centimetres in among the black keys, and the row of the black keys' own notes is still
+     * Where the hit line lies on measured keys unless the player has moved it. The keys are measured at
+     * their front edge (two Cs held near the front lip) and are fourteen centimetres long or so: this is
+     * eight centimetres up into the black-key zone, and the row of the black keys' own notes is still
      * short of the far end. Floating level with the black keys, both are seen a little further up still.
      */
-    const val GATE = .060f
-    const val GATE_MIN = .020f
-    const val GATE_MAX = .105f
+    const val GATE = .080f
+    const val GATE_MIN = .040f
+    const val GATE_MAX = .125f
     /**
      * How far behind the hit line the notes of black keys land. In one row with the white keys' notes,
      * twelve keys are fourteen millimetres apart and the lining up has to be right to a few millimetres
@@ -117,7 +117,7 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
 
     fun virtual(board: Entity): SongPlacement {
       val scale = StudioKeys.PITCH / KeyboardSpan.FULL_SIZE_PITCH
-      val front = .053f
+      val front = .076f
       // The black keys' row is two centimetres short of where the keys of the board end, and the hit line before it.
       return SongPlacement(board, Pose(Vector3(StudioKeys.whiteX(0), StudioKeys.WHITE_TOP + .006f, front)),
         scale, 60, 0f, 60 until 60 + StudioKeys.KEY_COUNT, (front + StudioKeys.WHITE_HALF_LENGTH - .020f) / scale - BLACK_BACK,

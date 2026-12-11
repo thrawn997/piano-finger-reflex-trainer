@@ -20,7 +20,7 @@ Plug in a USB MIDI keyboard, or use **Settings → Connect Bluetooth** for a Blu
 
 In **Practice → Enter spatial studio**, the next note can sit just above your keys, where you’re already looking. Choose **Songs**, then **All songs** to find a piece. Try *Ode to Joy* in **Step by step** and the melody will wait at each key for you. Or choose **Listen** to hear the phrase first.
 
-Every arrangement fits within one octave, from *Für Elise* to *Glasswater*, a piece written for the trainer. The v2.23.0 download includes 25 pieces. The catalog on `main` has grown to 50, including Chopin preludes, *Maple Leaf Rag* and three pieces from *Ghosts I–IV* by Nine Inch Nails. You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
+Every arrangement fits within one octave, from *Für Elise* to *Glasswater*, a piece written for the trainer. The catalog includes 50 pieces, from Chopin preludes and *Maple Leaf Rag* to three pieces from *Ghosts I–IV* by Nine Inch Nails. You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
 
 ![A note approaching its piano key in the opening of Glasswater](docs/xr-parallel-lanes.webp)
 

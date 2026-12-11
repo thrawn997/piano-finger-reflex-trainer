@@ -5,6 +5,7 @@ import android.os.Looper
 import android.widget.Button
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Ray
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.MovableComponent
@@ -125,7 +126,8 @@ class MaterialDockTest {
     val made = s.panels(before)
     val panel = made.single { s.inRoom(it) && kotlin.math.abs(it.size.width - MaterialDock.WIDTH * s.window.getScale()) < .002f }
     assertEquals(MaterialDock.HEIGHT * s.window.getScale(), panel.size.height, .002f)
-    assertSame(s.session.scene.activitySpace, panel.parent?.parent)
+    assertTrue(s.inRoom(panel))
+    assertEquals(MaterialDock.ROOT_TAG, panel.parent?.contentDescription?.toString())
     assertEquals(1, panel.getComponentsOfType(MovableComponent::class.java).size)
     val window = s.window.getPose(Space.ACTIVITY)
     val scale = s.window.getScale(Space.ACTIVITY)
@@ -148,15 +150,25 @@ class MaterialDockTest {
     val expectedKeyPanel = Pose(keyDock.translation + keyDock.rotation * Vector3(0f, MaterialDock.RAISED, 0f), keyDock.rotation)
     assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .002f)
     assertEquals(1f, panel.getScale(Space.ACTIVITY), .002f)
-    // Drifting or scaling SceneCore's recommended subspaceRootNode does not pull this panel into the room.
+    // Drifting or scaling SceneCore's SubspaceRootContainer is read-only countered inside Compose so the panel stays anchored at scale 1.
+    val drifted = mutableListOf<androidx.xr.scenecore.Entity>()
     for (other in s.session.scene.activitySpace.children) {
-      if (other !== panel.parent && other !== s.window && other !== statsPanel) {
-        other.setPose(Pose(Vector3(1.2f, .8f, -2.5f)))
+      if (other !== s.window && other !== statsPanel && other !is androidx.xr.scenecore.GltfModelEntity) {
+        other.setPose(Pose(Vector3(1.2f, .8f, -2.5f), Quaternion.fromEulerAngles(0f, 30f, 0f)))
         other.setScale(3.5f)
+        drifted += other
       }
     }
-    s.pass(300)
-    assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .002f)
+    s.pass(400)
+    val box = panel.parent!!
+    assertEquals(1f / 3.5f, box.getScale(Space.PARENT), .002f)
+    // FakeEntity skips parent scale on translation in getPose(ACTIVITY), so verify the real BaseEntity activity pose here.
+    val boxActivity = box.parent!!.getPose(Space.ACTIVITY).compose(Pose(box.getPose(Space.PARENT).translation * 3.5f, box.getPose(Space.PARENT).rotation))
+    assertEquals(0f, boxActivity.translation.length, .003f)
+    assertTrue(kotlin.math.abs(boxActivity.rotation.dot(androidx.xr.runtime.math.Quaternion.Identity)) > .9999f)
+    drifted.forEach { it.setScale(1f) }
+    s.pass(400)
+    assertEquals(0f, (panel.getPose(Space.ACTIVITY).translation - expectedKeyPanel.translation).length, .003f)
     assertEquals(1f, panel.getScale(Space.ACTIVITY), .002f)
     assertFalse(s.material.face.card)
     val underAligned = s.panels(before).filter { it.parent === panel }

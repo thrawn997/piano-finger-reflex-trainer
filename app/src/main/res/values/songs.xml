@@ -46,6 +46,7 @@
     <string name="song_fingers_right_hand">Fingers: right hand</string>
     <string name="song_fingers_left_hand">Fingers: left hand</string>
     <string name="song_adjust">Adjust</string>
+    <string name="song_adjust_reset">Reset</string>
     <string name="song_adjust_done">Done</string>
     <string name="song_line_further">Line further</string>
     <string name="song_line_nearer">Line nearer</string>

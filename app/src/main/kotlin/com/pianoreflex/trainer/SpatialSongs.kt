@@ -114,6 +114,10 @@ internal class SpatialSongs(
   init {
     try { session.scene.activitySpace.addOriginChangedListener(ContextCompat.getMainExecutor(activity), originChanged) }
     catch (e: RuntimeException) { DiagLog.log("song", "using periodic keyboard position checks: $e") }
+    if (settings.getInt("gateCoord", 1) < GATE_COORD_VERSION && (settings.contains("gate") || settings.contains("slide"))) {
+      settings.edit().remove("gate").remove("slide").putInt("gateCoord", GATE_COORD_VERSION).apply()
+      DiagLog.log("song", "cleared pre-v2.24 song adjustment offsets for front-edge alignment")
+    }
     button.setOnClickListener {
       when {
         !active -> if (noWheel) pickSong() else open()
@@ -166,10 +170,10 @@ internal class SpatialSongs(
   private var gate
     get() = settings.getInt("gate", Math.round(SongPlacement.GATE * 1000))
       .coerceIn(Math.round(SongPlacement.GATE_MIN * 1000), Math.round(SongPlacement.GATE_MAX * 1000))
-    set(value) = settings.edit().putInt("gate", value).apply()
+    set(value) = settings.edit().putInt("gate", value).putInt("gateCoord", GATE_COORD_VERSION).apply()
   private var slide
     get() = settings.getInt("slide", 0)
-    set(value) = settings.edit().putInt("slide", value).apply()
+    set(value) = settings.edit().putInt("slide", value).putInt("gateCoord", GATE_COORD_VERSION).apply()
 
   /** How fast practice and step by step go, in hundredths of the song's own tempo. */
   private var speed
@@ -538,6 +542,9 @@ internal class SpatialSongs(
     override fun fingers() = nextFingers()
     override fun close() = stop()
     override fun nudge(line: Int, slide: Int) = this@SpatialSongs.nudge(line, slide)
+    override fun resetAdjust() {
+      if (browsing && where?.adjustable == true) resetAdjustment()
+    }
   }
 
   private fun turn(by: Int) {
@@ -587,6 +594,19 @@ internal class SpatialSongs(
       found = it
       lay()
       DiagLog.log("song", "the lanes moved with the keys as the playing found them")
+    }
+  }
+
+  /** Returns the hit line and sideways offset to the alignment defaults. */
+  fun resetAdjustment() {
+    val defaultGate = Math.round(SongPlacement.GATE * 1000)
+    if (gate == defaultGate && slide == 0) return
+    gate = defaultGate
+    slide = 0
+    DiagLog.log("song", "song adjustment reset to default: hit line $gate mm up the keys, moved 0 mm")
+    if (active && runway != null) {
+      lay()
+      if (browsing) chosen(false)
     }
   }
 
@@ -890,6 +910,7 @@ internal class SpatialSongs(
   companion object {
     /** How long a song that waits keeps the display on with no key played. */
     const val IDLE_MS = 120_000L
+    private const val GATE_COORD_VERSION = 2
     /** The hit line moves this many millimetres at a tap, and the runway this many along the keys. */
     const val LINE_STEP = 5
     const val SLIDE_STEP = 2

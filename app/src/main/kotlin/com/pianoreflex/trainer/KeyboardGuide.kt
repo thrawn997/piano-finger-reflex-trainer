@@ -42,7 +42,7 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   /** The white key the card floats above: half-way between the two Cs unless the playing is centred somewhere else. */
   val cardAt = cardAt ?: ((first + last) / 2f)
 
-  val promptPose get() = Pose(keyAt(this.cardAt) + back * .095f + Vector3.Up * .074f, tilt)
+  val promptPose get() = Pose(keyAt(this.cardAt) + back * .115f + Vector3.Up * .074f, tilt)
 
   /**
    * Where the trainer's console stands on a measured keyboard: over the back of the piano above the middle
@@ -171,11 +171,11 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
     private const val LIGHT_UP = .005f
     /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
     const val FULL_SIZE_PITCH = .0235f
-    const val STRIKE_BACK = .068f
+    const val STRIKE_BACK = .088f
     const val STRIKE_UP = .022f
-    const val STRIKE_BACK_BLACK = .088f
+    const val STRIKE_BACK_BLACK = .108f
     const val STRIKE_UP_BLACK = .034f
-    const val STAND_BACK = .200f
+    const val STAND_BACK = .220f
     const val STAND_UP = .115f
 
     fun measure(low: GuidePoint, high: GuidePoint, cardAt: Float? = null): KeyboardSpan? {

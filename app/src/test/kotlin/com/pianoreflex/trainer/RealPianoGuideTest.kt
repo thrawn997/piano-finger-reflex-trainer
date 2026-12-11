@@ -844,14 +844,37 @@ class RealPianoGuideTest {
       assertNull(hands.learner.line)
       val byHand = card!!.getPose()
 
-      // Playing that agrees with the two Cs changes nothing, however much of it there is.
+      // Playing that agrees with the two Cs (even deeper along the key bodies) keeps the manual front-edge depth and never overrides it.
       for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note)
       assertNotNull(hands.learner.line)
       assertNotNull(hands.keyLine)
       assertEquals(byHand, card!!.getPose())
       expect(R.string.guide_ready)
 
+      // Noisy fingertips suggesting a >4% key-width distortion or deeper key depth without real displacement do not hijack the manual guide.
+      hands.learner.forget()
+      val frontZ = guide.songSpan()!!.ends.first.tip.z
+      val distorted = listOf(48 to -.008f, 50 to -.005f, 52 to -.003f, 57 to .004f, 60 to .007f, 64 to .011f, 67 to .015f, 72 to .018f)
+      for ((note, skew) in distorted) {
+        val white = StudioKeys.whiteIndex(note)
+        val x = (white - 28) * .0235f + skew
+        fun frame(drop: Float) {
+          hands.acceptFrame(false, true, hand(false, x - .26f))
+          val joints = hand(true, x, drop, finger = 2)
+          for (tip in 0..4) joints[HandTracker.TIPS[tip] * 3 + 2] = frontZ - .025f
+          hands.acceptFrame(true, true, joints)
+          clock.idleFor(Duration.ofMillis(22))
+        }
+        repeat(5) { frame(0f) }
+        midi.onNoteOn(note, 90, "Test piano")
+        for (step in 0..16) frame(.012f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+      }
+      assertNotNull(hands.keyLine)
+      assertEquals(frontZ, guide.songSpan()!!.ends.first.tip.z, .001f)
+      expect(R.string.guide_ready)
+
       // The keyboard is pushed 10 cm along. Once enough fingertips say so, the guide goes with it.
+      hands.learner.forget()
       moved = .10f
       for (note in listOf(48, 52, 55)) play(note)
       assertNotNull(hands.keyLine)
