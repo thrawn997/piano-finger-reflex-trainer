@@ -465,7 +465,7 @@ class KeyboardMemoryTest {
     val s = Studio()
     val c3 = GuidePoint(48, Vector3(0f, .80f, -.500f))
     val c5 = GuidePoint(72, Vector3(.329f, .80f, -.500f))
-    val fSharp = GuidePoint(54, Vector3(KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH, .822f, -.552f))
+    val fSharp = GuidePoint(54, Vector3(KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH, .829f, -.554f))
     val tilted = KeyboardSpan.measure(c3, c5, fSharp)!!
     assertTrue(tilted.pitchDeg > 4f)
     s.memory.keep(tilted)
