@@ -270,6 +270,8 @@ internal class SpatialSongs(
     if (active && runway != null && preparing?.isActive != true) toWheel() else enter(null)
   }
 
+  private var weakPart: SongChart? = null
+
   /** Plays a song straight away, opening Songs for it if need be. */
   fun start(chart: SongChart, pace: SongPace) = enter(chart to pace)
 
@@ -279,6 +281,7 @@ internal class SpatialSongs(
     clock.removeFrameCallback(this)
     preparing?.cancel()
     run = null
+    weakPart = null
     finished = false
     armed = false
     listening = false
@@ -305,6 +308,9 @@ internal class SpatialSongs(
               DiagLog.log("song", "Stop tapped on the panel at the keys")
               toWheel()
             }
+          }, {
+            val target = weakPart
+            if (finished && target != null && meant("Part")) play(target, SongPace.PRACTICE)
           })
           runway = board
         }
@@ -345,7 +351,7 @@ internal class SpatialSongs(
     val at = (found ?: return).nudged(gate / 1000f, slide / 1000f)
     where = at
     board.place(at)
-    wheel?.place(board.hubOnStage)
+    wheel?.place(board.hubOnStage, at.adjustable)
     button.removeCallbacks(checkOrigin)
     if (at.parent === session.scene.activitySpace) button.postDelayed(checkOrigin, 1000L)
   }
@@ -378,6 +384,7 @@ internal class SpatialSongs(
     this.pace = pace
     listening = listen
     shownHand = hand
+    weakPart = null
     finished = false
     tuneAt = 0
     front = library.indexOf(song).coerceAtLeast(0)
@@ -427,6 +434,7 @@ internal class SpatialSongs(
     val ring = wheel ?: return stop()
     if (!finished) run?.let { left(it) }
     run = null
+    weakPart = null
     finished = false
     armed = false
     listening = false
@@ -777,11 +785,12 @@ internal class SpatialSongs(
       beaten -> activity.getString(R.string.song_best_yet)
       else -> chart.title
     }, bias?.let { activity.getString(if (it > 0) R.string.song_mostly_late else R.string.song_mostly_early) }).joinToString(" · ")
+    weakPart = playing.worstPart()
     board.finished(headline, result, earned, activity.getString(when {
       song == null -> R.string.song_next_song
       chart.part + 1 < song.parts.size -> R.string.song_next_part
       else -> R.string.song_whole
-    }))
+    }), weakPart?.let { activity.getString(R.string.song_practice_part, it.part + 1) })
     status(R.string.song_over)
     // Three stars ring out.
     if (earned == 3) for ((i, tone) in listOf(72, 76, 79, 84).withIndex()) button.postDelayed({ if (finished && run === playing) activity.studioSongTone(tone) }, 120L * i)
@@ -849,6 +858,7 @@ internal class SpatialSongs(
     preparing?.cancel()
     if (!finished) run?.let { left(it) }
     run = null
+    weakPart = null
     finished = false
     armed = false
     listening = false
@@ -899,7 +909,7 @@ internal class SpatialSongs(
     const val TUNE_WAIT_MS = 450L
     private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
     val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black") } +
-      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets") +
+      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets", "song_brackets_black", "song_barline", "song_beatline") +
       listOf("song_key", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
   }
 }

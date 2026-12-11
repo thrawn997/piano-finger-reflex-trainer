@@ -274,6 +274,12 @@
   <string name="pref_round">Round length</string>
   <string name="pref_round_summary">How many keys before you get a summary.</string>
   <string name="round_endless_choice">Endless</string>
+  <string name="round_sprint_choice">60s sprint</string>
+  <string name="round_sprint_header">%1$ds · %2$d right</string>
+  <string name="sprint_summary_headline">%1$d in 60s</string>
+  <string name="sprint_new_best">New sprint best!</string>
+  <string name="summary_sprint_best">Best 60s sprint</string>
+  <string name="summary_sprint_best_value">%1$d notes</string>
   <string name="pref_goal">Daily goal</string>
   <string name="pref_goal_summary">Correct presses to aim for each day, across all modes.</string>
   <string name="pref_hands">Hands</string>
@@ -444,6 +450,11 @@
   <string name="keys_memory_stopped">Remember where my keyboard is has been switched off, because the app closed last time while the glasses were being asked about it. Settings switches it on again.</string>
   <string name="pref_remember_keys">Remember where my keyboard is</string>
   <string name="pref_remember_keys_summary">In the spatial studio, the note guide comes back where your keys were last time once the glasses know the room again. Check its two amber tips, and hold two Cs together to line it up if they are off. Needs permission to recognise the room, and hand tracking.</string>
+  <string name="pref_head_lean">Lean panels toward my head</string>
+  <string name="pref_head_lean_summary">In the spatial studio at your own piano, tilts the console, prompt card, and songs back to face where you sit or stand. Needs permission to track your head.</string>
+  <string name="pref_mastery_glow">Show key mastery on piano</string>
+  <string name="pref_mastery_glow_summary">Lights your piano\'s keys between rounds in amber, cyan and gold to show how well you know each note.</string>
+  <string name="card_recap_clean">Clean round! Tap here to go again</string>
   <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
   <string name="guide_removed">Note guide removed. It stays away until you hold two Cs at once with an index finger on each, or choose Align note guide; cancel that to have it line itself up again.</string>

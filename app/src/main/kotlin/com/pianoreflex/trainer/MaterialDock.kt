@@ -268,7 +268,8 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
             activity.getString(R.string.dock_card_ready_detail), KeyboardNotice.Tone.GOOD)
           else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
-        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
+        sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)
@@ -297,6 +298,10 @@ internal class MaterialDock(private val activity: MainActivity, private val sess
     if (!prompting) return
     card.momentum(momentum, of)
     if (cheer != null) card.cheer(cheer)
+  }
+
+  override fun sprint(left: Int, total: Int) {
+    card.sprint(left, total)
   }
 
   override fun show(show: Boolean) {
@@ -406,10 +411,6 @@ internal fun Panel(face: DockFace, tap: (String) -> Unit) {
       Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
         Text(face.status, color = MaterialTheme.colorScheme.secondary, fontSize = 16.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
           textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (face.today.isNotEmpty()) {
-          Text(face.today, Modifier.align(Alignment.TopEnd), color = if (face.goalMet) GOLD else MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
       }
       Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (button in face.upper) {
@@ -448,7 +449,16 @@ internal fun Under(face: DockFace, tap: (String) -> Unit) {
   Surface(color = MaterialTheme.colorScheme.surface, border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant), shape = RoundedCornerShape(28.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
       for (button in face.lower) {
-        if (!button.shown) continue
+        if (!button.shown) {
+          if (button.name == "Songs" && face.today.isNotEmpty()) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(2.dp, if (face.goalMet) GOLD else QUIET), shape = RoundedCornerShape(24.dp)) {
+              Text(face.today, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                color = if (face.goalMet) GOLD else MaterialTheme.colorScheme.onSurface, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          }
+          continue
+        }
         val bright = button.look == DockControl.Look.BRIGHT
         OutlinedButton({ tap(button.name) }, Modifier.height(48.dp), enabled = button.usable, contentPadding = PaddingValues(horizontal = 14.dp),
           colors = ButtonDefaults.outlinedButtonColors(containerColor = if (bright) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,

@@ -743,6 +743,8 @@ def key_lights():
         # A black key is never the right note, so only a white one can be right but for the hand.
         if key == "white":
             key_light("key_white_hand", AMBER, **shape)
+            key_light("key_white_quick", (.10, .74, 1.0), **shape)
+            key_light("key_white_reflex", GOLD, **shape)
 
 
 if __name__ == "__main__":

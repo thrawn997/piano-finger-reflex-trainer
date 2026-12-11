@@ -195,6 +195,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     private set
   val due = LongArray(chart.notes.size) { firstBeat + timeFor(chart.notes[it].eighth) }
   private val pressedAt = LongArray(due.size) { Long.MIN_VALUE }
+  private val inTime = BooleanArray(due.size)
   var matched = 0
     private set
   var perfect = 0
@@ -284,7 +285,11 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     matched++
     streak++
     if (streak > longest) longest = streak
-    if (if (waits) offset <= WINDOW else abs(offset) <= WINDOW) close++
+    val timely = if (waits) offset <= WINDOW else abs(offset) <= WINDOW
+    if (timely) {
+      close++
+      inTime[best] = true
+    }
     if (abs(offset) <= FAR_MS) offsets += offset
     if (waits) { held = 0; waiting = false }
     return when {
@@ -340,6 +345,24 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       matched * 100 >= notes * 60 -> 1
       else -> 0
     }
+  }
+
+  /**
+   * The phrase with the most missed or off-time notes in a multi-part song that fell short of three
+   * stars, or null when the whole song went cleanly or has no separate parts.
+   */
+  fun worstPart(): SongChart? {
+    val parts = chart.parts
+    if (chart.whole != null || parts.isEmpty() || stars >= 3) return null
+    val phraseEighths = SongChart.PHRASE_BARS * chart.meter.eighths
+    val scores = IntArray(parts.size)
+    for (i in chart.notes.indices) {
+      val p = (chart.notes[i].eighth / phraseEighths).coerceAtMost(parts.lastIndex)
+      if (!hit(i)) scores[p] += 2 else if (!inTime[i]) scores[p]++
+    }
+    var worst = 0
+    for (p in 1 until scores.size) if (scores[p] > scores[worst]) worst = p
+    return if (scores[worst] > 0) parts[worst] else null
   }
 
   /**

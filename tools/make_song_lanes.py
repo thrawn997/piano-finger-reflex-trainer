@@ -199,6 +199,11 @@ for side in (-1, 1):
     forks += strip(side*7.6, -3.7, side*7.6, 3.7, 1.9)
     forks += strip(side*7.6, 3.7, side*5.8, 3.7, 1.9)
 mesh('song_brackets', [((1, .85, .39), forks)])
+mesh('song_brackets_black', [((1, .52, .96), forks)])
+
+# Beat and bar dividers moving down the parallel runway across the eight white keys (7 * 23.5mm = 164.5mm).
+mesh('song_barline', [((.75, .92, 1.0), strip(-12, 0, 177, 0, 1.6))])
+mesh('song_beatline', [((.22, .68, .86), strip(-10, 0, 175, 0, 0.9))])
 
 # The finger for the next note lies just in front of its key, and reads upright from the player's
 # side. On see-through glasses the dark face is not there at all, only the raised numeral, so that

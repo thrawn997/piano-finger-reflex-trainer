@@ -107,3 +107,14 @@ Material console has survived a session; a pace ring on every prompt; start-mode
 
 Later, after a session on the glasses: mastery colours on the keys between rounds; beat lines and a
 count-in pulse in the lanes; practise the part of a song that went worst; a 60-second sprint.
+
+## Bug fixes, optical-XR polish, mastery key glow & 60s sprint
+
+Done:
+- **Head lean (`HeadLean`, `SpatialStudio`):** front-of-piano check (`standBack`) ignores head poses behind the keys; time-based EMA (`TAU_MS = 2500`, `SETTLED_MS = 2000`) smooths consistently regardless of refresh rate; permission guards keep the window visible while asking (`!headLean.asking`) and switching off resets panels to 45°.
+- **Material console & window isolation (`MaterialDock`, `StudioWindow`, `SpatialStudio`):** `statsPanel` hides cleanly alongside the window (`!panelHidden`); `MovableComponent` and stray touches are blocked while the window stays transparent behind `MaterialDock`; the day's goal moved out of `Panel` into `Under`'s hidden `"Songs"` slot during rounds.
+- **Coaching card (`KeyboardPromptView`, `MainActivity`):** Runs 9/9 trail lights the final dot on `right()` before advancing (`stepComplete`), `display(KeyboardNotice)` clears stale `cheer`, `momentum` initializes at round start, milestone chime added, and `"Watch X"` recap appears only when a key actually lagged (`> avg + 150 ms` or missed) beside `"Clean round!"`.
+- **Additive XR panel polish (`HoverTarget`, `SpatialDock`, `SongCarousel`, `SongRunway`):** replaced `xr_pointer_outline` drawables with `HoverTarget` canvas hover/press highlights, applied `Ui.displayTypeface()`, added crisp card borders (`SongDeck`, `SongResult`), removed washed-out stroke from cue text, added a 650 ms `SongResult` star-pop reveal, and isolated virtual-piano song panels/carousels (`adjustable`) from physical `PanelLean`.
+- **Song rhythm & weak-part shortcut (`SongRunway`, `SpatialSongs`, `SongChart`, `tools/make_song_lanes.py`):** barlines and beatlines in parallel lanes, pulsing count-in brackets on the opening key, violet `song_brackets_black` on accidentals, and a direct `"Part N"` practice button on `SongResult` for the weakest phrase.
+- **Between-round mastery glow & 60s sprint (`RealPianoGuide`, `MainActivity`, `tools/make_strike_effects.py`):** aligned keys glow in tier colours between rounds (`masteryGlow` Settings toggle) via pooled key slabs (`key_white_hand`, `key_white_quick`, `key_white_ok`, `key_white_reflex`), plus a `60s` sprint option in Round length with card countdown and saved per-mode best count.
+- **Staged model loading (`SpatialStudio`):** core strike symbols and key lights load before opening the studio, while secondary strike symbols and tier mastery slabs stream in sequentially behind a cancellation guard.

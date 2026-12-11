@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,9 +9,10 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -175,7 +177,7 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
 
   companion object {
     val PARALLEL_TRAVEL = Vector3(0f, .040f, -.140f)
-    private val PARALLEL_TILT = turned(0f, atan2(PARALLEL_TRAVEL.y, -PARALLEL_TRAVEL.z))
+    val PARALLEL_TILT = turned(0f, atan2(PARALLEL_TRAVEL.y, -PARALLEL_TRAVEL.z))
     /** The string as tools/make_song_lanes.py draws it: its chord, and the height of the arch over it. */
     const val CHORD = .200f
     const val ARCH = .016f
@@ -212,9 +214,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   var tone = CALM
     private set
   private val stopLabel = context.getString(R.string.song_stop_short)
-  val stop = View(context).apply {
+  private val bold = Ui.displayTypeface()
+  val stop = HoverTarget(context, this).apply {
     isFocusable = true
-    foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     contentDescription = context.getString(R.string.song_stop)
     setOnClickListener {
       val taps = PanelTaps.of(context)
@@ -303,6 +305,11 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
     canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 2f
+    ink.color = Color.rgb(40, 104, 124)
+    canvas.drawRoundRect(1.5f, 1.5f, units - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
+    ink.style = Paint.Style.FILL
     if (showMap) drawKeys(canvas)
     ink.color = tone
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -310,21 +317,32 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     val room = stopLeft - 14f - from
     fit(top, 26f, room)
     canvas.drawText(top, from, 36f, ink)
-    ink.typeface = Typeface.DEFAULT_BOLD
+    ink.typeface = bold
     fit(bottom, 39f, room)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 3.5f
-    ink.color = Color.rgb(22, 117, 154)
-    canvas.drawText(bottom, from, 83f, ink)
     ink.style = Paint.Style.FILL
     ink.color = Color.WHITE
     canvas.drawText(bottom, from, 83f, ink)
-    // Stop: an outlined square at the right-hand end, the size of the place that is tapped.
+    // Stop: an outlined square at the right-hand end with shape-matched hover/press highlight.
+    val stopHovered = stop.isHovered
+    val stopPressed = stop.isPressed
+    val quiet = Color.rgb(160, 186, 196)
+    ink.style = Paint.Style.FILL
+    ink.color = when {
+      stopPressed -> ColorUtils.blendARGB(Color.rgb(30, 46, 54), Color.WHITE, .28f)
+      stopHovered -> Color.rgb(34, 58, 68)
+      else -> Color.rgb(22, 38, 46)
+    }
+    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 11f, 11f, ink)
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2.5f
-    ink.color = Color.rgb(160, 186, 196)
+    ink.strokeWidth = 2.5f + if (stopPressed) 2f else if (stopHovered) 1.5f else 0f
+    ink.color = when {
+      stopPressed -> Color.WHITE
+      stopHovered -> ColorUtils.blendARGB(quiet, Color.WHITE, .45f)
+      else -> quiet
+    }
     canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 11f, 11f, ink)
     ink.style = Paint.Style.FILL
+    ink.color = Color.WHITE
     val middle = (stopLeft + units - 10f) / 2
     canvas.drawRect(middle - 10f, 28f, middle + 10f, 48f, ink)
     ink.textAlign = Paint.Align.CENTER
@@ -369,26 +387,31 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
  * the hit line, where the eyes are when the last note has landed, and not at the player's edge of the keys,
  * which is out of sight from there on glasses that show only what is straight ahead.
  */
-private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, done: () -> Unit) : ViewGroup(context) {
+private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, done: () -> Unit,
+  practicePart: () -> Unit = {}) : ViewGroup(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
+  private val bold = Ui.displayTypeface()
   private var headline = ""
   private var result = ""
   private var stars = -1
+  private var starProgress = 1f
+  private var starReveal: ValueAnimator? = null
   private val againLabel = context.getString(R.string.song_again)
+  private var practiceLabel: String? = null
   private var nextLabel = context.getString(R.string.song_next_song)
   private val doneLabel = context.getString(R.string.song_done)
   val again = target(0, againLabel, again)
   val next = target(1, nextLabel, next)
   val done = target(2, doneLabel, done)
+  val practice = target(3, "", practicePart).apply { visibility = GONE }
 
   init { setWillNotDraw(false) }
 
-  // Each third of the lower half is one target: easier to point at than a button the size of its word.
-  private fun target(place: Int, label: String, act: () -> Unit) = View(context).also {
+  // Each equal slice of the lower half is one target: easier to point at than a button the size of its word.
+  private fun target(place: Int, label: String, act: () -> Unit) = HoverTarget(context, this).also {
     it.contentDescription = label
     it.isFocusable = true
-    it.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     it.setOnClickListener {
       val taps = PanelTaps.of(context)
       if (!taps.stray(this)) {
@@ -402,17 +425,46 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
 
   /**
    * @param stars the stars it was played for, or -1 where none are given.
-   * @param next what the middle place to tap goes on to.
+   * @param next what the middle/next place to tap goes on to.
+   * @param practicePart non-null when a specific weak phrase can be practised directly from the result card.
    */
-  fun ask(headline: String, result: String, stars: Int, next: String) {
+  fun ask(headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
     this.headline = headline
     this.result = result
     this.stars = stars
     nextLabel = next
     this.next.contentDescription = next
+    practiceLabel = practicePart
+    practice.contentDescription = practicePart ?: ""
+    practice.visibility = if (practicePart != null) VISIBLE else GONE
     val earned = if (stars < 0) null else resources.getQuantityString(R.plurals.song_stars, stars, stars)
     contentDescription = listOfNotNull(earned, headline, result).joinToString(". ")
+    starReveal?.cancel()
+    if (stars > 0 && ValueAnimator.areAnimatorsEnabled()) {
+      starProgress = 0f
+      starReveal = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 650L
+        interpolator = DecelerateInterpolator()
+        addUpdateListener { starProgress = it.animatedValue as Float; invalidate() }
+        start()
+      }
+    } else {
+      starProgress = 1f
+    }
+    requestLayout()
     invalidate()
+  }
+
+  override fun onDetachedFromWindow() {
+    starReveal?.cancel()
+    super.onDetachedFromWindow()
+  }
+
+  private fun activeButtons(): List<Pair<View, String>> = buildList {
+    add(again to againLabel)
+    practiceLabel?.let { add(practice to it) }
+    add(next to nextLabel)
+    add(done to doneLabel)
   }
 
   override fun onMeasure(widthSpec: Int, heightSpec: Int) =
@@ -421,10 +473,13 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     val sx = (r - l) / W
     val sy = (b - t) / H
-    for (index in 0 until childCount) {
-      val child = getChildAt(index)
-      val left = BUTTON_LEFT + (child.tag as Int) * BUTTON_STEP
-      child.layout(Math.round((left - 3f) * sx), Math.round((BUTTON_TOP - 4f) * sy), Math.round((left + BUTTON_WIDTH + 3f) * sx), Math.round(H * sy))
+    val active = activeButtons()
+    val gap = 6f
+    val step = (W - 2 * BUTTON_LEFT + gap) / active.size
+    val btnW = step - gap
+    for ((index, pair) in active.withIndex()) {
+      val left = BUTTON_LEFT + index * step
+      pair.first.layout(Math.round((left - 3f) * sx), Math.round((BUTTON_TOP - 4f) * sy), Math.round((left + btnW + 3f) * sx), Math.round(H * sy))
     }
   }
 
@@ -447,9 +502,9 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     ink.style = Paint.Style.FILL
     // The stars, large and in the middle; without them, the words have their room.
     val starred = stars >= 0
-    if (starred) drawStars(canvas, ink, shape, W / 2 - 3.5f * 17f, 31f, 17f, stars)
+    if (starred) drawStars(canvas, ink, shape, W / 2 - 3.5f * 17f, 31f, 17f, stars, starProgress)
     ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Typeface.DEFAULT_BOLD
+    ink.typeface = bold
     ink.color = Color.WHITE
     fit(headline, if (starred) 26f else 30f, W - 32f)
     canvas.drawText(headline, W / 2, if (starred) 78f else 52f, ink)
@@ -457,21 +512,47 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     ink.color = Color.rgb(104, 229, 238)
     fit(result, 21f, W - 32f)
     canvas.drawText(result, W / 2, if (starred) 106f else 92f, ink)
-    ink.typeface = Typeface.DEFAULT_BOLD
-    for ((i, label) in listOf(againLabel, nextLabel, doneLabel).withIndex()) {
-      val left = BUTTON_LEFT + i * BUTTON_STEP
+    ink.typeface = bold
+    val active = activeButtons()
+    val gap = 6f
+    val step = (W - 2 * BUTTON_LEFT + gap) / active.size
+    val btnW = step - gap
+    for ((i, pair) in active.withIndex()) {
+      val (view, label) = pair
+      val left = BUTTON_LEFT + i * step
+      val baseFill = when {
+        view === again -> Color.rgb(24, 92, 78)
+        view === practice -> Color.rgb(64, 48, 22)
+        else -> Color.rgb(40, 58, 66)
+      }
+      val baseEdge = when {
+        view === again -> Color.rgb(96, 232, 176)
+        view === practice -> Color.rgb(255, 176, 48)
+        view === next -> Color.rgb(104, 229, 238)
+        else -> Color.rgb(160, 186, 196)
+      }
+      val hovered = view.isHovered
+      val pressed = view.isPressed
       ink.style = Paint.Style.FILL
-      ink.color = if (i == 0) Color.rgb(24, 92, 78) else Color.rgb(40, 58, 66)
-      canvas.drawRoundRect(left, BUTTON_TOP, left + BUTTON_WIDTH, H - 10f, 13f, 13f, ink)
+      ink.color = when {
+        pressed -> ColorUtils.blendARGB(baseFill, Color.WHITE, .28f)
+        hovered -> ColorUtils.blendARGB(baseFill, baseEdge, .20f)
+        else -> baseFill
+      }
+      canvas.drawRoundRect(left, BUTTON_TOP, left + btnW, H - 10f, 13f, 13f, ink)
       // A dark fill is all but absent on see-through glasses: the bright edge is what shows where to tap.
       ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 2.5f
-      ink.color = when (i) { 0 -> Color.rgb(96, 232, 176); 1 -> Color.rgb(104, 229, 238); else -> Color.rgb(160, 186, 196) }
-      canvas.drawRoundRect(left + 1.5f, BUTTON_TOP + 1.5f, left + BUTTON_WIDTH - 1.5f, H - 11.5f, 12f, 12f, ink)
+      ink.strokeWidth = 2.5f + if (pressed) 2f else if (hovered) 1.5f else 0f
+      ink.color = when {
+        pressed -> Color.WHITE
+        hovered -> ColorUtils.blendARGB(baseEdge, Color.WHITE, .45f)
+        else -> baseEdge
+      }
+      canvas.drawRoundRect(left + 1.5f, BUTTON_TOP + 1.5f, left + btnW - 1.5f, H - 11.5f, 12f, 12f, ink)
       ink.style = Paint.Style.FILL
       ink.color = Color.WHITE
-      fit(label, 25f, BUTTON_WIDTH - 16f)
-      canvas.drawText(label, left + BUTTON_WIDTH / 2, (BUTTON_TOP + H - 10f) / 2 + ink.textSize * .36f, ink)
+      fit(label, 25f, btnW - 14f)
+      canvas.drawText(label, left + btnW / 2, (BUTTON_TOP + H - 10f) / 2 + ink.textSize * .36f, ink)
     }
     canvas.restore()
   }
@@ -481,15 +562,13 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     const val H = 200f
     const val ROUND = 18f
     private const val BUTTON_LEFT = 10f
-    private const val BUTTON_STEP = 142f
-    private const val BUTTON_WIDTH = 136f
     private const val BUTTON_TOP = 124f
   }
 }
 
 /** Only the handful of visible chips move each frame. All scene nodes are reused across songs. */
 internal class SongRunway(activity: MainActivity, private val session: Session, private val models: Map<String, GltfModel>,
-  replay: () -> Unit, next: () -> Unit, done: () -> Unit, stop: () -> Unit) {
+  replay: () -> Unit, next: () -> Unit, done: () -> Unit, stop: () -> Unit, practicePart: () -> Unit = {}) {
   private val root = Entity.create(session, "Song runway")
   /**
    * The same place as the runway, but in plain metres: what is read and tapped keeps its size whatever
@@ -545,8 +624,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   // Five eighths fit in the window. Allow an extra partial tile for every visible note. White keys first, then black.
   private var ribbons = emptyArray<Pool>()
   private var releases = emptyArray<Pool>()
+  private var barlines: Pool? = null
+  private var beatlines: Pool? = null
   private val drawn = IntArray(chips.size) { -1 }
   private val brackets = mesh("song_brackets")
+  private val blackBrackets = mesh("song_brackets_black")
+  private var bracketBlack = false
   private var bracketNote = -1
   private var parkedNote = -1
   private var parkedMotion = false
@@ -583,7 +666,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private val readout = SongReadout(activity, stop)
   private val panel = PanelEntity.create(session, readout, FloatSize2d(COMPACT_WIDTH, READOUT_WIDTH * SongReadout.H / SongReadout.W), "Song timing", parent = stage)
     .apply { rounded(READOUT_WIDTH * SongReadout.ROUND / SongReadout.W) }
-  private val result = SongResult(activity, replay, next, done)
+  private val result = SongResult(activity, replay, next, done, practicePart)
   private val card = PanelEntity.create(session, result, FloatSize2d(RESULT_WIDTH, RESULT_WIDTH * SongResult.H / SongResult.W), "Song result", parent = stage)
     .apply { rounded(RESULT_WIDTH * SongResult.ROUND / SongResult.W) }
   private var rise = 0f
@@ -616,7 +699,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     val line = where.gate * scale
     panel.setEnabled(false)
     // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
-    card.setPose(Pose(Vector3(hubAt.x * scale, SongLane.HUB_WHITE * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), FACING))
+    card.setPose(Pose(Vector3(hubAt.x * scale, SongLane.HUB_WHITE * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
     card.setEnabled(false)
     shown = null
     lanes = emptyMap()
@@ -643,8 +726,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     drawn.fill(-1)
     ribbons.forEach { it.clear() }
     releases.forEach { it.clear() }
+    barlines?.clear()
+    beatlines?.clear()
     brackets.setEnabled(false)
+    blackBrackets.setEnabled(false)
     bracketNote = -1
+    bracketBlack = false
     fingerBadges.values.forEach { it.setEnabled(false) }
     fingers = emptyList()
     badge = null
@@ -710,6 +797,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     if (ribbons.isNotEmpty()) return
     ribbons = arrayOf(Pool("song_ribbon", 5 + chips.size), Pool("song_ribbon_black", 5 + chips.size))
     releases = arrayOf(Pool("song_release", chips.size), Pool("song_release_black", chips.size))
+    barlines = Pool("song_barline", 3)
+    beatlines = Pool("song_beatline", 6)
   }
 
   /** A song is about to be played: its keys laid out, its first finger shown, and the cue at the player’s edge. */
@@ -734,7 +823,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     // the player looking down at the landing keys can read the same spot throughout a session.
     panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
       (CUE_WHITE * rise + placement.blackUp) * scale + CUE_UP,
-      -(placement.gate + SongLane.HUB_BACK) * scale - CUE_BACK), FACING))
+      -(placement.gate + SongLane.HUB_BACK) * scale - CUE_BACK), facing(placement.adjustable)))
     panel.setEnabled(true)
   }
 
@@ -755,26 +844,33 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   val labelTone get() = readout.tone
 
   /**
-   * The song is over: shows how it went, with Again, what comes next and Songs to tap.
+   * The song is over: shows how it went, with Again, optional weak Part, what comes next and Songs to tap.
    *
    * @param stars the stars it was played for, or -1 where none are given.
    */
-  fun finished(headline: String, result: String, stars: Int, next: String) {
+  fun finished(headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
     clear()
     // The strings run through where the result stands.
     strung = false
     string()
     panel.setEnabled(false)
-    this.result.ask(headline, result, stars, next)
+    this.result.ask(headline, result, stars, next, practicePart)
     card.setEnabled(true)
   }
+
+  private fun activeBracket(black: Boolean): GltfModelEntity = if (black) blackBrackets else brackets
 
   /** The song waits for the player to be ready: the key it starts on is marked, and nothing moves yet. */
   fun ready(chart: SongChart) {
     val first = lane(chart.notes[0])
-    brackets.setPose(Pose(first.landing + Vector3(0f, .001f, 0f)))
-    brackets.setScale(bracketSize(first))
-    brackets.setEnabled(true)
+    brackets.setEnabled(false)
+    blackBrackets.setEnabled(false)
+    bracketBlack = first.black
+    activeBracket(first.black).apply {
+      setPose(Pose(first.landing + Vector3(0f, .001f, 0f)))
+      setScale(bracketSize(first))
+      setEnabled(true)
+    }
     // Neither a note nor none: the first drawing of the song takes the mark over, or puts it away.
     bracketNote = READY
     lightNext(chart.notes[0])
@@ -834,6 +930,37 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     releases.forEach { it.drawn() }
   }
 
+  /** Bar and beat dividers sliding down the parallel runway across all white keys beneath notes and ribbons. */
+  private fun drawBeats(run: SongRun, now: Long) {
+    val barPool = barlines ?: return
+    val beatPool = beatlines ?: return
+    val step = run.chart.meter.eighthsPerBeat
+    val barEighths = run.chart.meter.eighths
+    val anchor = run.chart.pickup
+    val songStart = if (run.matched > 0) run.due[0] - run.timeFor(run.chart.notes[0].eighth) else run.firstBeat
+    val baseAt = Vector3(0f, placement.blackUp - .0006f, -placement.gate)
+    val beatTurn = if (rise == 0f) SongLane.PARALLEL_TILT else SongLane.PARALLEL_TILT *
+      Quaternion.fromEulerAngles(0f, 0f, Math.toDegrees(atan2(rise.toDouble(), KeyboardSpan.FULL_SIZE_PITCH.toDouble())).toFloat())
+    val window = run.approachMs.toFloat()
+    val firstK = (-anchor) / step - 1
+    val lastK = (run.chart.eighths - anchor) / step
+    for (k in firstK..lastK) {
+      val e = anchor + k * step
+      if (e < 0 || e > run.chart.eighths) continue
+      val remaining = songStart + run.timeFor(e) - now
+      if (remaining > run.approachMs) break
+      if (remaining < 0L) continue
+      val progress = (remaining.toFloat() / window).coerceIn(0f, 1f)
+      val isBar = (e - anchor).mod(barEighths) == 0
+      val pool = if (isBar) barPool else beatPool
+      val entity = pool.take() ?: continue
+      entity.setPose(Pose(baseAt + SongLane.PARALLEL_TRAVEL * progress, beatTurn))
+      pool.show(entity)
+    }
+    barPool.drawn()
+    beatPool.drawn()
+  }
+
   /** The shape in a slot: the note of a white key or of a black one, whichever the slot holds. */
   private fun chip(slot: Int) = if (drawnBlack[slot]) blackChips[slot] else chips[slot]
 
@@ -850,7 +977,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     if (run.waiting && parkedNote == run.nextExpired && parkedMotion == animate) return
     parkedNote = if (run.waiting) run.nextExpired else -1
     parkedMotion = animate
-    if (parallel) drawRibbons(run, now)
+    if (parallel) {
+      drawRibbons(run, now)
+      drawBeats(run, now)
+    }
     for (slot in chips.indices) {
       val i = drawn[slot]
       if (i >= 0 && (run.hit(i) || i < run.nextExpired)) {
@@ -888,14 +1018,33 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         if (progress > .5f) swell(now)
       }
     }
-    if (next != bracketNote) {
-      if (next >= 0) brackets.setPose(Pose(lane(run.chart.notes[next]).landing + Vector3(0f, .001f, 0f)))
-      brackets.setEnabled(next >= 0)
-      bracketNote = next
-    }
-    if (next >= 0) {
-      val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
-      brackets.setScale(bracketSize(lane(run.chart.notes[next])) * if (animate) .86f + .50f * remaining else 1f)
+    val countBeats = run.countdown(now)
+    if (next >= 0 || (countBeats > 0 && run.due.isNotEmpty())) {
+      val target = if (next >= 0) next else READY
+      val noteIdx = if (next >= 0) next else 0
+      val lane = lane(run.chart.notes[noteIdx])
+      if (target != bracketNote || lane.black != bracketBlack) {
+        brackets.setEnabled(false)
+        blackBrackets.setEnabled(false)
+        bracketBlack = lane.black
+        activeBracket(lane.black).apply {
+          setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
+          setEnabled(true)
+        }
+        bracketNote = target
+      }
+      val scale = if (next >= 0) {
+        val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
+        if (animate) .86f + .50f * remaining else 1f
+      } else {
+        val phase = ((run.firstBeat - now).coerceAtLeast(0L) % finalBeat).toFloat() / finalBeat
+        if (animate) 1f + .32f * phase else 1f
+      }
+      activeBracket(lane.black).setScale(bracketSize(lane) * scale)
+    } else if (bracketNote != -1) {
+      brackets.setEnabled(false)
+      blackBrackets.setEnabled(false)
+      bracketNote = -1
     }
     // The finger number moves on as soon as its note has been played or has gone by.
     var upcoming = run.nextExpired
@@ -991,6 +1140,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     /** What is read is turned up to face a player who looks down on the keys. */
     /** A little further back than the console, which is higher: 48 degrees for a head in the usual place. */
     val FACING: Quaternion get() = Quaternion.fromEulerAngles(-(PanelLean.degrees + 3f), 0f, 0f)
+    fun facing(adjustable: Boolean): Quaternion = if (adjustable) FACING else Quaternion.fromEulerAngles(-(KeyboardSpan.LEAN + 3f), 0f, 0f)
     /** Halfway across the eight white keys from C through the next C. */
     const val CUE_WHITE = 3.5f
     /** Clearance from the far end of the approach. */

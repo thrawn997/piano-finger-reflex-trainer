@@ -18,7 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Checkable
 import android.widget.TextView
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -71,9 +71,8 @@ internal class DockView(context: Context, private val controls: List<DockControl
   private var seen = ""
   private var tappedAt = -TAP_GAP_MS
   val targets = controls.associateWith { control ->
-    View(context).also {
+    HoverTarget(context, this).also {
       it.isFocusable = true
-      it.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
       it.setOnClickListener { tap(control) }
       addView(it)
     }
@@ -155,18 +154,27 @@ internal class DockView(context: Context, private val controls: List<DockControl
     while (ink.measureText(text) > room && ink.textSize > 11f) ink.textSize -= .5f
   }
 
-  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, width: Float = 2.5f) {
+  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, width: Float = 2.5f, hovered: Boolean = false, pressed: Boolean = false) {
     ink.style = Paint.Style.FILL
-    ink.color = fill
+    ink.color = when {
+      pressed -> ColorUtils.blendARGB(fill, Color.WHITE, .28f)
+      hovered -> ColorUtils.blendARGB(fill, colour, .20f)
+      else -> fill
+    }
     canvas.drawRoundRect(at, 12f, 12f, ink)
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = width
-    ink.color = colour
+    ink.strokeWidth = width + if (pressed) 2f else if (hovered) 1.5f else 0f
+    ink.color = when {
+      pressed -> Color.WHITE
+      hovered -> ColorUtils.blendARGB(colour, Color.WHITE, .45f)
+      else -> colour
+    }
     canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, 11f, 11f, ink)
     ink.style = Paint.Style.FILL
   }
 
   override fun onDraw(canvas: Canvas) {
+    val bold = Ui.displayTypeface()
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
@@ -198,6 +206,9 @@ internal class DockView(context: Context, private val controls: List<DockControl
       if (!control.shown) continue
       val at = control.at
       val usable = control.usable
+      val target = targets[control]
+      val hovered = usable && target?.isHovered == true
+      val pressed = usable && target?.isPressed == true
       val text = control.text
       val stopping = control.look == DockControl.Look.GO && control.source != null && text == context.getString(R.string.stop)
       val (colour, fill) = when {
@@ -208,7 +219,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
         control.look == DockControl.Look.BRIGHT -> BRIGHT to Color.rgb(18, 50, 62)
         else -> QUIET to Color.rgb(30, 46, 54)
       }
-      edge(canvas, at, colour, fill, if (control.look == DockControl.Look.MODE && control.checked) 3.5f else 2.5f)
+      edge(canvas, at, colour, fill, if (control.look == DockControl.Look.MODE && control.checked) 3.5f else 2.5f, hovered, pressed)
       var inset = 0f
       if (control.look == DockControl.Look.GO) {
         // The triangle that means play, as on the song console; a square once there is something to stop.
@@ -226,7 +237,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
       }
       ink.color = if (usable) Color.WHITE else DIM
       ink.textAlign = Paint.Align.CENTER
-      ink.typeface = if (control.look == DockControl.Look.GO || control.checked) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      ink.typeface = if (control.look == DockControl.Look.GO || control.checked) bold else Typeface.create("sans-serif-medium", Typeface.NORMAL)
       fit(text, if (control.look == DockControl.Look.GO) 23f else 19f, at.width() - 14f - inset)
       canvas.drawText(text, at.centerX() + inset / 2, at.centerY() + ink.textSize * .36f, ink)
     }
@@ -236,7 +247,7 @@ internal class DockView(context: Context, private val controls: List<DockControl
       // No button: no edge. A count and what it is a count of, gold once the day's goal is reached.
       val at = room.at
       ink.textAlign = Paint.Align.CENTER
-      ink.typeface = Typeface.DEFAULT_BOLD
+      ink.typeface = bold
       ink.color = if (done >= goal) STAR_GOLD else BRIGHT
       ink.textSize = 20f
       canvas.drawText("$done/$goal", at.centerX(), at.centerY() + 2f, ink)
@@ -276,6 +287,7 @@ internal interface StudioConsole {
   fun answered(right: Boolean, time: String?, quick: Boolean)
   fun notAsAsked(words: String, again: Boolean)
   fun coach(momentum: Int, of: Int, cheer: String?)
+  fun sprint(left: Int, total: Int) {}
   fun show(show: Boolean)
   fun close()
 }
@@ -493,7 +505,8 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
           else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
         // Otherwise the answered prompt stays for the brief pause before the next.
-        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
+        sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)
@@ -523,6 +536,10 @@ internal class SpatialDock(private val activity: MainActivity, private val sessi
     if (!prompting) return
     card.momentum(momentum, of)
     if (cheer != null) card.cheer(cheer)
+  }
+
+  override fun sprint(left: Int, total: Int) {
+    card.sprint(left, total)
   }
 
   /** The right key, with a hand or a finger that was not asked for. */

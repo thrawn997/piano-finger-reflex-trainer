@@ -275,6 +275,7 @@ internal class RealPianoGuide(
       DiagLog.log("studio", "guide already unavailable: $e")
     }
     effects.hideAll()
+    hideMastery()
     lastCue = null
   }
 
@@ -868,6 +869,58 @@ internal class RealPianoGuide(
 
   // ---- Practice ----
 
+  private var masteryModels = emptyMap<Int, GltfModel>()
+  private val masterySlabs = mutableMapOf<Int, MutableList<GltfModelEntity>>()
+  private val shownMastery = mutableListOf<GltfModelEntity>()
+
+  fun addStrikeModel(kind: Strike, model: GltfModel) {
+    effects.addModel(kind, model)
+  }
+
+  fun setMasteryModels(models: Map<Int, GltfModel>) {
+    masteryModels = models
+    for (list in masterySlabs.values) for (entity in list) try { entity.parent = null } catch (_: IllegalStateException) {}
+    masterySlabs.clear()
+    shownMastery.clear()
+    updateMastery()
+  }
+
+  fun updateSprint(left: Int, total: Int) {
+    if (visible && span != null) cardView?.sprint(left, total)
+  }
+
+  private fun hideMastery() {
+    for (entity in shownMastery) try { entity.setEnabled(false) } catch (_: IllegalStateException) {}
+    shownMastery.clear()
+  }
+
+  fun updateMastery() {
+    hideMastery()
+    val measured = span ?: return
+    if (!visible || aligning || audition != null || activity.studioRoundRunning() || !activity.studioMasteryGlow()) return
+    val levels = activity.studioKeyMastery()
+    if (levels.size < 7 || masteryModels.isEmpty()) return
+    val scene = session.scene
+    val used = mutableMapOf<Int, Int>()
+    for (white in measured.first..measured.last) {
+      val level = levels[white % 7]
+      if (level <= Progress.NEW) continue
+      val model = masteryModels[level]
+        ?: masteryModels[if (level == Progress.REFLEX) Progress.INSTANT else Progress.LEARNING]
+        ?: continue
+      val on = measured.lightPose(StudioKeys.semitoneOfWhite(white)) ?: continue
+      val idx = used.getOrDefault(level, 0)
+      used[level] = idx + 1
+      val pool = masterySlabs.getOrPut(level) { mutableListOf() }
+      val entity = pool.getOrNull(idx) ?: GltfModelEntity.create(session, model).also { pool.add(it) }
+      entity.parent = scene.activitySpace
+      entity.setPose(scene.perceptionSpace.transformPoseTo(on, scene.activitySpace))
+      entity.setScale(measured.keyScale)
+      entity.setEnabled(true)
+      shownMastery.add(entity)
+    }
+  }
+
   fun updateCue() {
     if (aligning && activity.studioRoundRunning()) {
       clear()
@@ -896,7 +949,8 @@ internal class RealPianoGuide(
             else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
         // Otherwise leave the answered prompt steady during the brief pause before the next card.
-        progress(activity.studioRoundDone(), if (between) 0 else activity.studioRoundLength())
+        progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
+        sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)
@@ -910,6 +964,7 @@ internal class RealPianoGuide(
       drawnAt = now
       putCard(measured.promptPose)
       if (between && previousRoundCue != roundCue) effects.hideAll()
+      if (between && audition == null) updateMastery() else hideMastery()
       previousPrompt = prompt
       previousRoundCue = roundCue
       val cue = when {
@@ -1072,6 +1127,9 @@ internal class RealPianoGuide(
     markers.clear()
     // The effects are the same for any alignment, so they are kept for the next one.
     effects.hideAll()
+    hideMastery()
+    for (list in masterySlabs.values) for (entity in list) try { entity.parent = null } catch (_: IllegalStateException) {}
+    masterySlabs.clear()
     try { card?.parent = null } catch (_: IllegalStateException) { }
     card = null
     cardView = null

@@ -33,6 +33,7 @@ internal class StudioWindow(private val session: Session, private val keys: () -
   private var held = false
   private var byHand = false
   private var wanted = false
+  private var interactive = true
   private var failure: String? = null
   private var grip: MovableComponent? = null
   private val clock = Handler(Looper.getMainLooper())
@@ -45,6 +46,17 @@ internal class StudioWindow(private val session: Session, private val keys: () -
 
   /** At the piano right now, and not where the device had it. */
   val atKeys get() = own != null
+
+  /** Disables or restores moving the window by hand when kept enabled transparently behind the Material console. */
+  fun setInteractive(on: Boolean) {
+    if (on == interactive) return
+    interactive = on
+    val move = grip ?: return
+    try {
+      if (on) stand.addComponent(move) else stand.removeComponent(move)
+    } catch (_: RuntimeException) {
+    }
+  }
 
   init {
     try {

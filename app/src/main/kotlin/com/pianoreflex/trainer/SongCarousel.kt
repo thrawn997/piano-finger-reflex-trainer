@@ -12,7 +12,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -59,19 +59,22 @@ private val STAR_EMPTY = Color.rgb(112, 132, 138)
  * Three stars in a row from [left], each [r] from middle to point, the first [earned] of them filled.
  * They are drawn, not written: a star is not in every font.
  */
-internal fun drawStars(canvas: Canvas, ink: Paint, shape: Path, left: Float, y: Float, r: Float, earned: Int) {
+internal fun drawStars(canvas: Canvas, ink: Paint, shape: Path, left: Float, y: Float, r: Float, earned: Int, reveal: Float = 1f) {
   for (star in 0 until 3) {
+    val filled = star < earned
+    val phase = if (!filled || reveal >= 1f) 1f else (reveal * 3f - star).coerceIn(0f, 1f)
+    val radius = if (filled && reveal < 1f) r * (.45f + .55f * phase) else r
     val x = left + r + star * r * 2.5f
     shape.rewind()
     for (point in 0 until 10) {
-      val reach = if (point % 2 == 0) r else r * .44f
+      val reach = if (point % 2 == 0) radius else radius * .44f
       val angle = Math.toRadians(-90.0 + point * 36.0)
       val px = x + reach * cos(angle).toFloat()
       val py = y + reach * sin(angle).toFloat()
       if (point == 0) shape.moveTo(px, py) else shape.lineTo(px, py)
     }
     shape.close()
-    if (star < earned) {
+    if (filled && phase > 0f) {
       ink.style = Paint.Style.FILL
       ink.color = STAR_GOLD
     } else {
@@ -116,20 +119,35 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
 
   init { contentDescription = "${chart.title}, ${chart.composer}" }
 
+  override fun drawableStateChanged() {
+    super.drawableStateChanged()
+    invalidate()
+  }
+
   override fun onDraw(canvas: Canvas) {
     canvas.save()
     canvas.scale(width / W, height / H)
+    val baseFill = if (chosen) Color.rgb(20, 44, 52) else Color.rgb(13, 28, 34)
+    val baseEdge = if (chosen) Color.rgb(255, 200, 66) else Color.rgb(60, 150, 176)
     ink.style = Paint.Style.FILL
-    ink.color = if (chosen) Color.rgb(20, 44, 52) else Color.rgb(13, 28, 34)
+    ink.color = when {
+      isPressed -> ColorUtils.blendARGB(baseFill, Color.WHITE, .24f)
+      isHovered -> ColorUtils.blendARGB(baseFill, baseEdge, .18f)
+      else -> baseFill
+    }
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     // On see-through glasses the fill is hardly there: the edge is the card.
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = if (chosen) 5f else 2.5f
-    ink.color = if (chosen) Color.rgb(255, 200, 66) else Color.rgb(60, 150, 176)
+    ink.strokeWidth = (if (chosen) 5f else 2.5f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
+    ink.color = when {
+      isPressed -> Color.WHITE
+      isHovered -> ColorUtils.blendARGB(baseEdge, Color.WHITE, .45f)
+      else -> baseEdge
+    }
     canvas.drawRoundRect(3f, 3f, W - 3f, H - 3f, 16f, 16f, ink)
     ink.style = Paint.Style.FILL
     ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Typeface.DEFAULT_BOLD
+    ink.typeface = Ui.displayTypeface()
     ink.color = if (chosen) Color.WHITE else Color.rgb(168, 226, 236)
     ink.textSize = 34f
     while (ink.measureText(chart.title) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
@@ -237,9 +255,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     page(Page.MAIN)
   }
 
-  private fun target(label: Int, l: Float, t: Float, r: Float, b: Float, act: () -> Unit) = View(context).also {
+  private fun target(label: Int, l: Float, t: Float, r: Float, b: Float, act: () -> Unit) = HoverTarget(context, this).also {
     it.isFocusable = true
-    it.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     it.contentDescription = context.getString(label)
     // A second tap that comes with the one that turned the page is not for what the new page has put under it.
     it.setOnClickListener {
@@ -325,13 +342,21 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     while (ink.measureText(text) > room && ink.textSize > 13f) ink.textSize -= 1f
   }
 
-  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int) {
+  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, hovered: Boolean = false, pressed: Boolean = false) {
     ink.style = Paint.Style.FILL
-    ink.color = fill
+    ink.color = when {
+      pressed -> ColorUtils.blendARGB(fill, Color.WHITE, .28f)
+      hovered -> ColorUtils.blendARGB(fill, colour, .20f)
+      else -> fill
+    }
     canvas.drawRoundRect(at, 12f, 12f, ink)
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2.5f
-    ink.color = colour
+    ink.strokeWidth = 2.5f + if (pressed) 2f else if (hovered) 1.5f else 0f
+    ink.color = when {
+      pressed -> Color.WHITE
+      hovered -> ColorUtils.blendARGB(colour, Color.WHITE, .45f)
+      else -> colour
+    }
     canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, 11f, 11f, ink)
     ink.style = Paint.Style.FILL
   }
@@ -351,7 +376,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   /** @param inset room kept clear at the left of the word, for what is drawn there. */
   private fun button(canvas: Canvas, view: View, label: String, colour: Int = QUIET, fill: Int = Color.rgb(30, 46, 54), inset: Float = 0f) {
     val at = places.getValue(view)
-    edge(canvas, at, colour, fill)
+    edge(canvas, at, colour, fill, view.isHovered, view.isPressed)
     ink.color = Color.WHITE
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -362,24 +387,30 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   /** Something to set: what it is, small, over what it is set to. A tap goes on to the next choice. */
   private fun choice(canvas: Canvas, view: View, what: Int, value: String) {
     val at = places.getValue(view)
-    edge(canvas, at, QUIET, Color.rgb(30, 46, 54))
+    edge(canvas, at, QUIET, Color.rgb(30, 46, 54), view.isHovered, view.isPressed)
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     ink.color = BRIGHT
     fit(context.getString(what), 16f, at.width() - 16f)
     canvas.drawText(context.getString(what), at.centerX(), at.top + 27f, ink)
-    ink.typeface = Typeface.DEFAULT_BOLD
+    ink.typeface = Ui.displayTypeface()
     ink.color = Color.WHITE
     fit(value, 21f, at.width() - 16f)
     canvas.drawText(value, at.centerX(), at.top + 54f, ink)
   }
 
   override fun onDraw(canvas: Canvas) {
+    val bold = Ui.displayTypeface()
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
     ink.color = Color.rgb(13, 28, 34)
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 2f
+    ink.color = Color.rgb(40, 104, 124)
+    canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
+    ink.style = Paint.Style.FILL
     when (page) {
       Page.ADJUST -> {
         button(canvas, further, context.getString(R.string.song_line_further))
@@ -409,17 +440,17 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         // An arrow at each end to go round by: the one thing here that is neither green nor grey.
         for ((view, way) in listOf(previous to -1, next to 1)) {
           val at = places.getValue(view)
-          edge(canvas, at, BRIGHT, Color.rgb(18, 50, 62))
+          edge(canvas, at, BRIGHT, Color.rgb(18, 50, 62), view.isHovered, view.isPressed)
           arrow(canvas, at.centerX(), at.centerY(), 28f, way, BRIGHT)
         }
         // The three that start the song: green, each with the triangle that means play, and the stars it has been played for.
         for ((i, view) in paces.withIndex()) {
           val at = places.getValue(view)
-          edge(canvas, at, GO, Color.rgb(24, 92, 78))
+          edge(canvas, at, GO, Color.rgb(24, 92, 78), view.isHovered, view.isPressed)
           arrow(canvas, at.left + 18f, at.top + 20f, 14f, 1, GO)
           ink.color = Color.WHITE
           ink.textAlign = Paint.Align.LEFT
-          ink.typeface = Typeface.DEFAULT_BOLD
+          ink.typeface = bold
           fit(paceLines[i].first, 20f, at.width() - 38f)
           canvas.drawText(paceLines[i].first, at.left + 30f, at.top + 27f, ink)
           ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -478,7 +509,6 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
     card.isFocusable = true
-    card.foreground = AppCompatResources.getDrawable(context, R.drawable.xr_pointer_outline)
     card.setOnClickListener {
       // Each card is a panel of its own, and the wheel turns them under a tap.
       val taps = PanelTaps.of(context)
@@ -501,6 +531,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   var listing = false
     private set
   private var hub = Vector3.Zero
+  private var adjustable = true
   /** Which card is at the front, counted on round and round: the wheel turns the short way to it. */
   private var target = 0
   private var position = 0f
@@ -513,10 +544,12 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   val turning get() = position != target.toFloat()
 
   /** Sets the wheel about the hub, given where that is on the stage. */
-  fun place(hub: Vector3) {
+  fun place(hub: Vector3, adjustable: Boolean = this.adjustable) {
     this.hub = hub
-    sign.setPose(Pose(hub + Vector3(0f, DECK_UP, DECK_FRONT), SongRunway.FACING))
-    list.setPose(Pose(hub + Vector3(0f, INDEX_UP, INDEX_FRONT), Quaternion.fromEulerAngles(-(INDEX_TILT + PanelLean.offset), 0f, 0f)))
+    this.adjustable = adjustable
+    sign.setPose(Pose(hub + Vector3(0f, DECK_UP, DECK_FRONT), SongRunway.facing(adjustable)))
+    val leanOffset = if (adjustable) PanelLean.offset else 0f
+    list.setPose(Pose(hub + Vector3(0f, INDEX_UP, INDEX_FRONT), Quaternion.fromEulerAngles(-(INDEX_TILT + leanOffset), 0f, 0f)))
     if (open) lay()
   }
 
@@ -597,6 +630,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   private fun lay() {
     val center = position.roundToInt()
+    val leanOffset = if (adjustable) PanelLean.offset else 0f
     for (place in center - 2..center + 2) {
       val slot = Math.floorMod(place, cards.size)
       val panel = panels[slot]
@@ -609,7 +643,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         cards[slot].chosen = index == chosen
         val angle = Math.toRadians(round.toDouble()).toFloat()
         panel.setPose(Pose(hub + Vector3(RADIUS * sin(angle), CARD_UP, RADIUS * cos(angle)),
-          Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -(CARD_TILT + PanelLean.offset))))
+          Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -(CARD_TILT + leanOffset))))
         // The one at the front stands out; the others shrink away to the sides.
         panel.setScale(FRONT - (FRONT - SIDE) * (abs(round) / STEP).coerceAtMost(1f))
       }

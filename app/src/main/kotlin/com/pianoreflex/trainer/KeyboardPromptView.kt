@@ -62,7 +62,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val shape = Path()
-  private val bold = Typeface.DEFAULT_BOLD
+  private val bold = Ui.displayTypeface()
   private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
   private var prompt: KeyboardPrompt? = null
@@ -71,6 +71,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var startOffered = false
   private var done = 0
   private var of = 0
+  private var sprintLeft = 0
+  private var sprintTotal = 0
   private var last: String? = null
   private var lastColor = TEXT
   /** A word about the answer just given, shown along the bottom until [cautionUntil]. */
@@ -83,6 +85,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private val cheerOver = Runnable { cheer = null; invalidate() }
   private var momentum = 0
   private var momentumOf = 0
+  private var stepComplete = false
 
   // Movement: the badge lands when the prompt changes, the border flashes with a result, a miss shakes.
   private var landed = 1f
@@ -141,6 +144,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     notice = null
     hold(0)
     if (!fresh) return
+    stepComplete = false
     prompt = value
     contentDescription = listOf(value.hand, value.note, value.detail).filter { it.isNotEmpty() }.joinToString(", ")
     if (moved) lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
@@ -152,6 +156,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     val retried = value.tone == KeyboardNotice.Tone.WARN
     notice = value
     prompt = null
+    stepComplete = false
+    cheer = null
+    cheerUntil = 0L
+    removeCallbacks(cheerOver)
     contentDescription = listOf(value.title, value.detail.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString(". ")
     lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
     if (retried) shake()
@@ -163,6 +171,15 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     if (this.done == done && this.of == of) return
     this.done = done
     this.of = of
+    invalidate()
+  }
+
+  /** Seconds remaining in a timed sprint, or [total] 0 for prompt-count rounds. */
+  fun sprint(secondsLeft: Int, totalSeconds: Int) {
+    val left = secondsLeft.coerceAtLeast(0)
+    if (this.sprintLeft == left && this.sprintTotal == totalSeconds) return
+    this.sprintLeft = left
+    this.sprintTotal = totalSeconds
     invalidate()
   }
 
@@ -199,7 +216,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   val momentumShown get() = if (momentumOf > 0) momentum else -1
 
   /** A right answer: the border answers in mint. */
-  fun right() = flash(MINT)
+  fun right() {
+    stepComplete = true
+    flash(MINT)
+  }
 
   /** A wrong note: the border answers in coral and the card shakes its head. */
   fun wrong() {
@@ -292,8 +312,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         if (cue != null) prompt(this, cue, accent) else notice(this, note!!, accent)
       }
       if (hintOffered) corner(this, accent)
-      // While it lasts, the word about the wrong hand takes the place of the progress bar and the last time.
-      if (!cautionBand(this) && !cheerBand(this) && cue != null) {
+      // While it lasts, a caution or cheer banner takes the place of the progress bar and last time, only during prompts.
+      if (cue != null && !cautionBand(this) && !cheerBand(this)) {
         footer(this)
         if (cue.steps > 0) trail(this, cue.step, cue.steps)
       }
@@ -442,12 +462,13 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     return true
   }
 
-  /** The notes of a run as a row of dots under the badge: played, the one to play, and those to come. */
+  /** The notes of a run as a row of dots under the text column, clear of the badge and footer bar. */
   private fun trail(c: Canvas, step: Int, steps: Int) {
     ink.style = Paint.Style.FILL
     for (i in 0 until steps) {
-      ink.color = if (i < step) MINT else if (i == step) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 60)
-      c.drawCircle(18.5f + i * 8.4f, 87.5f, if (i == step) 2.9f else 2.3f, ink)
+      val completed = i < step || (stepComplete && i == step)
+      ink.color = if (completed) MINT else if (i == step) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 60)
+      c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, if (!stepComplete && i == step) 3.1f else 2.5f, ink)
     }
   }
 
@@ -462,7 +483,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
   }
 
-  /** Along the bottom: how far through the round, and the last time. */
+  /** Along the bottom: how far through the round (or sprint countdown), and the last time. */
   private fun footer(c: Canvas) {
     val time = last
     var right = W - 16f
@@ -470,6 +491,24 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       text(c, time, right, 99.5f, 13.5f, lastColor, bold, Paint.Align.RIGHT)
       ink.textSize = 13.5f
       right -= ink.measureText(time) + 9f
+    }
+    if (sprintTotal > 0) {
+      val timerColor = if (sprintLeft <= 10) AMBER else SKY
+      val timerLabel = "${sprintLeft}s"
+      text(c, timerLabel, 16f, 99.5f, 13.5f, timerColor, bold, Paint.Align.LEFT)
+      ink.textSize = 13.5f
+      val barLeft = 16f + ink.measureText(timerLabel) + 8f
+      if (right > barLeft + 8f) {
+        ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 40)
+        c.drawRoundRect(barLeft, 93f, right, 97f, 2f, 2f, ink)
+        val fraction = sprintLeft.coerceIn(0, sprintTotal) / sprintTotal.toFloat()
+        val reached = barLeft + (right - barLeft) * fraction
+        if (reached > barLeft + 2f) {
+          ink.color = timerColor
+          c.drawRoundRect(barLeft, 93f, reached, 97f, 2f, 2f, ink)
+        }
+      }
+      return
     }
     if (of <= 0) return
     ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 40)

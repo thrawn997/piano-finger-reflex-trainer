@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.view.View
 import androidx.xr.scenecore.PanelEntity
 
 /**
@@ -15,5 +16,17 @@ internal fun PanelEntity.rounded(metres: Float) {
     cornerRadius = metres
   } catch (e: RuntimeException) {
     DiagLog.log("studio", "a panel keeps the device's own corners: $e")
+  }
+}
+
+/**
+ * Transparent hit target covering generous gaze/pinch padding around a drawn control.
+ * Invalidates [host] on hover or press state changes so custom panels draw shape-matched
+ * rims directly on the visible control geometry instead of a rectangular framework box.
+ */
+internal class HoverTarget(context: android.content.Context, private val host: View) : View(context) {
+  override fun drawableStateChanged() {
+    super.drawableStateChanged()
+    host.invalidate()
   }
 }

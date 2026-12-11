@@ -86,6 +86,32 @@ class MaterialDockTest {
     assertFalse(s.seen)
     // Beside this console the window is left on and made clear, not switched off: switched off, the glasses closed the app.
     assertTrue(s.window.isEnabled() && s.window.getAlpha() == 0f)
+    val statsPanel = getField<PanelEntity?>(s.studio, "statsPanel")!!
+    assertFalse(statsPanel.isEnabled())
+    assertTrue(s.window.getComponentsOfType(androidx.xr.scenecore.MovableComponent::class.java).isEmpty())
+    val touch = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+    try {
+      assertTrue(s.activity.dispatchTouchEvent(touch))
+    } finally {
+      touch.recycle()
+    }
+    s.tap("Start")
+    s.pass(300)
+    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.material.face.today.contains("/"))
+    s.tap("Start")
+    s.pass(300)
+    assertFalse(s.activity.studioRoundRunning())
+    assertEquals("", s.material.face.today)
+    s.tap("Menu")
+    s.pass(300)
+    assertTrue(s.seen)
+    assertTrue(statsPanel.isEnabled())
+    assertFalse(s.window.getComponentsOfType(androidx.xr.scenecore.MovableComponent::class.java).isEmpty())
+    s.tap("Menu")
+    s.pass(300)
+    assertFalse(s.seen)
+    assertFalse(statsPanel.isEnabled())
     // A panel of its own in the room, the size the other console's upper part is, under where the window is.
     val made = s.panels(before)
     val panel = made.single { kotlin.math.abs(it.size.width - MaterialDock.WIDTH * s.window.getScale()) < .002f }

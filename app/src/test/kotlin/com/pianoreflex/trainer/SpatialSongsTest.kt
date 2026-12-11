@@ -201,6 +201,57 @@ class SpatialSongsTest {
     assertTrue("expected $expected but was $actual", (expected - actual).length <= within)
   private fun shown(entities: Array<GltfModelEntity>) = entities.count { it.isEnabled() }
 
+  @Test fun blackKeysUseVioletBracketsAndParallelLanesDrawBeatsAndBars() {
+    val s = Studio()
+    s.choose("Für Elise", SongHand.RIGHT)
+    s.deck.path.performClick()
+    s.play(SongPace.STEP)
+    val whiteBrackets = getField<GltfModelEntity>(s.view, "brackets")
+    val blackBrackets = getField<GltfModelEntity>(s.view, "blackBrackets")
+    assertTrue(whiteBrackets.isEnabled())
+    assertFalse(blackBrackets.isEnabled())
+
+    val bars = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "barlines"), "all")
+    val beats = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "beatlines"), "all")
+    s.advanceTo(s.run.firstBeat - s.run.timeFor(2))
+    assertTrue(bars.any { it.isEnabled() })
+    assertTrue(beats.any { it.isEnabled() })
+
+    val firstBlack = s.run.chart.notes.indexOfFirst { KeyShape.isBlack(it.semitone) }
+    assertTrue(firstBlack > 0)
+    for (i in 0 until firstBlack) {
+      s.advanceTo(s.run.due[i])
+      s.activity.playStudioKey(s.run.chart.notes[i].semitone, -1)
+    }
+    s.advanceTo(s.run.due[firstBlack] - s.run.timeFor(1).coerceAtLeast(1) / 2)
+    assertFalse(whiteBrackets.isEnabled())
+    assertTrue(blackBrackets.isEnabled())
+    val blackLanding = s.where.landing(s.where.base + s.run.chart.notes[firstBlack].semitone)
+    near(blackLanding + Vector3(0f, .001f, 0f), blackBrackets.getPose().translation)
+
+    s.tap(s.stop)
+    assertFalse(blackBrackets.isEnabled())
+    assertTrue(bars.none { it.isEnabled() })
+    assertTrue(beats.none { it.isEnabled() })
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun unfinishedSecondPartOffersWeakPartPracticeOnSongResult() {
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.RIGHT, SongPace.PRACTICE)
+    val run = s.run
+    val skipPartTwo = (run.chart.notes.indices.drop(24)).toSet()
+    s.playThrough(skipPartTwo)
+    val practice = getField<android.view.View>(s.result, "practice")
+    assertEquals(android.view.View.VISIBLE, practice.visibility)
+    assertEquals(s.activity.getString(R.string.song_practice_part, 2), practice.contentDescription.toString())
+    assertTrue(s.tap(practice))
+    assertEquals(1, s.run.chart.part)
+    assertFalse(s.run.waits)
+    assertTrue(s.armed)
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun theWholeBookFitsTheWheelAndAccidentalsLandOnTheirOwnKeys() {
     val s = Studio()
     s.click(R.id.studioSongs)
@@ -575,7 +626,7 @@ class SpatialSongsTest {
     assertEquals(listOf(3), badges.filter { it.value.isEnabled() }.keys.toList())
     near(landing + Vector3(0f, .003f, SongRunway.BADGE), badges.getValue(3).getPose().translation)
     val brackets = getField<GltfModelEntity>(s.view, "brackets")
-    assertFalse(brackets.isEnabled())
+    assertTrue(brackets.isEnabled())
     val chips = s.chips
     // The first note comes out of the hub five eighths before it is due, small, and the hub swells as it leaves.
     s.advanceTo(game.due[0] - game.approachMs + 30)
@@ -1273,9 +1324,13 @@ class SpatialSongsTest {
     assertEquals("Count in · 4. Next E4 · right 3", s.readout.contentDescription.toString())
     assertEquals(s.text(R.string.song_instructions), s.status)
     assertTrue(DiagLog.shared().text().contains("Ode to Joy counted in at a key played"))
-    // The mark on the first key gives way to the song's own, which closes on each note as it lands.
+    // During the count-in the brackets pulse gently on the first key, then close on each note as it lands.
     s.advanceTo(game.started + 200)
-    assertFalse(brackets.isEnabled())
+    assertTrue(brackets.isEnabled())
+    val pulse = brackets.getScale()
+    assertTrue(pulse > 1f)
+    s.advanceTo(game.started + 450)
+    assertTrue(brackets.getScale() < pulse)
     assertNotEquals(hub, s.hub.getPose())
     s.advanceTo(game.firstBeat - 300)
     assertTrue(brackets.isEnabled())
@@ -1308,7 +1363,7 @@ class SpatialSongsTest {
     assertFalse(s.hub.isEnabled())
     s.ready()
     s.advanceTo(s.run.started + 50)
-    assertFalse(brackets.isEnabled())
+    assertTrue(brackets.isEnabled() && brackets.getScale() > 1f)
     s.controller.pause().stop().destroy()
   }
 

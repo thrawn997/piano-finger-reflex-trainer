@@ -575,10 +575,11 @@ class GuideAtTheKeysTest {
       val cardPanel = getField<PanelEntity>(guide, "card")
       val before = cardPanel.getPose().rotation
       // A head in the usual place, 45 degrees up from the console: nothing moves.
-      repeat(HeadLean.SETTLED + 40) { lean.head(stand + Vector3(0f, .40f, .40f)) }
+      var t = 10_000L
+      repeat(80) { t += 40L; lean.head(stand + Vector3(0f, .40f, .40f), t) }
       assertEquals(KeyboardSpan.LEAN, PanelLean.degrees, 0f)
       // A player who stands is far higher. Once that has been seen for a while, what is at the keys leans further back.
-      repeat(200) { lean.head(stand + Vector3(0f, .80f, .40f)) }
+      repeat(200) { t += 40L; lean.head(stand + Vector3(0f, .80f, .40f), t) }
       // (To within the step it is turned in: it is not moved for less.)
       assertEquals(63.4f, PanelLean.degrees, HeadLean.STEP)
       assertTrue(PanelLean.degrees > 55f)
@@ -592,18 +593,182 @@ class GuideAtTheKeysTest {
       clock.idle()
       assertTrue(activity.studioRoundRunning())
       val held = PanelLean.degrees
-      repeat(300) { lean.head(stand + Vector3(0f, .30f, .60f)) }
+      repeat(300) { t += 40L; lean.head(stand + Vector3(0f, .30f, .60f), t) }
       assertEquals(held, PanelLean.degrees, 0f)
       activity.findViewById<Button>(R.id.btnStart).performClick()
       clock.idle()
-      lean.head(stand + Vector3(0f, .30f, .60f))
+      t += 40L
+      lean.head(stand + Vector3(0f, .30f, .60f), t)
       assertEquals(26.6f, PanelLean.degrees, HeadLean.STEP)
-      // Never past what can be read, and nothing at all from a head that is not above the keys.
+
+      // Time-based smoothing converges similarly across 30 Hz and 90 Hz over the same duration.
+      lean.stop()
+      PanelLean.degrees = KeyboardSpan.LEAN
+      t = 20_000L
+      lean.head(stand + Vector3(0f, .40f, .40f), t)
+      repeat(150) { t += 33L; lean.head(stand + Vector3(0f, .80f, .40f), t) }
+      val avg30 = getField<Float>(lean, "average")
+      lean.stop()
+      PanelLean.degrees = KeyboardSpan.LEAN
+      t = 30_000L
+      lean.head(stand + Vector3(0f, .40f, .40f), t)
+      repeat(450) { t += 11L; lean.head(stand + Vector3(0f, .80f, .40f), t) }
+      val avg90 = getField<Float>(lean, "average")
+      assertEquals(avg30, avg90, 0.5f)
+
+      // Never past what can be read, and nothing at all from a head that is not in front of and above the keys.
       assertNull(PanelLean.toFace(stand + Vector3(0f, 0f, .4f), stand))
+      assertNull(PanelLean.toFace(stand + Vector3(0f, .4f, -.4f), stand, keys.standBack))
       assertEquals(PanelLean.MOST, PanelLean.toFace(stand + Vector3(0f, 2f, .06f), stand)!!, 0f)
       controller.pause().stop().destroy()
     } finally {
       PanelLean.degrees = KeyboardSpan.LEAN
     }
+  }
+
+  @Test fun headLeanKeepsWindowVisibleWhilePermissionPromptIsUp() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
+      .edit().remove("headAsked").commit()
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    val studio = getField<SpatialStudio>(activity, "studio")
+    val lean = getField<HeadLean>(studio, "headLean")
+    assertTrue(lean.asking)
+    assertFalse(studio.isPanelHidden())
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun headLeanFollowsWhenPermittedAndResetsWhenSwitchedOff() {
+    try {
+      shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(HeadLean.PERMISSION)
+      atThePiano()
+      together(48, 72, 0f, .329f)
+      pass(100)
+      val studio = getField<SpatialStudio>(activity, "studio")
+      val lean = getField<HeadLean>(studio, "headLean")
+      assertEquals("following", lean.state)
+      val stand = span()!!.standPose.translation
+      var t = 10_000L
+      repeat(200) { t += 40L; lean.head(stand + Vector3(0f, .80f, .40f), t) }
+      assertTrue(PanelLean.degrees > 55f)
+
+      val group = activity.findViewById<android.widget.LinearLayout>(R.id.groupPractice)
+      val row = (0 until group.childCount).map { group.getChildAt(it) }
+        .single { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == activity.getString(R.string.pref_head_lean) }
+      row.performClick()
+      clock.idle()
+      assertFalse(activity.studioHeadLean())
+      assertEquals("off", lean.state)
+      assertEquals(KeyboardSpan.LEAN, PanelLean.degrees, 0f)
+      controller.pause()
+      clock.idle()
+      val studioSession = getField<Session>(studio, "session")
+      val device = callInstanceMethod<List<Any>>(studioSession, "getRuntimes")
+        .filterIsInstance<androidx.xr.arcore.testing.FakePerceptionRuntime>().singleOrNull()
+      if (device?.state == androidx.xr.arcore.testing.FakePerceptionRuntime.State.RESUMED) device.pause()
+      controller.stop().destroy()
+    } finally {
+      PanelLean.degrees = KeyboardSpan.LEAN
+    }
+  }
+
+  @Test fun cardCarriesMomentumBetweenRoundsClearsStaleCheerAndCompletesRunsTrail() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    click(R.id.btnStart)
+    val note = getField<String>(activity, "curNote")
+    val semi = listOf("C", "D", "E", "F", "G", "A", "B").indexOf(note)
+    pass(120)
+    midi.onNoteOn(StudioKeys.semitoneOfWhite(semi), 90, "Test piano")
+    clock.idle()
+    assertEquals(1, card()!!.momentumShown)
+
+    click(R.id.btnStart)
+    assertFalse(activity.studioRoundRunning())
+    assertEquals(-1, card()!!.momentumShown)
+
+    click(R.id.btnStart)
+    assertEquals(1, card()!!.momentumShown)
+
+    card()!!.cheer("New best on C")
+    assertEquals("New best on C", card()!!.cheerShown)
+    click(R.id.btnStart)
+    assertNull(card()!!.cheerShown)
+
+    val view = card()!!
+    view.display(KeyboardPrompt("C", "Right hand", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", 8, 9))
+    assertFalse(getField<Boolean>(view, "stepComplete"))
+    view.right()
+    assertTrue(getField<Boolean>(view, "stepComplete"))
+    view.display(KeyboardPrompt("D", "Right hand", "2 · Index", KeyboardPrompt.RIGHT, 2, "Index", 0, 9))
+    assertFalse(getField<Boolean>(view, "stepComplete"))
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun masterySlabsLightAlignedKeysBetweenRoundsAndRespectSettingsToggle() {
+    atThePiano()
+    pass(1500)
+    val mode = callInstanceMethod<Int>(activity, "mode")
+    val history = getField<MutableList<TrainerAudioStore.Rep>>(activity, "history")
+    val now = System.currentTimeMillis()
+    listOf("C" to 2600, "D" to 1600, "E" to 1000, "F" to 700).forEach { (note, ms) ->
+      repeat(Progress.MIN_SAMPLES) { history.add(TrainerAudioStore.Rep(now - it * 1000L, true, mode, note, ms, true)) }
+    }
+    together(48, 72, 0f, .329f)
+    val shown = getField<List<GltfModelEntity>>(guide, "shownMastery")
+    assertTrue(shown.size >= 8)
+    assertTrue(shown.all { it.isEnabled() })
+
+    click(R.id.btnStart)
+    assertTrue(shown.isEmpty())
+    click(R.id.btnStart)
+    assertTrue(shown.size >= 8)
+
+    val group = activity.findViewById<android.widget.LinearLayout>(R.id.groupPractice)
+    val row = (0 until group.childCount).map { group.getChildAt(it) }
+      .single { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == activity.getString(R.string.pref_mastery_glow) }
+    row.performClick()
+    clock.idle()
+    assertFalse(activity.studioMasteryGlow())
+    assertTrue(shown.isEmpty())
+    row.performClick()
+    clock.idle()
+    assertTrue(activity.studioMasteryGlow())
+    assertTrue(shown.size >= 8)
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun sprintSixtyCountsDownAndSavesBestWhenExpired() {
+    val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
+    prefs.edit().putInt("roundLength", MainActivity.SPRINT_60).commit()
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    click(R.id.btnStart)
+    assertEquals(MainActivity.SPRINT_60, activity.studioRoundLength())
+    assertEquals(60, activity.studioSprintLeftSeconds())
+    assertEquals(60, getField<Int>(card()!!, "sprintTotal"))
+    assertEquals(60, getField<Int>(card()!!, "sprintLeft"))
+
+    val whites = listOf("C", "D", "E", "F", "G", "A", "B")
+    repeat(Progress.MIN_SAMPLES) {
+      val note = getField<String>(activity, "curNote")
+      val semi = StudioKeys.semitoneOfWhite(whites.indexOf(note))
+      pass(150)
+      midi.onNoteOn(semi, 90, "Test piano")
+      pass(600)
+    }
+    pass(10_000L)
+    assertTrue(activity.studioRoundRunning())
+    val left = activity.studioSprintLeftSeconds()
+    assertTrue("expected sprint left <= 50, was $left", left in 1..50)
+    assertEquals(left, getField<Int>(card()!!, "sprintLeft"))
+
+    pass(52_000L)
+    assertFalse(activity.studioRoundRunning())
+    assertEquals(0, activity.studioSprintLeftSeconds())
+    assertTrue(prefs.getInt("sprintBest" + callInstanceMethod<Int>(activity, "mode"), 0) >= Progress.MIN_SAMPLES)
+    val summary = activity.studioRoundSummary()!!
+    assertTrue(summary[0], summary[0].contains("60s"))
+    controller.pause().stop().destroy()
   }
 }

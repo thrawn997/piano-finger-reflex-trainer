@@ -79,10 +79,16 @@ enum class KeyLight(val asset: String) {
 internal class PianoStrikeEffects(
   private val activity: MainActivity,
   private val session: Session,
-  private val models: Map<Strike, GltfModel>,
+  initialModels: Map<Strike, GltfModel>,
   private val lights: Map<KeyLight, GltfModel> = emptyMap(),
   private val create: (GltfModel) -> GltfModelEntity = { GltfModelEntity.create(session, it) },
 ) {
+  private val models = initialModels.toMutableMap()
+
+  fun addModel(kind: Strike, model: GltfModel) {
+    models[kind] = model
+  }
+
   private class Glyph(val entity: GltfModelEntity, val kind: Strike, val clip: GltfAnimation?) {
     var midi = -1
     var showing: Job? = null

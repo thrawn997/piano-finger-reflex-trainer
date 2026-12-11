@@ -17,6 +17,7 @@ import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -78,7 +79,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private boolean lettersOnly, bothHands, runs, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private final SynthEngine audio = new SynthEngine();
   private int handFilter;
-  /** Keys per round; 0 means practise until Stop. */
+  /** Keys per round; 0 means practise until Stop, negative means a timed sprint of -roundLength seconds. */
+  static final int SPRINT_60 = -60;
   private int roundLength;
   private int dailyGoal;
 
@@ -87,6 +89,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private int curFinger = 2;
   private String curNote = "F";
   private long startMs = 0L;
+  private long sprintEndMs = 0L;
+  private int sprintShownSec = 0;
+  private boolean sprintNewBest = false;
   /** Hands together: the first key of the pair that is down, and when it landed. */
   private static final int NO_KEY = Integer.MIN_VALUE;
   private int firstKey = NO_KEY;
@@ -162,6 +167,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
   private MaterialSwitch rememberKeysSwitch;
   private MaterialSwitch materialConsoleSwitch;
+  private MaterialSwitch headLeanSwitch;
+  private MaterialSwitch masteryGlowSwitch;
   private boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
@@ -248,6 +255,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private final Runnable tick = new Runnable() {
     @Override public void run() {
       if (!running) return;
+      if (isSprint()) {
+        int left = studioSprintLeftSeconds();
+        if (left != sprintShownSec) {
+          sprintShownSec = left;
+          updateRoundHeader();
+          if (studio != null) studio.updateSprint(left, sprintTotalSec());
+        }
+        if (SystemClock.elapsedRealtime() >= sprintEndMs) {
+          stop();
+          return;
+        }
+      }
       if (!awaiting) {
         int el = (int) Math.max(0L, SystemClock.elapsedRealtime() - startMs);
         tvTimer.setText(Ui.seconds(el));
@@ -823,8 +842,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   int studioRoundDone() { return roundDone; }
-  /** How many prompts make up the round, or 0 for one that runs until stopped. */
+  /** How many prompts make up the round, 0 for endless, or negative (-60) for a timed sprint. */
   int studioRoundLength() { return roundLength; }
+  private boolean isSprint() { return roundLength < 0; }
+  private int sprintTotalSec() { return isSprint() ? -roundLength : 0; }
+
+  int studioSprintLeftSeconds() {
+    if (!isSprint() || !running) return 0;
+    return Math.max(0, (int) ((sprintEndMs - SystemClock.elapsedRealtime() + 999L) / 1000L));
+  }
+
+  boolean studioMasteryGlow() { return prefs.getBoolean("masteryGlow", true); }
+
+  int[] studioKeyMastery() {
+    List<Rep> forMode = StatsStore.forMode(history, mode());
+    int[] levels = new int[7];
+    for (int i = 0; i < 7; i++) levels[i] = Progress.mastery(forMode, WHITE[i]).level;
+    return levels;
+  }
+
   /** The last finished round as a headline and a line beneath, or null when no round has finished since the last began. */
   String[] studioRoundSummary() { return roundLine; }
   void studioStartRound() { if (!running) btnStart.performClick(); }
@@ -855,6 +891,19 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   void studioRememberKeys(boolean on) {
     prefs.edit().putBoolean("rememberKeys", on).apply();
     if (rememberKeysSwitch != null) rememberKeysSwitch.setChecked(on);
+  }
+
+  /** Whether panels at the real piano lean toward the player's head. */
+  boolean studioHeadLean() { return prefs.getBoolean("headLean", true); }
+
+  void studioHeadLean(boolean on) {
+    prefs.edit().putBoolean("headLean", on).apply();
+    if (headLeanSwitch != null) headLeanSwitch.setChecked(on);
+  }
+
+  @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+    if (studio != null && studio.isPanelHidden()) return true;
+    return super.dispatchTouchEvent(ev);
   }
 
   void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
@@ -977,6 +1026,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void start() {
     running = true;
     roundLine = null;
+    sprintNewBest = false;
+    sprintShownSec = sprintTotalSec();
+    sprintEndMs = isSprint() ? SystemClock.elapsedRealtime() + sprintTotalSec() * 1000L : 0L;
     if (studio != null) studio.roundStarted();
     log("round started, " + StatsStore.modeWord(mode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
         + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
@@ -989,6 +1041,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     styleStartButton();
     say(getString(bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs : R.string.hint_round_start), false);
     nextCard();
+    if (studio != null) {
+      studio.guideCoach(momentum, Progress.MOMENTUM_MAX, null);
+      if (isSprint()) studio.updateSprint(sprintShownSec, sprintTotalSec());
+    }
     ui.removeCallbacks(tick);
     ui.post(tick);
   }
@@ -1003,18 +1059,29 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     held = null;
     ui.removeCallbacks(heldTooLong);
     if (waiting != null) score(waiting, AS_ASKED);
-    if (studio != null) studio.roundEnded();
+    running = false; awaiting = false;
+    firstKey = NO_KEY; runStep = 0;
+    ui.removeCallbacks(otherHandHint);
+    ui.removeCallbacks(tick);
+    sprintEndMs = 0L;
+    sprintShownSec = 0;
+    if (studio != null) {
+      studio.updateSprint(0, 0);
+      studio.roundEnded();
+    }
     log("round ended, " + roundDone + " right, " + roundMisses + " wrong" + (roundDone > 0 ? ", average " + roundSum / roundDone + " ms" : "")
         + (roundAgainHand > 0 ? ", " + roundAgainHand + " of the wrong ones the right key with the other hand" : "")
         + (roundAgainFinger > 0 ? ", " + roundAgainFinger + " of the wrong ones the right key with another finger" : "")
         + (roundWrongHand > 0 ? ", " + roundWrongHand + " of the right ones with the other hand" : "")
         + (roundWrongFinger > 0 ? ", " + roundWrongFinger + " of the right ones with another finger" : ""));
-    running = false; awaiting = false;
-    firstKey = NO_KEY; runStep = 0;
-    ui.removeCallbacks(otherHandHint);
-    ui.removeCallbacks(tick);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (roundDone >= Progress.MIN_SAMPLES) {
+      if (isSprint()) {
+        String sbKey = "sprintBest" + mode();
+        int prevBest = prefs.getInt(sbKey, 0);
+        sprintNewBest = roundDone > prevBest;
+        if (sprintNewBest) prefs.edit().putInt(sbKey, roundDone).apply();
+      }
       roundLine = recap();
       showSummary();
     } else {
@@ -1099,7 +1166,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void updateRoundHeader() {
-    if (roundLength > 0) {
+    if (isSprint()) {
+      int total = sprintTotalSec();
+      int left = running ? sprintShownSec : total;
+      tvRound.setText(getString(R.string.round_sprint_header, left, roundDone));
+      roundBar.setVisibility(View.VISIBLE);
+      roundBar.setMax(total);
+      roundBar.setProgressCompat(left, running);
+    } else if (roundLength > 0) {
       tvRound.setText(getString(R.string.round_progress, roundDone, roundLength));
       roundBar.setVisibility(View.VISIBLE);
       roundBar.setMax(roundLength);
@@ -1473,7 +1547,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (cheer == null && momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) cheer = getString(R.string.card_momentum);
     if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, cheer);
     pop(celebrate ? 1.3f : 1.14f);
-    if (celebrate) celebrate();
+    if (celebrate) {
+      celebrate();
+      if (soundOn) ui.postDelayed(() -> studioChime(2), 110L);
+    }
     updateRoundHeader();
     if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
 
@@ -1502,17 +1579,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int avg = (int) (roundSum / roundDone);
     int last = prefs.getInt(new String[]{"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"}[mode()], 0);
     String right = getString(R.string.card_recap_right, roundDone * 100 / (roundDone + roundMisses));
-    String against = last == 0 ? getResources().getQuantityString(runs ? R.plurals.card_recap_runs : R.plurals.card_recap_notes, roundDone, roundDone)
-        : last - avg >= 50 ? getString(R.string.card_recap_faster, Ui.seconds(last - avg))
-        : avg - last >= 50 ? getString(R.string.card_recap_slower, Ui.seconds(avg - last))
-        : getString(R.string.card_recap_level);
     int slowest = -1, played = 0;
     for (int i = 0; i < 7; i++) {
       if (roundKeyCount[i] == 0) continue;
       played++;
       if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
     }
-    String again = !runs && played > 1 ? getString(R.string.card_recap_watch, WHITE[slowest]) : getString(R.string.card_recap_again);
+    boolean needsWatch = !runs && played > 1 && (roundKeyMiss[slowest] > 0 || roundKeySum[slowest] / roundKeyCount[slowest] > avg + 150);
+    String again = needsWatch ? getString(R.string.card_recap_watch, WHITE[slowest])
+        : getString(roundMisses == 0 ? R.string.card_recap_clean : R.string.card_recap_again);
+    if (isSprint()) {
+      String headline = getString(R.string.sprint_summary_headline, roundDone);
+      String prefix = sprintNewBest ? getString(R.string.sprint_new_best) + " · " : "";
+      String avgStr = getString(R.string.guide_card_summary, Ui.seconds(avg));
+      return new String[]{headline, prefix + avgStr + " · " + right + "\n" + again};
+    }
+    String against = last == 0 ? getResources().getQuantityString(runs ? R.plurals.card_recap_runs : R.plurals.card_recap_notes, roundDone, roundDone)
+        : last - avg >= 50 ? getString(R.string.card_recap_faster, Ui.seconds(last - avg))
+        : avg - last >= 50 ? getString(R.string.card_recap_slower, Ui.seconds(avg - last))
+        : getString(R.string.card_recap_level);
     return new String[]{getString(R.string.guide_card_summary, Ui.seconds(avg)), against + " · " + right + "\n" + again};
   }
 
@@ -1522,7 +1607,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String key = new String[]{"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns"}[mode()];
     int last = prefs.getInt(key, 0);
     // A round cut short after a few keys isn't a fair benchmark for the next one.
-    if (roundDone >= Math.min(10, roundLength == 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
+    if (roundDone >= Math.min(10, roundLength <= 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
 
     ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
     ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mode())));
@@ -1537,6 +1622,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
     LinearLayout rows = findViewById(R.id.summaryRows);
     rows.removeAllViews();
+    if (isSprint()) {
+      int best = prefs.getInt("sprintBest" + mode(), roundDone);
+      summaryRow(rows, 95, R.string.summary_sprint_best, sprintNewBest
+          ? getString(R.string.sprint_new_best)
+          : getString(R.string.summary_sprint_best_value, best));
+    }
     if (weekAvgAtStart > 0) {
       int d = weekAvgAtStart - avg;
       summaryRow(rows, 50, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(weekAvgAtStart)
@@ -2325,9 +2416,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void setUpSettings() {
     LayoutInflater inf = getLayoutInflater();
     LinearLayout practice = findViewById(R.id.groupPractice);
-    final int[] rounds = {10, 20, 30, 0}, goals = {25, 50, 100};
+    final int[] rounds = {10, 20, 30, SPRINT_60, 0}, goals = {25, 50, 100};
     addChoice(inf, practice, R.string.pref_round, R.string.pref_round_summary,
-        new String[]{"10", "20", "30", getString(R.string.round_endless_choice)}, indexOf(rounds, roundLength, 1), i -> {
+        new String[]{"10", "20", "30", getString(R.string.round_sprint_choice), getString(R.string.round_endless_choice)},
+        indexOf(rounds, roundLength, 1), i -> {
           roundLength = rounds[i];
           prefs.edit().putInt("roundLength", roundLength).apply();
           updateRoundHeader();
@@ -2360,6 +2452,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       rememberKeysSwitch = addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
         save("rememberKeys", on);
         studio.rememberKeysChanged(on);
+      });
+      headLeanSwitch = addSwitch(inf, practice, R.string.pref_head_lean, R.string.pref_head_lean_summary, studioHeadLean(), on -> {
+        save("headLean", on);
+        studio.headLeanChanged(on);
+      });
+      masteryGlowSwitch = addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioMasteryGlow(), on -> {
+        save("masteryGlow", on);
+        studio.masteryGlowChanged();
       });
     }
     shapeGroup(practice);

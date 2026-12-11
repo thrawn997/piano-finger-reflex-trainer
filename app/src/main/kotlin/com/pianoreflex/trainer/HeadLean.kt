@@ -1,6 +1,7 @@
 package com.pianoreflex.trainer
 
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -13,6 +14,7 @@ import androidx.xr.runtime.SessionConfigureSuccess
 import androidx.xr.runtime.math.Vector3
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -31,27 +33,36 @@ internal object PanelLean {
 
   /**
    * The lean that turns a panel at [panel] to face eyes at [eyes]: as far back from upright as the eyes are
-   * above the level of the panel, seen from it. Null for eyes level with it or below, or right on top of it.
+   * above the level of the panel, seen from it. When [back] (the unit vector pointing behind the piano away
+   * from the player) is supplied, returns null if the eyes are behind the panel rather than in front of it,
+   * as well as for eyes level with it, below it, or right on top of it.
    */
-  fun toFace(eyes: Vector3, panel: Vector3): Float? {
+  fun toFace(eyes: Vector3, panel: Vector3, back: Vector3? = null): Float? {
     val up = eyes.y - panel.y
     val away = hypot(eyes.x - panel.x, eyes.z - panel.z)
     if (!up.isFinite() || !away.isFinite() || up < .08f || away < .05f) return null
+    if (back != null) {
+      val inFront = (panel.x - eyes.x) * back.x + (panel.z - eyes.z) * back.z
+      if (!inFront.isFinite() || inFront < .05f) return null
+    }
     return Math.toDegrees(atan2(up, away).toDouble()).toFloat().coerceIn(LEAST, MOST)
   }
 }
 
 /**
  * Follows where the player's head is, and leans the panels at the piano to face it. The device is asked for
- * the head only with the player's leave, which is asked for once; without it, or on a device that will not
- * say, the panels keep the usual lean and nothing else changes.
+ * the head only with the player's leave, which is asked for once unless switched back on in Settings; without
+ * it, or on a device that will not say, the panels keep the usual lean and nothing else changes.
  *
- * The lean is not moved for every nod. The head is averaged over a few seconds, and the panels are turned
+ * The lean is not moved for every nod. The head is averaged over a couple of seconds, and the panels are turned
  * only when that is [STEP] degrees from where they are, and never in a round or a song: something read at
  * a glance must not shift while it is being read.
  *
  * @param keys where the keys are, in the space the head is given in, once they are lined up.
  * @param busy a round or a song is being played.
+ * @param enabled whether leaning to the head is turned on in Settings.
+ * @param disable switches the setting off when the player refuses permission.
+ * @param answered called once a system permission dialog has finished so studio visibility can settle.
  * @param changed the lean is another now, and what stands at the piano is to be put there again.
  */
 internal class HeadLean(
@@ -59,46 +70,85 @@ internal class HeadLean(
   private val session: () -> Session?,
   private val keys: () -> KeyboardSpan?,
   private val busy: () -> Boolean,
+  private val enabled: () -> Boolean = { true },
+  private val disable: () -> Unit = {},
+  private val answered: () -> Unit = {},
   private val changed: () -> Unit,
 ) {
   private val prefs = activity.getSharedPreferences("piano_reflex_prefs", 0)
   private var job: Job? = null
   private var average = Float.NaN
-  private var seen = 0
+  private var lastSeenMs = 0L
+  private var settledMs = 0L
   private var said = false
+  private var askedAt = 0L
+  /** True while the system permission prompt for head tracking is up so lifecycle guards know why we paused. */
+  var asking = false
+    private set
   var state = "not asked for"
     private set
 
   private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    log("permission to know where the head is " + if (granted) "given" else "refused")
-    if (granted) begin() else state = "permission refused"
+    val unasked = !granted && SystemClock.uptimeMillis() - askedAt < NO_QUESTION_MS
+    asking = false
+    log("permission to know where the head is " + if (granted) "given" else if (unasked) "refused without asking" else "refused")
+    if (!granted) disable()
+    answered()
+    if (granted && enabled()) begin() else if (!granted) state = if (unasked) "refused without asking" else "permission refused"
   }
 
   private fun log(line: String) = DiagLog.log("studio", line)
 
   /** At the piano with the keys in the room: finds the head, asking for leave the first time. */
   fun start() {
-    if (job?.isActive == true) return
+    if (!enabled() || job?.isActive == true || asking) return
     if (ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED) {
       begin()
-    } else if (!prefs.getBoolean(ASKED, false)) {
-      // Once. A player who said no is not asked again each time the app is opened.
+    } else if (!prefs.getBoolean(ASKED, false) && !busy()) {
+      // Once. A player who said no is not asked again unless switched back on in Settings.
       prefs.edit().putBoolean(ASKED, true).apply()
+      askedAt = SystemClock.uptimeMillis()
+      asking = true
+      answered()
       try {
         log("asking for permission to know where the head is, to lean the panels toward it")
         permission.launch(PERMISSION)
       } catch (e: RuntimeException) {
+        asking = false
+        answered()
         state = "could not ask: " + e.javaClass.simpleName
         log("could not ask for the head: $e")
       }
+    } else if (busy()) {
+      state = "waiting until between rounds"
     } else {
       state = "permission not given"
+    }
+  }
+
+  /** Called when the player switches head-leaning on or off in Settings. */
+  fun changed(on: Boolean) {
+    if (on) {
+      if (ContextCompat.checkSelfPermission(activity, PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+        prefs.edit().remove(ASKED).apply()
+      }
+      start()
+    } else {
+      stop()
+      state = "off"
+      if (PanelLean.degrees != KeyboardSpan.LEAN) {
+        PanelLean.degrees = KeyboardSpan.LEAN
+        changed()
+      }
     }
   }
 
   fun stop() {
     job?.cancel()
     job = null
+    average = Float.NaN
+    lastSeenMs = 0L
+    settledMs = 0L
   }
 
   private fun begin() {
@@ -106,11 +156,13 @@ internal class HeadLean(
     job = activity.lifecycleScope.launch {
       try {
         // Added to whatever else the device has been asked for: the hands and the places it keeps stay as they are.
-        val answer = current.configure(Config.Builder(current.config).setDeviceTracking(DeviceTrackingMode.SPATIAL).build())
-        if (answer !is SessionConfigureSuccess) {
-          state = "the device answered " + answer.javaClass.simpleName
-          log("the head is not followed: $state")
-          return@launch
+        if (current.config.deviceTracking != DeviceTrackingMode.SPATIAL) {
+          val answer = current.configure(Config.Builder(current.config).setDeviceTracking(DeviceTrackingMode.SPATIAL).build())
+          if (answer !is SessionConfigureSuccess) {
+            state = "the device answered " + answer.javaClass.simpleName
+            log("the head is not followed: $state")
+            return@launch
+          }
         }
         state = "following"
         log("following the head, to lean the panels toward it")
@@ -127,13 +179,23 @@ internal class HeadLean(
     }
   }
 
-  /** The head is at [eyes], in the space the keys were measured in. */
-  internal fun head(eyes: Vector3) {
-    val stand = keys()?.standPose?.translation ?: return
-    val wanted = PanelLean.toFace(eyes, stand) ?: return
-    average = if (average.isNaN()) wanted else average + (wanted - average) * WEIGHT
-    seen++
-    if (seen < SETTLED || busy() || abs(average - PanelLean.degrees) < STEP) return
+  /** The head is at [eyes] at [nowMs], in the space the keys were measured in. */
+  internal fun head(eyes: Vector3, nowMs: Long = SystemClock.uptimeMillis()) {
+    val span = keys() ?: return
+    val stand = span.standPose.translation
+    val wanted = PanelLean.toFace(eyes, stand, span.standBack) ?: return
+    if (average.isNaN()) {
+      average = wanted
+      lastSeenMs = nowMs
+      settledMs = 0L
+    } else {
+      val dt = (nowMs - lastSeenMs).coerceIn(1L, 250L)
+      lastSeenMs = nowMs
+      val alpha = 1f - exp((-dt / TAU_MS).toDouble()).toFloat()
+      average += (wanted - average) * alpha
+      settledMs += dt
+    }
+    if (settledMs < SETTLED_MS || busy() || abs(average - PanelLean.degrees) < STEP) return
     val was = PanelLean.degrees
     PanelLean.degrees = Math.round(average).toFloat()
     if (!said || abs(PanelLean.degrees - was) >= 2 * STEP) {
@@ -149,9 +211,11 @@ internal class HeadLean(
     private const val ASKED = "headAsked"
     /** Degrees the head's place must differ from the lean before the panels are turned. */
     const val STEP = 4f
-    /** How much one sighting of the head counts against those before it. */
-    private const val WEIGHT = .04f
-    /** Sightings before the average is trusted. */
-    const val SETTLED = 60
+    /** Time constant in ms for smoothing head sightings regardless of device refresh rate. */
+    private const val TAU_MS = 2500f
+    /** Elapsed tracking time before the average is trusted. */
+    const val SETTLED_MS = 2000L
+    /** Sooner than this without grant means the OS dismissed without asking. */
+    private const val NO_QUESTION_MS = 400L
   }
 }

@@ -108,7 +108,8 @@ class StrikeModelsTest {
 
   private val studio = File("src/main/assets/studio")
   private val stills = Strike.values().map { it.asset + "_still" }
-  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + SpatialSongs.ASSETS
+  private val masteryModels = listOf("key_white_quick", "key_white_reflex")
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + masteryModels + SpatialSongs.ASSETS
 
   /**
    * The glasses' renderer refuses a model whose shapes come without a list of the order to join
@@ -157,7 +158,7 @@ class StrikeModelsTest {
    * nothing else in the studio depends on them.
    */
   @Test fun theSongRunwayGlowsTheWayTheSymbolsKnownToShowOnTheGlassesDo() {
-    assertEquals(26, SpatialSongs.ASSETS.size)
+    assertEquals(29, SpatialSongs.ASSETS.size)
     for (name in SpatialSongs.ASSETS) {
       val model = Model(File(studio, "$name.glb"))
       val used = model.json.getJSONArray("extensionsUsed")
@@ -230,30 +231,36 @@ class StrikeModelsTest {
         assertEquals(light.asset, light.wrong, red > green)
         if (light.wrong) assertTrue(light.asset, green < red * .4)
       }
-      val low = DoubleArray(3) { Double.MAX_VALUE }
-      val high = DoubleArray(3) { -Double.MAX_VALUE }
-      for (p in 0 until primitives.length()) {
-        val bounds = model.getJSONArray("accessors").getJSONObject(primitives.getJSONObject(p).getJSONObject("attributes").getInt("POSITION"))
-        for (c in 0..2) {
-          low[c] = minOf(low[c], bounds.getJSONArray("min").getDouble(c))
-          high[c] = maxOf(high[c], bounds.getJSONArray("max").getDouble(c))
-        }
+      assertKeyLightBounds(light.asset, model, light == KeyLight.BLACK_OK || light == KeyLight.BLACK_BAD)
+    }
+    for (name in masteryModels) {
+      val model = Model(File(studio, "$name.glb")).json
+      assertFalse(name, model.has("animations"))
+      assertEquals(name, 2, model.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives").length())
+      assertKeyLightBounds(name, model, false)
+    }
+  }
+
+  private fun assertKeyLightBounds(name: String, model: org.json.JSONObject, black: Boolean) {
+    val primitives = model.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
+    val low = DoubleArray(3) { Double.MAX_VALUE }
+    val high = DoubleArray(3) { -Double.MAX_VALUE }
+    for (p in 0 until primitives.length()) {
+      val bounds = model.getJSONArray("accessors").getJSONObject(primitives.getJSONObject(p).getJSONObject("attributes").getInt("POSITION"))
+      for (c in 0..2) {
+        low[c] = minOf(low[c], bounds.getJSONArray("min").getDouble(c))
+        high[c] = maxOf(high[c], bounds.getJSONArray("max").getDouble(c))
       }
-      val black = light == KeyLight.BLACK_OK || light == KeyLight.BLACK_BAD
-      // Centred across the key and narrower than the distance to the next one, so neighbours stay clear.
-      assertEquals(light.asset, 0.0, low[0] + high[0], .00001)
-      assertTrue(light.asset, high[0] - low[0] < (if (black) .6 else .9) * KeyboardSpan.FULL_SIZE_PITCH)
-      assertTrue(light.asset, high[0] - low[0] > (if (black) .35 else .75) * KeyboardSpan.FULL_SIZE_PITCH)
-      // Thin, and long enough to read as the key from where the player sits.
-      assertTrue(light.asset, high[1] - low[1] in .0003..0.002)
-      assertTrue(light.asset, high[2] - low[2] > .06)
-      if (black) {
-        // A black key starts behind the line the keyboard is measured along (-Z is away from the player) and stands higher.
-        assertTrue(light.asset, high[2] < -.015 && low[1] > .008)
-      } else {
-        // A white key's light straddles that line, where the finger lands, and sits on it.
-        assertTrue(light.asset, high[2] > .02 && low[2] < -.04 && low[1] == 0.0)
-      }
+    }
+    assertEquals(name, 0.0, low[0] + high[0], .00001)
+    assertTrue(name, high[0] - low[0] < (if (black) .6 else .9) * KeyboardSpan.FULL_SIZE_PITCH)
+    assertTrue(name, high[0] - low[0] > (if (black) .35 else .75) * KeyboardSpan.FULL_SIZE_PITCH)
+    assertTrue(name, high[1] - low[1] in .0003..0.002)
+    assertTrue(name, high[2] - low[2] > .06)
+    if (black) {
+      assertTrue(name, high[2] < -.015 && low[1] > .008)
+    } else {
+      assertTrue(name, high[2] > .02 && low[2] < -.04 && low[1] == 0.0)
     }
   }
 }

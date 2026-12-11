@@ -22,6 +22,7 @@ internal class KeyboardSpan private constructor(private val low: GuidePoint, pri
   private val width = hypot(across.x, across.z)
   // Away from the seated pianist, perpendicular to the line between the two Cs.
   private val back = Vector3(across.z / width, 0f, -across.x / width)
+  val standBack: Vector3 get() = back
   /** Leant back to face the player, as far as [PanelLean] has it now. */
   private val tilt get() = facing(across)
   /** The symbols above a played key keep the lean they were drawn for, wherever the head is. */

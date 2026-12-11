@@ -110,8 +110,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (dock is MaterialDock) {
       stand.setEnabled(true)
       stand.setAlpha(if (on) 1f else 0f)
+      window?.setInteractive(on)
     } else {
       stand.setAlpha(1f)
+      window?.setInteractive(true)
       stand.setEnabled(on)
     }
   }
@@ -130,8 +132,23 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** Where the player's own keyboard is, from one day to the next. */
   // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
   /** Leans what stands at the piano toward the player's head. The console and the window look for themselves a few times a second. */
-  private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { activity.studioRoundRunning() || songs?.active == true }) { guide?.leanChanged() }
+  private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { activity.studioRoundRunning() || songs?.active == true },
+    { activity.studioHeadLean() }, { activity.studioHeadLean(false) }, { refresh() }) { guide?.leanChanged() }
   private val memory = KeyboardMemory(activity, { session }, { say(it) }, { activity.studioRoundRunning() || songs?.active == true }) { refresh() }
+
+  fun isPanelHidden() = panelHidden
+
+  fun headLeanChanged(on: Boolean) {
+    headLean.changed(on)
+    refresh()
+  }
+
+  private fun maybeStartHeadLean() {
+    if (inStudio && practiceVisible && realPiano && guide?.songSpan() != null &&
+        !memory.asking && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      headLean.start()
+    }
+  }
   /** The player asked for the studio's own keyboard with theirs connected: it stays, whatever the connection does, until they ask for their own. */
   private var virtualAsked = false
   private var midiWas = false
@@ -391,8 +408,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       }
       // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
       console?.show(wanted && songs?.showing != true)
-      // The device's question about the room is answered with the app's window there, as any of its questions is.
-      putAway(stand, wanted && !menuOpen && !memory.asking)
+      // The device's questions are answered with the app's window there, as any of its questions is.
+      putAway(stand, wanted && !menuOpen && !memory.asking && !headLean.asking)
     } catch (t: Throwable) {
       log("the console could not stand in for the app's window: $t")
       keepPanel = true
@@ -408,6 +425,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     seen(stand, !away)
     panelHidden = away
     hiddenAt = if (away) SystemClock.uptimeMillis() else 0L
+    try { statsPanel?.setEnabled(inStudio && practiceVisible && !away) } catch (_: Throwable) {}
     log(if (away) "the app's window is put away" + (if (dock is MaterialDock) ", left on and made clear" else "") + ": the console stands in for it" else "the app's window is shown again")
   }
 
@@ -418,6 +436,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         it.setEnabled(true)
         it.setAlpha(1f)
       }
+      window?.setInteractive(true)
+      statsPanel?.setEnabled(inStudio && practiceVisible)
       if (panelHidden) log("the app's window is shown again")
     } catch (t: Throwable) {
       log("could not show the app's window again: $t")
@@ -536,8 +556,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       return
     }
     val was = inStudio
-    // With the keys in the room there are panels at them to lean toward the head.
-    if (fullSpace && practiceVisible && realPiano && guide?.songSpan() != null) headLean.start()
     inStudio = fullSpace && piano != null
     if (inStudio && !was) ownPiano("on coming into the studio")
     val practicing = inStudio && practiceVisible
@@ -545,7 +563,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (virtual) roundInput?.let { it.used = true; if (placed) it.placed = true }
     if (was != inStudio) log(if (inStudio) "in the studio" else "out of the studio")
     try {
-      statsPanel?.setEnabled(practicing)
+      statsPanel?.setEnabled(practicing && !panelHidden)
       piano?.setEnabled(virtual)
       alcove?.setEnabled(virtual)
     } catch (t: Throwable) {
@@ -576,6 +594,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (practicing && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
       memory.open { first, second -> guide?.remembered(first, second) == true }
     }
+    maybeStartHeadLean()
     activity.setStudioLayout(practicing)
     home()
 
@@ -614,10 +633,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       ", so " + (if (glow) "bright see-through models" else "dark opaque-display models"))
   }
 
+  private var extraModelsJob: Job? = null
+
   private fun loadStudio(current: Session) {
     loading = true
     space.isEnabled = false
     asked?.cancel()
+    extraModelsJob?.cancel()
+    extraModelsJob = null
     say(R.string.studio_status_loading)
     activity.lifecycleScope.launch {
       var step = "choosing models"
@@ -647,9 +670,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         val lettering = (if (glow) extra("letters_glow") else null) ?: extra("letters")
         val marker = extra("guide")
         // A device that refuses an animated effect is offered the symbol standing still, which the app then moves itself.
-        val strikes = Strike.values().mapNotNull { kind -> (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it } }.toMap()
+        val strikes = Strike.values().filter { it in CORE_STRIKES }.mapNotNull { kind ->
+          (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it }
+        }.toMap()
         val lights = KeyLight.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
-        effectsLoaded = "${strikes.size} of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
+        var loadedStrikes = strikes.size
+        effectsLoaded = "$loadedStrikes of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
         flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
           .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
         // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
@@ -697,8 +723,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
         if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights) { say(it) }
-        guide?.onAligned = { songAfterAligning() }
-        guide?.onKeys = { memory.keep(it) }
+        val initialMastery = buildMap {
+          lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
+          lights[KeyLight.WHITE_OK]?.let { put(Progress.INSTANT, it) }
+        }
+        guide?.setMasteryModels(initialMastery)
+        guide?.onAligned = { songAfterAligning(); maybeStartHeadLean() }
+        guide?.onKeys = { memory.keep(it); maybeStartHeadLean() }
         guide?.onRemoved = { memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
         songs = SpatialSongs(activity, current, { hand, song ->
@@ -755,6 +786,33 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         log("keyboard built with " + keys.count { it != null } + " keys")
         attempt("describing the keyboard") { log("keyboard " + describe(board.getPose(Space.ACTIVITY))) }
         refresh()
+        extraModelsJob = activity.lifecycleScope.launch {
+          try {
+            for (kind in Strike.values()) {
+              if (closed || piano == null) return@launch
+              if (kind in CORE_STRIKES) continue
+              val loaded = extra(kind.asset) ?: extra(kind.asset + "_still")
+              if (loaded != null && !closed) {
+                loadedStrikes++
+                guide?.addStrikeModel(kind, loaded)
+              }
+            }
+            val quick = if (!closed && piano != null) extra("key_white_quick") else null
+            val reflex = if (!closed && piano != null) extra("key_white_reflex") else null
+            if (!closed && piano != null) {
+              effectsLoaded = "$loadedStrikes of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
+              val updated = buildMap {
+                lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
+                quick?.let { put(Progress.QUICK, it) }
+                lights[KeyLight.WHITE_OK]?.let { put(Progress.INSTANT, it) }
+                reflex?.let { put(Progress.REFLEX, it) }
+              }
+              guide?.setMasteryModels(updated)
+            }
+          } catch (e: CancellationException) {
+            throw e
+          }
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (t: Throwable) {
@@ -1014,6 +1072,15 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     dock?.coach(momentum, of, cheer)
   }
 
+  fun updateSprint(left: Int, total: Int) {
+    guide?.updateSprint(left, total)
+    dock?.sprint(left, total)
+  }
+
+  fun masteryGlowChanged() {
+    guide?.updateMastery()
+  }
+
   /** The right key was played with the hand that was not asked for. */
   fun guideWrongHand(midi: Int, askedRight: Boolean, again: Boolean) {
     guide?.wrongHand(midi, askedRight, again)
@@ -1253,6 +1320,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun roundEnded() {
     songs?.available(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    maybeStartHeadLean()
     val input = roundInput ?: return
     roundInput = null
     if (input.timedStrikes > 0) {
@@ -1277,6 +1345,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       "$handFrames tracked virtual hand updates, $presses fingertip presses"
 
   private fun clearModels() {
+    extraModelsJob?.cancel()
+    extraModelsJob = null
     songs?.close()
     songs = null
     dock?.close()
@@ -1339,8 +1409,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // window has once been away for a good while with the app left running: after that the player
       // leaving the app a moment after closing the menu is only that.
       val after = stayedAway()
-      // Not while the device's own question about the room is up: whatever it does to the app then is its doing.
-      if (!awayProven && !memory.asking) {
+      // Not while the device's own questions are up: whatever it does to the app then is its doing.
+      if (!awayProven && !memory.asking && !headLean.asking) {
         stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
         if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
           keepPanel = true
@@ -1358,6 +1428,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     inView.fill(false)
     guide?.show(false)
     memory.pause()
+    headLean.stop()
     // An app put out of view has not closed in the middle of the console coming up.
     consoleTrusted()
     if (virtualVisible) releaseVirtualKeys()
@@ -1411,6 +1482,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     /** Drawn, the white keys are 46 mm apart, twice a real piano's. Under the hands they are shown at 30 mm. */
     const val TOUCH_SCALE = .66f
     val NOTE_NAMES = arrayOf("C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B")
+    val CORE_STRIKES = setOf(Strike.STEP, Strike.RIGHT, Strike.WRONG, Strike.MILESTONE)
 
     fun name(semitone: Int) = NOTE_NAMES[semitone % 12] + (4 + semitone / 12)
   }

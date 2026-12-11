@@ -9,5 +9,7 @@ import org.robolectric.RuntimeEnvironment
  * what the test is about. What the question does is KeyboardMemoryTest's to say.
  */
 internal fun roomQuestionAnswered() {
-  RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
+  val app = RuntimeEnvironment.getApplication()
+  app.getSharedPreferences("keys", Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
+  app.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putBoolean("headAsked", true).commit()
 }
