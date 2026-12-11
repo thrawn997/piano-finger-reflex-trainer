@@ -143,7 +143,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
         "E3 G1 G4 | E3 D1 C4 | D3 E1 G3 E1 | D8 | E3 G1 G4 | E3 D1 C4 | D3 E1 D3 C1 | C8"),
       SongChart("ah-vous-dirai-je-maman", "Ah, vous dirai-je, maman", "Mozart", 104,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
-    ).plus(concertSongs()).also { songs -> require(songs.distinctBy { it.id }.size == songs.size) { "Duplicate arrangement ID" } }
+    ).plus(concertSongs()).plus(expandedSongs()).also { songs -> require(songs.distinctBy { it.id }.size == songs.size) { "Duplicate arrangement ID" } }
   }
 }
 

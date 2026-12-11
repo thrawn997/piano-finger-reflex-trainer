@@ -1,13 +1,14 @@
 # Songs on Android XR
 
-Open **Practice → Enter spatial studio → Songs** in Piano Finger Reflex Trainer. With your own piano, **Songs** is on the console in the room. The wheel holds 25 single-note pieces. Every arrangement fits from one C to the next, including its black keys. The wheel previews your pick, the console under it has the three paces, and **All songs** there opens the full list. You can also press and hold **Songs** in the app's window to open a plain list and choose a pace directly.
+Open **Practice → Enter spatial studio → Songs** in Piano Finger Reflex Trainer. With your own piano, **Songs** is on the console in the room. The library holds 50 single-note pieces, from short warm-ups to full-length melodies. Every arrangement fits from one C to the next, including its black keys. The wheel previews your pick, the console under it has the three paces, and **All songs** there opens the full list. You can also press and hold **Songs** in the app's window to open a plain list and choose a pace directly.
 
 | If you feel like playing… | Try these |
 | --- | --- |
-| Quiet piano | Satie’s *Gymnopédie No. 1*, Brahms’s *Wiegenlied (Lullaby)*, Pachelbel’s *Canon in D* |
-| A recognizable hook | Beethoven’s *Für Elise*, Joplin’s *The Entertainer*, Grieg’s *In the Hall of the Mountain King* |
-| A keyboard classic | Petzold’s *Minuet in G*, the march refrain of Mozart’s *Rondo alla turca*, the opening of Tchaikovsky’s *Old French Song* |
-| A familiar tune by ear | *Frère Jacques*, *Greensleeves*, *When the Saints Go Marching In*, *Amazing Grace* |
+| Quiet piano | Satie’s *Gymnopédies Nos. 1–3*, Chopin’s *Preludes* (Op. 28 Nos. 4, 7, 20), Beethoven’s *Moonlight* & *Pathétique* Adagios, Schumann’s *Träumerei*, Grieg’s *Åse’s Death*, Brahms’s *Wiegenlied* & *Waltz Op. 39 No. 15*, Pachelbel’s *Canon in D* |
+| Sparse modern piano | Nine Inch Nails’s *1 Ghosts I*, *2 Ghosts I*, and *13 Ghosts II* (CC BY-NC-SA 3.0) |
+| A recognizable hook | Beethoven’s *Für Elise*, Joplin’s *The Entertainer* & *Maple Leaf Rag*, Grieg’s *In the Hall of the Mountain King*, Mozart’s *Eine kleine Nachtmusik*, Schubert’s *Moment Musical No. 3* |
+| A keyboard classic | Petzold’s *Minuets in G & G minor*, Bach’s *Musette in D*, *Bist du bei mir* & *Air on the G String*, Mozart’s *Rondo alla turca*, Burgmüller’s *Arabesque*, Tchaikovsky’s *Old French Song*, *Morning Prayer* & *March of the Wooden Soldiers* |
+| A familiar tune by ear | *Frère Jacques*, *Greensleeves*, *When the Saints Go Marching In*, *Amazing Grace*, *The First Noel*, *Good King Wenceslas* |
 | Something written for the keys | *Glasswater* opens on a rippling arpeggio. *Night Ferry* sets a spare tune over a repeating low D. *Lantern Waltz* swings up to the high C. *Switchback* puts the emphasis between the beats. |
 | A warm-up | *Hot Cross Buns*, *Mary Had a Little Lamb*, *Au clair de la lune*, *Ode to Joy*, *Hänschen klein*, *Jingle Bells*, Dvořák’s *Largo*, Mozart’s *Ah, vous dirai-je, maman* |
 

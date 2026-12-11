@@ -6,16 +6,42 @@ The concert and traditional tunes are single-note arrangements of public-domain 
 
 Historical scores consulted through the Mutopia Project
 • Beethoven, Für Elise, WoO 59 — fur_Elise_WoO59, public-domain edition.
+• Beethoven, Sonata No. 8 "Pathétique", Op. 13, 2nd movement (Adagio cantabile) — Berners 1908 / Peters 1910 edition, Chris Sawer’s public-domain transcription (pathetique-2).
+• Beethoven, Sonata No. 14 "Moonlight", Op. 27 No. 2, 1st movement (Adagio sostenuto) — Madrid: Ildefonso Alier plate 5754, Jeffrey Olson’s public-domain transcription (moonlight-guitar-duo).
 • Satie, Gymnopédie No. 1 — gymnopedie_1, public-domain edition.
+• Satie, Gymnopédie No. 2 — Dover edition, Evin Robertson’s public-domain transcription (gymnopedie_2).
+• Satie, Gymnopédie No. 3 — Dover edition, Evin Robertson’s public-domain transcription (gymnopedie_3).
+• Chopin, Prelude in E minor, Op. 28 No. 4 — Peters 1879 edition, Magnus Lewis-Smith’s public-domain transcription (Chop-28-4).
+• Chopin, Prelude in A major, Op. 28 No. 7 — Edition Peters, Magnus Lewis-Smith’s public-domain transcription (Chop-28-7).
+• Chopin, Prelude in C minor, Op. 28 No. 20 — Edition Peters, Magnus Lewis-Smith’s public-domain transcription (Chop-28-20).
+• Schumann, Träumerei, Op. 15 No. 7 — Leichte Stücke 1900 edition, Ying-Chun Liu’s public-domain transcription (SchumannOp15No07).
 • Joplin, The Entertainer — reproduction of the original 1902 edition, public-domain transcription.
+• Joplin, Maple Leaf Rag — reproduction of the original 1899 edition, Chris Sawer’s public-domain transcription (maple).
 • Grieg, In the Hall of the Mountain King, Op. 46 No. 4 — The University Society, 1918, public-domain transcription.
+• Grieg, Åse’s Death, Op. 46 No. 2 — Kunkel Brothers 1891 edition, Deborah Lowrey’s public-domain transcription (02-lamortdase).
 • Brahms, Wiegenlied, Op. 49 No. 4 — LullabyBrahms-C, public-domain transcription.
+• Brahms, Waltz in A-flat major, Op. 39 No. 15 — R. Joseffy edition, Brian D. Rude’s public-domain transcription (waltz-op39-15).
 • Greensleeves — traditional English tune, public-domain edition.
+• The First Noel — traditional carol, Steve Dunlop’s public-domain transcription (first_noel).
+• Good King Wenceslas — Rev. Charles Lewis Hutchins, Carols Old and Carols New (1916), James Kilfiger’s public-domain transcription (GoodKingWenceslas).
 • Christian Petzold, Minuet in G, BWV Anh. 114 — opening strain, transposed with two low leading tones adapted. Bach-Gesellschaft edition, Allen Garvin’s public-domain transcription (anna-magdalena-04).
+• Christian Petzold, Minuet in G minor, BWV Anh. 115 — Bach-Gesellschaft edition, Allen Garvin’s public-domain transcription (anna-magdalena-05).
+• J. S. Bach, Musette in D, BWV Anh. 126 — Bach-Gesellschaft edition, Allen Garvin’s public-domain transcription (anna-magdalena-22).
+• J. S. Bach, Bist du bei mir, BWV 508 — Shamim Mohamed’s public-domain transcription (BistDuBeiMir).
+• J. S. Bach, Air on the G String, BWV 1068 — Bach-Gesellschaft edition, Mike Blackstock’s public-domain transcription (bach_air_bmv_1068).
 • Mozart, Rondo alla turca, K. 331, third movement — octave march refrain, transposed to a single line. Public-domain edition by Rune Zedeler and Chris Sawer (KV331_3_RondoAllaTurca).
+• Mozart, Eine kleine Nachtmusik, K. 525, first movement — public-domain transcription (eine-kleine-nachtmusik-mvt1).
+• Schubert, Moment Musical No. 3 in F minor, D. 780 — Sauer & Leidersdorf 1827 edition, Claude Chaudron’s public-domain transcription (MomentsNo3).
 • Tchaikovsky, Old French Song, Op. 39 No. 16 — opening strain, transposed with an adapted pickup. Schirmer 1904 edition, David McNamara’s public-domain transcription (16OldFrenchSong).
+• Tchaikovsky, Morning Prayer, Op. 39 No. 1 — Schirmer 1904 edition, Rem Zolotykh’s public-domain transcription (01MorningPrayer).
+• Tchaikovsky, March of the Wooden Soldiers, Op. 39 No. 5 — Schirmer 1904 edition, public-domain transcription (05MarchOfTheWoodenSoldiers).
+• Friedrich Burgmüller, Arabesque, Op. 100 No. 2 — Collection Litolff (19th century), Bas Wassink’s public-domain transcription (25EF-02).
 Score collection: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp
 
 Pachelbel, Canon in D — first violin theme from Canon per 3 Violini e Basso, typeset © 2015 Michael Fischer v. Mollard, licensed under Creative Commons Attribution 4.0 International. This app transposes the opening theme, changes its note values and pairs it with a single-note arrangement of the ground bass.
 Source: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp/PachelbelJ/Canon_per_3_Violini_e_Basso
 License: https://creativecommons.org/licenses/by/4.0/
+
+Nine Inch Nails — "1 Ghosts I", "2 Ghosts I", and "13 Ghosts II" from Ghosts I–IV (Halo 26, © 2008 Trent Reznor and Atticus Ross / The Null Corporation), licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported. These single-note keyboard arrangements were transcribed directly from the official Ghosts I–IV multitrack piano stems, with "2 Ghosts I" and "13 Ghosts II" transposed to fit one octave, and are shared under the same CC BY-NC-SA 3.0 license.
+Source: https://archive.org/details/NineInchNailsGhostsI-ivMulti-trackStems
+License: https://creativecommons.org/licenses/by-nc-sa/3.0/

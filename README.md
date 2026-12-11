@@ -164,8 +164,10 @@ It shows a prompt, times how long you take to play it, and tracks how that time 
       the status line. The diagnostic log says what the device answered under `keys`. Without
       the permission, or on glasses that do not keep places, the keys are lined up afresh each
       time, as before.
-  - **Songs.** Twenty-five solo melodies, including *Für Elise*, *The Entertainer*, Satie’s first
-    *Gymnopédie* and four original miniatures, go round a
+  - **Songs.** Fifty solo melodies, including full-length classical works (*Moonlight Sonata*,
+    *Pathétique*, Chopin *Preludes*, Satie’s *Gymnopédies*, *Maple Leaf Rag*, Bach, Brahms,
+    Schumann, Tchaikovsky), three Creative Commons piano pieces from Nine Inch Nails’s *Ghosts I–IV*,
+    and four original miniatures, go round a
     turning hub above the back of the keys, with one console under them. The arrows at its ends
     turn the wheel and play the opening bars. In **All songs**, search by title or composer, jump
     to a letter, or return to a recent piece.
