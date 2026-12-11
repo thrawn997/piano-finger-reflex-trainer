@@ -1,0 +1,45 @@
+# Practising with the trainer
+
+You can tap the on-screen keys as soon as you open **Practice**. This is a good time to find your way around the keyboard. Tap **Start** when you’d like the trainer to give you a note.
+
+## Choose a drill
+
+The four drills follow the five levels in Bill Hilton’s *How To Play Piano for Beginners, Lesson 1*. Try them in order or pick one that suits what you’re working on today.
+
+| Drill | What to play |
+| --- | --- |
+| Letters only | Use the named hand to play the letter shown, in any octave. |
+| Finger + key | Play the letter with the named finger. Your thumb is 1 and your little finger is 5 on either hand. |
+| Both hands | Play the same letter in two octaves, once with each hand, using the finger shown. The trainer measures the time between the two presses. |
+| Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. If you lose your place, begin the pattern again. |
+
+A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
+
+The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
+
+## Connect a MIDI keyboard
+
+- **USB MIDI.** Connect your MIDI keyboard to the Android device with a USB cable that carries data. Look for the keyboard’s name on the Practice screen, then try a note.
+- **Bluetooth MIDI.** Put your keyboard in Bluetooth MIDI pairing mode. In the app, choose **Settings → Connect Bluetooth**, allow the requested scanning permission and select your keyboard. On later visits the app can reconnect to the last keyboard you used. If a note doesn’t register, the connection details in Settings show what the keyboard reported.
+
+Both hands and Runs use individual key presses to measure how you played. You can use either a MIDI keyboard or the on-screen keys for those drills.
+
+## Find your keys in Android XR
+
+Choose **Practice → Enter spatial studio** on a supported XR device. With a MIDI keyboard connected, the studio opens at your own piano. You can also choose **Use virtual piano** and point and pinch to play. To place the virtual piano under your hands for fingertip taps, choose **Keys to my hands**.
+
+At your own piano, take a comfortable seat and choose **Align note guide** between rounds. Follow the card by your right index finger. First hold a low C near the front of the key, then a higher C at the same depth, one or two octaves away. The amber tips mark the ends of the area you’ve chosen.
+
+Once the guide is in place, the card near the keys shows what to play. Tap the card if you’d like a hint. A check appears on the key you played correctly. If you play a different key, a cross shows where your finger landed and you can try the prompt again. The console has a grab handle so you can move it to a comfortable spot. **Dock** brings it back above the piano.
+
+- **If the guide shifts**, hold the two Cs together with your index fingers, keeping both hands in view until you hear the chime. With finger checking and **Find my keys from my playing** enabled, the guide can also align itself as you play.
+- **If you come back to the same piano**, **Settings → Remember where my keyboard is** lets the glasses recognise the room and restore the guide on supported devices. Check the amber tips against the two Cs when you sit down.
+- **If you’d like fingering feedback**, turn on **Finger check** in Settings. It uses hand tracking to estimate which hand or finger played a MIDI note. Sometimes the view is unclear, particularly when two fingers move together. You can turn off **Play it again after the wrong hand or finger** to see the feedback and continue with the next prompt.
+
+When you feel like playing a tune, open **Songs** on the studio console. [Song guide](songs.md)
+
+## Save your practice or get help
+
+Your scored presses are saved on your device. Under **Back up and share**, use **Save a copy** to export your practice history as a CSV, or **Import** to bring an earlier copy onto another device. The Android file picker lets you choose Files or Google Drive when available.
+
+For help with a connection or an XR session, start with your device model and a description of what happened. **Settings → Troubleshooting** also has a diagnostic report. The full report includes practice history and any hand-joint recordings from Finger check. You can review it before sharing. **Keep a copy in Drive or Files** updates a file you choose after rounds, when you switch to your own piano, and when you leave the app. [Get help on GitHub](https://github.com/thrawn997/piano-finger-reflex-trainer/issues)

@@ -1,0 +1,62 @@
+# Working on Piano Finger Reflex Trainer
+
+The app is a single Android project. You can build the phone interface and the spatial studio together. The test suite includes a simulated XR device, so you can work on studio behaviour from a development machine.
+
+## Build and test
+
+From the repository root, use JDK 17, Gradle 8.14.3 and Android SDK Platform 36. These are the versions used by the GitHub build. The project uses the installed `gradle` command.
+
+```sh
+gradle :app:assembleDebug
+gradle :app:testDebugUnitTest
+gradle :app:lintDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build normally uses your machine’s debug signing key. For an in-place update of an installation from GitHub Releases, use the signed release APK. [Latest release](https://github.com/thrawn997/piano-finger-reflex-trainer/releases/latest)
+
+## Find your way around
+
+- The Android activity, MIDI input, practice logic and CSV storage are in the [Java sources](../app/src/main/java/com/pianoreflex/trainer).
+- The spatial studio, hand tracking, song arrangements and playback are in the [Kotlin sources](../app/src/main/kotlin/com/pianoreflex/trainer).
+- The phone layout adapts to the window. Wide windows use a navigation rail. On supported foldables in tabletop posture, the controls sit above the hinge and the keyboard sits below. See the [layouts](../app/src/main/res/layout) and the [unit tests](../app/src/test).
+- For context on how overlays, timing and hand tracking have evolved on glasses, the [XR development notes](polish-notes.md) record observations by version. The [v2.23 tracking notes](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.23.0/README.md#what-it-does) include the alignment thresholds and recorded-session measurements.
+
+## Add a song arrangement
+
+The catalog stores single-note melodies that fit between one C and the next. If you have a MIDI file, the converter can show its tracks and produce an entry for the library. Run `python3 tools/midi_to_chart.py --help` for options and review the pitches and phrasing before adding it. Give each arrangement a stable ID so existing practice records continue to match it. Include its source, credits and licence with the other pieces. [MIDI converter](../tools/midi_to_chart.py) · [Expanded arrangements](../app/src/main/kotlin/com/pianoreflex/trainer/ExpandedSongs.kt) · [Song credits](../app/src/main/assets/song-credits.txt)
+
+## Regenerate the XR models
+
+Run these commands from the repository root when changing the generated artwork.
+
+```sh
+python3 tools/make_strike_effects.py
+python3 tools/make_song_lanes.py
+blender -b -P tools/make_studio_models.py
+```
+
+The Python scripts generate the strike feedback and song lanes. The Blender script rebuilds the virtual piano and pointer. Each glTF mesh primitive needs an index list for the renderer on Android XR. The models use emissive colours so their shapes remain visible on see-through glasses. Run the unit tests after regenerating assets, including `StrikeModelsTest`.
+
+## Release an update
+
+The workflow for `main` runs the tests, lint and APK build. For a new app release, bump `versionCode` and `versionName` in [app/build.gradle](../app/build.gradle) and update the [release notes](release-notes.md). The first line identifies the matching version, for example `<!-- v2.23.0 -->`.
+
+GitHub Actions restores the release signing key from its configured secret, verifies the APK’s application ID and signature, and publishes one release per version. A documentation change can use the current app version. [Build and release workflow](../.github/workflows/build-apk.yml)
+
+## Stats file format
+
+The practice export is a CSV of scored answers. Here are four example rows, one for each drill.
+
+```csv
+time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct
+2026-12-05 09:14:02,1796462042000,letter,R,0,F,840,1,,,
+2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,
+2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45,,
+2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91
+```
+
+- `mode` is `letter`, `finger`, `both` or `run`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty.
+- `reaction_ms` measures time from the prompt to the answer. Both hands measures to the second press. Runs measures to the first note of the run.
+- `correct` is 1 or 0. A missed prompt gets one wrong row, followed by a correct row when answered. The correct row’s reaction time still starts at the original prompt. Before v2.19.0 each wrong press produced a separate row.
+- `hands_gap_ms` measures the time between presses in Both hands. In Runs, `run_ms` is the time from the first note to the last, and `evenness_pct` measures how evenly the nine notes were spaced.
+- The last three columns are empty when they do not apply. The importer also accepts older files without them. [CSV storage and import code](../app/src/main/java/com/pianoreflex/trainer/StatsStore.java)
