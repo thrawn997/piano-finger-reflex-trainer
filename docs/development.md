@@ -1,5 +1,7 @@
 # Working on Piano Finger Reflex Trainer
 
+AI agents working from the issue queue: read [AGENTS.md](../AGENTS.md) first.
+
 The app is a single Android project. You can build the phone interface and the spatial studio together. The test suite includes a simulated XR device, so you can work on studio behaviour from a development machine.
 
 ## Build and test
