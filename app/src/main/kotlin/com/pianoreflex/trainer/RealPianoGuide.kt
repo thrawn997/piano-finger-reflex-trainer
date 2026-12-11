@@ -455,15 +455,25 @@ internal class RealPianoGuide(
           return@launch
         }
         val black = GuidePoint(midi, picked.first)
+        val blackOffset = KeyboardSpan.blackOffset(first, secondC, black)
         val measured = KeyboardSpan.measure(first, secondC, black)
         if (measured == null) {
+          if (blackOffset != null) {
+            DiagLog.log("studio", String.format(java.util.Locale.US,
+              "3-point black key MIDI %d rejected: %.0f mm back, %+.0f mm up, %+.0f mm along",
+              midi, blackOffset.depth * 1000f, blackOffset.rise * 1000f, blackOffset.along * 1000f))
+          }
           step(R.string.guide_black_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_black_spacing, R.string.guide_card_black_spacing_detail, retry), skippable = true)
           return@launch
         }
         val base = pendingSpan
         val shift = measured.ends.first.tip - first.tip
         val depthMm = if (base != null) (shift.x * base.standBack.x + shift.z * base.standBack.z) * 1000f else 0f
-        val detail = String.format(java.util.Locale.US, " (3-point with MIDI %d, depth %+.0f mm, tilt %+.1f deg)", midi, depthMm, measured.pitchDeg)
+        val raw = blackOffset?.let {
+          String.format(java.util.Locale.US, ", black %.0f mm back %+.0f mm up %+.0f mm along",
+            it.depth * 1000f, it.rise * 1000f, it.along * 1000f)
+        } ?: ""
+        val detail = String.format(java.util.Locale.US, " (3-point with MIDI %d%s, depth %+.0f mm, tilt %+.1f deg)", midi, raw, depthMm, measured.pitchDeg)
         aligned(measured.ends.first, measured.ends.second, measured, detail)
       }
       return true

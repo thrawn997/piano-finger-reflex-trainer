@@ -1,0 +1,1 @@
+**Steadier 3-point black-key alignment.** The optional black-key calibration step now accounts for published key dimensions across acoustic and digital keyboards and ignores ordinary hand-tracking jitter, so it corrects large front-to-back offsets without tilting a level keyboard or pulling a good two-C alignment off the keys.
