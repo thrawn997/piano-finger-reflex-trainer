@@ -241,7 +241,7 @@ final class Synth {
           total += add(f0 * 2.756, 0.38, 62);
           total += add(f0 * 1.52, 0.18, 48);
           attackStep = 1.0 / (0.0018 * sampleRate);
-          gain = 0.32 / total;
+          gain = 0.20 / total;
           break;
 
         case CHIME:
@@ -254,7 +254,7 @@ final class Synth {
           if (f0 * 4.18 < sampleRate * 0.45) total += add(f0 * 4.18, 0.14, 13.0);
           if (f0 * 6.02 < sampleRate * 0.45) total += add(f0 * 6.02, 0.06, 22.0);
           attackStep = 1.0 / (0.0022 * sampleRate);
-          gain = 0.36 / total * Math.pow(2.0, -(midi - 72) / 48.0);
+          gain = 0.23 / total * Math.pow(2.0, -(midi - 72) / 48.0);
           break;
 
         case UI_TICK:

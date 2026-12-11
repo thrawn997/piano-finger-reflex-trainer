@@ -181,6 +181,25 @@ public class SynthTest {
     assertEquals(0f, lr[1][lr[1].length - 1], 0f);
   }
 
+  @Test public void repeatedChimesAndNotesDoNotBuildAnEndlessTail() {
+    Synth synth = new Synth(RATE);
+    float[] samples = new float[480 * 2];
+    double middle = 0, finish = 0;
+    for (int block = 0; block < 6000; block++) {
+      if (block % 20 == 0) synth.noteOn(60 + (block / 20) % 8, Synth.Kind.PIANO);
+      if (block % 100 == 0) synth.noteOn(84, Synth.Kind.CHIME);
+      synth.renderStereo(samples, 480);
+      for (float value : samples) {
+        assertTrue(Math.abs(value) <= 1f);
+        if (block >= 2000 && block < 3000) middle += value * value;
+        if (block >= 5000) finish += value * value;
+      }
+    }
+    assertTrue(middle > 0 && finish < middle * 1.15);
+    for (int block = 0; block < 1000; block++) synth.renderStereo(samples, 480);
+    assertTrue(synth.silent());
+  }
+
   @Test public void expressiveTimbresAreClickFreeBoundedAndFinishCleanly() {
     Synth.Kind[] kinds = {
         Synth.Kind.WOODBLOCK, Synth.Kind.CHIME, Synth.Kind.UI_TICK, Synth.Kind.HAND_NUDGE

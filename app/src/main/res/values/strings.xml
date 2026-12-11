@@ -304,6 +304,13 @@
   <string name="pref_weak_summary">Asks more often for the hand, finger and key you are slow on or miss, and brings one you missed back a few prompts later. Off, everything is asked for equally often.</string>
   <string name="pref_labels">Show letters on keys</string>
   <string name="pref_labels_summary">Names each white key on the on-screen keyboard.</string>
+  <string name="pref_metronome">Song metronome</string>
+  <string name="pref_metronome_summary">With key sounds on, hear the count-in alone or keep the beat through the song.</string>
+  <string-array name="metronome_options">
+    <item>Off</item>
+    <item>Count-in</item>
+    <item>All beats</item>
+  </string-array>
   <string name="pref_sound">Key sounds</string>
   <string name="pref_sound_summary">Plays a tone when you tap the on-screen keys.</string>
   <string name="pref_voice">Speak prompts</string>

@@ -85,6 +85,7 @@ internal class SpatialSongs(
   private var quietUntil = 0L
   private var ignoredTaps = 0
   private var shownBeat = -1
+  private var lastTick = -1
   private var lastMark: SongRun.Mark? = null
   /** Wrong keys of the run they were counted in, by where they lay from the key wanted: next down, next up, further off. */
   private var strayFor: SongRun? = null
@@ -401,6 +402,7 @@ internal class SpatialSongs(
     // A song that waits waits at its first note anyway, and one that plays itself needs no hands.
     armed = !pace.waits && !listen
     shownBeat = -1
+    lastTick = -1
     lastMark = null
     displayedNext = -1
     displayedMark = null
@@ -781,6 +783,12 @@ internal class SpatialSongs(
     if (count > 0 && count != shownBeat) {
       shownBeat = count
       activity.studioCountTick(count == 1)
+    } else if (count == 0 && activity.studioKeepBeat() && !waiting) {
+      val beat = playing.metronomeBeat(now)
+      if (beat > lastTick) {
+        lastTick = beat
+        activity.studioCountTick((beat - playing.chart.pickup).mod(playing.chart.meter.eighths) == 0)
+      }
     }
     if (missed) showMark(SongRun.Mark.MISSED, now)
     updateCue(playing, now)
@@ -955,4 +963,16 @@ internal class SpatialSongs(
       listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets", "song_brackets_black", "song_barline", "song_beatline") +
       listOf("song_key", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
   }
+}
+
+/** Score position in eighths. A late frame skips stale clicks instead of playing a burst. */
+internal fun SongRun.metronomeBeat(now: Long): Int {
+  val elapsed = now - (end - timeFor(chart.eighths))
+  if (elapsed < 0 || now >= end || waiting) return -1
+  val spacing = chart.meter.eighthsPerBeat
+  // Invert timeFor's nearest-ms rounding to find the latest eighth already due.
+  val rate = bpm * spacing
+  val position = ((elapsed * rate + (rate - 1) / 2) / 60_000L).toInt()
+  val beat = position - (position - chart.pickup).mod(spacing)
+  return if (beat >= 0 && elapsed - timeFor(beat) in 0..90) beat else -1
 }
