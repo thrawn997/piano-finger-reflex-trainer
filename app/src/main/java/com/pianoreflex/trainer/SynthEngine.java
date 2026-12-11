@@ -4,7 +4,10 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTimestamp;
 import android.media.AudioTrack;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,8 +19,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * milliseconds of audio.
  */
 final class SynthEngine {
-  /** Packed events waiting for the audio thread: (kind.ordinal() << 8) | (midi & 0xFF). */
-  private final ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
+  private static final class Request {
+    final int midi;
+    final Synth.Kind kind;
+    final long at = System.nanoTime();
+    Request(int midi, Synth.Kind kind) { this.midi = midi; this.kind = kind; }
+  }
+
+  private final ConcurrentLinkedQueue<Request> queue = new ConcurrentLinkedQueue<>();
   private AtomicBoolean alive;
 
   /** Safe to call repeatedly; does nothing if already running. */
@@ -42,7 +51,7 @@ final class SynthEngine {
   }
 
   private void enqueue(int midi, Synth.Kind kind) {
-    queue.add((kind.ordinal() << 8) | (midi & 0xFF));
+    queue.add(new Request(midi, kind));
   }
 
   void note(int midi) { enqueue(midi, Synth.Kind.PIANO); }
@@ -59,6 +68,7 @@ final class SynthEngine {
 
   private void run(AtomicBoolean mine, int rate, int burst) {
     AudioTrack track = null;
+    AudioTiming timing = new AudioTiming(rate);
     try {
       Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
       int minBytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
@@ -81,7 +91,10 @@ final class SynthEngine {
       track.play();
 
       Synth synth = new Synth(rate);
-      Synth.Kind[] kinds = Synth.Kind.values();
+      AudioTimestamp stamp = new AudioTimestamp();
+      long written = 0, nextStamp = 0;
+      boolean stamped = false;
+      timing.bufferFrames = track.getBufferSizeInFrames();
       float[] mix = new float[burst * 2];
       short[] pcm = new short[burst * 2];
       int underruns = track.getUnderrunCount(), blocks = 0;
@@ -89,31 +102,48 @@ final class SynthEngine {
       while (true) {
         if (!closing && !mine.get()) { closing = true; synth.allOff(); }
         if (closing && synth.silent()) break;
-        Integer packed;
-        while (!closing && (packed = queue.poll()) != null) {
-          int v = packed;
-          int ordinal = v >>> 8;
-          int midi = v & 0xFF;
-          synth.noteOn(midi, ordinal < kinds.length ? kinds[ordinal] : Synth.Kind.PIANO);
+        Request request;
+        while (!closing && (request = queue.poll()) != null) {
+          timing.record(request.at, System.nanoTime(), written, stamped ? stamp.framePosition : -1, stamp.nanoTime);
+          synth.noteOn(request.midi, request.kind);
         }
         synth.renderStereo(mix, burst);
         for (int i = 0; i < mix.length; i++) pcm[i] = (short) (mix[i] * 32767f);
-        if (track.write(pcm, 0, pcm.length) <= 0) break;
+        for (int offset = 0; offset < pcm.length;) {
+          int sent = track.write(pcm, offset, pcm.length - offset);
+          if (sent <= 0) return;
+          offset += sent;
+        }
+        written += burst;
+        // Sample the device clock occasionally, never once per key. Some routes offer no timestamp.
+        if (written >= nextStamp) {
+          try { stamped = track.getTimestamp(stamp); }
+          catch (RuntimeException unavailable) { stamped = false; }
+          nextStamp = written + (stamped ? rate : rate / 4);
+        }
         // If the device ran dry (a crackle), queue one more block ahead from now on.
         if (++blocks % 64 == 0) {
           int u = track.getUnderrunCount();
           if (u > underruns && target < capacity) {
             target = Math.min(capacity, target + burst);
             track.setBufferSizeInFrames(target);
+            timing.bufferFrames = track.getBufferSizeInFrames();
+          }
+          if (u > underruns) {
+            stamped = false;
+            nextStamp = written + burst;
           }
           underruns = u;
+          timing.underruns = u;
         }
       }
+      timing.underruns = track.getUnderrunCount();
       track.stop();
     } catch (Exception ignored) {
       // No sound is better than a crash: the trainer works fine silently.
     } finally {
       if (track != null) track.release();
+      new Handler(Looper.getMainLooper()).post(() -> DiagLog.log("audio", timing.summary()));
     }
   }
 

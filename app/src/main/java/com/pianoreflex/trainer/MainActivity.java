@@ -75,6 +75,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private static final String STATE_PAGE = "page";
 
   // Settings (persisted)
+  private int metronome;
   private boolean lettersOnly, bothHands, runs, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private final SynthEngine audio = new SynthEngine();
   private int handFilter;
@@ -299,6 +300,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     // Versions before 2.3 only stored whether Letters only was on.
     setModeFlags(prefs.getInt("mode", prefs.getBoolean("lettersOnly", true) ? StatsStore.LETTERS : StatsStore.FINGER));
     soundOn = prefs.getBoolean("soundOn", true);
+    metronome = prefs.getInt("songMetronome", 1);
+    if (metronome < 0 || metronome > 2) metronome = 1;
     voiceOn = prefs.getBoolean("voiceOn", false);
     weakSpots = prefs.getBoolean("weakSpots", true);
     showLabels = prefs.getBoolean("showLabels", false);
@@ -918,9 +921,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
   }
 
-  /** Crisp studio woodblock metronome beat for song count-ins. */
+  boolean studioKeepBeat() { return soundOn && metronome == 2; }
+
+  /** A woodblock for the count-in and, if requested, each beat of the song. */
   void studioCountTick(boolean accent) {
-    if (soundOn) audio.woodblock(accent ? 84 : 76);
+    if (soundOn && metronome != 0) audio.woodblock(accent ? 84 : 76);
   }
 
   /** Subtle spatial glass click for carousel turns and mini dock controls. */
@@ -2629,6 +2634,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       soundOn = on; save("soundOn", on);
       if (on) audio.start(this); else audio.stop();
     });
+    if (studio != null) {
+      addChoice(inf, feedback, R.string.pref_metronome, R.string.pref_metronome_summary,
+          getResources().getStringArray(R.array.metronome_options), metronome, i -> {
+            metronome = i;
+            prefs.edit().putInt("songMetronome", i).apply();
+          });
+    }
     addSwitch(inf, feedback, R.string.pref_voice, R.string.pref_voice_summary, voiceOn, on -> {
       voiceOn = on; save("voiceOn", on);
       if (on) { ensureTts(); speak(); }
