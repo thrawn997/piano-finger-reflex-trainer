@@ -397,9 +397,9 @@ class RealPianoGuideTest {
     // The right key, not played as asked: it counts as wrong, as a wrong key does, and like one it
     // leaves the same prompt up to be played again.
     assertEquals(0, activity.studioRoundDone())
-    assertEquals(1, getField<Int>(activity, "roundMisses"))
-    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
-    assertEquals(0, getField<Int>(activity, "roundWrongHand"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
+    assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "wrongHand"))
     fun stillAskingForCWithTheLeftHand() {
       assertFalse(getField<Boolean>(activity, "awaiting"))
       assertEquals("C", getField<String>(activity, "curNote"))
@@ -422,10 +422,10 @@ class RealPianoGuideTest {
     assertEquals(1, activity.studioRoundDone())
     // Played as asked: the flourish, once the glasses had said so.
     assertEquals(1, shown(Strike.RIGHT))
-    assertEquals(1, getField<Int>(activity, "roundMisses"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
     assertTrue(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
     assertNull(label.cautionShown)
-    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
     assertFalse(said.text.toString(), said.text.toString().contains(activity.getString(R.string.hand_left_word)))
     assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
     // No later than it used to: 460 ms after the key, the next prompt is up.
@@ -443,10 +443,10 @@ class RealPianoGuideTest {
     clock.idleFor(Duration.ofMillis(1500))
     playHighCWithTheRightHand(askedRight = false)
     assertEquals(2, activity.studioRoundDone())
-    assertEquals(1, getField<Int>(activity, "roundMisses"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
     assertEquals(activity.getString(R.string.guide_card_wrong_hand), label.cautionShown)
-    assertEquals(1, getField<Int>(activity, "roundWrongHand"))
-    assertEquals(1, getField<Int>(activity, "roundAgainHand"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "wrongHand"))
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
     row.performClick()
     assertTrue(getField<Boolean>(activity, "repeatAsAsked"))
     assertTrue(getField<android.content.SharedPreferences>(activity, "prefs").getBoolean("repeatAsAsked", false))
@@ -608,7 +608,7 @@ class RealPianoGuideTest {
       assertEquals(0, activity.studioRoundDone())
       assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label!!.cautionShown)
       assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
-      assertEquals(1, getField<Int>(activity, "roundAgainHand"))
+      assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
       controller.pause().stop().destroy()
     }
   }
@@ -920,11 +920,11 @@ class RealPianoGuideTest {
         guide.updateCue()
       }
 
-      fun count(name: String) = getField<Int>(activity, name)
+      fun count(name: String) = getField<Int>(getField<Any>(activity, "round"), name)
       fun stillAskingForEWithTheMiddleFinger() {
         assertFalse(getField<Boolean>(activity, "awaiting"))
         assertEquals("E", getField<String>(activity, "curNote"))
-        assertEquals(3, count("curFinger"))
+        assertEquals(3, getField<Int>(activity, "curFinger"))
         assertEquals(3, activity.studioKeyboardPrompt()!!.finger)
       }
 
@@ -942,10 +942,10 @@ class RealPianoGuideTest {
       assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .815f })
       // The right key, not played as asked: wrong, as a wrong key is, and the same prompt stays up for it.
       assertEquals(0, activity.studioRoundDone())
-      assertEquals(1, count("roundMisses"))
-      assertEquals(1, count("roundAgainFinger"))
-      assertEquals(0, count("roundWrongFinger"))
-      assertEquals(0, count("roundAgainHand") + count("roundWrongHand"))
+      assertEquals(1, count("misses"))
+      assertEquals(1, count("againFinger"))
+      assertEquals(0, count("wrongFinger"))
+      assertEquals(0, count("againHand") + count("wrongHand"))
       stillAskingForEWithTheMiddleFinger()
       assertEquals(activity.getString(R.string.feedback_again_finger, "E", 3), activity.findViewById<TextView>(R.id.tvFeedback).text.toString())
       assertFalse(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
@@ -960,14 +960,14 @@ class RealPianoGuideTest {
       assertEquals(activity.getString(R.string.voice_wrong_finger), voice.spokenTextList[voice.spokenTextList.size - 2])
       assertEquals(activity.getString(R.string.hand_right_title) + " 3, E", voice.lastSpokenText)
       setField(activity, "voiceOn", false)
-      assertEquals(2, count("roundAgainFinger"))
+      assertEquals(2, count("againFinger"))
       clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
       stillAskingForEWithTheMiddleFinger()
 
       // The same key with the finger that was asked for is right, and the round moves on.
       play(64, finger = 3)
       assertEquals(1, activity.studioRoundDone())
-      assertEquals(2, count("roundMisses"))
+      assertEquals(2, count("misses"))
       assertEquals(activity.getString(R.string.finger_check_right, 3), said.text.toString())
       assertNull(label!!.cautionShown)
       assertTrue(getField<List<TrainerAudioStore.Rep>>(activity, "history").last().correct)
@@ -982,15 +982,15 @@ class RealPianoGuideTest {
         clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
         stillAskingForEWithTheMiddleFinger()
       }
-      assertEquals(5, count("roundMisses"))
+      assertEquals(5, count("misses"))
       // With prompts read aloud, the next one waits for the words about the finger instead of cutting them off.
       setField(activity, "voiceOn", true)
       play(64, finger = 2)
       assertEquals(2, activity.studioRoundDone())
-      assertEquals(5, count("roundMisses"))
+      assertEquals(5, count("misses"))
       assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
-      assertEquals(1, count("roundWrongFinger"))
-      assertEquals(5, count("roundAgainFinger"))
+      assertEquals(1, count("wrongFinger"))
+      assertEquals(5, count("againFinger"))
       assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
       clock.idleFor(Duration.ofMillis(300))
       assertEquals(TextToSpeech.QUEUE_ADD, voice.queueMode)
@@ -1005,8 +1005,8 @@ class RealPianoGuideTest {
       play(67, finger = 4)
       assertEquals(3, activity.studioRoundDone())
       assertNull(label!!.cautionShown)
-      assertEquals(1, count("roundWrongFinger"))
-      assertEquals(5, count("roundAgainFinger"))
+      assertEquals(1, count("wrongFinger"))
+      assertEquals(5, count("againFinger"))
       controller.pause().stop().destroy()
     }
   }
@@ -1043,7 +1043,7 @@ class RealPianoGuideTest {
       // The check would have spoken long ago. The key stands as it was played, and the round goes on.
       clock.idleFor(Duration.ofMillis(150))
       assertEquals(1, activity.studioRoundDone())
-      assertEquals(0, getField<Int>(activity, "roundMisses"))
+      assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "misses"))
       assertTrue(history.last().correct)
       clock.idleFor(Duration.ofMillis(50))
       assertFalse(getField<Boolean>(activity, "awaiting"))
@@ -1092,7 +1092,7 @@ class RealPianoGuideTest {
         assertFalse(name, hands.learner.doubted)
         assertEquals(name, before, hands.learner.line!!.count)
       }
-      assertEquals(0, getField<Int>(activity, "roundWrongFinger"))
+      assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "wrongFinger"))
 
       // So the next press is judged as any other.
       clock.idleFor(Duration.ofMillis(1500))
@@ -1165,8 +1165,8 @@ class RealPianoGuideTest {
       ask("E", true, 3)
       play(64, finger = 2)
       assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
-      assertEquals(1, getField<Int>(activity, "roundAgainFinger"))
-      assertEquals(0, getField<Int>(activity, "roundAgainHand"))
+      assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againFinger"))
+      assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "againHand"))
       assertNotNull(hands.keyLine)
       controller.pause().stop().destroy()
     }
@@ -1202,8 +1202,8 @@ class RealPianoGuideTest {
         heard.add(said.text.toString())
         // Whatever is made of it meanwhile, the player is never told it was the wrong finger.
         assertNull(name, label!!.cautionShown)
-        assertEquals(name, 0, getField<Int>(activity, "roundWrongFinger"))
-        assertEquals(name, 0, getField<Int>(activity, "roundWrongHand"))
+        assertEquals(name, 0, getField<Int>(getField<Any>(activity, "round"), "wrongFinger"))
+        assertEquals(name, 0, getField<Int>(getField<Any>(activity, "round"), "wrongHand"))
       }
       val asAsked = activity.getString(R.string.finger_check_right, 2)
       val unsure = activity.getString(R.string.finger_check_unsure)
@@ -1239,7 +1239,7 @@ class RealPianoGuideTest {
         setField(activity, "curFinger", finger)
         guide.updateCue()
       }
-      fun wrongHands() = getField<Int>(activity, "roundWrongHand")
+      fun wrongHands() = getField<Int>(getField<Any>(activity, "round"), "wrongHand")
 
       ask("E", 2)
       play(64)
@@ -1275,7 +1275,7 @@ class RealPianoGuideTest {
       assertNull(hands.learner.line)
       assertNull(card)
       expect(R.string.guide_lost)
-      assertEquals(0, getField<Int>(activity, "roundWrongFinger"))
+      assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "wrongFinger"))
       controller.pause().stop().destroy()
     }
   }
