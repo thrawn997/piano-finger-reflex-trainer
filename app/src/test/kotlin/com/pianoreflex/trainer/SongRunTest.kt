@@ -362,6 +362,43 @@ class SongRunTest {
     assertTrue(SongPace.PRACTICE_SPEED in SongPace.PRACTICE_SPEEDS)
   }
 
+  @Test fun anExpiryBetweenTheKeyAndItsCallbackDoesNotCostAStreak() {
+    val chart = song("Ode to Joy")
+    for (delayed in listOf(emptySet(), setOf(2), setOf(2, 9, 19))) {
+      val run = SongRun(chart, 60, 96, 0)
+      val milestones = mutableListOf<Int>()
+      for ((i, note) in chart.notes.withIndex()) {
+        val expired = run.due[i] + run.reach + 1
+        if (i in delayed) assertTrue(run.expire(expired))
+        assertEquals(SongRun.Mark.PERFECT, run.press(60 + note.semitone, run.due[i]))
+        assertFalse(run.expire(expired))
+        if (run.streak % 10 == 0) milestones += i + 1
+      }
+      assertEquals(listOf(10, 20, 30), milestones)
+      assertEquals(listOf(30, 30, 30, 3), listOf(run.matched, run.perfect, run.longest, run.stars))
+    }
+  }
+
+  @Test fun aRecoveredGapJoinsOnlyUnbrokenStretches() {
+    val chart = song("Ode to Joy")
+    val run = SongRun(chart, 60, 96, 0)
+    fun play(i: Int) = run.press(60 + chart.notes[i].semitone, run.due[i])
+    play(0)
+    play(1) // Two separate Es.
+    assertTrue(run.expire(run.due[2] + run.reach + 1))
+    play(3)
+    assertEquals(1, run.streak)
+    play(2)
+    assertEquals(4, run.streak)
+    assertEquals(SongRun.Mark.WRONG, play(2)) // Same F cannot count twice.
+    play(4)
+    assertEquals(1, run.streak)
+    assertTrue(run.expire(run.due[5] + run.reach + 1))
+    play(6)
+    assertEquals(1, run.streak)
+    assertEquals(4, run.longest)
+  }
+
   @Test fun aRunOfRightKeysEndsAtAWrongKeyOrAMissAndTheStarsAreForPlayingItAllInTime() {
     val buns = song("Hot Cross Buns")
     fun key(i: Int) = 60 + buns.notes[i].semitone
