@@ -245,13 +245,17 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
-    if (at < firstBeat - ahead || at > due.last() + reach) return null
+    if (at < firstBeat - ahead || (!waits && at > due.last() + reach)) return null
     var best = -1
     var offset = 0L
     if (waits) {
       while (passed < due.size && hit(passed)) passed++
+      if (passed == due.size) return null
+      // A press can arrive before the first frame after a pause. Account for the wait here too,
+      // keeping small timing variations on the beat when the song has not stopped.
+      if (at > due[passed] && (waiting || at - due[passed] > WINDOW)) hold(at)
       // The next note's key is right whenever it comes: there is no time to be wrong about, only an order.
-      if (passed < due.size && midi == baseMidi + chart.notes[passed].semitone) {
+      if (midi == baseMidi + chart.notes[passed].semitone) {
         best = passed
         // The note has been moved back by as long as it has waited; its own time was that much sooner.
         offset = at - due[passed] + held
