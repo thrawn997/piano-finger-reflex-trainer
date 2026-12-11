@@ -104,7 +104,8 @@
         <item quantity="other">%1$d stars</item>
     </plurals>
     <string name="song_again">Again</string>
-    <string name="song_practice_part">Part %1$d</string>
+    <string name="song_practice_part">Part %1$d\n%2$d BPM</string>
+    <string name="song_step_part">Part %1$d\nWaits</string>
     <string name="song_done">Songs</string>
     <item name="songFingerHint" type="id"/>
     <string name="song_fingers_none">No finger numbers</string>
