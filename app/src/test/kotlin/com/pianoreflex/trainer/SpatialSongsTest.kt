@@ -201,6 +201,46 @@ class SpatialSongsTest {
     assertTrue("expected $expected but was $actual", (expected - actual).length <= within)
   private fun shown(entities: Array<GltfModelEntity>) = entities.count { it.isEnabled() }
 
+  @Test fun metronomeChoicePersistsAndSilencesTheCountInWhenOff() {
+    val s = Studio()
+    val choices = s.activity.findViewById<android.view.ViewGroup>(R.id.groupFeedback)
+      .findViewById<android.view.ViewGroup>(R.id.rowChoices)
+    val audio = SynthEngine()
+    getField<SynthEngine>(s.activity, "audio").stop()
+    setField(s.activity, "audio", audio)
+    val requests = getField<java.util.Queue<*>>(audio, "queue")
+    assertFalse(s.activity.studioKeepBeat())
+    s.activity.studioCountTick(true)
+    assertEquals(1, requests.size)
+    choices.getChildAt(0).performClick()
+    s.activity.studioCountTick(false)
+    assertEquals(1, requests.size)
+    choices.getChildAt(2).performClick()
+    assertTrue(s.activity.studioKeepBeat())
+    s.controller.pause().stop().destroy()
+    val again = Studio()
+    assertTrue(again.activity.studioKeepBeat())
+    again.controller.pause().stop().destroy()
+  }
+
+  @Test fun metronomeFollowsTheScoreAndSkipsStaleBeats() {
+    for (chart in SongChart.library) {
+      val run = SongRun(chart, 60, chart.bpm, 0)
+      for (e in 0 until chart.eighths) {
+        val at = run.firstBeat + run.timeFor(e)
+        val onBeat = (e - chart.pickup) % chart.meter.eighthsPerBeat == 0
+        assertEquals(if (onBeat) e else -1, run.metronomeBeat(at))
+        assertEquals(-1, run.metronomeBeat(at + 100))
+      }
+      assertEquals(-1, run.metronomeBeat(run.end))
+    }
+    val step = SongRun(SongChart.library.first(), 60, 96, 0, waits = true)
+    step.hold(step.firstBeat + 10000)
+    assertEquals(-1, step.metronomeBeat(step.due[0]))
+    step.press(64, step.due[0])
+    assertEquals(2, step.metronomeBeat(step.due[1]))
+  }
+
   @Test fun blackKeysUseVioletBracketsAndParallelLanesDrawBeatsAndBars() {
     val s = Studio()
     s.choose("Für Elise", SongHand.RIGHT)
