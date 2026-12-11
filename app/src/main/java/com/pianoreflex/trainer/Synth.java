@@ -1,64 +1,165 @@
 package com.pianoreflex.trainer;
 
+import java.util.Arrays;
+
 /**
- * A small piano-like synthesizer: each note is a handful of decaying sine partials that ring out
- * until they are inaudible, so nothing is ever cut off mid-sound. Pure Java (no Android classes)
- * so it can be unit tested; {@link SynthEngine} feeds its output to the speaker.
+ * A stereo acoustic synthesizer for the trainer: warm felt-hammer piano tones with natural stereo
+ * keyboard placement, a shimmering celesta bell for milestones and fanfares, crisp wooden studio
+ * metronome ticks for song count-ins, subtle glass droplet clicks for spatial UI controls, warm
+ * double-knock hand nudges, and soft muted thuds for wrong keys — all feeding a lightweight stereo
+ * concert-hall reverb. Pure Java (no Android classes) so it can be unit tested; {@link SynthEngine}
+ * feeds its output to the speaker.
  *
  * Not thread safe: call everything from the one audio thread.
  */
 final class Synth {
-  static final int VOICES = 8;
+  static final int VOICES = 12;
 
-  /** Relative strength of harmonics 1-8; the upper ones also fade faster, as on a real string. */
+  enum Kind {
+    PIANO,
+    MISS,
+    WOODBLOCK,
+    CHIME,
+    UI_TICK,
+    HAND_NUDGE
+  }
+
+  /** Relative strength of piano harmonics 1-8; the upper ones also fade faster, as on a real string. */
   private static final double[] HARMONIC = {1.0, 0.55, 0.30, 0.20, 0.12, 0.07, 0.045, 0.03};
-  /** How many of the lowest harmonics get a slightly detuned twin, which adds a gentle shimmer. */
+  /** How many of the lowest piano harmonics get a slightly detuned twin, adding natural unison warmth. */
   private static final int TWINS = 3;
-  private static final int MAX_OSC = HARMONIC.length + TWINS;
+  /** Up to 8 harmonics + 3 unison twins + 2 short felt-hammer strike partials. */
+  private static final int MAX_OSC = HARMONIC.length + TWINS + 2;
   /** Once its slowest partial has fallen this far (-70 dB) a voice takes its last few ms to fade to zero. */
   private static final double SILENT = 3e-4;
+  private static final float REVERB_SILENT = 1.5e-4f;
 
   private final int sampleRate;
   private final Voice[] voices = new Voice[VOICES];
+  private final HallReverb reverb;
   private long clock;
+  private boolean reverbActive;
+  private boolean reverbReleasing;
+  private float reverbFade = 1f;
+  private final float reverbFadeStep;
+  private int quietReverbSamples;
+  private float[] wetL = new float[0];
+  private float[] wetR = new float[0];
+  private float[] monoStereo = new float[0];
 
   Synth(int sampleRate) {
     this.sampleRate = sampleRate;
     for (int i = 0; i < VOICES; i++) voices[i] = new Voice();
+    this.reverb = new HallReverb(sampleRate);
+    this.reverbFadeStep = 1f / (0.012f * sampleRate);
   }
 
   /**
-   * Starts a note.
+   * Starts a piano note or a soft low miss thud.
    * @param midi pitch as a MIDI note number (60 = middle C)
    * @param miss true for the soft low thud that marks a wrong key
    */
   void noteOn(int midi, boolean miss) {
+    noteOn(midi, miss ? Kind.MISS : Kind.PIANO);
+  }
+
+  /** Starts a synthesized sound of the given timbre at the requested MIDI pitch. */
+  void noteOn(int midi, Kind kind) {
     Voice free = null, oldest = null;
     for (Voice v : voices) {
       if (!v.active) { if (free == null) free = v; continue; }
-      // The same key struck again: fade the old strike quickly rather than stacking the two.
-      if (v.midi == midi && v.miss == miss) v.release();
+      // The same key/kind struck again: fade the old strike quickly rather than stacking the two.
+      if (v.midi == midi && v.kind == kind) v.release();
       if (oldest == null || v.started < oldest.started) oldest = v;
     }
-    if (free != null) free.start(midi, miss, clock);
-    else oldest.restartAfterFade(midi, miss);
+    if (free != null) free.start(midi, kind, clock);
+    else oldest.restartAfterFade(midi, kind);
+    if (reverbSendFor(kind) > 0f) {
+      if (reverbReleasing) {
+        reverb.clear();
+        reverbReleasing = false;
+      }
+      reverbActive = true;
+      reverbFade = 1f;
+      quietReverbSamples = 0;
+    }
   }
 
   /** Fades everything out over a few milliseconds (used when the app goes to the background). */
   void allOff() {
     for (Voice v : voices) if (v.active) { v.pending = false; v.release(); }
+    if (reverbActive) reverbReleasing = true;
   }
 
   boolean silent() {
     for (Voice v : voices) if (v.active) return false;
-    return true;
+    return !reverbActive;
   }
 
   /** Fills {@code out[0..frames)} with the next block of mono audio in the range -1..1. */
   void render(float[] out, int frames) {
-    for (int i = 0; i < frames; i++) out[i] = 0f;
-    for (Voice v : voices) if (v.active) v.render(out, frames);
-    for (int i = 0; i < frames; i++) out[i] = limit(out[i]);
+    if (monoStereo.length < frames * 2) monoStereo = new float[frames * 2];
+    renderStereo(monoStereo, frames);
+    for (int i = 0; i < frames; i++) {
+      out[i] = limit(0.5f * (monoStereo[i * 2] + monoStereo[i * 2 + 1]) * 1.38f);
+    }
+  }
+
+  /**
+   * Fills {@code interleaved[0..frames*2)} with stereo L/R audio in the range -1..1, placing notes
+   * across the piano keyboard perspective and blending a gentle concert-hall tail.
+   */
+  void renderStereo(float[] interleaved, int frames) {
+    Arrays.fill(interleaved, 0, frames * 2, 0f);
+    boolean anyVoice = false;
+    if (reverbActive) {
+      if (wetL.length < frames) {
+        wetL = new float[frames];
+        wetR = new float[frames];
+      } else {
+        Arrays.fill(wetL, 0, frames, 0f);
+        Arrays.fill(wetR, 0, frames, 0f);
+      }
+    }
+    for (Voice v : voices) {
+      if (v.active) {
+        anyVoice = true;
+        v.renderStereo(interleaved, reverbActive ? wetL : null, reverbActive ? wetR : null, frames);
+      }
+    }
+    if (reverbActive) {
+      float tailPeak = 0f;
+      for (int i = 0; i < frames; i++) {
+        float rl = reverb.processLeft(wetL[i]);
+        float rr = reverb.processRight(wetR[i]);
+        if (reverbReleasing) {
+          reverbFade -= reverbFadeStep;
+          if (reverbFade <= 0f) {
+            reverbFade = 0f;
+            reverb.clear();
+            reverbActive = false;
+            reverbReleasing = false;
+            break;
+          }
+          float g = reverbFade * reverbFade;
+          rl *= g;
+          rr *= g;
+        }
+        interleaved[i * 2] += rl;
+        interleaved[i * 2 + 1] += rr;
+        float abs = Math.max(Math.abs(rl), Math.abs(rr));
+        if (abs > tailPeak) tailPeak = abs;
+      }
+      if (reverbActive && !anyVoice) {
+        if (tailPeak < REVERB_SILENT) {
+          quietReverbSamples += frames;
+          if (quietReverbSamples >= sampleRate / 40) reverbReleasing = true;
+        } else {
+          quietReverbSamples = 0;
+        }
+      }
+    }
+    for (int i = 0; i < frames * 2; i++) interleaved[i] = limit(interleaved[i]);
     clock += frames;
   }
 
@@ -71,10 +172,31 @@ final class Synth {
     return x < 0 ? -y : y;
   }
 
+  private static float reverbSendFor(Kind kind) {
+    switch (kind) {
+      case PIANO: return 0.14f;
+      case CHIME: return 0.24f;
+      default: return 0f;
+    }
+  }
+
+  /** Constant-power pan from -1 (left) to +1 (right) using player's keyboard perspective. */
+  private static double panFor(int midi, Kind kind) {
+    if (kind == Kind.PIANO || kind == Kind.CHIME) {
+      double p = (midi - 60) / 36.0;
+      return Math.max(-0.55, Math.min(0.55, p));
+    }
+    if (kind == Kind.UI_TICK) {
+      double p = (midi - 84) / 12.0;
+      return Math.max(-0.25, Math.min(0.25, p));
+    }
+    return 0.0;
+  }
+
   private final class Voice {
-    boolean active, miss, pending;
+    boolean active, pending;
     int midi, pendingMidi;
-    boolean pendingMiss;
+    Kind kind = Kind.PIANO, pendingKind = Kind.PIANO;
     long started;
 
     // Each partial is a rotating, shrinking vector: one rotation step per sample, no sin() calls.
@@ -82,45 +204,104 @@ final class Synth {
     private final double[] stepRe = new double[MAX_OSC], stepIm = new double[MAX_OSC];
     private int oscCount;
     private double gain, env, envStep;
+    private double panL, panR;
+    private float reverbSend;
     private double attack, attackStep;
     private boolean releasing;
     private double fade, fadeStep;
 
-    void start(int midi, boolean miss, long now) {
-      this.midi = midi; this.miss = miss; started = now;
+    void start(int midi, Kind kind, long now) {
+      this.midi = midi; this.kind = kind; started = now;
       active = true; pending = false; releasing = false; fade = 1;
       attack = 0;
+      double pan = panFor(midi, kind);
+      double angle = (pan + 1.0) * (Math.PI / 4.0);
+      panL = Math.cos(angle);
+      panR = Math.sin(angle);
+      reverbSend = reverbSendFor(kind);
+
       double f0 = 440.0 * Math.pow(2.0, (midi - 69) / 12.0);
       oscCount = 0;
       double total = 0, slowest;
-      if (miss) {
-        // A dull, short, low thud: clearly "not that one" without being a buzzer.
-        slowest = 12;
-        total += add(f0, 1.0, 12);
-        total += add(f0 * 2, 0.22, 18);
-        attackStep = 1.0 / (0.006 * sampleRate);
-        gain = 0.34 / total;
-      } else {
-        // Higher notes die away sooner, as they do on a piano.
-        double base = 1.6 * Math.pow(2.0, (midi - 60) / 24.0);
-        slowest = base;
-        for (int k = 1; k <= HARMONIC.length; k++) {
-          // Real strings are slightly stiff, which stretches the upper harmonics a touch sharp.
-          double f = k * f0 * Math.sqrt(1 + 0.0003 * k * k);
-          if (f > sampleRate * 0.45) break;
-          double rate = base * (1 + 0.6 * (k - 1));
-          double amp = HARMONIC[k - 1];
-          if (k <= TWINS) {
-            // The twin is quieter and dies sooner: a bright start that settles into a plain tail.
-            total += add(f, amp * 0.8, rate);
-            total += add(f * Math.pow(2.0, 1.8 / 1200.0), amp * 0.2, rate * 2);
-          } else {
-            total += add(f, amp, rate);
+
+      switch (kind) {
+        case MISS:
+          // A dull, short, low thud: clearly "not that one" without being a buzzer.
+          slowest = 12;
+          total += add(f0, 1.0, 12);
+          total += add(f0 * 2, 0.22, 18);
+          attackStep = 1.0 / (0.006 * sampleRate);
+          gain = 0.25 / total;
+          break;
+
+        case WOODBLOCK:
+          // Crisp resonant studio woodblock metronome tick for song count-ins.
+          slowest = 36;
+          total += add(f0, 1.0, 36);
+          total += add(f0 * 2.756, 0.38, 62);
+          total += add(f0 * 1.52, 0.18, 48);
+          attackStep = 1.0 / (0.0018 * sampleRate);
+          gain = 0.32 / total;
+          break;
+
+        case CHIME:
+          // Shimmering celesta / glass bell harmonic chime that sits cleanly above an acoustic piano.
+          slowest = 2.6;
+          total += add(f0, 0.90, 2.6);
+          total += add(f0 * Math.pow(2.0, 3.0 / 1200.0), 0.25, 3.4);
+          total += add(f0 * 2.0, 0.42, 4.8);
+          total += add(f0 * 3.0, 0.22, 8.2);
+          if (f0 * 4.18 < sampleRate * 0.45) total += add(f0 * 4.18, 0.14, 13.0);
+          if (f0 * 6.02 < sampleRate * 0.45) total += add(f0 * 6.02, 0.06, 22.0);
+          attackStep = 1.0 / (0.0022 * sampleRate);
+          gain = 0.36 / total * Math.pow(2.0, -(midi - 72) / 48.0);
+          break;
+
+        case UI_TICK:
+          // Ultra-light spatial glass droplet click for carousel turns and dock taps.
+          slowest = 78;
+          total += add(f0, 0.85, 78);
+          total += add(f0 * 1.498, 0.35, 110);
+          attackStep = 1.0 / (0.0015 * sampleRate);
+          gain = 0.11 / total;
+          break;
+
+        case HAND_NUDGE:
+          // Warm muted hollow wood knock: distinct amber cue for wrong hand or wrong finger.
+          slowest = 20;
+          total += add(f0, 1.0, 20);
+          total += add(f0 * 1.5, 0.45, 32);
+          total += add(f0 * 2.4, 0.18, 48);
+          attackStep = 1.0 / (0.004 * sampleRate);
+          gain = 0.28 / total;
+          break;
+
+        case PIANO:
+        default:
+          // Higher notes die away sooner, as they do on a piano.
+          double base = 1.6 * Math.pow(2.0, (midi - 60) / 24.0);
+          slowest = base;
+          for (int k = 1; k <= HARMONIC.length; k++) {
+            // Real strings are slightly stiff, which stretches the upper harmonics a touch sharp.
+            double f = k * f0 * Math.sqrt(1 + 0.0003 * k * k);
+            if (f > sampleRate * 0.45) break;
+            double rate = base * (1 + 0.6 * (k - 1));
+            double amp = HARMONIC[k - 1];
+            if (k <= TWINS) {
+              // The twin is quieter and dies sooner: a bright start that settles into a plain tail.
+              total += add(f, amp * 0.8, rate);
+              total += add(f * Math.pow(2.0, 1.8 / 1200.0), amp * 0.2, rate * 2);
+            } else {
+              total += add(f, amp, rate);
+            }
           }
-        }
-        attackStep = 1.0 / (0.0025 * sampleRate);
-        // The ear hears high notes as louder, so ease them back a little.
-        gain = 0.42 / total * Math.pow(2.0, -(midi - 60) / 36.0);
+          // Subtle felt-hammer strike warmth: two fast-damped woody partials that vanish in ~20 ms.
+          if (f0 * 2.45 < sampleRate * 0.42) add(f0 * 2.45, 0.07, 135.0);
+          if (f0 * 3.72 < sampleRate * 0.42) add(f0 * 3.72, 0.04, 180.0);
+          attackStep = 1.0 / (0.003 * sampleRate);
+          // The ear hears high notes as louder, so ease them back a little.
+          gain = 0.42 / total * Math.pow(2.0, -(midi - 60) / 36.0);
+          break;
       }
       env = 1;
       envStep = Math.exp(-slowest / sampleRate);
@@ -141,12 +322,12 @@ final class Synth {
     }
 
     /** Every voice is busy: fade this one out, then reuse it for the new note. */
-    void restartAfterFade(int midi, boolean miss) {
-      pending = true; pendingMidi = midi; pendingMiss = miss;
+    void restartAfterFade(int midi, Kind kind) {
+      pending = true; pendingMidi = midi; pendingKind = kind;
       release();
     }
 
-    void render(float[] out, int frames) {
+    void renderStereo(float[] interleaved, float[] wetL, float[] wetR, int frames) {
       for (int i = 0; i < frames; i++) {
         double s = 0;
         for (int k = 0; k < oscCount; k++) {
@@ -165,15 +346,122 @@ final class Synth {
           if (fade <= 0) { finish(); if (!active) return; continue; }
           g *= fade * fade;
         }
-        out[i] += (float) (s * g);
+        float dry = (float) (s * g);
+        float l = (float) (dry * panL);
+        float r = (float) (dry * panR);
+        interleaved[i * 2] += l;
+        interleaved[i * 2 + 1] += r;
+        if (reverbSend > 0f && wetL != null) {
+          wetL[i] += l * reverbSend;
+          wetR[i] += r * reverbSend;
+        }
         env *= envStep;
         if (env < SILENT) release();
       }
     }
 
     private void finish() {
-      if (pending) start(pendingMidi, pendingMiss, clock);
+      if (pending) start(pendingMidi, pendingKind, clock);
       else active = false;
+    }
+  }
+
+  /**
+   * Zero-allocation stereo Schroeder concert-hall reverberator: 4 damped feedback comb filters per
+   * channel with prime-spaced L/R delay lengths into 2 series allpass diffusers. Subtle enough to stay
+   * musical on headphones or XR glasses speakers while giving notes natural room air.
+   */
+  private static final class HallReverb {
+    private final Comb[] combL, combR;
+    private final Allpass[] apL, apR;
+
+    HallReverb(int sampleRate) {
+      double scale = sampleRate / 48000.0;
+      int[] baseComb = {1213, 1381, 1559, 1747};
+      int[] baseAp = {241, 557};
+      combL = new Comb[baseComb.length];
+      combR = new Comb[baseComb.length];
+      for (int i = 0; i < baseComb.length; i++) {
+        int lenL = Math.max(16, (int) Math.round(baseComb[i] * scale));
+        int lenR = Math.max(16, (int) Math.round((baseComb[i] + 29) * scale));
+        combL[i] = new Comb(lenL, 0.72f, 0.30f);
+        combR[i] = new Comb(lenR, 0.72f, 0.30f);
+      }
+      apL = new Allpass[baseAp.length];
+      apR = new Allpass[baseAp.length];
+      for (int i = 0; i < baseAp.length; i++) {
+        int lenL = Math.max(8, (int) Math.round(baseAp[i] * scale));
+        int lenR = Math.max(8, (int) Math.round((baseAp[i] + 17) * scale));
+        apL[i] = new Allpass(lenL, 0.5f);
+        apR[i] = new Allpass(lenR, 0.5f);
+      }
+    }
+
+    float processLeft(float x) {
+      float sum = 0f;
+      for (Comb c : combL) sum += c.process(x);
+      float y = sum * 0.25f;
+      for (Allpass a : apL) y = a.process(y);
+      return y;
+    }
+
+    float processRight(float x) {
+      float sum = 0f;
+      for (Comb c : combR) sum += c.process(x);
+      float y = sum * 0.25f;
+      for (Allpass a : apR) y = a.process(y);
+      return y;
+    }
+
+    void clear() {
+      for (Comb c : combL) c.clear();
+      for (Comb c : combR) c.clear();
+      for (Allpass a : apL) a.clear();
+      for (Allpass a : apR) a.clear();
+    }
+
+    private static final class Comb {
+      private final float[] buf;
+      private final float feedback, damp, keep;
+      private int idx;
+      private float filter;
+
+      Comb(int len, float feedback, float damp) {
+        this.buf = new float[len];
+        this.feedback = feedback;
+        this.damp = damp;
+        this.keep = 1f - damp;
+      }
+
+      float process(float in) {
+        float out = buf[idx];
+        filter = out * keep + filter * damp;
+        if (Math.abs(filter) < 1e-18f) filter = 0f;
+        buf[idx] = in + filter * feedback;
+        if (++idx >= buf.length) idx = 0;
+        return out;
+      }
+
+      void clear() { Arrays.fill(buf, 0f); filter = 0f; idx = 0; }
+    }
+
+    private static final class Allpass {
+      private final float[] buf;
+      private final float gain;
+      private int idx;
+
+      Allpass(int len, float gain) { this.buf = new float[len]; this.gain = gain; }
+
+      float process(float in) {
+        float delayed = buf[idx];
+        float out = delayed - in;
+        float stored = in + delayed * gain;
+        buf[idx] = Math.abs(stored) < 1e-18f ? 0f : stored;
+        if (++idx >= buf.length) idx = 0;
+        return out;
+      }
+
+      void clear() { Arrays.fill(buf, 0f); idx = 0; }
     }
   }
 }

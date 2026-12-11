@@ -89,14 +89,18 @@ def strip(ax, az, bx, bz, width):
 # key beside it there. So the bar of a white key is as wide as its tail and gold, and the bar of a
 # black key is violet, a little narrower, and lies further up the keys in a row of its own.
 SLIDE = 33
-GOLD, CYAN_RAIL = (1, .63, .12), (.09, .52, .68)
-VIOLET, VIOLET_RAIL = (1, .40, .92), (.55, .26, .88)
-for name, half_width, bar, rail in [('song_pad', 5.6, GOLD, CYAN_RAIL), ('song_pad_black', 4.5, VIOLET, VIOLET_RAIL)]:
+GOLD, GOLD_CREST, CYAN_RAIL = (1, .63, .12), (1, .92, .62), (.12, .62, .80)
+VIOLET, VIOLET_CREST, VIOLET_RAIL = (1, .40, .92), (1, .84, 1), (.58, .30, .92)
+for name, half_width, bar, crest, rail in [
+    ('song_pad', 5.6, GOLD, GOLD_CREST, CYAN_RAIL),
+    ('song_pad_black', 4.5, VIOLET, VIOLET_CREST, VIOLET_RAIL),
+]:
     pad = []
     for side in (-1, 1):
         x = side * half_width
-        pad += quad((x-1.2, 0, 0), (x+1.2, 0, 0), (x+.6, 0, SLIDE), (x-.6, 0, SLIDE))
-    mesh(name, [(rail, pad), (bar, strip(-half_width, 0, half_width, 0, 3.2))])
+        pad += quad((x-1.25, 0, 0), (x+1.25, 0, 0), (x+.55, 0, SLIDE), (x-.55, 0, SLIDE))
+    crest_strip = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-(half_width - .5), 0, half_width - .5, 0, 1.1)]
+    mesh(name, [(rail, pad), (bar, strip(-half_width, 0, half_width, 0, 3.3)), (crest, crest_strip)])
 
 # Every black key of the octave a song is played in, whether the song uses it or not: two fine lines
 # just inside its edges, about the row its notes land in. Fine, not dim: what is dim is not seen at all
@@ -120,12 +124,12 @@ for i in range(STEPS):
     y0, y1 = ARCH * math.sin(math.pi * p0), ARCH * math.sin(math.pi * p1)
     ray += quad((-w0, y0, -CHORD * p0), (w0, y0, -CHORD * p0), (w1, y1, -CHORD * p1), (-w1, y1, -CHORD * p1))
 # Fine as it is, it has to be as bright as anything else here to be seen at all on see-through glasses.
-mesh('song_ray', [((.11, .66, .86), ray)])
-mesh('song_ray_black', [((.62, .30, .92), ray)])
+mesh('song_ray', [((.12, .70, .90), ray)])
+mesh('song_ray_black', [((.66, .34, .96), ray)])
 
-# The hub: a cut gem above a gold ring, turning slowly. The song cards go round it, and the notes of a
-# song come out of it. Drawn about its own middle, so that it can spin and swell in place.
-def gem(radius, top, bottom, sides=6):
+# The hub: a sculpted 8-faceted crystal prism inside a dual gyroscopic halo, turning slowly.
+# The song cards go round it, and the notes of a song come out of it. Drawn about its own middle.
+def gem(radius, top, bottom, sides=8):
     faces = {0: [], 1: [], 2: []}
     rim = [(radius * math.sin(2 * math.pi * k / sides), 0, radius * math.cos(2 * math.pi * k / sides)) for k in range(sides)]
     for k in range(sides):
@@ -134,41 +138,66 @@ def gem(radius, top, bottom, sides=6):
         faces[2 if k % 2 else 1].append((a, b, (0, -bottom, 0)))
     return faces
 
-def ring(inner, outer, y, sides=24, gaps=()):
+def ring(inner, outer, y, sides=24, gaps=(), tilt_x=0.0):
     tris = []
+    ct, st = math.cos(tilt_x), math.sin(tilt_x)
+    def pt(r, a):
+        x, py, z = r * math.sin(a), y, r * math.cos(a)
+        return (x, py * ct - z * st, py * st + z * ct)
     for k in range(sides):
         if k in gaps:
             continue
         a0, a1 = 2 * math.pi * k / sides, 2 * math.pi * (k + 1) / sides
-        tris += quad((inner * math.sin(a0), y, inner * math.cos(a0)), (outer * math.sin(a0), y, outer * math.cos(a0)),
-                     (outer * math.sin(a1), y, outer * math.cos(a1)), (inner * math.sin(a1), y, inner * math.cos(a1)))
+        tris += quad(pt(inner, a0), pt(outer, a0), pt(outer, a1), pt(inner, a1))
     return tris
 
-facets = gem(11, 15, 11)
-mesh('song_hub', [((.63, 1, 1), facets[0]), ((.12, .91, 1), facets[1]), ((.05, .63, .91), facets[2]),
-                  # Eight gaps in the ring: it is seen to turn.
-                  ((1, .78, .26), ring(19, 22.5, -13, gaps=range(0, 24, 3)))])
+facets = gem(11.5, 16.5, 12.0, sides=8)
+mesh('song_hub', [((.80, 1, 1), facets[0]), ((.14, .92, 1), facets[1]), ((.05, .64, .92), facets[2]),
+                  # Eight gaps in the outer gold halo + tilted inner cyan orbit ring: unmistakable 3D spin.
+                  ((1, .82, .30), ring(19.0, 22.8, -13.0, gaps=range(0, 24, 3))),
+                  ((.38, .96, 1), ring(15.0, 16.6, -2.0, sides=24, gaps=(0, 6, 12, 18), tilt_x=math.radians(26)))])
 
-# A cut-glass pick points at the key. Its pointed nose is the timestamped end.
-nose, left, right = (0, 1, 0), (-7, 1, -6), (7, 1, -6)
-back_l, back_r, ridge = (-5, 2, -12), (5, 2, -12), (0, 5, -7)
-mesh('song_note', [((.12, .91, 1), [(nose, left, ridge)]), ((.63, 1, 1), [(ridge, right, nose)]),
-                   ((.02, .42, .72), quad(left, back_l, back_r, ridge)), ((.05, .63, .91), [(ridge, back_r, right)])])
-# The note of a black key: violet, and a slimmer, longer splinter, so that it is told from the note
-# of a white key by its shape as well as its colour.
-nose, left, right = (0, 1, 0), (-4.4, 1, -8), (4.4, 1, -8)
-back_l, back_r, ridge = (-2.6, 2, -17), (2.6, 2, -17), (0, 5, -9)
-mesh('song_note_black', [((1, .52, .96), [(nose, left, ridge)]), ((1, .80, 1), [(ridge, right, nose)]),
-                         ((.46, .14, .78), quad(left, back_l, back_r, ridge)), ((.70, .30, .95), [(ridge, back_r, right)])])
-# One eighth of a parallel ribbon. Repeating full tiles keeps the bar the same width
-# on short and long notes. Only the final partial tile tapers as it reaches the horizon or gate.
+# A sculpted crystal chevron points at the key. Its pointed nose at (0, 1, 0) is the timestamped end.
+nose, left, right = (0, 1, 0), (-7.2, 1, -6.2), (7.2, 1, -6.2)
+back_l, back_r, notch = (-5.2, 1.8, -13.0), (5.2, 1.8, -13.0), (0, 2.2, -10.5)
+ridge_f, ridge_b = (0, 5.4, -5.2), (0, 4.6, -10.2)
+spine_l, spine_r = (-1.1, 4.6, -5.8), (1.1, 4.6, -5.8)
+mesh('song_note', [
+    ((.82, 1, 1), [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
+    ((.14, .92, 1), [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
+    ((.38, .96, 1), [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
+    ((.03, .50, .82), [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
+])
+# The note of a black key: blazing magenta-violet, slimmer and longer, with a rose-white dorsal crest.
+nose, left, right = (0, 1, 0), (-4.6, 1, -8.2), (4.6, 1, -8.2)
+back_l, back_r, notch = (-2.8, 1.8, -17.5), (2.8, 1.8, -17.5), (0, 2.2, -14.8)
+ridge_f, ridge_b = (0, 5.4, -7.2), (0, 4.6, -14.2)
+spine_l, spine_r = (-.85, 4.5, -7.8), (.85, 4.5, -7.8)
+mesh('song_note_black', [
+    ((1, .88, 1), [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
+    ((1, .50, .96), [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
+    ((1, .68, .98), [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
+    ((.48, .16, .82), [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
+])
+
+# One fifth of a parallel ribbon as a 3-band glowing light-pipe: luminous center core flanked by deep outer rails.
 tile = math.hypot(140, 40) / 5
-mesh('song_ribbon', [((.08, .60, .88), quad((-3.2, 0, 0), (3.2, 0, 0), (3.2, 0, -tile), (-3.2, 0, -tile)))])
-mesh('song_release', [((.68, 1, 1), strip(-3.8, 0, 3.8, 0, 1.7))])
-mesh('song_ribbon_black', [((.60, .26, .92), quad((-2.5, 0, 0), (2.5, 0, 0), (2.5, 0, -tile), (-2.5, 0, -tile)))])
-mesh('song_release_black', [((1, .78, 1), strip(-3.1, 0, 3.1, 0, 1.7))])
-mesh('song_hit', [((.16, 1, .42), strip(-6, -1, -2, 3, 2.7) + strip(-2, 3, 6, -5, 2.7))])
-mesh('song_retry', [((1, .15, .09), strip(-4, -4, 4, 4, 2.5) + strip(-4, 4, 4, -4, 2.5))])
+mesh('song_ribbon', [
+    ((.06, .54, .84), quad((-3.2, 0, 0), (-1.1, .2, 0), (-1.1, .2, -tile), (-3.2, 0, -tile))
+                    + quad((1.1, .2, 0), (3.2, 0, 0), (3.2, 0, -tile), (1.1, .2, -tile))),
+    ((.56, .98, 1.0), quad((-1.1, .35, 0), (1.1, .35, 0), (1.1, .35, -tile), (-1.1, .35, -tile))),
+])
+mesh('song_release', [((.78, 1, 1), strip(-3.9, 0, 3.9, 0, 1.8))])
+mesh('song_ribbon_black', [
+    ((.56, .22, .90), quad((-2.5, 0, 0), (-.9, .2, 0), (-.9, .2, -tile), (-2.5, 0, -tile))
+                    + quad((.9, .2, 0), (2.5, 0, 0), (2.5, 0, -tile), (.9, .2, -tile))),
+    ((1.0, .74, 1.0), quad((-.9, .35, 0), (.9, .35, 0), (.9, .35, -tile), (-.9, .35, -tile))),
+])
+mesh('song_release_black', [((1, .84, 1), strip(-3.2, 0, 3.2, 0, 1.8))])
+hit_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-5.6, -1, -2, 2.7, 1.0) + strip(-2, 2.7, 5.6, -4.6, 1.0)]
+mesh('song_hit', [((.12, .96, .42), strip(-6.2, -1, -2, 3.2, 2.9) + strip(-2, 3.2, 6.2, -5.2, 2.9)), ((.70, 1, .82), hit_crest)])
+retry_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-3.6, -3.6, 3.6, 3.6, .95) + strip(-3.6, 3.6, 3.6, -3.6, .95)]
+mesh('song_retry', [((1, .14, .08), strip(-4.2, -4.2, 4.2, 4.2, 2.6) + strip(-4.2, 4.2, 4.2, -4.2, 2.6)), ((1, .62, .48), retry_crest)])
 
 # The key to play next, lit as a key: the whole front of a white key, where it is as wide as it gets and
 # lies beside no black key, and the whole top of a black one. The bars at the hit line are among the
@@ -184,12 +213,12 @@ def key_slab(name, half, near, far, rim, fill, edge=1.7):
 
 WHITE_SLAB = dict(half=9.8, near=8, far=-36)
 BLACK_SLAB = dict(half=4.7, near=-40, far=-112)
-key_slab('song_key', rim=(.30, .95, 1), fill=(.03, .34, .44), **WHITE_SLAB)
-key_slab('song_key_black', rim=(1, .58, .98), fill=(.40, .13, .46), **BLACK_SLAB)
+key_slab('song_key', rim=(.34, .96, 1), fill=(.04, .36, .48), **WHITE_SLAB)
+key_slab('song_key_black', rim=(1, .60, .98), fill=(.42, .14, .48), **BLACK_SLAB)
 # What was played, on the key it was played on: green for the key that was wanted, red for any other.
 # A wrong key and the key that was wanted are then both lit, side by side, and the slip is seen.
-key_slab('song_key_ok', rim=(.20, 1, .50), fill=(.04, .50, .20), **WHITE_SLAB)
-key_slab('song_key_ok_black', rim=(.20, 1, .50), fill=(.04, .50, .20), **BLACK_SLAB)
+key_slab('song_key_ok', rim=(.20, 1, .52), fill=(.04, .52, .22), **WHITE_SLAB)
+key_slab('song_key_ok_black', rim=(.20, 1, .52), fill=(.04, .52, .22), **BLACK_SLAB)
 key_slab('song_key_bad', rim=(1, .20, .12), fill=(.55, .05, .03), **WHITE_SLAB)
 key_slab('song_key_bad_black', rim=(1, .20, .12), fill=(.55, .05, .03), **BLACK_SLAB)
 
@@ -198,12 +227,12 @@ forks = []
 for side in (-1, 1):
     forks += strip(side*7.6, -3.7, side*7.6, 3.7, 1.9)
     forks += strip(side*7.6, 3.7, side*5.8, 3.7, 1.9)
-mesh('song_brackets', [((1, .85, .39), forks)])
-mesh('song_brackets_black', [((1, .52, .96), forks)])
+mesh('song_brackets', [((1, .86, .40), forks)])
+mesh('song_brackets_black', [((1, .54, .98), forks)])
 
 # Beat and bar dividers moving down the parallel runway across the eight white keys (7 * 23.5mm = 164.5mm).
-mesh('song_barline', [((.75, .92, 1.0), strip(-12, 0, 177, 0, 1.6))])
-mesh('song_beatline', [((.22, .68, .86), strip(-10, 0, 175, 0, 0.9))])
+mesh('song_barline', [((1.0, .92, .72), strip(-12, 0, 177, 0, 1.7))])
+mesh('song_beatline', [((.22, .74, .92), strip(-10, 0, 175, 0, 0.95))])
 
 # The finger for the next note lies just in front of its key, and reads upright from the player's
 # side. On see-through glasses the dark face is not there at all, only the raised numeral, so that

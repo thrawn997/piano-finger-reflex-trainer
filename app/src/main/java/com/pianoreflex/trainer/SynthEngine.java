@@ -10,13 +10,13 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Keeps one low-latency audio stream open while the app is on screen and plays {@link Synth}
+ * Keeps one low-latency stereo audio stream open while the app is on screen and plays {@link Synth}
  * through it. Opening a stream per key press (what the app used to do) costs tens of milliseconds
  * before any sound comes out; with the stream already running a note starts on the next few
  * milliseconds of audio.
  */
 final class SynthEngine {
-  /** Notes waiting for the audio thread: a positive MIDI number is a note, a negative one a miss. */
+  /** Packed events waiting for the audio thread: (kind.ordinal() << 8) | (midi & 0xFF). */
   private final ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
   private AtomicBoolean alive;
 
@@ -41,15 +41,27 @@ final class SynthEngine {
     alive = null;
   }
 
-  void note(int midi) { queue.add(midi); }
+  private void enqueue(int midi, Synth.Kind kind) {
+    queue.add((kind.ordinal() << 8) | (midi & 0xFF));
+  }
 
-  void miss(int midi) { queue.add(-midi); }
+  void note(int midi) { enqueue(midi, Synth.Kind.PIANO); }
+
+  void miss(int midi) { enqueue(midi, Synth.Kind.MISS); }
+
+  void woodblock(int midi) { enqueue(midi, Synth.Kind.WOODBLOCK); }
+
+  void chime(int midi) { enqueue(midi, Synth.Kind.CHIME); }
+
+  void uiTick(int midi) { enqueue(midi, Synth.Kind.UI_TICK); }
+
+  void handNudge(int midi) { enqueue(midi, Synth.Kind.HAND_NUDGE); }
 
   private void run(AtomicBoolean mine, int rate, int burst) {
     AudioTrack track = null;
     try {
       Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
-      int minBytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+      int minBytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
       track = new AudioTrack.Builder()
           .setAudioAttributes(new AudioAttributes.Builder()
               .setUsage(AudioAttributes.USAGE_GAME)
@@ -57,8 +69,8 @@ final class SynthEngine {
           .setAudioFormat(new AudioFormat.Builder()
               .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
               .setSampleRate(rate)
-              .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-          .setBufferSizeInBytes(Math.max(minBytes, burst * 2 * 8))
+              .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
+          .setBufferSizeInBytes(Math.max(minBytes, burst * 4 * 8))
           .setTransferMode(AudioTrack.MODE_STREAM)
           .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
           .build();
@@ -69,18 +81,24 @@ final class SynthEngine {
       track.play();
 
       Synth synth = new Synth(rate);
-      float[] mix = new float[burst];
-      short[] pcm = new short[burst];
+      Synth.Kind[] kinds = Synth.Kind.values();
+      float[] mix = new float[burst * 2];
+      short[] pcm = new short[burst * 2];
       int underruns = track.getUnderrunCount(), blocks = 0;
       boolean closing = false;
       while (true) {
         if (!closing && !mine.get()) { closing = true; synth.allOff(); }
         if (closing && synth.silent()) break;
-        Integer n;
-        while (!closing && (n = queue.poll()) != null) synth.noteOn(Math.abs(n), n < 0);
-        synth.render(mix, burst);
-        for (int i = 0; i < burst; i++) pcm[i] = (short) (mix[i] * 32767f);
-        if (track.write(pcm, 0, burst) <= 0) break;
+        Integer packed;
+        while (!closing && (packed = queue.poll()) != null) {
+          int v = packed;
+          int ordinal = v >>> 8;
+          int midi = v & 0xFF;
+          synth.noteOn(midi, ordinal < kinds.length ? kinds[ordinal] : Synth.Kind.PIANO);
+        }
+        synth.renderStereo(mix, burst);
+        for (int i = 0; i < mix.length; i++) pcm[i] = (short) (mix[i] * 32767f);
+        if (track.write(pcm, 0, pcm.length) <= 0) break;
         // If the device ran dry (a crackle), queue one more block ahead from now on.
         if (++blocks % 64 == 0) {
           int u = track.getUnderrunCount();

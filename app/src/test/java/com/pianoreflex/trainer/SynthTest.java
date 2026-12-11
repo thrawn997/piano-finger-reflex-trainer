@@ -133,4 +133,70 @@ public class SynthTest {
     assertEquals(-1f, Synth.limit(-5f), 1e-6f);
     assertTrue(Synth.limit(0.9f) < 0.9f && Synth.limit(0.9f) > 0.6f);
   }
+
+  private static float[][] renderStereo(Synth s, double seconds) {
+    int total = (int) (seconds * RATE), block = 192;
+    float[] left = new float[total], right = new float[total], buf = new float[block * 2];
+    for (int at = 0; at < total; at += block) {
+      int n = Math.min(block, total - at);
+      s.renderStereo(buf, n);
+      for (int i = 0; i < n; i++) {
+        left[at + i] = buf[i * 2];
+        right[at + i] = buf[i * 2 + 1];
+      }
+    }
+    return new float[][]{left, right};
+  }
+
+  private static double energy(float[] a) {
+    double sum = 0;
+    for (float x : a) sum += (double) x * x;
+    return sum;
+  }
+
+  @Test public void stereoPanningPlacesLowNotesLeftAndHighNotesRight() {
+    Synth low = new Synth(RATE);
+    low.noteOn(40, Synth.Kind.PIANO);
+    float[][] lrLow = renderStereo(low, 0.25);
+    assertTrue("low note leans left", energy(lrLow[0]) > energy(lrLow[1]) * 1.4);
+
+    Synth high = new Synth(RATE);
+    high.noteOn(84, Synth.Kind.PIANO);
+    float[][] lrHigh = renderStereo(high, 0.25);
+    assertTrue("high note leans right", energy(lrHigh[1]) > energy(lrHigh[0]) * 1.4);
+  }
+
+  @Test public void hallReverbAddsSubtleStereoDecorrelationAndDecaysToSilence() {
+    Synth s = new Synth(RATE);
+    s.noteOn(60, Synth.Kind.PIANO);
+    float[][] lr = renderStereo(s, 9.0);
+    double diff = 0;
+    for (int i = 0; i < RATE; i++) {
+      double d = lr[0][i] - lr[1][i];
+      diff += d * d;
+    }
+    assertTrue("stereo channels differ from hall reflections", diff > 1e-3);
+    assertTrue("reverb settles cleanly to silence", s.silent());
+    assertEquals(0f, lr[0][lr[0].length - 1], 0f);
+    assertEquals(0f, lr[1][lr[1].length - 1], 0f);
+  }
+
+  @Test public void expressiveTimbresAreClickFreeBoundedAndFinishCleanly() {
+    Synth.Kind[] kinds = {
+        Synth.Kind.WOODBLOCK, Synth.Kind.CHIME, Synth.Kind.UI_TICK, Synth.Kind.HAND_NUDGE
+    };
+    int[] pitches = {84, 72, 76, 52};
+    double[] lengths = {1.0, 5.0, 1.0, 1.0};
+    for (int i = 0; i < kinds.length; i++) {
+      Synth s = new Synth(RATE);
+      s.noteOn(pitches[i], kinds[i]);
+      float[][] lr = renderStereo(s, lengths[i]);
+      float pk = Math.max(peak(lr[0], 0, lr[0].length), peak(lr[1], 0, lr[1].length));
+      float step = Math.max(biggestStep(lr[0]), biggestStep(lr[1]));
+      assertTrue(kinds[i] + " is audible", pk > 0.03f);
+      assertTrue(kinds[i] + " stays bounded", pk <= 1f);
+      assertTrue(kinds[i] + " step " + step, step < 0.25f);
+      assertTrue(kinds[i] + " finishes cleanly", s.silent());
+    }
+  }
 }

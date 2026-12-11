@@ -551,6 +551,7 @@ internal class SpatialSongs(
     if (!browsing) return
     wheel?.turn(by)
     runway?.hurry(SystemClock.elapsedRealtime())
+    activity.studioUiTick(if (by > 0) 2 else 0)
     chosen(true)
   }
 
@@ -560,6 +561,7 @@ internal class SpatialSongs(
     if (!browsing || !ring.listing) return
     ring.show(index)
     runway?.hurry(SystemClock.elapsedRealtime())
+    activity.studioUiTick(3)
     chosen(true)
     DiagLog.log("song", "${library[index].title} chosen from the list")
   }
@@ -569,6 +571,7 @@ internal class SpatialSongs(
     if (!browsing || index == wheel?.chosen) return
     wheel?.choose(index)
     runway?.hurry(SystemClock.elapsedRealtime())
+    activity.studioUiTick(1)
     chosen(true)
   }
 
@@ -586,6 +589,9 @@ internal class SpatialSongs(
 
   /** Told of each key played in a song and how it was judged, and whether it made a run of right keys worth a cheer. */
   var onMark: ((Int, SongRun.Mark, Boolean) -> Unit)? = null
+
+  /** Told when a song finishes with stars earned and its base MIDI C, for celebratory keyboard fireworks. */
+  var onFinishStars: ((Int, Int) -> Unit)? = null
 
   /** The keys have been found a little way from where they were: everything at them goes where they are. */
   fun keysMoved() {
@@ -652,7 +658,10 @@ internal class SpatialSongs(
     try {
       runway?.feedback(midi, mark.rightKey, now)
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
-      if (cheered) runway?.cheer(now)
+      if (cheered) {
+        runway?.cheer(now)
+        activity.studioUiTick(5)
+      }
       onMark?.invoke(midi, mark, cheered)
       showMark(mark, now)
       updateCue(playing, now, force = true)
@@ -714,7 +723,8 @@ internal class SpatialSongs(
       }
     }
     // Last, so that the hub swells in the same frame as the note that leaves it. It rests while the song waits for the player.
-    board.spin(now, animate && !finished && !armed && run?.waiting != true && dialog?.isShowing != true)
+    board.spin(now, animate && !finished && !armed && run?.waiting != true && dialog?.isShowing != true,
+      hot = (playing?.streak ?: 0) >= CHEER_EVERY)
     clock.postFrameCallback(this)
   }
 
@@ -770,7 +780,7 @@ internal class SpatialSongs(
     val count = playing.countdown(now)
     if (count > 0 && count != shownBeat) {
       shownBeat = count
-      activity.studioSongTone(if (count == 1) 84 else 79)
+      activity.studioCountTick(count == 1)
     }
     if (missed) showMark(SongRun.Mark.MISSED, now)
     updateCue(playing, now)
@@ -820,8 +830,11 @@ internal class SpatialSongs(
       else -> R.string.song_whole
     }), weakPart?.let { activity.getString(R.string.song_practice_part, it.part + 1) })
     status(R.string.song_over)
-    // Three stars ring out.
-    if (earned == 3) for ((i, tone) in listOf(72, 76, 79, 84).withIndex()) button.postDelayed({ if (finished && run === playing) activity.studioSongTone(tone) }, 120L * i)
+    // Shimmering celesta fanfare matched to stars earned, plus golden fireworks sweeping across aligned keys for 3 stars.
+    if (earned > 0) {
+      activity.studioSongFanfare(earned)
+      onFinishStars?.invoke(earned, playing.baseMidi)
+    }
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
       "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys" +
       (if (strayFor === playing && playing.extra > 0) " (${stray[0]} the next key down from the one wanted, ${stray[1]} the next key up, ${stray[2]} further off)" else "") +
@@ -862,7 +875,8 @@ internal class SpatialSongs(
       }
       activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
     }
-    runway?.label(status, cue, note?.semitone ?: -1, mark.takeIf { !listening })
+    val progress = playing.matched.toFloat() / playing.due.size.coerceAtLeast(1)
+    runway?.label(status, cue, note?.semitone ?: -1, mark.takeIf { !listening }, progress)
   }
 
   private fun noteName(midi: Int): String {

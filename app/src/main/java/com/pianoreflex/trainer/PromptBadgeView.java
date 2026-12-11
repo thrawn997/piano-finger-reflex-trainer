@@ -4,8 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
+import androidx.core.graphics.ColorUtils;
 
 /** The prompt: a note letter on a scalloped Material "cookie" shape that turns with each new prompt. */
 public class PromptBadgeView extends View {
@@ -13,8 +16,10 @@ public class PromptBadgeView extends View {
   private static final float DEPTH = 0.065f;
 
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Path path = new Path();
+  private int fillColor;
   private String label = "";
   private float shapeRotation = 0f;
 
@@ -22,7 +27,11 @@ public class PromptBadgeView extends View {
 
   public PromptBadgeView(Context c, AttributeSet a) {
     super(c, a);
-    fill.setColor(Ui.attr(c, androidx.appcompat.R.attr.colorPrimary));
+    fillColor = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
+    fill.setColor(fillColor);
+    rim.setStyle(Paint.Style.STROKE);
+    rim.setStrokeWidth(Ui.dp(c, 1.5f));
+    rim.setColor(0x38FFFFFF);
     text.setColor(Ui.attr(c, com.google.android.material.R.attr.colorOnPrimary));
     text.setTextAlign(Paint.Align.CENTER);
     text.setTypeface(Ui.displayTypeface());
@@ -30,7 +39,13 @@ public class PromptBadgeView extends View {
 
   public void setLabel(String s) { label = s == null ? "" : s; invalidate(); }
 
-  public void setColors(int fillColor, int textColor) { fill.setColor(fillColor); text.setColor(textColor); invalidate(); }
+  public void setColors(int fillColor, int textColor) {
+    this.fillColor = fillColor;
+    fill.setColor(fillColor);
+    text.setColor(textColor);
+    rebuildShader(getWidth(), getHeight());
+    invalidate();
+  }
 
   public float getShapeRotation() { return shapeRotation; }
 
@@ -38,7 +53,7 @@ public class PromptBadgeView extends View {
   public void setShapeRotation(float degrees) { shapeRotation = degrees; invalidate(); }
 
   @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-    float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f;
+    float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f - Ui.dp(getContext(), 1);
     path.reset();
     int steps = 240;
     for (int i = 0; i <= steps; i++) {
@@ -49,6 +64,16 @@ public class PromptBadgeView extends View {
     }
     path.close();
     text.setTextSize(Math.min(w, h) * 0.56f);
+    rebuildShader(w, h);
+  }
+
+  private void rebuildShader(int w, int h) {
+    float r = Math.min(w, h) / 2f;
+    if (r <= 1f) { fill.setShader(null); return; }
+    int hi = ColorUtils.blendARGB(fillColor, 0xFFFFFFFF, 0.24f);
+    int lo = ColorUtils.blendARGB(fillColor, 0xFF000000, 0.16f);
+    fill.setShader(new RadialGradient(w * 0.38f, h * 0.30f, r * 1.18f,
+        new int[]{hi, fillColor, lo}, new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
   }
 
   @Override protected void onDraw(Canvas c) {
@@ -56,6 +81,7 @@ public class PromptBadgeView extends View {
     c.save();
     c.rotate(shapeRotation, cx, cy);
     c.drawPath(path, fill);
+    c.drawPath(path, rim);
     c.restore();
     Paint.FontMetrics fm = text.getFontMetrics();
     c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, text);

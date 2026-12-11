@@ -4,9 +4,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
@@ -323,23 +326,41 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun frame(c: Canvas, edge: Int) {
     ink.style = Paint.Style.FILL
-    // A result washes the whole card in its colour for a moment, then drains away.
-    ink.color = ColorUtils.blendARGB(CARD, flashColor, .22f * flash)
+    // Subtle obsidian glass gradient washed briefly by the result flash color.
+    val topColor = ColorUtils.blendARGB(Color.rgb(22, 48, 60), flashColor, .24f * flash)
+    val bottomColor = ColorUtils.blendARGB(Color.rgb(9, 21, 28), flashColor, .18f * flash)
+    ink.shader = LinearGradient(0f, 0f, 0f, H, topColor, bottomColor, Shader.TileMode.CLAMP)
     c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
+    ink.shader = null
+    // Crisp luminous specular sheen along the top edge.
     ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 1.6f
+    ink.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(115, 200, 248, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+    c.drawLine(ROUND, 3.2f, W - ROUND, 3.2f, ink)
+    ink.shader = null
     ink.strokeWidth = 3.2f + 2.6f * flash + if (pointedAt) 2f else 0f
     ink.color = edge
     c.drawRoundRect(3f, 3f, W - 3f, H - 3f, 18.5f, 18.5f, ink)
     ink.style = Paint.Style.FILL
   }
 
-  /** The round badge on the left, with a tinted middle and a bright rim. */
+  /** The round badge on the left, with a soft radial aura, tinted middle, and bright rim. */
   private fun badge(c: Canvas, accent: Int, inside: Canvas.() -> Unit) {
+    // Soft luminous radial aura behind the badge so the active hand color radiates cleanly on XR optics.
+    ink.style = Paint.Style.FILL
+    ink.shader = RadialGradient(BADGE_X, BADGE_Y, BADGE_R * 1.48f,
+      ColorUtils.setAlphaComponent(accent, 78), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    c.drawCircle(BADGE_X, BADGE_Y, BADGE_R * 1.48f, ink)
+    ink.shader = null
     c.withScale(landed, landed, BADGE_X, BADGE_Y) {
       ink.style = Paint.Style.FILL
-      ink.color = ColorUtils.blendARGB(CARD, accent, .36f)
+      ink.color = ColorUtils.blendARGB(CARD, accent, .38f)
       drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
+      // Delicate inner specular highlight ring.
       ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 1.4f
+      ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 70)
+      drawCircle(BADGE_X, BADGE_Y, BADGE_R - 4.2f, ink)
       ink.strokeWidth = 3.8f
       ink.color = accent
       drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
@@ -467,18 +488,29 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     ink.style = Paint.Style.FILL
     for (i in 0 until steps) {
       val completed = i < step || (stepComplete && i == step)
+      val current = !stepComplete && i == step
+      if (current) {
+        ink.color = ColorUtils.setAlphaComponent(SKY, 90)
+        c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, 5.2f, ink)
+      }
       ink.color = if (completed) MINT else if (i == step) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 60)
-      c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, if (!stepComplete && i == step) 3.1f else 2.5f, ink)
+      c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, if (current) 3.1f else 2.5f, ink)
     }
   }
 
-  /** Quick right answers in a row, as a gauge that fills up the right-hand edge and turns gold when full. */
+  /** Quick right answers in a row, as a luminous gauge that fills up the right-hand edge and turns gold when full. */
   private fun gauge(c: Canvas) {
     ink.style = Paint.Style.FILL
     val full = momentum >= momentumOf
     for (i in 0 until momentumOf) {
       val bottom = 82f - i * 6f
-      ink.color = if (i >= momentum) ColorUtils.setAlphaComponent(Color.WHITE, 38) else if (full) GOLD else MINT
+      val lit = i < momentum
+      val tone = if (full) GOLD else MINT
+      if (lit) {
+        ink.color = ColorUtils.setAlphaComponent(tone, 68)
+        c.drawRoundRect(W - 15f, bottom - 5.2f, W - 6f, bottom + 1f, 2.4f, 2.4f, ink)
+      }
+      ink.color = if (!lit) ColorUtils.setAlphaComponent(Color.WHITE, 38) else tone
       c.drawRoundRect(W - 13.5f, bottom - 4.2f, W - 7.5f, bottom, 1.6f, 1.6f, ink)
     }
   }
@@ -506,6 +538,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         if (reached > barLeft + 2f) {
           ink.color = timerColor
           c.drawRoundRect(barLeft, 93f, reached, 97f, 2f, 2f, ink)
+          ink.color = Color.WHITE
+          c.drawCircle(reached, 95f, 2.5f, ink)
         }
       }
       return
@@ -517,10 +551,12 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     if (reached > 18f) {
       ink.color = MINT
       c.drawRoundRect(16f, 93f, reached, 97f, 2f, 2f, ink)
+      ink.color = Color.WHITE
+      c.drawCircle(reached, 95f, 2.5f, ink)
     }
   }
 
-  /** A small hand seen from above, fingers up, with the finger to use lit. Stands on [base]. */
+  /** A small hand seen from above, fingers up, with the finger to use lit and ringed at its tip. Stands on [base]. */
   private fun hand(c: Canvas, cx: Float, base: Float, s: Float, right: Boolean, finger: Int, accent: Int) {
     val palmTop = base - 30f * s
     // One flat tone for the whole hand, so palm and fingers read as a single shape with one finger alight.
@@ -535,9 +571,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         val active = f == finger
         if (active != (pass == 1)) continue
         val x = cx + (if (right) FINGER_DX[f - 1] else -FINGER_DX[f - 1]) * s
-        box.set(x - 10.5f * s, palmTop - FINGER_UP[f - 1] * s, x + 10.5f * s, palmTop + (if (active) 7f else 10f) * s)
+        val top = palmTop - FINGER_UP[f - 1] * s
+        if (active) {
+          ink.color = ColorUtils.setAlphaComponent(accent, 90)
+          c.drawCircle(x, top + 8f * s, 16.5f * s, ink)
+        }
+        box.set(x - 10.5f * s, top, x + 10.5f * s, palmTop + (if (active) 7f else 10f) * s)
         ink.color = if (active) accent else dim
         c.drawRoundRect(box, 10.5f * s, 10.5f * s, ink)
+        if (active) {
+          ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 210)
+          c.drawCircle(x, top + 8f * s, 4.2f * s, ink)
+        }
       }
     }
   }

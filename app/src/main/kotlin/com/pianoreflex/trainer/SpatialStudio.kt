@@ -720,6 +720,15 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
             if (cheered) guide?.songStrike(midi, Strike.MILESTONE)
           }
         }
+        songs?.onFinishStars = { earned, baseMidi ->
+          if (realPiano && earned >= 3) {
+            for ((i, offset) in listOf(0, 4, 7, 12).withIndex()) {
+              status.postDelayed({
+                if (!closed && realPiano && songs?.active == true) guide?.songStrike(baseMidi + offset, Strike.MILESTONE)
+              }, 105L * i)
+            }
+          }
+        }
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { (dock as? SpatialDock)?.anchorPose() } }
         attempt("preparing key lights") {

@@ -1730,4 +1730,45 @@ class SpatialSongsTest {
       s.controller.pause().stop().destroy()
     }
   }
+
+  @Test fun threeStarFinishFiresCelebrationCallbackAndObsidianCardsRenderCleanly() {
+    val s = Studio()
+    val finished = mutableListOf<Pair<Int, Int>>()
+    s.songs.onFinishStars = { stars, base -> finished += stars to base }
+    s.start("Hot Cross Buns", SongHand.NONE, SongPace.FULL)
+    val game = s.run
+    // Landing pad pulses on contact and settles smoothly on subsequent frames.
+    s.advanceTo(game.due[0])
+    s.activity.playStudioKey(game.chart.notes[0].semitone, StudioKeys.whiteIndex(game.chart.notes[0].semitone))
+    val pads = getField<Map<Int, GltfModelEntity>>(s.view, "padBySemitone")
+    val hitPad = pads.getValue(game.chart.notes[0].semitone)
+    s.advanceTo(game.due[0] + 40)
+    assertTrue("landing pad swells after hit", hitPad.getScale() > 1.05f)
+    s.advanceTo(game.due[0] + 240)
+    assertEquals(1f, hitPad.getScale(), .001f)
+    // Finish remaining notes cleanly for 3 stars.
+    for (i in 1 until game.chart.notes.size) {
+      s.advanceTo(game.due[i])
+      val note = game.chart.notes[i]
+      s.activity.playStudioKey(note.semitone, StudioKeys.whiteIndex(note.semitone))
+    }
+    s.advanceTo(game.end + 40)
+    assertEquals(listOf(3 to game.baseMidi), finished)
+    // Verify Obsidian Glass SongReadout & SongCard custom drawing execute cleanly with progress & melodic contour.
+    val bmp = android.graphics.Bitmap.createBitmap(640, 260, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    s.readout.measure(
+      View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+    s.readout.layout(0, 0, 640, 200)
+    s.readout.draw(canvas)
+    val card = s.cards.first()
+    card.measure(
+      View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+    card.layout(0, 0, 360, 240)
+    card.draw(canvas)
+    bmp.recycle()
+    s.controller.pause().stop().destroy()
+  }
 }

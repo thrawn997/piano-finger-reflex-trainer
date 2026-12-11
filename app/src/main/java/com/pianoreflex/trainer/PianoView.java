@@ -1,14 +1,21 @@
 package com.pianoreflex.trainer;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 /**
  * Two-octave on-screen keyboard. Every finger that lands is its own key press, so several keys can be
@@ -30,14 +37,18 @@ public class PianoView extends View {
   private static final float BLACK_H = 0.6f, BLACK_W = 0.31f;
 
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint keyGrad = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
   private final int white, edge, black, label, good, bad, whiteDown, blackDown;
+  private LinearGradient whiteShader, whiteDownShader, blackShader, blackDownShader, railShadow;
   private Listener listener;
   private boolean showLabels = false;
   private String flashNote = null;
   private int flashIndex = -1;
   private boolean flashOk = true;
-  private final Runnable clearFlash = () -> { flashNote = null; invalidate(); };
+  private float flashLevel = 0f;
+  private ValueAnimator flashAnim;
+  private final Runnable clearFlash = () -> { flashNote = null; flashLevel = 0f; invalidate(); };
   /** Which key each finger currently on the keyboard is holding down (pointer id to key). */
   private final android.util.SparseIntArray held = new android.util.SparseIntArray();
 
@@ -48,8 +59,8 @@ public class PianoView extends View {
     white = ContextCompat.getColor(c, R.color.piano_white);
     edge = ContextCompat.getColor(c, R.color.piano_white_edge);
     black = ContextCompat.getColor(c, R.color.piano_black);
-    whiteDown = androidx.core.graphics.ColorUtils.blendARGB(white, edge, 0.75f);
-    blackDown = androidx.core.graphics.ColorUtils.blendARGB(black, 0xFF8A8690, 0.5f);
+    whiteDown = ColorUtils.blendARGB(white, edge, 0.75f);
+    blackDown = ColorUtils.blendARGB(black, 0xFF8A8690, 0.5f);
     label = ContextCompat.getColor(c, R.color.piano_label);
     good = 0xFF6DD58C;
     bad = 0xFFFF8A80;
@@ -64,13 +75,54 @@ public class PianoView extends View {
   /** Lights a key green or red. With index -1 (a hardware keyboard press) every key of that note lights. */
   public void flash(String note, int index, boolean ok) {
     flashNote = note; flashIndex = index; flashOk = ok;
-    invalidate();
+    flashLevel = 1f;
     removeCallbacks(clearFlash);
-    postDelayed(clearFlash, 360L);
+    if (flashAnim != null) { flashAnim.cancel(); flashAnim = null; }
+    if (ValueAnimator.areAnimatorsEnabled()) {
+      flashAnim = ValueAnimator.ofFloat(1f, 0f);
+      flashAnim.setDuration(380L);
+      flashAnim.setInterpolator(new DecelerateInterpolator(1.3f));
+      flashAnim.addUpdateListener(v -> { flashLevel = (float) v.getAnimatedValue(); invalidate(); });
+      flashAnim.addListener(new AnimatorListenerAdapter() {
+        @Override public void onAnimationEnd(Animator a) {
+          if (flashAnim == a) { flashNote = null; flashLevel = 0f; invalidate(); }
+        }
+      });
+      flashAnim.start();
+    } else {
+      invalidate();
+      postDelayed(clearFlash, 360L);
+    }
+  }
+
+  @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+    super.onSizeChanged(w, h, ow, oh);
+    if (h <= 0) return;
+    int ivoryTop = ColorUtils.blendARGB(white, edge, 0.14f);
+    int ivoryMid = ColorUtils.blendARGB(white, 0xFFFFFFFF, 0.25f);
+    int ivoryBot = ColorUtils.blendARGB(white, edge, 0.22f);
+    whiteShader = new LinearGradient(0f, 0f, 0f, h,
+        new int[]{ivoryTop, ivoryMid, white, ivoryBot},
+        new float[]{0f, 0.12f, 0.84f, 1f}, Shader.TileMode.CLAMP);
+    whiteDownShader = new LinearGradient(0f, 0f, 0f, h,
+        new int[]{ColorUtils.blendARGB(whiteDown, edge, 0.35f), whiteDown, ivoryBot},
+        new float[]{0f, 0.24f, 1f}, Shader.TileMode.CLAMP);
+    float bh = h * BLACK_H;
+    int blackTop = ColorUtils.blendARGB(black, 0xFF474C5A, 0.42f);
+    int blackDeep = ColorUtils.blendARGB(black, 0xFF000000, 0.45f);
+    blackShader = new LinearGradient(0f, 0f, 0f, bh,
+        new int[]{blackTop, black, blackDeep},
+        new float[]{0f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+    blackDownShader = new LinearGradient(0f, 0f, 0f, bh,
+        new int[]{blackDown, black, blackDeep},
+        new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP);
+    railShadow = new LinearGradient(0f, 0f, 0f, Ui.dp(getContext(), 7),
+        0x36000000, 0x00000000, Shader.TileMode.CLAMP);
   }
 
   @Override protected void onDetachedFromWindow() {
     removeCallbacks(clearFlash);
+    if (flashAnim != null) { flashAnim.cancel(); flashAnim = null; }
     super.onDetachedFromWindow();
   }
 
@@ -78,30 +130,62 @@ public class PianoView extends View {
     Context ctx = getContext();
     float w = getWidth(), h = getHeight(), kw = w / KEYS;
     float gap = Ui.dp(ctx, 1), r = Ui.dp(ctx, 7);
+    float bevel = Ui.dp(ctx, 1.5f);
     for (int i = 0; i < KEYS; i++) {
       String n = WHITE[i % 7];
-      boolean hit = n.equals(flashNote) && (flashIndex < 0 || flashIndex == i);
+      boolean hit = flashLevel > 0.01f && n.equals(flashNote) && (flashIndex < 0 || flashIndex == i);
       rf.set(i * kw + gap, 0, (i + 1) * kw - gap, h);
       p.setColor(edge);
       c.drawRoundRect(rf, r, r, p);
       boolean down = isHeld(i);
       // A held key sinks: it loses its raised edge and darkens a little.
-      rf.bottom = h - Ui.dp(ctx, down ? 1 : 3);
-      p.setColor(hit ? (flashOk ? good : bad) : down ? whiteDown : white);
-      c.drawRoundRect(rf, r, r, p);
+      rf.bottom = h - Ui.dp(ctx, down ? 1 : 3.5f);
+      if (whiteShader != null) {
+        keyGrad.setShader(down ? whiteDownShader : whiteShader);
+        c.drawRoundRect(rf, r, r, keyGrad);
+      } else {
+        p.setColor(down ? whiteDown : white);
+        c.drawRoundRect(rf, r, r, p);
+      }
+      if (hit) {
+        int tint = flashOk ? good : bad;
+        p.setColor(Ui.withAlpha(tint, (int) (220 * flashLevel)));
+        c.drawRoundRect(rf, r, r, p);
+        // Bright lip highlight at the front of the struck key.
+        p.setColor(Ui.withAlpha(ColorUtils.blendARGB(tint, 0xFFFFFFFF, 0.55f), (int) (200 * flashLevel)));
+        c.drawRoundRect(rf.left + bevel, rf.bottom - Ui.dp(ctx, 5), rf.right - bevel, rf.bottom - Ui.dp(ctx, 1), bevel, bevel, p);
+      }
       if (showLabels) {
-        p.setColor(label);
+        p.setColor(hit && flashLevel > 0.45f ? 0xFF0A1412 : label);
         p.setTextSize(Ui.sp(ctx, 13));
         c.drawText(n, (i + 0.5f) * kw, h - Ui.dp(ctx, 14), p);
       }
     }
-    float br = Ui.dp(ctx, 4);
+    if (railShadow != null) {
+      keyGrad.setShader(railShadow);
+      c.drawRect(0, 0, w, Ui.dp(ctx, 7), keyGrad);
+    }
+    float br = Ui.dp(ctx, 4.5f);
+    float bInset = Ui.dp(ctx, 2.2f);
+    float bLip = Ui.dp(ctx, 6);
     for (int oct = 0; oct < 2; oct++) {
       for (int b : BLACK_AFTER) {
         float cx = (oct * 7 + b + 1) * kw;
-        p.setColor(isHeld(BLACK + oct * 7 + b) ? blackDown : black);
+        boolean bDown = isHeld(BLACK + oct * 7 + b);
         rf.set(cx - kw * BLACK_W, -br, cx + kw * BLACK_W, h * BLACK_H);
-        c.drawRoundRect(rf, br, br, p);
+        // Subtle drop shadow grounding each black key onto the ivories.
+        p.setColor(0x3A000000);
+        c.drawRoundRect(rf.left + Ui.dp(ctx, 1), 0f, rf.right + Ui.dp(ctx, 2), rf.bottom + Ui.dp(ctx, 2.5f), br, br, p);
+        if (blackShader != null) {
+          keyGrad.setShader(bDown ? blackDownShader : blackShader);
+          c.drawRoundRect(rf, br, br, keyGrad);
+        } else {
+          p.setColor(bDown ? blackDown : black);
+          c.drawRoundRect(rf, br, br, p);
+        }
+        // Glossy ebony specular face inset.
+        p.setColor(bDown ? 0x26FFFFFF : 0x1EFFFFFF);
+        c.drawRoundRect(rf.left + bInset, Ui.dp(ctx, 2), rf.right - bInset, rf.bottom - bLip, br * 0.5f, br * 0.5f, p);
       }
     }
   }

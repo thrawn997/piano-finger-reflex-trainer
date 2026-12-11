@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -7,15 +8,17 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import androidx.core.graphics.ColorUtils;
 
 /** A progress ring with a short label in the middle, used for key mastery. */
 public class RingView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF arc = new RectF();
-  private final int track, accent, ink;
-  private float progress = 0f;
+  private final int track, accent, ink, tipGlow;
+  private float progress = 0f, shown = 0f;
   private String label = "";
+  private ValueAnimator anim;
 
   public RingView(Context c) { this(c, null); }
 
@@ -25,6 +28,7 @@ public class RingView extends View {
     ink = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
     track = ColorUtils.blendARGB(card, ink, 0.12f);
     accent = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
+    tipGlow = ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.55f);
     p.setStrokeCap(Paint.Cap.ROUND);
     p.setTextAlign(Paint.Align.CENTER);
     p.setTypeface(Typeface.DEFAULT_BOLD);
@@ -32,22 +36,54 @@ public class RingView extends View {
 
   public void set(String text, float fraction) {
     label = text;
-    progress = Math.max(0f, Math.min(1f, fraction));
-    invalidate();
+    float target = Math.max(0f, Math.min(1f, fraction));
+    boolean changed = Math.abs(target - progress) > 0.002f;
+    progress = target;
+    if (changed && ValueAnimator.areAnimatorsEnabled() && getWidth() > 0) {
+      if (anim != null) anim.cancel();
+      anim = ValueAnimator.ofFloat(shown, target);
+      anim.setDuration(280L);
+      anim.setInterpolator(new DecelerateInterpolator(1.6f));
+      anim.addUpdateListener(v -> { shown = (float) v.getAnimatedValue(); invalidate(); });
+      anim.start();
+    } else {
+      if (anim != null) { anim.cancel(); anim = null; }
+      shown = target;
+      invalidate();
+    }
+  }
+
+  @Override protected void onDetachedFromWindow() {
+    if (anim != null) { anim.cancel(); anim = null; }
+    super.onDetachedFromWindow();
   }
 
   @Override protected void onDraw(Canvas c) {
     float stroke = Ui.dp(getContext(), 5);
     float size = Math.min(getWidth(), getHeight());
-    float cx = getWidth() / 2f, cy = getHeight() / 2f, r = size / 2f - stroke / 2f;
+    float cx = getWidth() / 2f, cy = getHeight() / 2f, r = size / 2f - stroke * 0.85f;
     arc.set(cx - r, cy - r, cx + r, cy + r);
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(stroke);
     p.setColor(track);
     c.drawOval(arc, p);
-    if (progress > 0f) {
+    if (shown > 0.002f) {
+      float sweep = Math.max(4f, 360f * shown);
+      // Soft ambient halo beneath the active sweep.
+      p.setStrokeWidth(stroke * 1.9f);
+      p.setColor(Ui.withAlpha(accent, 52));
+      c.drawArc(arc, -90f, sweep, false, p);
+      // Crisp primary sweep.
+      p.setStrokeWidth(stroke);
       p.setColor(accent);
-      c.drawArc(arc, -90f, Math.max(4f, 360f * progress), false, p);
+      c.drawArc(arc, -90f, sweep, false, p);
+      // Bright leading-edge specular bead.
+      double rad = Math.toRadians(-90.0 + sweep);
+      float tx = cx + (float) (Math.cos(rad) * r);
+      float ty = cy + (float) (Math.sin(rad) * r);
+      p.setStyle(Paint.Style.FILL);
+      p.setColor(tipGlow);
+      c.drawCircle(tx, ty, stroke * 0.34f, p);
     }
     p.setStyle(Paint.Style.FILL);
     p.setColor(ink);

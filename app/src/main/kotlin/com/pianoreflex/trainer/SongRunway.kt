@@ -4,8 +4,11 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
@@ -207,9 +210,12 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
  */
 private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val glassBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(18, 42, 54), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
+  private val glassRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(115, 175, 245, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
   private var top = ""
   private var bottom = ""
   private var key = NO_KEY
+  private var progress = -1f
   /** The colour of the upper line: how the last note went, or [CALM] when it says something else. */
   var tone = CALM
     private set
@@ -253,12 +259,14 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
-  fun show(top: String, bottom: String, key: Int = NO_KEY, tone: Int = CALM) {
-    if (this.top == top && this.bottom == bottom && this.key == key && this.tone == tone) return
+  fun show(top: String, bottom: String, key: Int = NO_KEY, tone: Int = CALM, progress: Float = -1f) {
+    val p = if (progress >= 0f) progress.coerceIn(0f, 1f) else -1f
+    if (this.top == top && this.bottom == bottom && this.key == key && this.tone == tone && this.progress == p) return
     this.tone = tone
     this.top = top
     this.bottom = bottom
     this.key = key
+    this.progress = p
     contentDescription = "$top. $bottom"
     invalidate()
   }
@@ -270,15 +278,21 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
 
   /** An octave and the C above it, which is as far as any melody goes, with the next key lit. */
   private fun drawKeys(canvas: Canvas) {
-    val left = 12f
-    val width = 15.5f
-    val top = 16f
-    val bottom = 88f
+    val left = 16f
+    val width = 15.2f
+    val top = 14f
+    val bottom = 84f
     ink.style = Paint.Style.FILL
     for (white in 0..7) {
       val semitone = StudioKeys.semitoneOfWhite(white)
-      ink.color = if (semitone == key) GOLD else Color.rgb(150, 172, 180)
-      canvas.drawRoundRect(left + white * width + 1f, top, left + (white + 1) * width - 1f, bottom, 2.5f, 2.5f, ink)
+      val x0 = left + white * width + 1f
+      val x1 = left + (white + 1) * width - 1f
+      ink.color = if (semitone == key) GOLD else Color.rgb(162, 188, 198)
+      canvas.drawRoundRect(x0, top, x1, bottom, 2.5f, 2.5f, ink)
+      if (semitone == key) {
+        ink.color = Color.argb(120, 255, 255, 255)
+        canvas.drawRoundRect(x0 + 1.5f, top + 2f, x1 - 1.5f, bottom - 4f, 1.5f, 1.5f, ink)
+      }
     }
     val black = KeyShape.PIANO.blackWidth * width
     for (semitone in 0..11) {
@@ -286,13 +300,13 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
       val x = left + (KeyShape.PIANO.tail(semitone) + .5f) * width
       // Dark is not there on see-through glasses: a black key is the gap it leaves in the white ones, and its edge.
       ink.style = Paint.Style.FILL
-      ink.color = if (semitone == key) VIOLET else Color.rgb(13, 28, 34)
-      canvas.drawRect(x - black / 2 - 1f, top - 1f, x + black / 2 + 1f, top + 45f, ink)
+      ink.color = if (semitone == key) VIOLET else Color.rgb(10, 22, 28)
+      canvas.drawRect(x - black / 2 - 1f, top - 1f, x + black / 2 + 1f, top + 43f, ink)
       if (semitone == key) continue
       ink.style = Paint.Style.STROKE
       ink.strokeWidth = 1.2f
-      ink.color = Color.rgb(96, 60, 150)
-      canvas.drawRect(x - black / 2, top, x + black / 2, top + 44f, ink)
+      ink.color = Color.rgb(108, 72, 168)
+      canvas.drawRect(x - black / 2, top, x + black / 2, top + 42f, ink)
     }
     ink.style = Paint.Style.FILL
   }
@@ -303,25 +317,51 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     canvas.scale(width / units, height / H)
     ink.textAlign = Paint.Align.LEFT
     ink.style = Paint.Style.FILL
-    ink.color = Color.rgb(13, 28, 34)
+    ink.shader = glassBg
     canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
+    ink.shader = null
+    // Subtle top specular rim highlight for modern obsidian glass depth.
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2f
-    ink.color = Color.rgb(40, 104, 124)
+    ink.strokeWidth = 1.8f
+    ink.shader = glassRim
+    canvas.drawLine(ROUND, 2.5f, units - ROUND, 2.5f, ink)
+    ink.shader = null
+    // Crisp luminous outer border tinted lightly toward the current timing verdict.
+    ink.strokeWidth = 2.2f
+    ink.color = ColorUtils.blendARGB(Color.rgb(44, 114, 136), tone, .35f)
     canvas.drawRoundRect(1.5f, 1.5f, units - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
+    // Glowing vertical verdict rail along the left edge so timing reads in peripheral vision.
     ink.style = Paint.Style.FILL
+    ink.color = ColorUtils.setAlphaComponent(tone, 65)
+    canvas.drawRoundRect(4f, 12f, 12f, H - 14f, 4f, 4f, ink)
+    ink.color = tone
+    canvas.drawRoundRect(5.5f, 14f, 10f, H - 16f, 2.5f, 2.5f, ink)
     if (showMap) drawKeys(canvas)
     ink.color = tone
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val from = if (showMap) 150f else 12f
+    val from = if (showMap) 152f else 18f
     val room = stopLeft - 14f - from
-    fit(top, 26f, room)
-    canvas.drawText(top, from, 36f, ink)
+    fit(top, 25f, room)
+    canvas.drawText(top, from, 35f, ink)
     ink.typeface = bold
-    fit(bottom, 39f, room)
+    fit(bottom, 38f, room)
     ink.style = Paint.Style.FILL
     ink.color = Color.WHITE
-    canvas.drawText(bottom, from, 83f, ink)
+    canvas.drawText(bottom, from, 80f, ink)
+    // Sleek bottom song-progress micro-bar.
+    if (progress >= 0f) {
+      val barRight = stopLeft - 14f
+      val barY = H - 9.5f
+      ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 36)
+      canvas.drawRoundRect(from, barY, barRight, barY + 3.8f, 2f, 2f, ink)
+      val fillRight = from + (barRight - from) * progress
+      if (fillRight > from + 2f) {
+        ink.color = if (progress >= .99f) KeyboardPromptView.MINT else CALM
+        canvas.drawRoundRect(from, barY, fillRight, barY + 3.8f, 2f, 2f, ink)
+        ink.color = Color.WHITE
+        canvas.drawCircle(fillRight, barY + 1.9f, 2.4f, ink)
+      }
+    }
     // Stop: an outlined square at the right-hand end with shape-matched hover/press highlight.
     val stopHovered = stop.isHovered
     val stopPressed = stop.isPressed
@@ -330,9 +370,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.color = when {
       stopPressed -> ColorUtils.blendARGB(Color.rgb(30, 46, 54), Color.WHITE, .28f)
       stopHovered -> Color.rgb(34, 58, 68)
-      else -> Color.rgb(22, 38, 46)
+      else -> Color.rgb(20, 36, 44)
     }
-    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 11f, 11f, ink)
+    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 12f, 12f, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2.5f + if (stopPressed) 2f else if (stopHovered) 1.5f else 0f
     ink.color = when {
@@ -340,11 +380,11 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
       stopHovered -> ColorUtils.blendARGB(quiet, Color.WHITE, .45f)
       else -> quiet
     }
-    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 11f, 11f, ink)
+    canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 12f, 12f, ink)
     ink.style = Paint.Style.FILL
     ink.color = Color.WHITE
     val middle = (stopLeft + units - 10f) / 2
-    canvas.drawRect(middle - 10f, 28f, middle + 10f, 48f, ink)
+    canvas.drawRoundRect(middle - 10f, 28f, middle + 10f, 48f, 3f, 3f, ink)
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     fit(stopLabel, 20f, 52f)
@@ -392,6 +432,10 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
   private val bold = Ui.displayTypeface()
+  private val glassBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(20, 44, 56), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
+  private val glassRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(120, 190, 246, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+  private val goldAura = RadialGradient(W / 2f, 34f, 130f, Color.argb(85, 255, 206, 78), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+  private val cyanAura = RadialGradient(W / 2f, 34f, 110f, Color.argb(50, 104, 229, 238), Color.TRANSPARENT, Shader.TileMode.CLAMP)
   private var headline = ""
   private var result = ""
   private var stars = -1
@@ -443,8 +487,8 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     if (stars > 0 && ValueAnimator.areAnimatorsEnabled()) {
       starProgress = 0f
       starReveal = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 650L
-        interpolator = DecelerateInterpolator()
+        duration = 680L
+        interpolator = DecelerateInterpolator(1.4f)
         addUpdateListener { starProgress = it.animatedValue as Float; invalidate() }
         start()
       }
@@ -493,11 +537,24 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
-    ink.color = Color.rgb(13, 28, 34)
+    ink.shader = glassBg
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    // Celebratory radial aura behind earned stars: golden radiance for 3 stars, soft cyan glow otherwise.
+    if (stars >= 3) {
+      ink.shader = goldAura
+      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    } else if (stars > 0) {
+      ink.shader = cyanAura
+      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    }
+    ink.shader = null
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2.5f
-    ink.color = Color.rgb(60, 150, 176)
+    ink.strokeWidth = 1.8f
+    ink.shader = glassRim
+    canvas.drawLine(ROUND, 2.5f, W - ROUND, 2.5f, ink)
+    ink.shader = null
+    ink.strokeWidth = if (stars >= 3) 3f else 2.5f
+    ink.color = if (stars >= 3) STAR_GOLD else Color.rgb(66, 168, 196)
     canvas.drawRoundRect(2f, 2f, W - 2f, H - 2f, 16f, 16f, ink)
     ink.style = Paint.Style.FILL
     // The stars, large and in the middle; without them, the words have their room.
@@ -509,7 +566,7 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     fit(headline, if (starred) 26f else 30f, W - 32f)
     canvas.drawText(headline, W / 2, if (starred) 78f else 52f, ink)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    ink.color = Color.rgb(104, 229, 238)
+    ink.color = Color.rgb(122, 234, 242)
     fit(result, 21f, W - 32f)
     canvas.drawText(result, W / 2, if (starred) 106f else 92f, ink)
     ink.typeface = bold
@@ -521,9 +578,9 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
       val (view, label) = pair
       val left = BUTTON_LEFT + i * step
       val baseFill = when {
-        view === again -> Color.rgb(24, 92, 78)
-        view === practice -> Color.rgb(64, 48, 22)
-        else -> Color.rgb(40, 58, 66)
+        view === again -> Color.rgb(22, 92, 76)
+        view === practice -> Color.rgb(66, 48, 22)
+        else -> Color.rgb(34, 54, 64)
       }
       val baseEdge = when {
         view === again -> Color.rgb(96, 232, 176)
@@ -536,10 +593,10 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
       ink.style = Paint.Style.FILL
       ink.color = when {
         pressed -> ColorUtils.blendARGB(baseFill, Color.WHITE, .28f)
-        hovered -> ColorUtils.blendARGB(baseFill, baseEdge, .20f)
+        hovered -> ColorUtils.blendARGB(baseFill, baseEdge, .22f)
         else -> baseFill
       }
-      canvas.drawRoundRect(left, BUTTON_TOP, left + btnW, H - 10f, 13f, 13f, ink)
+      canvas.drawRoundRect(left, BUTTON_TOP, left + btnW, H - 10f, 14f, 14f, ink)
       // A dark fill is all but absent on see-through glasses: the bright edge is what shows where to tap.
       ink.style = Paint.Style.STROKE
       ink.strokeWidth = 2.5f + if (pressed) 2f else if (hovered) 1.5f else 0f
@@ -548,7 +605,7 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
         hovered -> ColorUtils.blendARGB(baseEdge, Color.WHITE, .45f)
         else -> baseEdge
       }
-      canvas.drawRoundRect(left + 1.5f, BUTTON_TOP + 1.5f, left + btnW - 1.5f, H - 11.5f, 12f, 12f, ink)
+      canvas.drawRoundRect(left + 1.5f, BUTTON_TOP + 1.5f, left + btnW - 1.5f, H - 11.5f, 13f, 13f, ink)
       ink.style = Paint.Style.FILL
       ink.color = Color.WHITE
       fit(label, 25f, btnW - 14f)
@@ -653,7 +710,14 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private val success = mesh("song_hit")
   private val retry = mesh("song_retry")
   private var pulse: GltfModelEntity? = null
+  private var pulseOrigin = Pose()
+  private var pulseStart = 0L
   private var pulseUntil = 0L
+  private var pulseGood = true
+  private val padBySemitone = mutableMapOf<Int, GltfModelEntity>()
+  private var padPulsed: GltfModelEntity? = null
+  private var padPulseStart = 0L
+  private var padPulseUntil = 0L
   private val hub = mesh("song_hub")
   private var hubAt = Vector3.Zero
   private var hubSwell = 1f
@@ -768,6 +832,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     success.setEnabled(false)
     retry.setEnabled(false)
     pulse = null
+    padPulsed?.setScale(1f)
+    padPulsed = null
     nextKeys.forEach { it.setEnabled(false) }
     nextKey = null
     nextKeyMidi = -1
@@ -797,14 +863,20 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     lanes = chart.lanes.associateWith {
       SongLane(placement.landing(placement.base + it), rise, placement.gate, KeyShape.isBlack(it))
     }
+    padPulsed?.setScale(1f)
+    padPulsed = null
+    padBySemitone.clear()
     for (kind in marks) {
-      val mine = lanes.values.filter { it.black == kind.black }
+      val mine = lanes.entries.filter { it.value.black == kind.black }
       for (index in kind.pads.indices) {
-        val lane = mine.getOrNull(index)
+        val entry = mine.getOrNull(index)
+        val lane = entry?.value
         if (lane != null) {
           kind.pads[index].setPose(Pose(lane.landing))
+          kind.pads[index].setScale(1f)
           kind.rays[index].setPose(Pose(lane.landing, lane.turn))
           kind.rays[index].setScale(lane.scale)
+          padBySemitone[entry.key] = kind.pads[index]
         }
         kind.pads[index].setEnabled(lane != null)
       }
@@ -868,7 +940,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   /** @param key the key that comes next, in semitones from the C the song starts on, or -1 when there is none to show. */
-  fun label(title: String, detail: String, key: Int = -1, mark: SongRun.Mark? = null) = readout.show(title, detail, key, SongReadout.toneOf(mark))
+  fun label(title: String, detail: String, key: Int = -1, mark: SongRun.Mark? = null, progress: Float = -1f) =
+    readout.show(title, detail, key, SongReadout.toneOf(mark), progress)
   /** The colour the upper line of the cue is in. */
   val labelTone get() = readout.tone
 
@@ -994,9 +1067,31 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private fun chip(slot: Int) = if (drawnBlack[slot]) blackChips[slot] else chips[slot]
 
   fun draw(run: SongRun, now: Long, animate: Boolean) {
-    if (pulse != null && now >= pulseUntil) {
-      pulse?.setEnabled(false)
-      pulse = null
+    val activePulse = pulse
+    if (activePulse != null) {
+      if (now >= pulseUntil) {
+        activePulse.setEnabled(false)
+        activePulse.setScale(1f)
+        pulse = null
+      } else if (animate && now > pulseStart) {
+        val u = ((now - pulseStart).toFloat() / (pulseUntil - pulseStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
+        val scale = if (u < .28f) 1f + .28f * sin(PI.toFloat() * (u / .28f) * .5f)
+          else 1.28f - .56f * ((u - .28f) / .72f)
+        activePulse.setScale(scale.coerceAtLeast(.5f))
+        val offset = if (pulseGood) Vector3(0f, .009f * (1f - (1f - u) * (1f - u)), 0f)
+          else Vector3(.004f * sin(2f * PI.toFloat() * 3f * u) * (1f - u), 0f, 0f)
+        activePulse.setPose(Pose(pulseOrigin.translation + offset, pulseOrigin.rotation))
+      }
+    }
+    val activePad = padPulsed
+    if (activePad != null) {
+      if (now >= padPulseUntil || !animate) {
+        activePad.setScale(1f)
+        padPulsed = null
+      } else if (now > padPulseStart) {
+        val u = ((now - padPulseStart).toFloat() / (padPulseUntil - padPulseStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
+        activePad.setScale(1f + .22f * (1f - u) * (1f - u))
+      }
     }
     if (playedKey != null && now >= playedUntil) {
       playedKey?.setEnabled(false)
@@ -1083,12 +1178,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   }
 
-  /** The hub turns all the while, faster for a moment when [hurry] is called, and swells as a note leaves it. */
-  fun spin(now: Long, animate: Boolean) {
+  /** The hub turns all the while, faster when [hurry] is called or on a [hot] streak, and swells as a note leaves it. */
+  fun spin(now: Long, animate: Boolean, hot: Boolean = false) {
     val passed = (now - spunAt).coerceIn(0, 100)
     spunAt = now
     if (animate && !parallel) {
-      turned = (turned + passed * (if (now < hurryUntil) HURRY else TURN)) % 360f
+      val speed = when {
+        now < hurryUntil -> HURRY
+        hot -> STREAK_TURN
+        else -> TURN
+      }
+      turned = (turned + passed * speed) % 360f
       hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
     }
     val swell = if (animate && !parallel && now < swellUntil) 1f + swellBy * (swellUntil - now) / swellMs else 1f
@@ -1119,13 +1219,25 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   fun feedback(midi: Int, good: Boolean, now: Long) {
     pulse?.setEnabled(false)
+    pulse?.setScale(1f)
     pulse = null
     val contact = placement.contact(midi) ?: return
     val mark = if (good) success else retry
     mark.setPose(contact)
+    mark.setScale(1f)
     mark.setEnabled(true)
     pulse = mark
-    pulseUntil = now + 210
+    pulseOrigin = contact
+    pulseStart = now
+    pulseUntil = now + 230
+    pulseGood = good
+    // Swell the landing bar on a right note so impact feels crisp and kinetic.
+    padPulsed?.setScale(1f)
+    padPulsed = if (good) padBySemitone[midi - placement.base] else null
+    if (padPulsed != null) {
+      padPulseStart = now
+      padPulseUntil = now + 180
+    }
     // And the key itself, as a key: a wrong one is then lit beside the one that was wanted.
     playedKey?.setEnabled(false)
     playedKey = null
@@ -1190,6 +1302,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     const val PLAYED_BAD_MS = 520L
     /** Degrees a millisecond. */
     private const val TURN = .04f
+    private const val STREAK_TURN = .095f
     private const val HURRY = .5f
   }
 }

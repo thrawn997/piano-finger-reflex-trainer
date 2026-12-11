@@ -36,6 +36,7 @@ MM = .001
 GONE = .001
 
 MINT = (.045, .89, .32)
+CYAN = (.14, .92, 1.0)
 GOLD = (1.0, .82, .28)
 CREAM = (1.0, .95, .78)
 CORAL = (1.0, .065, .035)
@@ -485,40 +486,43 @@ def shaft(model, name, colour, height, width, start, peak, end, lean=0.0, at=(0.
 
 
 def strike_ok():
-    """The right note: the check lands hard, light shoots up out of the key, and two rings and a fountain of sparks go out from it."""
+    """The right note: the check lands hard, light shoots up out of the key, and rings and a diamond fountain of sparks go out from it."""
     m = Model("strike_ok", 1.00)
-    mint, gold, cream = m.colour("Mint check", MINT), m.colour("Gold spark", GOLD), m.colour("Cream spark", CREAM)
+    mint = m.colour("Mint check", MINT)
+    gold = m.colour("Gold spark", GOLD)
+    cream = m.colour("Cream spark", CREAM)
+    cyan = m.colour("Cyan spark", CYAN)
     body, crest = bevel_stroke([(-8.4, .3, .42), (-7.2, -.7, 1.65), (-2.6, -5.5, 2.0),
                                 (6.9, 5.9, 1.60), (8.5, 7.5, .32)])
-    check = m.mesh("check", body, mint, (crest, m.colour("Ice mint crest", (.50, 1, .72), .95)))
+    check = m.mesh("check", body, mint, (crest, m.colour("Ice mint crest", (.58, 1, .78), 1.05)))
 
     def landing(t):
         # Larger than it was drawn for, and it lands harder: seen past the hand that played the note.
         size = 1.35 * impact(t, .06, .20, 1.30) * (1 - in_cubic(span(t, .70, .88)))
-        return (0.0, 12 * MM * out_cubic(span(t, 0, .88)), 0.0), -6 * (1 - out_cubic(span(t, 0, .18))), size
+        return (0.0, 13 * MM * out_cubic(span(t, 0, .88)), 0.0), -6 * (1 - out_cubic(span(t, 0, .18))), size
     m.part("check", check, landing)
 
-    shaft(m, "shaft", cream, 62 * MM, 2.6 * MM, .0, .12, .40)
-    shaft(m, "shaft left", mint, 40 * MM, 1.7 * MM, .03, .16, .44, lean=24)
-    shaft(m, "shaft right", mint, 40 * MM, 1.7 * MM, .03, .16, .44, lean=-24)
-    ring(m, "ripple", mint, 3, .015, .50, 10 * MM, 30 * MM, 1.3 * MM, turn=20)
-    ring(m, "gold ripple", gold, 4, .10, .66, 12 * MM, 44 * MM, 1.0 * MM, turn=52)
+    shaft(m, "shaft", cream, 68 * MM, 2.7 * MM, .0, .11, .40)
+    shaft(m, "shaft left", cyan, 44 * MM, 1.8 * MM, .025, .15, .44, lean=24)
+    shaft(m, "shaft right", mint, 44 * MM, 1.8 * MM, .025, .15, .44, lean=-24)
+    ring(m, "ripple", mint, 4, .012, .50, 10 * MM, 32 * MM, 1.35 * MM, turn=20)
+    ring(m, "gold ripple", gold, 4, .09, .66, 12 * MM, 46 * MM, 1.05 * MM, turn=52)
     # Most of them thrown upwards, away from the hand, and falling back in an arc.
-    sparks(m, [gold, cream, mint], 14, 7, .0, (26 * MM, 52 * MM), (.50, .80), 16 * MM, length=6 * MM)
-    twinkles(m, cream, [(24, 20, .16), (-27, 12, .24), (15, -20, .32), (-12, 34, .40), (33, 2, .48), (-30, -8, .56)],
-             life=.30, outer=4.4 * MM)
+    sparks(m, [gold, cream, cyan, mint], 18, 7, .0, (26 * MM, 55 * MM), (.50, .80), 16 * MM, length=6.2 * MM)
+    twinkles(m, cream, [(24, 20, .14), (-27, 12, .22), (15, -20, .30), (-12, 36, .38), (34, 4, .46), (-30, -8, .54)],
+             life=.30, outer=4.6 * MM)
     m.write()
 
 
 def strike_tick():
-    """A step of a run, or the first hand of two: noticed, not yet finished."""
+    """A step of a run, or the first hand of two: a crisp 6-point aqua-mint crystal flare."""
     m = Model("strike_tick", .44)
-    mint, cream = m.colour("Mint check", MINT), m.colour("Cream spark", CREAM)
-    glint = m.mesh("glint", star(4, 5.2 * MM, 1.5 * MM, 1.1 * MM), mint)
-    m.part("glint", glint, lambda t: ((0.0, 5 * MM * out_cubic(span(t, 0, .32)), 0.0), 18 + 80 * out_cubic(span(t, 0, .32)),
-                                      1.3 * impact(t, .05, .14, 1.20) * (1 - in_cubic(span(t, .19, .32)))))
-    shaft(m, "shaft", cream, 30 * MM, 1.6 * MM, .0, .09, .26)
-    ring(m, "ripple", cream, 2, .015, .28, 6 * MM, 16 * MM, .8 * MM, turn=18)
+    mint, cream, cyan = m.colour("Mint check", MINT), m.colour("Cream spark", CREAM), m.colour("Cyan spark", CYAN)
+    glint = m.mesh("glint", star(6, 5.4 * MM, 1.8 * MM, 1.2 * MM), mint)
+    m.part("glint", glint, lambda t: ((0.0, 6 * MM * out_cubic(span(t, 0, .32)), 0.0), 18 + 90 * out_cubic(span(t, 0, .32)),
+                                      1.3 * impact(t, .05, .14, 1.22) * (1 - in_cubic(span(t, .19, .32)))))
+    shaft(m, "shaft", cream, 34 * MM, 1.6 * MM, .0, .09, .26)
+    ring(m, "ripple", cyan, 3, .015, .28, 6 * MM, 18 * MM, .85 * MM, turn=18)
     m.write()
 
 
@@ -654,31 +658,51 @@ def strike_finger(right, finger):
 
 
 def strike_star():
-    """A milestone: a level gained, a personal best, the daily goal. Shown around the check."""
+    """A milestone: a level gained, a personal best, the daily goal, or a 3-star song cascade."""
     m = Model("strike_star", 1.30)
-    gold, cream, mint = m.colour("Gold spark", GOLD), m.colour("Cream spark", CREAM), m.colour("Mint check", MINT)
-    crown = m.mesh("crown", star(5, 6.6 * MM, 2.9 * MM, 1.6 * MM), gold)
+    gold = m.colour("Gold spark", GOLD)
+    cream = m.colour("Cream spark", CREAM)
+    mint = m.colour("Mint check", MINT)
+    cyan = m.colour("Cyan spark", CYAN)
+    crown = m.mesh("crown", star(5, 6.8 * MM, 3.0 * MM, 1.7 * MM), gold)
 
     def rise(t):
-        size = 1.5 * impact(t, .10, .25, 1.26) * (1 - in_cubic(span(t, .98, 1.18)))
-        return (0.0, (30 + 10 * out_cubic(span(t, .06, 1.1))) * MM, 2 * MM), -24 * (1 - out_cubic(span(t, .06, .40))) + 40 * span(t, .4, 1.18), size
+        size = 1.52 * impact(t, .10, .25, 1.28) * (1 - in_cubic(span(t, .98, 1.16)))
+        return (0.0, (30 + 12 * out_cubic(span(t, .06, 1.1))) * MM, 2 * MM), -24 * (1 - out_cubic(span(t, .06, .40))) + 45 * span(t, .4, 1.16), size
     m.part("crown", crown, rise)
     # Smaller stars to either side of it, a beat behind.
-    little = m.mesh("little star", star(5, 4.0 * MM, 1.8 * MM, 1.0 * MM), cream)
-    for k, (x, y, begins) in enumerate(((-22, 22, .14), (22, 22, .20), (-38, 8, .28), (38, 8, .34))):
+    little = m.mesh("little star", star(5, 4.2 * MM, 1.9 * MM, 1.1 * MM), cream)
+    for k, (x, y, begins) in enumerate(((-22, 22, .12), (22, 22, .18), (-38, 8, .26), (38, 8, .32))):
         def side(t, x=x, y=y, begins=begins):
             u = span(t, begins, begins + .22)
             size = 0.0 if t < begins else out_cubic(u) * (1 - in_cubic(span(t, .90, 1.12)))
-            return (x * MM, (y + 8 * out_cubic(span(t, begins, 1.1))) * MM, 2 * MM), 30 * (1 - out_cubic(u)), size
+            return (x * MM, (y + 10 * out_cubic(span(t, begins, 1.1))) * MM, 2 * MM), 30 * (1 - out_cubic(u)), size
         m.part("little star %d" % k, little, side)
-    for k, lean in enumerate((0, 32, -32, 62, -62)):
-        shaft(m, "shaft %d" % k, gold if k else cream, (78 - 12 * abs(lean) / 31) * MM, 2.4 * MM, .02 + .03 * ((k + 1) // 2), .22, .62, lean=lean)
-    ring(m, "gold ripple", gold, 4, .025, .70, 12 * MM, 52 * MM, 1.4 * MM, turn=15)
-    ring(m, "mint ripple", mint, 3, .12, .78, 10 * MM, 38 * MM, 1.0 * MM, turn=46)
-    ring(m, "cream ripple", cream, 5, .26, .96, 14 * MM, 66 * MM, .9 * MM, turn=70)
-    sparks(m, [gold, cream, mint], 18, 23, .02, (40 * MM, 72 * MM), (.70, 1.04), 20 * MM, length=6.5 * MM, lean=11)
-    twinkles(m, cream, [(34, 20, .16), (-38, 12, .24), (24, -27, .32), (-27, -22, .40), (46, -4, .48), (-12, 46, .56),
-                        (10, 58, .66), (-48, 30, .74)], life=.34, outer=4.6 * MM)
+    # Six orbiting diamond gems spiralling upward around the crown star.
+    orbiter_meshes = [m.mesh("orbiter %d" % i, gem(2.2 * MM), c) for i, c in enumerate((cyan, gold, cream))]
+    for k in range(6):
+        base_ang = 2 * math.pi * k / 6
+        direction = 1 if k % 2 == 0 else -1
+        def orbit(t, base_ang=base_ang, direction=direction):
+            u = span(t, .05, 1.12)
+            if t < .05 or u >= 1.0:
+                return (0.0, 26 * MM, 2 * MM), 0.0, GONE
+            ang = base_ang + direction * 2.4 * math.pi * out_cubic(u)
+            r = (14 + 18 * out_cubic(u)) * MM
+            y = (16 + 38 * out_cubic(u)) * MM
+            z = (2 + 7 * math.sin(ang)) * MM
+            size = out_cubic(span(u, 0, .20)) * (1 - in_cubic(span(u, .72, 1.0)))
+            return (math.cos(ang) * r, y, z), direction * 180 * u, size
+        m.part("orbiter %d" % k, orbiter_meshes[k % len(orbiter_meshes)], orbit)
+    for k, lean in enumerate((0, 24, -24, 50, -50, 74, -74)):
+        colour = cream if k == 0 else (cyan if k in (1, 2) else gold)
+        shaft(m, "shaft %d" % k, colour, (82 - 10 * abs(lean) / 25) * MM, 2.4 * MM, .02 + .025 * ((k + 1) // 2), .22, .64, lean=lean)
+    ring(m, "gold ripple", gold, 4, .025, .70, 12 * MM, 54 * MM, 1.45 * MM, turn=15)
+    ring(m, "cyan ripple", cyan, 4, .10, .78, 10 * MM, 42 * MM, 1.1 * MM, turn=46)
+    ring(m, "cream ripple", cream, 5, .24, .96, 14 * MM, 68 * MM, .95 * MM, turn=70)
+    sparks(m, [gold, cream, cyan, mint], 22, 23, .02, (40 * MM, 74 * MM), (.70, 1.04), 20 * MM, length=6.8 * MM, lean=11)
+    twinkles(m, cream, [(34, 20, .14), (-38, 12, .22), (24, -27, .30), (-27, -22, .38), (46, -4, .46), (-12, 48, .54),
+                        (10, 60, .62), (-48, 30, .70)], life=.34, outer=4.8 * MM)
     m.write()
 
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -113,6 +115,7 @@ internal data class DockFace(
   val guide: DockButton,
   val leave: DockButton,
   val today: String = "",
+  val todayFraction: Float = 0f,
   val goalMet: Boolean = false,
   val menuOpen: Boolean = false,
   val modeOpen: Boolean = false,
@@ -327,6 +330,7 @@ internal class SpatialDock(
     val control = byName[name] ?: return
     if (!control.usable || !takeTap()) return
     DiagLog.log("studio", "console: ${control.name} tapped")
+    activity.studioUiTick(if (name == "Start") 4 else if (name == "Menu") 2 else 1)
     control.act?.invoke() ?: control.source?.performClick()
     if (menuOpen()) modeOpen = false
     sync()
@@ -335,6 +339,7 @@ internal class SpatialDock(
   fun toggleModes() {
     if (!shown || activity.studioRoundRunning() || !takeTap()) return
     modeOpen = !modeOpen
+    activity.studioUiTick(if (modeOpen) 3 else 0)
     sync()
     cue()
   }
@@ -342,6 +347,7 @@ internal class SpatialDock(
   fun cycleLength() {
     if (!shown || activity.studioRoundRunning() || !takeTap()) return
     activity.studioCycleRoundLength()
+    activity.studioUiTick(2)
     DiagLog.log("studio", "console: round length cycled to ${lengthText()}")
     sync()
   }
@@ -349,12 +355,14 @@ internal class SpatialDock(
   fun cycleHands() {
     if (!shown || activity.studioRoundRunning() || activity.studioBothHandsMode() || !takeTap()) return
     activity.studioCycleHands()
+    activity.studioUiTick(1)
     DiagLog.log("studio", "console: hands cycled to ${handsText()}")
     sync()
   }
 
   private fun dockHome() {
     if (!takeTap()) return
+    activity.studioUiTick(3)
     home()
   }
 
@@ -388,6 +396,7 @@ internal class SpatialDock(
     val running = activity.studioRoundRunning()
     val (done, goal) = activity.studioToday()
     val today = if (running && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
+    val todayFraction = if (goal > 0) (done.toFloat() / goal).coerceIn(0f, 1f) else 0f
     val menu = menuOpen()
     if (menu || running) modeOpen = false
     val guideLabel = guideControl.text.let { raw -> shortGuideLabel(raw) }
@@ -400,6 +409,7 @@ internal class SpatialDock(
       guide = of(guideControl, guideLabel),
       leave = of(leaveControl),
       today = today,
+      todayFraction = todayFraction,
       goalMet = done >= goal,
       menuOpen = menu,
       modeOpen = modeOpen && !menu && !running,
@@ -599,131 +609,149 @@ private val BRIGHT = Color(104, 229, 238)
 private val QUIET = Color(160, 186, 196)
 private val GO = Color(96, 232, 176)
 private val GOLD = Color(255, 201, 71)
-private val DARK = Color(13, 28, 34)
+private val DARK = Color(10, 22, 29)
+private val GLASS_BG = Brush.verticalGradient(listOf(Color(20, 44, 56), Color(8, 19, 25)))
+private val GLASS_RIM = Brush.horizontalGradient(listOf(Color.Transparent, Color(175, 245, 255, 130), Color.Transparent))
+private val GLASS_BORDER = Brush.verticalGradient(listOf(Color(82, 184, 206), Color(36, 98, 120)))
 
-/** See-through glasses render dark as transparent, so cards keep near-black fills with crisp luminous edges. */
+/** See-through glasses render dark as transparent, so cards keep obsidian glass fills with crisp luminous edges. */
 private val DockPalette = darkColorScheme(
-  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(24, 92, 78), onPrimaryContainer = Color.White,
-  secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(52, 44, 20), onSecondaryContainer = Color.White,
-  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(30, 46, 54), onSurfaceVariant = QUIET,
-  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(18, 50, 62), outline = QUIET, outlineVariant = Color(40, 104, 124))
+  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(22, 92, 76), onPrimaryContainer = Color.White,
+  secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(56, 46, 20), onSecondaryContainer = Color.White,
+  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(24, 44, 54), onSurfaceVariant = QUIET,
+  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(18, 54, 68), outline = QUIET, outlineVariant = Color(48, 122, 146))
 
 @Composable
 internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () -> Unit, dockHome: () -> Unit) {
   Surface(
     Modifier.fillMaxSize().semantics { contentDescription = face.status },
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+    color = Color.Transparent,
+    border = BorderStroke(2.dp, GLASS_BORDER),
     shape = RoundedCornerShape(22.dp)
   ) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Box(Modifier.fillMaxWidth().height(38.dp)) {
-        Surface(
-          modifier = Modifier.align(Alignment.CenterStart).height(36.dp).clickable(enabled = face.lengthUsable) { toggleModes() },
-          color = if (face.modeOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(2.dp, (if (face.modeOpen) BRIGHT else GOLD).copy(alpha = if (face.lengthUsable) 1f else .4f)),
-          shape = RoundedCornerShape(18.dp)
-        ) {
-          Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(face.activeMode, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(2.dp))
-            Icon(
-              if (face.modeOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-              tint = BRIGHT.copy(alpha = if (face.lengthUsable) 1f else .4f)
-            )
-          }
-        }
-        Box(Modifier.align(Alignment.Center).width(48.dp).height(4.dp).background(QUIET.copy(alpha = .7f), CircleShape))
-        if (face.canDock) {
+    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(22.dp))) {
+      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.82f).height(1.8.dp).background(GLASS_RIM))
+      Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Box(Modifier.fillMaxWidth().height(38.dp)) {
           Surface(
-            modifier = Modifier.align(Alignment.CenterEnd).height(34.dp).clickable { dockHome() },
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.5.dp, BRIGHT),
-            shape = RoundedCornerShape(17.dp)
+            modifier = Modifier.align(Alignment.CenterStart).height(36.dp).clickable(enabled = face.lengthUsable) { toggleModes() },
+            color = if (face.modeOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(2.dp, (if (face.modeOpen) BRIGHT else GOLD).copy(alpha = if (face.lengthUsable) 1f else .4f)),
+            shape = RoundedCornerShape(18.dp)
           ) {
-            Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-              Text(stringResource(R.string.dock_back_to_keys), color = BRIGHT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+              Box(Modifier.size(7.dp).background(if (face.start.stopping) GO else GOLD, CircleShape))
+              Spacer(Modifier.width(6.dp))
+              Text(face.activeMode, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Spacer(Modifier.width(2.dp))
+              Icon(
+                if (face.modeOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = BRIGHT.copy(alpha = if (face.lengthUsable) 1f else .4f)
+              )
             }
           }
-        }
-      }
-      Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
-        Text(
-          face.status,
-          color = MaterialTheme.colorScheme.secondary,
-          fontSize = 16.5.sp,
-          lineHeight = 19.sp,
-          fontWeight = FontWeight.Medium,
-          textAlign = TextAlign.Center,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-      Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (face.start.shown) {
-          if (face.start.stopping) {
-            FilledTonalButton(
-              onClick = { tap(face.start.name) },
-              modifier = Modifier.weight(1.25f).height(58.dp),
-              enabled = face.start.usable,
-              contentPadding = PaddingValues(horizontal = 10.dp),
-              colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(40, 58, 66), contentColor = Color.White),
-              border = BorderStroke(2.5.dp, QUIET)
+          Box(Modifier.align(Alignment.Center).width(52.dp).height(4.dp).background(BRIGHT.copy(alpha = .55f), CircleShape))
+          if (face.canDock) {
+            Surface(
+              modifier = Modifier.align(Alignment.CenterEnd).height(34.dp).clickable { dockHome() },
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(1.5.dp, BRIGHT),
+              shape = RoundedCornerShape(17.dp)
             ) {
-              Icon(Icons.Filled.Close, null, Modifier.size(22.dp), tint = Color.White)
-              Spacer(Modifier.width(5.dp))
-              Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.dock_back_to_keys), color = BRIGHT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+              }
             }
-          } else {
-            Button(
-              onClick = { tap(face.start.name) },
-              modifier = Modifier.weight(1.25f).height(58.dp),
-              enabled = face.start.usable,
+          }
+        }
+        Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+          Text(
+            face.status,
+            color = MaterialTheme.colorScheme.secondary,
+            fontSize = 16.5.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (face.start.shown) {
+            if (face.start.stopping) {
+              FilledTonalButton(
+                onClick = { tap(face.start.name) },
+                modifier = Modifier.weight(1.25f).height(58.dp),
+                enabled = face.start.usable,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(36, 56, 66), contentColor = Color.White),
+                border = BorderStroke(2.5.dp, QUIET)
+              ) {
+                Icon(Icons.Filled.Close, null, Modifier.size(22.dp), tint = Color.White)
+                Spacer(Modifier.width(5.dp))
+                Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              }
+            } else {
+              Button(
+                onClick = { tap(face.start.name) },
+                modifier = Modifier.weight(1.25f).height(58.dp),
+                enabled = face.start.usable,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
+                border = BorderStroke(2.5.dp, if (face.start.usable) GO else QUIET.copy(alpha = .4f))
+              ) {
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(24.dp), tint = GO)
+                Spacer(Modifier.width(5.dp))
+                Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              }
+            }
+          }
+          if (face.songs.shown) {
+            OutlinedButton(
+              onClick = { tap(face.songs.name) },
+              modifier = Modifier.weight(1f).height(58.dp),
+              enabled = face.songs.usable,
               contentPadding = PaddingValues(horizontal = 10.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
-              border = BorderStroke(2.5.dp, if (face.start.usable) GO else QUIET.copy(alpha = .4f))
+              colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = Color.White),
+              border = BorderStroke(2.5.dp, BRIGHT.copy(alpha = if (face.songs.usable) 1f else .4f))
             ) {
-              Icon(Icons.Filled.PlayArrow, null, Modifier.size(24.dp), tint = GO)
-              Spacer(Modifier.width(5.dp))
-              Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              Text(face.songs.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+          } else if (face.today.isNotEmpty()) {
+            Surface(
+              modifier = Modifier.weight(1f).height(58.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(2.2.dp, if (face.goalMet) GOLD else BRIGHT.copy(alpha = .75f)),
+              shape = RoundedCornerShape(29.dp)
+            ) {
+              Box(Modifier.fillMaxSize()) {
+                if (face.todayFraction > 0f) {
+                  Box(
+                    Modifier
+                      .fillMaxHeight()
+                      .fillMaxWidth(face.todayFraction)
+                      .background((if (face.goalMet) GOLD else GO).copy(alpha = .28f))
+                  )
+                }
+                Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                  Text(face.today, color = if (face.goalMet) GOLD else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+              }
             }
           }
-        }
-        if (face.songs.shown) {
-          OutlinedButton(
-            onClick = { tap(face.songs.name) },
-            modifier = Modifier.weight(1f).height(58.dp),
-            enabled = face.songs.usable,
-            contentPadding = PaddingValues(horizontal = 10.dp),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = Color.White),
-            border = BorderStroke(2.5.dp, BRIGHT.copy(alpha = if (face.songs.usable) 1f else .4f))
-          ) {
-            Text(face.songs.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-          }
-        } else if (face.today.isNotEmpty()) {
-          Surface(
-            modifier = Modifier.weight(1f).height(58.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(2.dp, if (face.goalMet) GOLD else QUIET),
-            shape = RoundedCornerShape(29.dp)
-          ) {
-            Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-              Text(face.today, color = if (face.goalMet) GOLD else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+          if (face.guide.shown) {
+            OutlinedButton(
+              onClick = { tap(face.guide.name) },
+              modifier = Modifier.weight(1.05f).height(58.dp),
+              enabled = face.guide.usable,
+              contentPadding = PaddingValues(horizontal = 10.dp),
+              colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+              border = BorderStroke(2.5.dp, QUIET.copy(alpha = if (face.guide.usable) 1f else .4f))
+            ) {
+              Text(face.guide.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
-          }
-        }
-        if (face.guide.shown) {
-          OutlinedButton(
-            onClick = { tap(face.guide.name) },
-            modifier = Modifier.weight(1.05f).height(58.dp),
-            enabled = face.guide.usable,
-            contentPadding = PaddingValues(horizontal = 10.dp),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
-            border = BorderStroke(2.5.dp, QUIET.copy(alpha = if (face.guide.usable) 1f else .4f))
-          ) {
-            Text(face.guide.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
         }
       }
@@ -735,57 +763,60 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
 internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: () -> Unit, cycleHands: () -> Unit) {
   Surface(
     Modifier.fillMaxSize(),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+    color = Color.Transparent,
+    border = BorderStroke(2.dp, GLASS_BORDER),
     shape = RoundedCornerShape(44.dp)
   ) {
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      OutlinedButton(
-        onClick = { tap("Menu") },
-        modifier = Modifier.weight(1.1f).height(62.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-          containerColor = if (face.menuOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
-          contentColor = Color.White),
-        border = BorderStroke(2.5.dp, if (face.menuOpen) BRIGHT else QUIET)
-      ) {
-        Icon(Icons.Filled.Menu, null, Modifier.size(20.dp), tint = if (face.menuOpen) BRIGHT else Color.White)
-        Spacer(Modifier.width(5.dp))
-        Text(if (face.menuOpen) stringResource(R.string.dock_fold) else stringResource(R.string.dock_more),
-          fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Spacer(Modifier.width(2.dp))
-        Icon(if (face.menuOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-          null, Modifier.size(18.dp), tint = if (face.menuOpen) BRIGHT else QUIET)
-      }
-      OutlinedButton(
-        onClick = cycleLength,
-        modifier = Modifier.weight(1f).height(62.dp),
-        enabled = face.lengthUsable,
-        contentPadding = PaddingValues(horizontal = 10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
-        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.lengthUsable) 1f else .4f))
-      ) {
-        Text(face.lengthLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-      }
-      OutlinedButton(
-        onClick = cycleHands,
-        modifier = Modifier.weight(1f).height(62.dp),
-        enabled = face.handsUsable,
-        contentPadding = PaddingValues(horizontal = 10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
-        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.handsUsable) 1f else .4f))
-      ) {
-        Text(face.handsLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
-      OutlinedButton(
-        onClick = { tap("Leave") },
-        modifier = Modifier.weight(.85f).height(62.dp),
-        enabled = face.leave.usable,
-        contentPadding = PaddingValues(horizontal = 10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
-        border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.leave.usable) 1f else .4f))
-      ) {
-        Text(face.leave.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(44.dp))) {
+      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.72f).height(1.5.dp).background(GLASS_RIM))
+      Row(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+          onClick = { tap("Menu") },
+          modifier = Modifier.weight(1.1f).height(62.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp),
+          colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (face.menuOpen) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = Color.White),
+          border = BorderStroke(2.5.dp, if (face.menuOpen) BRIGHT else QUIET)
+        ) {
+          Icon(Icons.Filled.Menu, null, Modifier.size(20.dp), tint = if (face.menuOpen) BRIGHT else Color.White)
+          Spacer(Modifier.width(5.dp))
+          Text(if (face.menuOpen) stringResource(R.string.dock_fold) else stringResource(R.string.dock_more),
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          Spacer(Modifier.width(2.dp))
+          Icon(if (face.menuOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+            null, Modifier.size(18.dp), tint = if (face.menuOpen) BRIGHT else QUIET)
+        }
+        OutlinedButton(
+          onClick = cycleLength,
+          modifier = Modifier.weight(1f).height(62.dp),
+          enabled = face.lengthUsable,
+          contentPadding = PaddingValues(horizontal = 10.dp),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.lengthUsable) 1f else .4f))
+        ) {
+          Text(face.lengthLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        OutlinedButton(
+          onClick = cycleHands,
+          modifier = Modifier.weight(1f).height(62.dp),
+          enabled = face.handsUsable,
+          contentPadding = PaddingValues(horizontal = 10.dp),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.handsUsable) 1f else .4f))
+        ) {
+          Text(face.handsLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        OutlinedButton(
+          onClick = { tap("Leave") },
+          modifier = Modifier.weight(.85f).height(62.dp),
+          enabled = face.leave.usable,
+          contentPadding = PaddingValues(horizontal = 10.dp),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.leave.usable) 1f else .4f))
+        ) {
+          Text(face.leave.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
       }
     }
   }
@@ -795,35 +826,38 @@ internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: ()
 internal fun ModeWingBar(face: DockFace, choose: (String) -> Unit) {
   Surface(
     Modifier.fillMaxSize(),
-    color = MaterialTheme.colorScheme.surface,
+    color = Color.Transparent,
     border = BorderStroke(2.dp, BRIGHT),
     shape = RoundedCornerShape(20.dp)
   ) {
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      for (button in face.modes) {
-        if (!button.shown) continue
-        FilterChip(
-          selected = button.checked,
-          onClick = { choose(button.name) },
-          label = {
-            Text(button.text, Modifier.fillMaxWidth(), fontSize = 15.sp, maxLines = 1, softWrap = false,
-              textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
-          },
-          modifier = Modifier.weight(1f).height(62.dp),
-          enabled = button.usable,
-          colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            labelColor = Color.White,
-            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            selectedLabelColor = Color.White),
-          border = FilterChipDefaults.filterChipBorder(
-            enabled = button.usable,
+    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(20.dp))) {
+      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.78f).height(1.5.dp).background(GLASS_RIM))
+      Row(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (button in face.modes) {
+          if (!button.shown) continue
+          FilterChip(
             selected = button.checked,
-            borderColor = QUIET,
-            selectedBorderColor = GOLD,
-            borderWidth = 2.dp,
-            selectedBorderWidth = 3.dp)
-        )
+            onClick = { choose(button.name) },
+            label = {
+              Text(button.text, Modifier.fillMaxWidth(), fontSize = 15.sp, maxLines = 1, softWrap = false,
+                textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
+            },
+            modifier = Modifier.weight(1f).height(62.dp),
+            enabled = button.usable,
+            colors = FilterChipDefaults.filterChipColors(
+              containerColor = MaterialTheme.colorScheme.surfaceVariant,
+              labelColor = Color.White,
+              selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+              selectedLabelColor = Color.White),
+            border = FilterChipDefaults.filterChipBorder(
+              enabled = button.usable,
+              selected = button.checked,
+              borderColor = QUIET,
+              selectedBorderColor = GOLD,
+              borderWidth = 2.dp,
+              selectedBorderWidth = 3.dp)
+          )
+        }
       }
     }
   }

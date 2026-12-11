@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -63,8 +65,14 @@ internal fun drawStars(canvas: Canvas, ink: Paint, shape: Path, left: Float, y: 
   for (star in 0 until 3) {
     val filled = star < earned
     val phase = if (!filled || reveal >= 1f) 1f else (reveal * 3f - star).coerceIn(0f, 1f)
-    val radius = if (filled && reveal < 1f) r * (.45f + .55f * phase) else r
+    val pop = if (filled && reveal < 1f && phase > 0f) 1f + .26f * sin(Math.PI * phase).toFloat() else 1f
+    val radius = (if (filled && reveal < 1f) r * (.42f + .58f * phase) else r) * pop
     val x = left + r + star * r * 2.5f
+    if (filled && phase > 0f) {
+      ink.style = Paint.Style.FILL
+      ink.color = ColorUtils.setAlphaComponent(STAR_GOLD, (54 * phase).roundToInt())
+      canvas.drawCircle(x, y, radius * 1.18f, ink)
+    }
     shape.rewind()
     for (point in 0 until 10) {
       val reach = if (point % 2 == 0) radius else radius * .44f
@@ -90,11 +98,17 @@ internal fun drawStars(canvas: Canvas, ink: Paint, shape: Path, left: Float, y: 
 /**
  * One song on the wheel. The card at the front is the song that is chosen; any other comes round when
  * tapped, and a card pulled sideways takes the wheel round with it. Under its name are the stars it has
- * been played for: the most at any pace.
+ * been played for and a glowing melodic silhouette of its opening phrase.
  */
 internal class SongCard(context: Context, initial: SongChart) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
+  private val contour = Path()
+  private val chosenBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(32, 62, 74), Color.rgb(11, 24, 31), Shader.TileMode.CLAMP)
+  private val idleBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(18, 39, 49), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
+  private val chosenRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(145, 255, 224, 130), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+  private val idleRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(95, 130, 232, 245), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+  private val chosenEdge = LinearGradient(0f, 0f, W, H, Color.rgb(255, 218, 92), Color.rgb(255, 160, 48), Shader.TileMode.CLAMP)
   var chosen = false
     set(value) {
       if (field == value) return
@@ -114,10 +128,37 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
       if (field === value) return
       field = value
       contentDescription = "${value.title}, ${value.composer}"
+      rebuildContour(value)
       invalidate()
     }
 
-  init { contentDescription = "${chart.title}, ${chart.composer}" }
+  init {
+    contentDescription = "${chart.title}, ${chart.composer}"
+    rebuildContour(chart)
+  }
+
+  /** Traces the opening 18 notes as a compact melodic waveform silhouette across the card. */
+  private fun rebuildContour(song: SongChart) {
+    contour.rewind()
+    val sample = song.notes.take(18)
+    if (sample.size < 2) return
+    val minSemi = sample.minOf { it.semitone }.toFloat()
+    val span = (sample.maxOf { it.semitone } - minSemi).coerceAtLeast(4f)
+    val left = 20f
+    val right = W - 20f
+    val top = 14f
+    val bottom = 58f
+    var prevX = 0f
+    var prevY = 0f
+    sample.forEachIndexed { idx, note ->
+      val x = left + (right - left) * idx / (sample.size - 1)
+      val y = bottom - (note.semitone - minSemi) / span * (bottom - top)
+      if (idx == 0) contour.moveTo(x, y) else contour.quadTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
+      prevX = x
+      prevY = y
+    }
+    contour.lineTo(prevX, prevY)
+  }
 
   override fun drawableStateChanged() {
     super.drawableStateChanged()
@@ -127,37 +168,80 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
   override fun onDraw(canvas: Canvas) {
     canvas.save()
     canvas.scale(width / W, height / H)
-    val baseFill = if (chosen) Color.rgb(20, 44, 52) else Color.rgb(13, 28, 34)
-    val baseEdge = if (chosen) Color.rgb(255, 200, 66) else Color.rgb(60, 150, 176)
+    val baseFill = if (chosen) Color.rgb(22, 48, 58) else Color.rgb(13, 28, 34)
+    val baseEdge = if (chosen) Color.rgb(255, 204, 72) else Color.rgb(66, 166, 194)
     ink.style = Paint.Style.FILL
-    ink.color = when {
-      isPressed -> ColorUtils.blendARGB(baseFill, Color.WHITE, .24f)
-      isHovered -> ColorUtils.blendARGB(baseFill, baseEdge, .18f)
-      else -> baseFill
+    if (isPressed || isHovered) {
+      ink.color = if (isPressed) ColorUtils.blendARGB(baseFill, Color.WHITE, .24f)
+      else ColorUtils.blendARGB(baseFill, baseEdge, .18f)
+      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    } else {
+      ink.shader = if (chosen) chosenBg else idleBg
+      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+      ink.shader = null
     }
-    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    // Translucent glowing melodic contour silhouette behind the title so every piece looks iconic.
+    if (!contour.isEmpty) {
+      ink.style = Paint.Style.STROKE
+      ink.strokeCap = Paint.Cap.ROUND
+      ink.strokeJoin = Paint.Join.ROUND
+      ink.strokeWidth = if (chosen) 5.5f else 4f
+      ink.color = if (chosen) Color.argb(34, 255, 206, 82) else Color.argb(26, 98, 224, 238)
+      canvas.drawPath(contour, ink)
+      ink.strokeWidth = if (chosen) 2.2f else 1.6f
+      ink.color = if (chosen) Color.argb(92, 255, 218, 112) else Color.argb(68, 116, 232, 245)
+      canvas.drawPath(contour, ink)
+    }
+    // Top specular glass highlight along the upper edge.
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 2f
+    ink.shader = if (chosen) chosenRim else idleRim
+    canvas.drawLine(ROUND, 3f, W - ROUND, 3f, ink)
+    ink.shader = null
     // On see-through glasses the fill is hardly there: the edge is the card.
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = (if (chosen) 5f else 2.5f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
-    ink.color = when {
-      isPressed -> Color.WHITE
-      isHovered -> ColorUtils.blendARGB(baseEdge, Color.WHITE, .45f)
-      else -> baseEdge
+    ink.strokeWidth = (if (chosen) 5f else 2.6f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
+    if (!isPressed && !isHovered && chosen) {
+      ink.shader = chosenEdge
+    } else {
+      ink.color = when {
+        isPressed -> Color.WHITE
+        isHovered -> ColorUtils.blendARGB(baseEdge, Color.WHITE, .45f)
+        else -> baseEdge
+      }
     }
     canvas.drawRoundRect(3f, 3f, W - 3f, H - 3f, 16f, 16f, ink)
+    ink.shader = null
     ink.style = Paint.Style.FILL
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = Ui.displayTypeface()
-    ink.color = if (chosen) Color.WHITE else Color.rgb(168, 226, 236)
-    ink.textSize = 34f
+    ink.color = if (chosen) Color.WHITE else Color.rgb(180, 234, 244)
+    ink.textSize = 33f
     while (ink.measureText(chart.title) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
     canvas.drawText(chart.title, W / 2, 52f, ink)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    ink.color = if (chosen) Color.rgb(255, 214, 120) else Color.rgb(104, 180, 196)
-    ink.textSize = 23f
-    while (ink.measureText(chart.composer) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
-    canvas.drawText(chart.composer, W / 2, 84f, ink)
-    drawStars(canvas, ink, shape, W / 2 - 31.5f, 108f, 9f, stars)
+    ink.color = if (chosen) Color.rgb(255, 218, 126) else Color.rgb(118, 194, 212)
+    ink.textSize = 22f
+    while (ink.measureText(chart.composer) > W - 28f && ink.textSize > 16f) ink.textSize -= 1f
+    canvas.drawText(chart.composer, W / 2, 82f, ink)
+    // Stars on the left-center, compact BPM/meter pill on the right-center.
+    drawStars(canvas, ink, shape, 38f, 108f, 8.8f, stars)
+    val meta = if (chart.meter == SongMeter.WALTZ) "${chart.bpm} BPM · 3/4" else "${chart.bpm} BPM"
+    ink.textSize = 14.5f
+    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    val pillW = ink.measureText(meta) + 18f
+    val pillRight = W - 22f
+    val pillLeft = pillRight - pillW
+    ink.style = Paint.Style.FILL
+    ink.color = if (chosen) Color.argb(120, 44, 72, 86) else Color.argb(90, 24, 50, 62)
+    canvas.drawRoundRect(pillLeft, 96f, pillRight, 119f, 11.5f, 11.5f, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 1.4f
+    ink.color = if (chosen) Color.argb(150, 255, 206, 86) else Color.argb(110, 96, 198, 218)
+    canvas.drawRoundRect(pillLeft, 96f, pillRight, 119f, 11.5f, 11.5f, ink)
+    ink.style = Paint.Style.FILL
+    ink.color = if (chosen) Color.rgb(235, 248, 252) else Color.rgb(156, 216, 228)
+    canvas.drawText(meta, (pillLeft + pillRight) / 2f, 112.5f, ink)
     canvas.restore()
   }
 
@@ -207,6 +291,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
 
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
+  private val glassBg = LinearGradient(0f, 0f, 0f, H, Color.rgb(18, 40, 52), Color.rgb(8, 19, 25), Shader.TileMode.CLAMP)
+  private val glassRim = LinearGradient(0f, 0f, W, 0f, intArrayOf(Color.TRANSPARENT, Color.argb(120, 175, 245, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
   private val places = mutableMapOf<View, RectF>()
   private var title = ""
   private var detail = ""
@@ -407,11 +493,16 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
-    ink.color = Color.rgb(13, 28, 34)
+    ink.shader = glassBg
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    ink.shader = null
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2f
-    ink.color = Color.rgb(40, 104, 124)
+    ink.strokeWidth = 1.8f
+    ink.shader = glassRim
+    canvas.drawLine(ROUND, 2.5f, W - ROUND, 2.5f, ink)
+    ink.shader = null
+    ink.strokeWidth = 2.2f
+    ink.color = Color.rgb(48, 124, 146)
     canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
     ink.style = Paint.Style.FILL
     when (page) {

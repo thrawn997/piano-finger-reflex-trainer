@@ -884,13 +884,52 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (voiceOn && ttsOk && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
   }
 
-  /** A short rising chime: two notes when the first key is caught (step 1), the full three when the guide is lined up (step 2). */
+  /** A shimmering rising celesta chime: two notes when the first key is caught (step 1), the full three when lined up (step 2). */
   void studioChime(int step) {
     if (!soundOn) return;
     int[] rising = {84, 88, 91};
     for (int i = 0; i <= step && i < rising.length; i++) {
       final int pitch = rising[i];
-      ui.postDelayed(() -> { if (soundOn) audio.note(pitch); }, i * 90L);
+      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * 85L);
+    }
+  }
+
+  /** Distinct celesta arpeggio per milestone: 0 momentum, 1 personal best, 2 key level-up, 3 daily goal. */
+  void studioMilestoneChime(int kind) {
+    if (!soundOn) return;
+    final int[] notes;
+    final long stepMs;
+    switch (kind) {
+      case 0: notes = new int[]{76, 80, 83}; stepMs = 70L; break;
+      case 1: notes = new int[]{79, 83, 86}; stepMs = 75L; break;
+      case 2: notes = new int[]{84, 88, 91, 96}; stepMs = 80L; break;
+      default: notes = new int[]{84, 88, 91, 95, 96}; stepMs = 80L; break;
+    }
+    for (int i = 0; i < notes.length; i++) {
+      final int pitch = notes[i];
+      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
+    }
+  }
+
+  /** Crisp studio woodblock metronome beat for song count-ins. */
+  void studioCountTick(boolean accent) {
+    if (soundOn) audio.woodblock(accent ? 84 : 76);
+  }
+
+  /** Subtle spatial glass click for carousel turns and mini dock controls. */
+  void studioUiTick(int step) {
+    if (soundOn) audio.uiTick(82 + step);
+  }
+
+  /** Celebratory shimmering celesta fanfare matched to the stars earned on a song. */
+  void studioSongFanfare(int stars) {
+    if (!soundOn || stars <= 0) return;
+    final int[] notes = stars >= 3 ? new int[]{72, 76, 79, 83, 84}
+        : stars == 2 ? new int[]{72, 76, 79} : new int[]{72, 79};
+    final long stepMs = stars >= 3 ? 105L : 115L;
+    for (int i = 0; i < notes.length; i++) {
+      final int pitch = notes[i];
+      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
     }
   }
 
@@ -1512,23 +1551,27 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
     String[] levels = getResources().getStringArray(R.array.level_names);
     boolean celebrate = false;
+    int milestoneKind = -1;
     // The same in a few words, for the card at the keys, where the line above the prompt is out of sight.
     String cheer = null;
     if (todayBefore + 1 == dailyGoal) {
       say(getString(R.string.feedback_goal, dailyGoal), true);
       cheer = getString(R.string.card_goal);
       celebrate = true;
+      milestoneKind = 3;
     } else if (now.level > was.level && was.level != Progress.NEW) {
       say(getString(R.string.feedback_level_up, curNote, levels[now.level]), true);
       roundLevelUps.add(getString(R.string.summary_key_time, curNote, levels[now.level]));
       cheer = getString(R.string.card_level, curNote, levels[now.level]);
       celebrate = true;
+      milestoneKind = 2;
     } else if (now.level > was.level) {
       say(getString(R.string.feedback_first_level, curNote, levels[now.level]), true);
     } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs) {
       say(getString(R.string.feedback_best, curNote), true);
       cheer = getString(R.string.card_best, curNote);
       celebrate = true;
+      milestoneKind = 1;
     } else if (even >= Progress.EVEN_GOOD) {
       say(getString(R.string.feedback_run_even, even), true);
     } else if (runMs >= 0) {
@@ -1553,12 +1596,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     } else {
       say(getString(R.string.feedback_usual, curNote), true);
     }
-    if (cheer == null && momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) cheer = getString(R.string.card_momentum);
+    if (cheer == null && momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) {
+      cheer = getString(R.string.card_momentum);
+      milestoneKind = 0;
+    }
     if (studio != null) studio.guideCoach(momentum, Progress.MOMENTUM_MAX, cheer);
     pop(celebrate ? 1.3f : 1.14f);
     if (celebrate) {
       celebrate();
-      if (soundOn) ui.postDelayed(() -> studioChime(2), 110L);
+    }
+    if (milestoneKind >= 0 && soundOn) {
+      final int chimeKind = milestoneKind;
+      ui.postDelayed(() -> studioMilestoneChime(chimeKind), 100L);
     }
     updateRoundHeader();
     if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
@@ -2330,15 +2379,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       return;
     }
     if (ttsOk && tts != null) {
+      audio.handNudge(60);
       tts.speak(getString(words), TextToSpeech.QUEUE_FLUSH, null, "hand");
       saidAt = SystemClock.uptimeMillis();
       // That cut off the next prompt if it was being read out; it follows on.
       if (voiceOn && running && !awaiting) speak(TextToSpeech.QUEUE_ADD);
       log(what + " on note " + note + ", said aloud");
     } else {
-      // No voice on this device: two falling notes instead, unlike anything else the app plays.
-      audio.note(79);
-      ui.postDelayed(() -> { if (soundOn) audio.note(73); }, 120L);
+      // No voice on this device: two falling muted wood knocks instead, distinct from both piano notes and wrong-key thuds.
+      audio.handNudge(62);
+      ui.postDelayed(() -> { if (soundOn) audio.handNudge(57); }, 115L);
       log(what + " on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
     }
   }

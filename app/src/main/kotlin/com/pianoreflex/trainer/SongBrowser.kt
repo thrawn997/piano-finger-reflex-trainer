@@ -136,8 +136,13 @@ internal class SongBrowser(
     id = R.id.songBrowser
     orientation = VERTICAL
     isFocusableInTouchMode = true
-    setBackgroundColor(Color.rgb(13, 28, 34))
-    addView(search, LayoutParams(-1, -2))
+    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(18, 40, 52), Color.rgb(8, 19, 25))).apply {
+      cornerRadius = px(18).toFloat()
+      setStroke(px(2).coerceAtLeast(1), Color.rgb(52, 134, 158))
+    }
+    search.background = outline(Color.rgb(66, 160, 186), Color.rgb(14, 34, 44))
+    search.setPadding(px(12), px(4), px(12), px(4))
+    addView(search, LayoutParams(-1, -2).apply { bottomMargin = px(6) })
     addView(toolbar, LayoutParams(-1, -2))
     for (button in listOf(recent, alphabet, close)) toolbar.addView(button, LayoutParams(0, -2, 1f))
     addView(FrameLayout(context).apply {
