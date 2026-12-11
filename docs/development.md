@@ -41,6 +41,8 @@ The Python scripts generate the strike feedback and song lanes. The Blender scri
 
 ## Release an update
 
+Every pull request is tested, linted and built by its own workflow, without the release key. [Pull request check](../.github/workflows/check-pr.yml)
+
 The workflow for `main` runs the tests, lint and APK build. For a new app release, bump `versionCode` and `versionName` in [app/build.gradle](../app/build.gradle) and update the [release notes](release-notes.md). The first line identifies the matching version, for example `<!-- v2.23.0 -->`.
 
 GitHub Actions restores the release signing key from its configured secret, verifies the APK’s application ID and signature, and publishes one release per version. A documentation change can use the current app version. [Build and release workflow](../.github/workflows/build-apk.yml)

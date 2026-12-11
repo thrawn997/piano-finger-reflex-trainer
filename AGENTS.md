@@ -36,7 +36,7 @@ gradle :app:assembleDebug
 ## Merging
 
 - You merge your own pull request, and only your own. No approval from a person is needed.
-- Merge when the checks on the pull request have passed and the branch is up to date with `main`. Until pull requests are checked automatically (issue #6), your local run of the three commands is the check.
+- Merge when the **Test, lint and build** check on the pull request has passed and the branch is up to date with `main`. It runs the same three commands; wait for it, and do not merge over a failure.
 - If `main` has moved, merge `main` into your branch and run the checks again. Never force-push over commits you did not write.
 - After merging: make sure the issue is closed, remove `in-progress`, delete the branch, and remove `blocked` from any issue that was waiting on yours.
 
