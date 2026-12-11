@@ -896,6 +896,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
   }
 
+  /** Tag delayed feedback so stopping a round can cancel just its own work, including a chime in flight. */
+  private void afterAnswer(Runnable action, long delayMs) {
+    ui.postAtTime(action, round, SystemClock.uptimeMillis() + delayMs);
+  }
+
   /** Distinct celesta arpeggio per milestone: 0 momentum, 1 personal best, 2 key level-up, 3 daily goal. */
   void studioMilestoneChime(int kind) {
     if (!soundOn) return;
@@ -909,7 +914,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     for (int i = 0; i < notes.length; i++) {
       final int pitch = notes[i];
-      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
+      afterAnswer(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
     }
   }
 
@@ -1109,6 +1114,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     held = null;
     ui.removeCallbacks(heldTooLong);
     if (waiting != null) score(waiting, AS_ASKED);
+    // Scoring the held key above can itself schedule a new prompt or an end-of-round callback.
+    ui.removeCallbacksAndMessages(round);
     running = false; awaiting = false;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
@@ -1601,7 +1608,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     if (milestoneKind >= 0 && soundOn) {
       final int chimeKind = milestoneKind;
-      ui.postDelayed(() -> studioMilestoneChime(chimeKind), 100L);
+      afterAnswer(() -> studioMilestoneChime(chimeKind), 100L);
     }
     updateRoundHeader();
     if (studio != null && celebrate && keyId >= 1000) studio.showGuideStrike(StudioKeys.semitoneOfWhite(keyId - 1000), Strike.MILESTONE);
@@ -1609,7 +1616,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     final boolean roundOver = roundLength > 0 && round.done >= roundLength;
     // Timed from the key, so that a press that waited for the finger check moves on no later than any other.
     long since = Math.max(0L, SystemClock.elapsedRealtime() - press.at);
-    ui.postDelayed(() -> {
+    afterAnswer(() -> {
       if (!running) return;
       if (roundOver) stop(); else nextCard();
     }, Math.max(0L, (roundOver ? 900L : runs ? 800L : 460L) - since));
