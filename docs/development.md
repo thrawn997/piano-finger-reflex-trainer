@@ -16,6 +16,21 @@ gradle :app:lintDebug
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build normally uses your machine’s debug signing key. For an in-place update of an installation from GitHub Releases, use the signed release APK. [Latest release](https://github.com/thrawn997/piano-finger-reflex-trainer/releases/latest)
 
+### Alignment replay harness
+
+To judge key-alignment changes without wearing the glasses, run the recorded-session replay harness:
+
+```sh
+gradle :app:testDebugUnitTest --tests "com.pianoreflex.trainer.AlignmentReplayHarnessTest" --info
+```
+
+It replays every 3D fingertip recording under `app/src/test/resources` through `HandTracker`, `KeyboardLearner`, and `RealPianoGuide`, prints a millimetre error table at 5, 12, and 30 (or final) presses, and fails if any metric regresses past its stored baseline threshold.
+
+To add a new recording (only when the repository owner asks to add one):
+
+1. Reduce the session's `hands.csv` to the fingertip columns (`press,asked_hand,[asked_finger,]midi_note,right_key,dt_ms,side,thumb_x..little_z` within `-100..350 ms` of each press, with no personal metadata) and save it under `app/src/test/resources/`.
+2. Add a `Recording(...)` entry to `RECORDINGS` in [AlignmentReplayHarnessTest.kt](../app/src/test/kotlin/com/pianoreflex/trainer/AlignmentReplayHarnessTest.kt) with the optional hand-held `byHand` span and the baseline thresholds printed on its first run.
+
 ## Find your way around
 
 - The Android activity, MIDI input, practice logic and CSV storage are in the [Java sources](../app/src/main/java/com/pianoreflex/trainer).
