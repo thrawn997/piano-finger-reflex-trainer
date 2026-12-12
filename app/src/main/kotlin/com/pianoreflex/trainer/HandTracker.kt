@@ -417,22 +417,49 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
    * A black key played outside a round. The keys are not found from it yet, but where its fingertip was
    * against the keys that are known is written down: black keys are played in a much narrower place from
    * front to back than white ones, which is what would say how far up the keys everything belongs.
+   *
+   * Keys lined up by hand are measured against first, as everything else is, and keys found from the
+   * playing otherwise. The two are not the same place: two Cs are held at the front of their keys, and
+   * playing lands further up them. So each line says which it was measured against.
    */
   private fun blackHeard(midiNote: Int, at: Long) {
-    val known = (if (learning) learner.line else null) ?: return
-    if (!known.reaches(midiNote) || blackLogged >= BLACK_LOG_MOST) return
-    val line = KeyLine { note, x, z -> known.keysFrom(note, x, z) }
+    if (blackLogged >= BLACK_LOG_MOST) return
+    val byHand = keyLine
+    val known = (if (learning) learner.line else null)?.takeIf { it.reaches(midiNote) }
+    val line = byHand ?: known?.let { keys -> KeyLine { note, x, z -> keys.keysFrom(note, x, z) } } ?: return
     activity.lifecycleScope.launch {
       delay(JUDGE_MS)
       val seen = judge(midiNote, at, line) ?: return@launch
       if (!seen.fallSure || noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } > 1) return@launch
       val tip = tipSeen(at, seen) ?: return@launch
-      val where = Math.floorDiv(midiNote, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(midiNote, 12))
-      val off = known.from(where, tip)
+      val off = (byHand?.let { blackOffByHand(it, midiNote, tip) }?.let { it to "lined up by hand" }
+        ?: known?.let { keys ->
+          val where = Math.floorDiv(midiNote, 12) * 7 + KeyShape.PIANO.tail(Math.floorMod(midiNote, 12))
+          keys.from(where, tip).let { floatArrayOf(it[0] * keys.pitch * 1000, it[1] * 1000, it[2] * 1000) } to "found from the playing"
+        }) ?: return@launch
+      if (blackLogged >= BLACK_LOG_MOST) return@launch
       blackLogged++
-      log("black key %d played with finger %d: its fingertip %.0f mm along from the key, %.0f mm above the white keys as played and %.0f mm further up them"
-        .format(java.util.Locale.US, midiNote, seen.fallFinger, off[0] * known.pitch * 1000, off[1] * 1000, off[2] * 1000))
+      val (mm, against) = off
+      log("black key %d played with finger %d, against keys %s: its fingertip %.0f mm along from the key, %.0f mm above the white keys as played and %.0f mm further up them"
+        .format(java.util.Locale.US, midiNote, seen.fallFinger, against, mm[0], mm[1], mm[2]))
     }
+  }
+
+  /**
+   * Where a fingertip on a black key is against keys lined up by hand, in millimetres: along from the
+   * key, above the white keys held down, and further up them than where the two Cs were held. Null
+   * from a line that cannot say how high or how far up a point is.
+   */
+  private fun blackOffByHand(line: KeyLine, midiNote: Int, tip: Vector3): FloatArray? {
+    // The white key just below: a black key always has one. Height and depth are the same all along the keys.
+    val white = Math.floorDiv(midiNote - 1, 12) * 7 + KeyShape.PIANO.front(Math.floorMod(midiNote - 1, 12)).toInt()
+    val aside = line.aside(white, tip.x, tip.y, tip.z) ?: return null
+    // How far along a point is rises by one for every white key, so a metre along the floor says how wide a key is.
+    val here = line.keysFrom(midiNote, tip.x, tip.z)
+    val perMetre = kotlin.math.hypot(line.keysFrom(midiNote, tip.x + 1f, tip.z) - here, line.keysFrom(midiNote, tip.x, tip.z + 1f) - here)
+    if (!perMetre.isFinite() || perMetre <= 0f) return null
+    val pitchMm = 1000f / perMetre
+    return floatArrayOf(here * pitchMm, aside[0] * pitchMm, aside[1] * pitchMm)
   }
 
   /**
