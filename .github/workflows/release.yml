@@ -1,7 +1,8 @@
 name: Cut and publish release
-# Cuts a version directly from main in a single tested, signed CI run instead of running the full
-# suite once on a release PR and a second time after merging. Pushing with GITHUB_TOKEN does not
-# re-trigger build-apk.yml, and non-force push fails cleanly before publishing if main moved.
+# Cuts a version directly from main in a single tested, signed CI run (parallelized across 4
+# Robolectric shards + lint/build) instead of running the full suite once on a release PR and a
+# second time after merging. Pushing with GITHUB_TOKEN does not re-trigger build-apk.yml, and
+# non-force push fails cleanly before publishing if main moved while checks ran.
 on:
   workflow_dispatch:
     inputs:
@@ -25,17 +26,19 @@ concurrency:
   group: trainer-release
   cancel-in-progress: false
 jobs:
-  release:
-    name: Cut, test and publish release
+  prepare:
+    name: Cut release notes and version bump
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    outputs:
+      base_sha: ${{ steps.cut.outputs.base_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: main
       - name: Cut release notes, bump version and bundle device questions
+        id: cut
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -56,6 +59,7 @@ jobs:
             echo "::error::Tag $tag already exists on origin."
             exit 1
           fi
+          base_sha=$(git rev-parse HEAD)
           args=("$VERSION")
           if [ -n "$HEADLINE" ]; then
             args+=("$HEADLINE")
@@ -65,8 +69,36 @@ jobs:
           fi
           python3 tools/cut_release.py "${args[@]}"
           python3 tools/cut_release.py --check
+          python3 tools/test_shards.py --verify 4
           echo "=== docs/release-notes.md ==="
           cat docs/release-notes.md
+          git add -A app/build.gradle docs/release-notes.md docs/changes app/src/main/assets/device-questions.json
+          git diff --cached --binary > "$RUNNER_TEMP/release.patch"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release.patch
+          retention-days: 1
+
+  lint-and-build:
+    name: Pure-JVM tests, lint and signed APK
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      apk_name: ${{ steps.package.outputs.apk_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}
+      - name: Apply prepared release bump
+        run: git apply --index "${{ runner.temp }}/release.patch"
       - name: Restore persistent debug keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
@@ -80,44 +112,106 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "Alias name|SHA256"
           echo "TRAINER_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-android-gradle
-      - name: Test, lint and assemble the trainer
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "false"
+      - name: Run pure-JVM unit tests, lint and assemble
+        run: |
+          mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
+          if [ "${#jvm_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          else
+            gradle :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          fi
       - id: package
         uses: ./.github/actions/verify-apk
         with:
           expected-version: ${{ inputs.version }}
-      - name: Commit and push the release bump to main
-        id: commit
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A app/build.gradle docs/release-notes.md docs/changes app/src/main/assets/device-questions.json
-          git commit -m "Release v$VERSION"
-          # Non-force push: if main moved while tests ran, fail before publishing so we never
-          # publish an APK built from a stale tree or drop another PR's change notes.
-          git push origin HEAD:main
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.apk_name }}
           path: ${{ steps.package.outputs.apk }}
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.package.outputs.tag }}
-          APK: ${{ steps.package.outputs.apk }}
-          RELEASE_SHA: ${{ steps.commit.outputs.sha }}
-        run: |
-          gh release create "$TAG" "$APK" --target "$RELEASE_SHA" --latest \
-            --title "Piano Finger Reflex Trainer $TAG" --notes-file docs/release-notes.md
       - name: Keep the reports when something fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: reports
+          name: reports-release-build
           path: |
             app/build/reports
             app/build/test-results
           retention-days: 7
+
+  robolectric-tests:
+    name: Robolectric tests (${{ matrix.shard }}/4)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}
+      - name: Apply prepared release bump
+        run: git apply --index "${{ runner.temp }}/release.patch"
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "true"
+          cache-read-only: "true"
+      - name: Run Robolectric shard ${{ matrix.shard }}/4
+        run: |
+          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 4)
+          if [ "${#test_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${test_args[@]}" --no-daemon --stacktrace
+          fi
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-release-robo-${{ matrix.shard }}
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  publish:
+    name: Commit bump and publish release
+    needs: [prepare, lint-and-build, robolectric-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.base_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.lint-and-build.outputs.apk_name }}
+          path: ${{ runner.temp }}/release-apk
+      - name: Commit and push release bump, then publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ needs.lint-and-build.outputs.tag }}
+          APK: ${{ runner.temp }}/release-apk/${{ needs.lint-and-build.outputs.apk_name }}
+        run: |
+          [[ -f "$APK" ]]
+          git apply --index "${{ runner.temp }}/release.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release v$VERSION"
+          # Non-force push: if main moved while tests ran, fail cleanly before publishing so we
+          # never publish an APK built from a stale tree or drop another PR's change notes.
+          git push origin HEAD:main
+          release_sha=$(git rev-parse HEAD)
+          gh release create "$TAG" "$APK" --target "$release_sha" --latest \
+            --title "Piano Finger Reflex Trainer $TAG" --notes-file docs/release-notes.md

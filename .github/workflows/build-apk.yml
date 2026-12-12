@@ -19,6 +19,8 @@ jobs:
           fetch-depth: 2
       - name: The version and the release notes agree
         run: python3 tools/cut_release.py --check
+      - name: Verify test sharding covers every test class
+        run: python3 tools/test_shards.py --verify 4
       - name: Decide whether this push cuts a release or only changes docs
         id: inspect
         env:
@@ -52,14 +54,14 @@ jobs:
 
   # Ordinary merges onto main do not publish a release, so a newer merge can safely cancel
   # an older in-flight verification run instead of queueing serially behind it.
-  verify-main:
-    name: Verify main
+  verify-lint-and-build:
+    name: Verify main (JVM tests, lint, APK)
     needs: plan
     if: needs.plan.outputs.is_release != 'true' && needs.plan.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     concurrency:
-      group: main-verify
+      group: main-verify-build
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
@@ -76,8 +78,17 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "Alias name|SHA256"
           echo "TRAINER_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-android-gradle
-      - name: Test, lint and assemble the trainer
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "false"
+      - name: Run pure-JVM unit tests, lint and assemble
+        run: |
+          mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
+          if [ "${#jvm_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          else
+            gradle :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          fi
       - id: package
         uses: ./.github/actions/verify-apk
       - uses: actions/upload-artifact@v4
@@ -88,7 +99,42 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: reports
+          name: reports-main-build
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  verify-robolectric:
+    name: Verify main Robolectric (${{ matrix.shard }}/4)
+    needs: plan
+    if: needs.plan.outputs.is_release != 'true' && needs.plan.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: main-verify-robo-${{ matrix.shard }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "true"
+          cache-read-only: "true"
+      - name: Run Robolectric shard ${{ matrix.shard }}/4
+        run: |
+          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 4)
+          if [ "${#test_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${test_args[@]}" --no-daemon --stacktrace
+          fi
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-main-robo-${{ matrix.shard }}
           path: |
             app/build/reports
             app/build/test-results
@@ -96,15 +142,18 @@ jobs:
 
   # Releases are never cancelled and run in their own concurrency group so they never wait
   # behind an ordinary main verification build.
-  build-apk:
-    name: Release APK
+  release-lint-and-build:
+    name: Release build (JVM tests, lint, signed APK)
     needs: plan
     if: needs.plan.outputs.is_release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     concurrency:
-      group: trainer-release
+      group: trainer-release-build
       cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      apk_name: ${{ steps.package.outputs.apk_name }}
     steps:
       - uses: actions/checkout@v4
       - name: Restore persistent debug keystore
@@ -120,20 +169,88 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "Alias name|SHA256"
           echo "TRAINER_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-android-gradle
-      - name: Test, lint and assemble the trainer
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "false"
+      - name: Run pure-JVM unit tests, lint and assemble
+        run: |
+          mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
+          if [ "${#jvm_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          else
+            gradle :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          fi
       - id: package
         uses: ./.github/actions/verify-apk
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.apk_name }}
           path: ${{ steps.package.outputs.apk }}
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-release-build
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  release-robolectric:
+    name: Release Robolectric (${{ matrix.shard }}/4)
+    needs: plan
+    if: needs.plan.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: trainer-release-robo-${{ matrix.shard }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "true"
+          cache-read-only: "true"
+      - name: Run Robolectric shard ${{ matrix.shard }}/4
+        run: |
+          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 4)
+          if [ "${#test_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${test_args[@]}" --no-daemon --stacktrace
+          fi
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-release-robo-${{ matrix.shard }}
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  build-apk:
+    name: Publish release
+    needs: [release-lint-and-build, release-robolectric]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: trainer-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.release-lint-and-build.outputs.apk_name }}
+          path: ${{ runner.temp }}/release-apk
       - name: Publish each version once
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.package.outputs.tag }}
-          APK: ${{ steps.package.outputs.apk }}
+          TAG: ${{ needs.release-lint-and-build.outputs.tag }}
+          APK: ${{ runner.temp }}/release-apk/${{ needs.release-lint-and-build.outputs.apk_name }}
         run: |
+          [[ -f "$APK" ]]
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG is already published."
             exit 0
@@ -150,12 +267,3 @@ jobs:
           fi
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --latest \
             --title "Piano Finger Reflex Trainer $TAG" --notes-file docs/release-notes.md
-      - name: Keep the reports when something fails
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: reports
-          path: |
-            app/build/reports
-            app/build/test-results
-          retention-days: 7

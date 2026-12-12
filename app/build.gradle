@@ -41,9 +41,11 @@ android {
   testOptions {
     unitTests {
       includeAndroidResources = true
-      // Every Robolectric test retains Android theme/resource tables in the worker JVM, so keeping
-      // forkEvery = 5 prevents Old Gen from filling and thrashing GC. Running multiple worker
-      // processes in parallel (bounded by CPU and RAM) cuts wall-clock time without risking OOMs.
+      // Every Robolectric test retains Android theme/resource tables in the worker JVM, so recycling
+      // workers after 6 classes avoids Old Gen GC thrashing while letting each 5-6 class CI shard
+      // finish in a single JVM boot. On 4-vCPU cloud runners, running multiple Robolectric JVMs on
+      // one machine contends for memory bandwidth and slows the suite down (CI shards across separate
+      // runners instead); only enable 2 local parallel forks on 8+ core, 16+ GB workstations.
       all {
         maxHeapSize = '2g'
         def cpus = Runtime.runtime.availableProcessors()
@@ -51,10 +53,9 @@ android {
         def ramGb = (osBean instanceof com.sun.management.OperatingSystemMXBean)
             ? (osBean.totalMemorySize >> 30)
             : 8L
-        def maxByCpu = Math.max(1, Math.min(4, cpus))
-        def maxByRam = Math.max(1, (int) ((ramGb - 2L) / 3L))
-        maxParallelForks = Math.min(maxByCpu, maxByRam)
-        forkEvery = 5
+        def ci = System.getenv("CI")?.toBoolean() ?: false
+        maxParallelForks = (!ci && cpus >= 8 && ramGb >= 16L) ? 2 : 1
+        forkEvery = 6
         // SpatialPanelRenderTest writes PNGs here; declare the output so build-cache hits still
         // materialize app/build/reports/spatial-panels for CI artifact upload.
         if (name == 'testDebugUnitTest') {

@@ -1,5 +1,14 @@
 name: Setup Android SDK, Java 17, Gradle and Robolectric cache
-description: Configures Java 17, accepts preinstalled Android SDK licenses, provisions Gradle 8.14.3, and caches Robolectric SDK jars.
+description: Configures Java 17, accepts preinstalled Android SDK licenses, provisions Gradle 8.14.3, and optionally caches Robolectric SDK jars.
+inputs:
+  robolectric-cache:
+    description: Whether to restore/populate Robolectric's SDK jars in ~/.m2 (set false for jobs that only run pure-JVM tests and lint/build).
+    required: false
+    default: "true"
+  cache-read-only:
+    description: Force Gradle cache to be read-only (set true on test shard jobs so only lint-and-build writes the cache on main).
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -21,11 +30,13 @@ runs:
     - uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: "8.14.3"
+        cache-read-only: ${{ inputs.cache-read-only == 'true' || github.ref != 'refs/heads/main' }}
     # Robolectric downloads its Android jars from Maven Central while the tests run, outside the Gradle
     # cache. When Maven Central hiccups every Robolectric test fails, so keep them between runs. The key
     # names the Robolectric version and the SDK levels the tests ask for, so a new one is saved afresh.
     - name: Which Robolectric jars the tests need
       id: robolectric
+      if: inputs.robolectric-cache == 'true'
       shell: bash
       run: |
         version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
@@ -33,6 +44,7 @@ runs:
         echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
     - name: Restore Robolectric's jars
       id: robolectric-cache
+      if: inputs.robolectric-cache == 'true'
       uses: actions/cache/restore@v4
       with:
         path: ~/.m2/repository/org/robolectric
@@ -42,7 +54,7 @@ runs:
     # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
     - name: Fetch Robolectric's jars on a miss
       id: robolectric-fetch
-      if: steps.robolectric-cache.outputs.cache-hit != 'true'
+      if: inputs.robolectric-cache == 'true' && steps.robolectric-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         for wait in 20 60 0; do
@@ -54,7 +66,7 @@ runs:
         done
         echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
     - name: Save Robolectric's jars
-      if: steps.robolectric-fetch.outputs.fetched == 'true'
+      if: inputs.robolectric-cache == 'true' && steps.robolectric-fetch.outputs.fetched == 'true'
       uses: actions/cache/save@v4
       with:
         path: ~/.m2/repository/org/robolectric
