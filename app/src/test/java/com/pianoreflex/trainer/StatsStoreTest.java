@@ -151,7 +151,37 @@ public class StatsStoreTest {
     assertEquals(2, StatsStore.forMode(back, StatsStore.RUNS).size());
     assertEquals("a run is not a Finger + key rep", 0, StatsStore.forMode(back, StatsStore.FINGER).size());
     String line = java.nio.file.Files.readAllLines(f.toPath()).get(1);
-    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88"));
+    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,"));
+  }
+
+  @Test public void rowsKeepTheKeyPlayedAndWhichTryItWas() throws Exception {
+    File f = new File(tmp.getRoot(), "history.csv");
+    // A wrong key first, then the right one on the second try.
+    assertTrue(StatsStore.append(f, new Rep(T0, StatsStore.FINGER, true, 2, "C", 700, false, -1, -1, -1, true, "D", 1)));
+    assertTrue(StatsStore.append(f, new Rep(T0 + 500, StatsStore.FINGER, true, 2, "C", 1200, true, -1, -1, -1, true, "C", 2)));
+    java.util.List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
+    assertTrue(lines.get(0), lines.get(0).endsWith(",evenness_pct,played,attempt"));
+    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1"));
+    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2"));
+    List<Rep> back = StatsStore.load(f);
+    assertEquals("D", back.get(0).played);
+    assertEquals(1, back.get(0).attempt);
+    assertEquals("C", back.get(1).played);
+    assertEquals(2, back.get(1).attempt);
+  }
+
+  @Test public void rowsSavedBeforeThePlayedKeyWasKeptStillImport() throws Exception {
+    String old = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct\n"
+        + "2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,\n"
+        + "2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91\n";
+    List<Rep> reps = StatsStore.read(new java.io.ByteArrayInputStream(old.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertEquals(2, reps.size());
+    for (Rep r : reps) {
+      assertEquals("", r.played);
+      assertEquals(0, r.attempt);
+    }
+    assertEquals(1310, reps.get(0).ms);
+    assertEquals(91, reps.get(1).evenness);
   }
 
   @Test public void lettersRowsRecordTheHandOnlyWhenOneWasShown() throws Exception {
