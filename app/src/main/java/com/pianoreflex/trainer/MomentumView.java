@@ -13,8 +13,9 @@ import androidx.core.graphics.ColorUtils;
 /** Segmented meter that fills as quick, correct presses build momentum. */
 public class MomentumView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
-  private final int empty, filled, full;
+  private final int empty, emptyStroke, filled, full, onFull;
   private int level = 0;
   private float shown = 0f;
   private ValueAnimator anim;
@@ -24,13 +25,20 @@ public class MomentumView extends View {
   public MomentumView(Context c, AttributeSet a) {
     super(c, a);
     int card = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
-    empty = ColorUtils.blendARGB(card, Ui.attr(c, com.google.android.material.R.attr.colorOnSurface), 0.12f);
+    int onSurface = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
+    empty = ColorUtils.blendARGB(card, onSurface, 0.14f);
+    emptyStroke = Ui.withAlpha(onSurface, 0x48);
     filled = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
     full = Ui.attr(c, com.google.android.material.R.attr.colorTertiary);
+    onFull = Ui.attr(c, com.google.android.material.R.attr.colorOnTertiary);
+    stroke.setStyle(Paint.Style.STROKE);
+    stroke.setStrokeWidth(Ui.dp(c, 1));
+    setContentDescription(c.getString(R.string.momentum_description, 0, Progress.MOMENTUM_MAX));
   }
 
   public void setLevel(int value) {
     int clamped = Math.max(0, Math.min(Progress.MOMENTUM_MAX, value));
+    setContentDescription(getContext().getString(R.string.momentum_description, clamped, Progress.MOMENTUM_MAX));
     if (clamped == level && Math.abs(shown - clamped) < 0.01f) return;
     level = clamped;
     if (anim != null) { anim.cancel(); anim = null; }
@@ -44,6 +52,12 @@ public class MomentumView extends View {
       shown = clamped;
       invalidate();
     }
+  }
+
+  @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+    int minH = Math.max(getSuggestedMinimumHeight(), Math.round(Ui.dp(getContext(), 24)));
+    setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec),
+        resolveSize(minH, heightMeasureSpec));
   }
 
   @Override protected void onDetachedFromWindow() {
@@ -69,11 +83,18 @@ public class MomentumView extends View {
       }
       p.setColor(ColorUtils.blendARGB(empty, lit, fillAmt));
       c.drawRoundRect(rf, barH / 2f, barH / 2f, p);
-      if (fillAmt > 0.25f) {
+      if (fillAmt <= 0.05f) {
+        stroke.setColor(emptyStroke);
+        c.drawRoundRect(rf, barH / 2f, barH / 2f, stroke);
+      } else if (fillAmt > 0.25f) {
         p.setColor(Ui.withAlpha(0xFFFFFFFF, (int) (68 * fillAmt)));
         float inset = Ui.dp(ctx, 1.5f);
         c.drawRoundRect(left + inset, top + Ui.dp(ctx, 1.2f), right - inset, top + barH * 0.42f,
             barH * 0.2f, barH * 0.2f, p);
+        if (level >= n) {
+          p.setColor(Ui.withAlpha(onFull, (int) (210 * fillAmt)));
+          c.drawCircle((left + right) / 2f, top + barH / 2f, Math.min(barH * 0.16f, Ui.dp(ctx, 1.8f)), p);
+        }
       }
     }
   }

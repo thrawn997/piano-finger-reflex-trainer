@@ -5,6 +5,9 @@ import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.util.AttributeSet;
 import android.view.View;
 import java.util.ArrayList;
@@ -14,12 +17,13 @@ import java.util.Locale;
 /** Line chart of reaction times against the "instant" and "hunting" thresholds. */
 public class TrendView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Path line = new Path(), area = new Path();
+  private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+  private final Path line = new Path(), area = new Path(), marker = new Path();
   private final int lineColor, gridColor, textColor, surface;
   private List<Integer> values = new ArrayList<>();
   private List<String> labels = new ArrayList<>();
   private String emptyText = "";
-  private final DashPathEffect dash;
+  private final DashPathEffect fastDash, slowDash;
   private final float[] thresholds = {Ui.FAST_MS / 1000f, Ui.SLOW_MS / 1000f};
   private int mode = StatsStore.LETTERS;
   private float[] xs = new float[0], ys = new float[0];
@@ -32,10 +36,16 @@ public class TrendView extends View {
     gridColor = Ui.attr(c, com.google.android.material.R.attr.colorOutlineVariant);
     textColor = Ui.attr(c, com.google.android.material.R.attr.colorOnSurfaceVariant);
     surface = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
-    dash = new DashPathEffect(new float[]{Ui.dp(c, 4), Ui.dp(c, 4)}, 0);
+    fastDash = new DashPathEffect(new float[]{Ui.dp(c, 6), Ui.dp(c, 3)}, 0);
+    slowDash = new DashPathEffect(new float[]{Ui.dp(c, 2), Ui.dp(c, 4)}, 0);
   }
 
-  public void setEmptyText(String s) { emptyText = s; invalidate(); }
+  public void setEmptyText(String s) {
+    emptyText = s == null ? "" : s;
+    if (values.isEmpty() && !emptyText.isEmpty()) setContentDescription(emptyText);
+    requestLayout();
+    invalidate();
+  }
 
   /** The mode sets where the two guide lines sit and how each point is coloured. */
   public void setValues(List<Integer> ms, int mode) {
@@ -52,45 +62,111 @@ public class TrendView extends View {
     thresholds[1] = Ui.SLOW_MS * slower / 1000f;
     xs = new float[ms.size()];
     ys = new float[ms.size()];
-    StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < ms.size(); i++) {
-      if (!labels.isEmpty()) sb.append(labels.get(i)).append(": ");
-      sb.append(Ui.seconds(ms.get(i))).append(", ");
+    if (ms.isEmpty()) {
+      setContentDescription(emptyText);
+    } else {
+      StringBuilder sb = new StringBuilder();
+      for (int i = 0; i < ms.size(); i++) {
+        if (i > 0) sb.append(", ");
+        if (!labels.isEmpty()) sb.append(labels.get(i)).append(": ");
+        sb.append(Ui.seconds(ms.get(i)));
+      }
+      int latestMs = ms.get(ms.size() - 1);
+      Context ctx = getContext();
+      String tier = ctx.getString(Ui.tierLabel(Progress.paced(latestMs, mode)));
+      setContentDescription(ctx.getResources().getQuantityString(R.plurals.trend_description,
+          ms.size(), ms.size(), Ui.seconds(latestMs), tier, sb.toString()));
     }
-    setContentDescription(ms.isEmpty() ? emptyText : sb.toString());
+    requestLayout();
     invalidate();
+  }
+
+  @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+    Context ctx = getContext();
+    int availW = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+        ? Math.round(Ui.dp(ctx, 280))
+        : MeasureSpec.getSize(widthMeasureSpec);
+    p.setTextSize(Ui.sp(ctx, 11));
+    float yTextH = p.getFontMetrics().descent - p.getFontMetrics().ascent;
+    float widestY = Math.max(
+        p.measureText(String.format(Locale.getDefault(), "%.1f s", thresholds[0])),
+        p.measureText(String.format(Locale.getDefault(), "%.1f s", thresholds[1])));
+    float padL = Math.max(Ui.dp(ctx, 38), widestY + Ui.dp(ctx, 8));
+    float padR = Ui.dp(ctx, 8);
+    float padT = Math.max(Ui.dp(ctx, 10), yTextH * 0.6f);
+    p.setTextSize(Ui.sp(ctx, 10.5f));
+    Paint.FontMetrics xfm = p.getFontMetrics();
+    boolean showLabels = !labels.isEmpty() && !values.isEmpty();
+    float padB = showLabels
+        ? Math.max(Ui.dp(ctx, 24), xfm.descent - xfm.ascent + Ui.dp(ctx, 8))
+        : Math.max(Ui.dp(ctx, 10), yTextH * 0.5f);
+    int desiredH = Math.max(getSuggestedMinimumHeight(), Math.round(Ui.dp(ctx, 132)));
+    float scale = Math.max(1f, ctx.getResources().getConfiguration().fontScale);
+    desiredH = Math.max(desiredH, Math.round(padT + padB + Math.max(Ui.dp(ctx, 88), yTextH * 4.5f * scale)));
+    if (values.isEmpty() && !emptyText.isEmpty() && availW > padL + padR) {
+      tp.setTextSize(Ui.sp(ctx, 13));
+      int plotW = Math.max(1, Math.round(availW - padL - padR));
+      StaticLayout layout = StaticLayout.Builder.obtain(emptyText, 0, emptyText.length(), tp, plotW)
+          .setAlignment(Layout.Alignment.ALIGN_CENTER).build();
+      desiredH = Math.max(desiredH, Math.round(padT + padB + layout.getHeight() + Ui.dp(ctx, 28)));
+    }
+    setMeasuredDimension(resolveSize(availW, widthMeasureSpec), resolveSize(desiredH, heightMeasureSpec));
   }
 
   @Override protected void onDraw(Canvas c) {
     Context ctx = getContext();
     float w = getWidth(), h = getHeight();
     boolean showLabels = !labels.isEmpty() && !values.isEmpty();
-    float padL = Ui.dp(ctx, 38), padR = Ui.dp(ctx, 8), padT = Ui.dp(ctx, 10);
-    float padB = Ui.dp(ctx, showLabels ? 24 : 10);
-    float plotH = h - padT - padB, plotW = w - padL - padR;
+
+    p.setTextSize(Ui.sp(ctx, 11));
+    Paint.FontMetrics yfm = p.getFontMetrics();
+    float widestY = Math.max(
+        p.measureText(String.format(Locale.getDefault(), "%.1f s", thresholds[0])),
+        p.measureText(String.format(Locale.getDefault(), "%.1f s", thresholds[1])));
+    float padL = Math.max(Ui.dp(ctx, 38), widestY + Ui.dp(ctx, 8));
+    float padR = Ui.dp(ctx, 8);
+    float padT = Math.max(Ui.dp(ctx, 10), (yfm.descent - yfm.ascent) * 0.6f);
+
+    p.setTextSize(Ui.sp(ctx, 10.5f));
+    Paint.FontMetrics xfm = p.getFontMetrics();
+    float padB = showLabels
+        ? Math.max(Ui.dp(ctx, 24), xfm.descent - xfm.ascent + Ui.dp(ctx, 8))
+        : Math.max(Ui.dp(ctx, 10), (yfm.descent - yfm.ascent) * 0.5f);
+
+    float plotH = Math.max(1f, h - padT - padB), plotW = Math.max(1f, w - padL - padR);
     float maxS = thresholds[1] + 0.7f;
     for (int ms : values) maxS = Math.max(maxS, ms / 1000f + 0.3f);
 
     p.setTextSize(Ui.sp(ctx, 11));
-    for (float t : thresholds) {
+    float yCenterOff = -(yfm.ascent + yfm.descent) / 2f;
+    for (int ti = 0; ti < thresholds.length; ti++) {
+      float t = thresholds[ti];
       float y = padT + plotH * (1f - t / maxS);
       p.setStyle(Paint.Style.STROKE);
       p.setStrokeWidth(Ui.dp(ctx, 1));
-      p.setPathEffect(dash);
+      p.setPathEffect(ti == 0 ? fastDash : slowDash);
       p.setColor(gridColor);
       c.drawLine(padL, y, w - padR, y, p);
       p.setPathEffect(null);
       p.setStyle(Paint.Style.FILL);
       p.setColor(textColor);
       p.setTextAlign(Paint.Align.LEFT);
-      c.drawText(String.format(Locale.getDefault(), "%.1f s", t), 0, y + Ui.dp(ctx, 4), p);
+      c.drawText(String.format(Locale.getDefault(), "%.1f s", t), 0, y + yCenterOff, p);
     }
 
     if (values.isEmpty()) {
-      p.setColor(textColor);
-      p.setTextSize(Ui.sp(ctx, 13));
-      p.setTextAlign(Paint.Align.CENTER);
-      c.drawText(emptyText, padL + plotW / 2f, padT + plotH * 0.5f - Ui.dp(ctx, 12), p);
+      if (!emptyText.isEmpty()) {
+        tp.setColor(textColor);
+        tp.setTextSize(Ui.sp(ctx, 13));
+        int textW = Math.max(1, Math.round(plotW));
+        StaticLayout layout = StaticLayout.Builder.obtain(emptyText, 0, emptyText.length(), tp, textW)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).build();
+        float topY = padT + Math.max(0f, (plotH - layout.getHeight()) / 2f);
+        c.save();
+        c.translate(padL, topY);
+        layout.draw(c);
+        c.restore();
+      }
       return;
     }
 
@@ -120,10 +196,9 @@ public class TrendView extends View {
     for (int i = 0; i < n; i++) {
       boolean lastPoint = i == n - 1;
       float r = Ui.dp(ctx, lastPoint ? 6 : 4);
-      p.setColor(surface);
-      c.drawCircle(xs[i], ys[i], r + Ui.dp(ctx, 1.5f), p);
-      p.setColor(Ui.tierColor(ctx, Progress.paced(values.get(i), mode)));
-      c.drawCircle(xs[i], ys[i], r, p);
+      int paced = Progress.paced(values.get(i), mode);
+      drawTierMarker(c, xs[i], ys[i], r + Ui.dp(ctx, 1.5f), paced, surface);
+      drawTierMarker(c, xs[i], ys[i], r, paced, Ui.tierColor(ctx, paced));
     }
     if (showLabels) {
       p.setTextSize(Ui.sp(ctx, 10.5f));
@@ -131,7 +206,7 @@ public class TrendView extends View {
       float widest = 0f;
       for (String s : labels) widest = Math.max(widest, p.measureText(s));
       float minGap = widest + Ui.dp(ctx, 10);
-      float baseline = h - Ui.dp(ctx, 4);
+      float baseline = h - Ui.dp(ctx, 4) - xfm.descent;
       if (n == 1) {
         p.setTextAlign(Paint.Align.CENTER);
         c.drawText(labels.get(0), xs[0], baseline, p);
@@ -153,6 +228,30 @@ public class TrendView extends View {
           c.drawText(labels.get(n - 1), xs[n - 1], baseline, p);
         }
       }
+    }
+  }
+
+  private void drawTierMarker(Canvas c, float x, float y, float r, int pacedMs, int color) {
+    p.setColor(color);
+    if (pacedMs < Ui.FAST_MS) {
+      c.drawCircle(x, y, r, p);
+    } else if (pacedMs <= Ui.SLOW_MS) {
+      float d = r * 1.25f;
+      marker.reset();
+      marker.moveTo(x, y - d);
+      marker.lineTo(x + d, y);
+      marker.lineTo(x, y + d);
+      marker.lineTo(x - d, y);
+      marker.close();
+      c.drawPath(marker, p);
+    } else {
+      float t = r * 1.3f;
+      marker.reset();
+      marker.moveTo(x, y - t);
+      marker.lineTo(x + t * 0.95f, y + t * 0.85f);
+      marker.lineTo(x - t * 0.95f, y + t * 0.85f);
+      marker.close();
+      c.drawPath(marker, p);
     }
   }
 }

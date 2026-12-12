@@ -545,4 +545,16 @@
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
   <string name="guide_removed">Note guide removed. It stays away until you hold two Cs at once with an index finger on each, or choose Align note guide; cancel that to have it line itself up again.</string>
   <string name="guide_failed">The glasses couldn’t place the markers. You can still play using the prompt.</string>
+
+  <string name="bt_searching">Searching for Bluetooth MIDI keyboards</string>
+  <string name="piano_key_lower">%1$s, lower octave</string>
+  <string name="piano_key_upper">%1$s, upper octave</string>
+  <string name="piano_key_black_pair">%1$s or %2$s</string>
+  <string name="speed_cell_description">Finger %1$d, %2$s, %3$s, %4$s</string>
+  <string name="speed_cell_empty">Finger %1$d, %2$s, no data yet</string>
+  <string name="setting_choice_description">%1$s, %2$s</string>
+  <plurals name="trend_description">
+    <item quantity="one">%1$d point, latest %2$s, %3$s. %4$s</item>
+    <item quantity="other">%1$d points, latest %2$s, %3$s. %4$s</item>
+  </plurals>
 </resources>

@@ -8,6 +8,7 @@ import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.core.graphics.ColorUtils;
 
 /** The prompt: a note letter on a scalloped Material "cookie" shape that turns with each new prompt. */
@@ -70,10 +71,18 @@ public class PromptBadgeView extends View {
   private void rebuildShader(int w, int h) {
     float r = Math.min(w, h) / 2f;
     if (r <= 1f) { fill.setShader(null); return; }
-    int hi = ColorUtils.blendARGB(fillColor, 0xFFFFFFFF, 0.24f);
+    int hi = ColorUtils.blendARGB(fillColor, 0xFFFFFFFF, 0.14f);
     int lo = ColorUtils.blendARGB(fillColor, 0xFF000000, 0.16f);
     fill.setShader(new RadialGradient(w * 0.38f, h * 0.30f, r * 1.18f,
         new int[]{hi, fillColor, lo}, new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+  }
+
+  @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+    super.onInitializeAccessibilityNodeInfo(info);
+    if ((getContentDescription() == null || getContentDescription().length() == 0) && !label.isEmpty()) {
+      String norm = StatsStore.normalizeNote(label);
+      info.setContentDescription(norm != null ? StatsStore.noteSpoken(norm) : label);
+    }
   }
 
   @Override protected void onDraw(Canvas c) {
@@ -89,9 +98,21 @@ public class PromptBadgeView extends View {
       float letterSize = minDim * 0.44f, accSize = minDim * 0.30f;
       text.setTextSize(letterSize);
       float lw = text.measureText(letter);
-      Paint.FontMetrics lfm = text.getFontMetrics();
       text.setTextSize(accSize);
       float aw = text.measureText(acc);
+      float maxPairW = minDim * 0.72f;
+      if (lw + aw > maxPairW && lw + aw > 0f) {
+        float scale = maxPairW / (lw + aw);
+        letterSize *= scale;
+        accSize *= scale;
+        text.setTextSize(letterSize);
+        lw = text.measureText(letter);
+        text.setTextSize(accSize);
+        aw = text.measureText(acc);
+      }
+      text.setTextSize(letterSize);
+      Paint.FontMetrics lfm = text.getFontMetrics();
+      text.setTextSize(accSize);
       Paint.FontMetrics afm = text.getFontMetrics();
       float total = lw + aw;
       float left = cx - total / 2f;

@@ -35,6 +35,13 @@ final class SettingsRows {
       b.setId(View.generateViewId());
       b.setText(labels[i]);
       b.setTag(i);
+      b.setMinWidth(0);
+      b.setMinimumWidth(0);
+      int hPad = Math.round(Ui.dp(context, 8));
+      b.setPaddingRelative(hPad, b.getPaddingTop(), hPad, b.getPaddingBottom());
+      b.setEllipsize(null);
+      b.setMaxLines(Integer.MAX_VALUE);
+      b.setContentDescription(context.getString(R.string.setting_choice_description, labels[i], context.getString(title)));
       // Ids are generated, so restoring saved state by id could tick the wrong button.
       b.setSaveEnabled(false);
       choices.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

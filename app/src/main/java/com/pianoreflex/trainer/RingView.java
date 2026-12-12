@@ -26,7 +26,7 @@ public class RingView extends View {
     super(c, a);
     int card = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
     ink = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
-    track = ColorUtils.blendARGB(card, ink, 0.12f);
+    track = ColorUtils.blendARGB(card, ink, 0.22f);
     accent = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
     tipGlow = ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.55f);
     p.setStrokeCap(Paint.Cap.ROUND);

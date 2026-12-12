@@ -62,7 +62,7 @@
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <com.google.android.material.button.MaterialButtonToggleGroup
+    <com.pianoreflex.trainer.WrappingToggleGroup
         android:id="@+id/statsModeGroup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -77,8 +77,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_letters" />
@@ -89,8 +87,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_finger" />
@@ -101,8 +97,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_both" />
@@ -113,8 +107,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_runs" />
@@ -125,12 +117,10 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_black" />
-    </com.google.android.material.button.MaterialButtonToggleGroup>
+    </com.pianoreflex.trainer.WrappingToggleGroup>
 
     <com.google.android.material.card.MaterialCardView
         style="@style/Widget.App.Card"
@@ -162,27 +152,33 @@
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <LinearLayout
+    <com.pianoreflex.trainer.AdaptiveRowLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_sm"
-        android:baselineAligned="false">
+        android:baselineAligned="false"
+        app:adaptiveLayout="stack"
+        app:itemSpacing="@dimen/space_sm"
+        app:minColumnWidth="136sp">
 
       <include android:id="@+id/kpiStreak" layout="@layout/tile_stat" />
       <Space android:layout_width="@dimen/space_sm" android:layout_height="match_parent" />
       <include android:id="@+id/kpiToday" layout="@layout/tile_stat" />
-    </LinearLayout>
+    </com.pianoreflex.trainer.AdaptiveRowLayout>
 
-    <LinearLayout
+    <com.pianoreflex.trainer.AdaptiveRowLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_sm"
-        android:baselineAligned="false">
+        android:baselineAligned="false"
+        app:adaptiveLayout="stack"
+        app:itemSpacing="@dimen/space_sm"
+        app:minColumnWidth="136sp">
 
       <include android:id="@+id/kpiWeek" layout="@layout/tile_stat" />
       <Space android:layout_width="@dimen/space_sm" android:layout_height="match_parent" />
       <include android:id="@+id/kpiAccuracy" layout="@layout/tile_stat" />
-    </LinearLayout>
+    </com.pianoreflex.trainer.AdaptiveRowLayout>
 
     <LinearLayout
         android:id="@+id/handsCard"
@@ -226,8 +222,9 @@
         <com.pianoreflex.trainer.TrendView
             android:id="@+id/trendWeekly"
             android:layout_width="match_parent"
-            android:layout_height="148dp"
-            android:layout_marginTop="12dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="148dp" />
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -254,8 +251,9 @@
         <com.pianoreflex.trainer.TrendView
             android:id="@+id/trendRecent"
             android:layout_width="match_parent"
-            android:layout_height="148dp"
-            android:layout_marginTop="12dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="148dp" />
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -303,13 +301,17 @@
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurface" />
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:id="@+id/rowFingers"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="12dp"
-            android:baselineAligned="false" />
+            android:baselineAligned="false"
+            app:adaptiveLayout="wrap"
+            app:itemSpacing="@dimen/space_xs"
+            app:minColumnWidth="52sp"
+            app:rowSpacing="@dimen/space_xs" />
 
         <TextView
             android:id="@+id/tvRecentNote"
@@ -353,9 +355,10 @@
         <com.pianoreflex.trainer.TrendView
             android:id="@+id/trendDays"
             android:layout_width="match_parent"
-            android:layout_height="132dp"
+            android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="12dp" />
+            android:layout_marginTop="12dp"
+            android:minHeight="132dp" />
 
         <LinearLayout
             android:id="@+id/dayRows"
@@ -394,11 +397,13 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_md"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            app:adaptiveLayout="stack"
+            app:itemSpacing="@dimen/space_sm">
 
           <com.google.android.material.button.MaterialButton
               android:id="@+id/btnStatsSync"
@@ -416,7 +421,7 @@
               android:layout_marginStart="@dimen/space_sm"
               android:text="@string/data_sync_now"
               android:visibility="gone" />
-        </LinearLayout>
+        </com.pianoreflex.trainer.AdaptiveRowLayout>
 
         <TextView
             android:id="@+id/tvStatsSync"
@@ -428,10 +433,12 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_sm">
+            android:layout_marginTop="@dimen/space_sm"
+            app:adaptiveLayout="stack"
+            app:itemSpacing="@dimen/space_sm">
 
           <com.google.android.material.button.MaterialButton
               android:id="@+id/btnSave"
@@ -451,12 +458,14 @@
               android:layout_weight="1"
               android:text="@string/data_share"
               app:icon="@drawable/ic_share" />
-        </LinearLayout>
+        </com.pianoreflex.trainer.AdaptiveRowLayout>
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xs">
+            android:layout_marginTop="@dimen/space_xs"
+            app:adaptiveLayout="stack"
+            app:itemSpacing="@dimen/space_sm">
 
           <com.google.android.material.button.MaterialButton
               android:id="@+id/btnImport"
@@ -476,7 +485,7 @@
               android:layout_weight="1"
               android:text="@string/data_copy"
               app:icon="@drawable/ic_copy" />
-        </LinearLayout>
+        </com.pianoreflex.trainer.AdaptiveRowLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDelete"
