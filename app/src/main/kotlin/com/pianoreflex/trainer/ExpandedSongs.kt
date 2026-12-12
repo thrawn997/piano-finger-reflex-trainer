@@ -320,7 +320,7 @@ internal fun expandedSongs() = listOf(
     opening = 3 to 3),
 
   // Quirino Mendoza y Cortés — Cielito Lindo (1882, Public Domain). Bright Mexican waltz verse and chorus in C major (C–C+).
-  SongChart("cielito-lindo", "Cielito Lindo", "Quirino Mendoza y Cortés", 132,
+  SongChart("cielito-lindo", "Cielito Lindo", "Traditional · Quirino Mendoza y Cortés", 132,
     "C+4 C+ | A B G | C+4 C+ | A B G | " +
     "C+4 C+ | A B G | F4 D | D4 R | " +
     "B4 B | B A G | B4 B | B A G | " +
@@ -338,7 +338,7 @@ internal fun expandedSongs() = listOf(
     SongMeter.WALTZ, opening = 3 to 3),
 
   // Daniel Alomía Robles — El Cóndor Pasa (1913, Public Domain). Haunting Andean melody in D minor (C–C+, 0 folded notes).
-  SongChart("el-condor-pasa", "El Cóndor Pasa", "Daniel Alomía Robles", 90,
+  SongChart("el-condor-pasa", "El Cóndor Pasa", "Traditional · Daniel Alomía Robles", 90,
     "D1 C#1 D1 E1 F E1 F1 | G A6 | C+4 A4 | G1 F1 D6 | " +
     "D1 C#1 D1 E1 F E1 F1 | G A6 | C+4 A1 G1 F1 G1 | D8 | " +
     "C+4 C+ A | G3 F1 G A | F4 D4 | F4 G A | " +
