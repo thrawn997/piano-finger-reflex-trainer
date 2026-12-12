@@ -1,1 +1,0 @@
-**Two-hand songs.** Four arrangements now pair a left-hand line and a right-hand line an octave apart, with lanes and key highlights coloured by hand (warm amber and rose for the left hand, cool cyan and violet for the right).

@@ -17,6 +17,7 @@ import androidx.xr.runtime.Session
 import androidx.xr.scenecore.scene
 import androidx.xr.scenecore.GltfModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.File
 import java.nio.file.Paths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -43,8 +44,10 @@ internal class SpatialSongs(
   private val clock = Choreographer.getInstance()
   private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
   private val history = SongHistory(settings)
-  private val library = SongChart.library
-  private val catalog by lazy { SongCatalog(library) }
+  private val userStore = UserSongStore(File(activity.filesDir, UserSongsUi.STORE_DIR))
+  private var library: List<SongChart> = buildLibrary(userStore.loadSongCharts())
+  private var catalogCache: SongCatalog? = null
+  private val catalog: SongCatalog get() = catalogCache ?: SongCatalog(library).also { catalogCache = it }
   private val models = mutableMapOf<String, GltfModel>()
   private var runway: SongRunway? = null
   private var wheel: SongCarousel? = null
@@ -74,7 +77,7 @@ internal class SpatialSongs(
     private set
   private var available = false
   /** The song at the front of the wheel: the one last played, from one day to the next. */
-  private var front = history.recentIds.firstOrNull()?.let { id -> library.indexOfFirst { it.id == id }.coerceAtLeast(0) } ?: 0
+  private var front = history.recentIds.firstNotNullOfOrNull { id -> library.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
   /** Which part of that song is chosen to practise by itself, or -1 for the whole of it. */
   private var part = -1
   /** The song is playing itself, to be heard and watched: nothing played is judged. */
@@ -134,6 +137,50 @@ internal class SpatialSongs(
     }
     // The plain list the wheel replaced, kept for a device on which the wheel will not show.
     button.setOnLongClickListener { if (active) false else { pickSong(); true } }
+    val userCount = library.size - SongChart.library.size
+    if (userCount > 0) DiagLog.log("song", "loaded $userCount imported MIDI song(s) from user store")
+  }
+
+  /** Reloads imported MIDI arrangements from app-private storage and refreshes the carousel if changed. */
+  internal fun reloadUserSongs(): Boolean {
+    val updated = buildLibrary(userStore.loadSongCharts())
+    if (sameLibrary(library, updated)) return false
+    val currentId = library.getOrNull(front)?.id
+    library = updated
+    val rebuilt = SongCatalog(updated)
+    catalogCache = rebuilt
+    most.clear()
+    val keptIndex = currentId?.let { id -> updated.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
+    front = keptIndex
+      ?: history.recentIds.firstNotNullOfOrNull { id -> updated.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+      ?: 0
+    if (keptIndex == null) part = -1
+    wheel?.updateCatalog(rebuilt, front)
+    if (browsing) chosen(false)
+    val userCount = updated.size - SongChart.library.size
+    DiagLog.log("song", "reloaded song library: ${SongChart.library.size} built-in, $userCount imported MIDI")
+    return true
+  }
+
+  private fun buildLibrary(userSongs: List<SongChart>): List<SongChart> {
+    if (userSongs.isEmpty()) return SongChart.library
+    val builtInIds = SongChart.library.mapTo(HashSet()) { it.id }
+    val uniqueUser = userSongs.filter { it.id !in builtInIds }
+    return if (uniqueUser.isEmpty()) SongChart.library else SongChart.library + uniqueUser
+  }
+
+  private fun sameLibrary(a: List<SongChart>, b: List<SongChart>): Boolean {
+    if (a === b) return true
+    if (a.size != b.size) return false
+    for (i in a.indices) {
+      val x = a[i]
+      val y = b[i]
+      if (x === y) continue
+      if (x.id != y.id || x.title != y.title || x.composer != y.composer ||
+        x.bpm != y.bpm || x.meter != y.meter || x.pickup != y.pickup ||
+        x.twoHands != y.twoHands || x.notes != y.notes) return false
+    }
+    return true
   }
 
   fun available(show: Boolean) {
@@ -143,6 +190,7 @@ internal class SpatialSongs(
   }
 
   private fun pickSong() {
+    reloadUserSongs()
     tuneAt = 0
     activity.studioPanelNeeded("for the plain list of songs")
     val picker = SongBrowser(activity, catalog, history, ::mostStars, false, { index ->
@@ -233,7 +281,7 @@ internal class SpatialSongs(
   }
 
   /** What is at the front of the wheel to be played: the song there, or the part of it that has been chosen. */
-  private fun chosenChart(): SongChart = library[front].let { if (part < 0) it else it.parts.getOrNull(part) ?: it }
+  private fun chosenChart(): SongChart = library[front.coerceIn(0, library.lastIndex)].let { if (part < 0) it else it.parts.getOrNull(part) ?: it }
 
   /** A song by name, and which part of it where it is one. */
   private fun named(chart: SongChart) = chart.whole?.let { "${chart.title}, part ${chart.part + 1} of ${it.parts.size}" } ?: chart.title
@@ -312,6 +360,7 @@ internal class SpatialSongs(
 
   /** Opens Songs at the wheel, or goes back to it from a song. */
   fun open() {
+    reloadUserSongs()
     if (active && runway != null && preparing?.isActive != true) toWheel() else enter(null)
   }
 
@@ -324,6 +373,7 @@ internal class SpatialSongs(
 
   private fun enter(song: Pair<SongChart, SongPace>?) {
     if (!available) return
+    reloadUserSongs()
     val wide = song?.first?.spanTwoOctaves ?: library[front].spanTwoOctaves
     found = placement(hand(), song, wide) ?: return
     placedTwoHands = wide
@@ -431,7 +481,8 @@ internal class SpatialSongs(
 
   /** What comes after a song: the next one round the wheel. After a part, the next part, and after the last of them the whole song. */
   private fun following(chart: SongChart): SongChart {
-    val song = chart.whole ?: return library[(library.indexOf(chart.arrangement ?: chart) + 1).mod(library.size)]
+    val target = chart.arrangement ?: chart
+    val song = chart.whole ?: return library[(library.indexOfFirst { it.id == target.id }.coerceAtLeast(0) + 1).mod(library.size)]
     return song.parts.getOrNull(chart.part + 1) ?: song
   }
 
@@ -457,7 +508,7 @@ internal class SpatialSongs(
     weakPart = null
     finished = false
     tuneAt = 0
-    front = library.indexOf(song).coerceAtLeast(0)
+    front = library.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
     part = if (chart.whole != null) chart.part else -1
     if (!repeated) {
       history.remember(song.id)
@@ -518,6 +569,7 @@ internal class SpatialSongs(
 
   /** To the wheel: on opening Songs, and from a song that is over or has been stopped, with that song still at the front. */
   private fun toWheel() {
+    reloadUserSongs()
     val board = runway ?: return
     // With no wheel to go back to, the song is put away as it was before there was one.
     val ring = wheel ?: return stop()

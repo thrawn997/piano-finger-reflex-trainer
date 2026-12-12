@@ -291,6 +291,45 @@
   <string name="section_practice">Practice</string>
   <string name="section_feedback">Sound and feel</string>
   <string name="section_keyboard">Keyboard</string>
+  <string name="section_songs">Songs</string>
+  <string name="midi_songs_title">Custom MIDI songs</string>
+  <string name="midi_songs_summary">Import .mid files from this device to practise them in XR Songs. Imported songs stay private on this device.</string>
+  <string name="midi_songs_import">Import MIDI song</string>
+  <string name="midi_songs_empty">No imported MIDI songs yet.</string>
+  <plurals name="midi_songs_count">
+    <item quantity="one">%1$d imported song</item>
+    <item quantity="other">%1$d imported songs</item>
+  </plurals>
+  <string name="midi_song_meta_two_hands">Two hands · %1$d BPM · %2$s</string>
+  <string name="midi_song_meta_single">Single melody · %1$d BPM · %2$s</string>
+  <string name="midi_song_preview">Preview</string>
+  <string name="midi_song_preview_desc">Preview %1$s</string>
+  <string name="midi_song_preview_sound_off">Turn on Key sounds in Settings to hear a preview.</string>
+  <string name="midi_song_delete">Delete</string>
+  <string name="midi_song_delete_desc">Delete %1$s</string>
+  <string name="midi_song_delete_title">Delete imported song?</string>
+  <string name="midi_song_delete_body">Remove “%1$s” from your imported MIDI songs? Built-in songs and your stars are not affected.</string>
+  <string name="midi_song_deleted">Removed “%1$s”.</string>
+  <string name="midi_song_default_title">Imported song</string>
+  <string name="midi_song_imported">Imported “%1$s”.</string>
+  <string name="midi_song_import_failed">Couldn\'t import that MIDI file. Pick a standard .mid file with melodic notes.</string>
+  <string name="midi_import_dialog_title">Import MIDI song</string>
+  <plurals name="midi_import_info">
+    <item quantity="one">%1$d BPM · %2$s · %3$d melodic track</item>
+    <item quantity="other">%1$d BPM · %2$s · %3$d melodic tracks</item>
+  </plurals>
+  <string name="midi_import_title_label">Song title</string>
+  <string name="midi_import_title_required">Enter a song title</string>
+  <string name="midi_import_arrangement_label">Arrangement</string>
+  <string name="midi_import_two_hands">Two hands</string>
+  <string name="midi_import_single_line">Single melody</string>
+  <string name="midi_import_track_label">Melody track</string>
+  <string name="midi_import_track_unnamed">Track %1$d</string>
+  <plurals name="midi_import_track_option">
+    <item quantity="one">%1$s · %2$d note</item>
+    <item quantity="other">%1$s · %2$d notes</item>
+  </plurals>
+  <string name="midi_import_confirm">Import</string>
   <string name="section_hands">XR glasses (experimental)</string>
   <string name="hands_title">Finger check</string>
   <string name="hands_summary">On Android XR glasses, follows your hands and says after each key on a MIDI keyboard which finger pressed it, and whether that was the finger asked for. It does not change your stats. Each press is also saved, so the check can be improved from a shared recording.</string>

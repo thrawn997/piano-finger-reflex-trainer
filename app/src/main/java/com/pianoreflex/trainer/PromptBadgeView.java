@@ -14,7 +14,7 @@ import androidx.core.graphics.ColorUtils;
 /** The prompt: a note letter on a scalloped Material "cookie" shape that turns with each new prompt. */
 public class PromptBadgeView extends View {
   private static final int LOBES = 9;
-  private static final float DEPTH = 0.065f;
+  private static final float DEPTH = 0.042f;
 
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -92,6 +92,11 @@ public class PromptBadgeView extends View {
     c.rotate(shapeRotation, cx, cy);
     c.drawPath(path, fill);
     c.drawPath(path, rim);
+    float r = minDim * .422f;
+    rim.setColor(ColorUtils.setAlphaComponent(text.getColor(), 132));
+    c.drawArc(cx - r, cy - r, cx + r, cy + r, 202f, 82f, false, rim);
+    c.drawArc(cx - r, cy - r, cx + r, cy + r, 22f, 82f, false, rim);
+    rim.setColor(0x38FFFFFF);
     c.restore();
     if (label.length() == 2 && (label.charAt(1) == '\u266F' || label.charAt(1) == '\u266D')) {
       String letter = label.substring(0, 1), acc = label.substring(1);

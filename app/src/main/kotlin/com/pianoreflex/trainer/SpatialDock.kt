@@ -53,7 +53,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -67,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.withScale
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -623,18 +629,18 @@ internal class SpatialDock(
   }
 }
 
-private val BRIGHT = Color(104, 229, 238)
-private val QUIET = Color(178, 210, 220)
+private val BRIGHT = Color(126, 222, 255)
+private val QUIET = Color(189, 196, 241)
 private val GO = Color(96, 232, 176)
 private val GOLD = Color(255, 201, 71)
-private val DARK = Color(10, 22, 29)
+private val DARK = Color(SongLandscape.INK)
 
 /** On optical displays the edge has to outline the entire surface on its own. */
 private val DockPalette = darkColorScheme(
-  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(8, 42, 34), onPrimaryContainer = Color.White,
+  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(7, 64, 52), onPrimaryContainer = Color.White,
   secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(56, 46, 20), onSecondaryContainer = Color.White,
-  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(13, 30, 38), onSurfaceVariant = QUIET,
-  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(10, 31, 40), outline = QUIET, outlineVariant = Color(90, 194, 212))
+  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(25, 30, 57), onSurfaceVariant = QUIET,
+  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(14, 39, 65), outline = QUIET, outlineVariant = Color(90, 194, 212))
 
 @Composable
 internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () -> Unit, dockHome: () -> Unit) {
@@ -668,7 +674,22 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               )
             }
           }
-          Box(Modifier.align(Alignment.Center).width(56.dp).height(5.dp).background(BRIGHT.copy(alpha = .55f), CircleShape))
+          // Keep the handle in the same place during play, free of extra scenery.
+          Box(Modifier.align(Alignment.Center).width(300.dp).height(60.dp), contentAlignment = Alignment.Center) {
+            if (!face.start.stopping) {
+              Box(Modifier.fillMaxSize().drawWithCache {
+                val vista = MountainVista(DARK.toArgb(), night = true, dock = true)
+                onDrawBehind {
+                  drawIntoCanvas {
+                    val canvas = it.nativeCanvas
+                    canvas.withScale(size.width / 360f, size.height / 180f) { vista.draw(this) }
+                  }
+                }
+              })
+            }
+            Box(Modifier.align(if (face.start.stopping) Alignment.Center else Alignment.BottomCenter)
+              .width(56.dp).height(5.dp).background(BRIGHT, CircleShape))
+          }
           if (face.canDock) {
             Surface(
               onClick = dockHome,
@@ -686,7 +707,7 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
         Box(Modifier.fillMaxWidth().height(62.dp), contentAlignment = Alignment.Center) {
           Text(
             face.status,
-            color = MaterialTheme.colorScheme.secondary,
+            color = Color(228, 237, 255),
             fontSize = 16.5.sp,
             lineHeight = 19.5.sp,
             fontWeight = FontWeight.Medium,
@@ -734,6 +755,8 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = Color.White),
               border = BorderStroke(2.5.dp, BRIGHT.copy(alpha = if (face.songs.usable) 1f else .4f))
             ) {
+              Icon(painterResource(R.drawable.ic_melody), null, Modifier.size(24.dp), tint = if (face.songs.usable) BRIGHT else QUIET.copy(alpha = .4f))
+              Spacer(Modifier.width(8.dp))
               Text(face.songs.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
           } else if (face.today.isNotEmpty()) {
@@ -767,6 +790,8 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
               border = BorderStroke(2.5.dp, QUIET.copy(alpha = if (face.guide.usable) 1f else .4f))
             ) {
+              Icon(painterResource(R.drawable.ic_piano), null, Modifier.size(24.dp), tint = if (face.guide.usable) QUIET else QUIET.copy(alpha = .4f))
+              Spacer(Modifier.width(8.dp))
               Text(face.guide.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
           }

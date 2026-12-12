@@ -1,1 +1,0 @@
-**Song filters and favorites.** Filter the song library by Favorites, Two hands, Starter, Calm, Groove & Folk, Classical, or Originals, and tap the star on the carousel console or any song row to pin your favorites across sessions.

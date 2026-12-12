@@ -1,1 +1,0 @@
-**In-app glasses check questions.** After a round in the spatial studio, a small panel to the right can ask up to five short yes/no questions about recent changes (Fine, Not right, or Later) and log each answer to the diagnostic log. You can turn these questions off in Settings under Troubleshooting.
