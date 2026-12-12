@@ -115,7 +115,10 @@ class DeviceQuestionsTest {
     assertTrue(DeviceQuestions.parse("").questions.isEmpty())
     assertTrue(DeviceQuestions.parse("not json").questions.isEmpty())
     assertTrue(DeviceQuestions.parse("""{"release":"2.31.0"}""").questions.isEmpty())
-    assertTrue(DeviceQuestions.fromAssets(RuntimeEnvironment.getApplication()).questions.isEmpty())
+    val app = RuntimeEnvironment.getApplication()
+    assertTrue(DeviceQuestions.fromAssets(app, "no-such-device-questions.json").questions.isEmpty())
+    val bundled = DeviceQuestions.fromAssets(app)
+    assertTrue(bundled.questions.size <= DeviceQuestions.MAX_QUESTIONS)
   }
 
   private class StudioFixture {
@@ -206,13 +209,13 @@ class DeviceQuestionsTest {
     assertTrue("question panel sits well above the keys and prompt card", qPose.translation.y > span.promptPose.translation.y + .05f)
 
     // Answering Fine logs one line naming the PR and answer, hides the panel, and ignores a duplicate bounce tap.
-    val beforeFine = DiagLog.shared().text().length
     s.pass(DeviceQuestionPanel.TAP_GAP_MS)
-    assertTrue(s.questionPanel!!.choose(QuestionAnswer.FINE))
-    assertFalse("duplicate tap ignored", s.questionPanel!!.choose(QuestionAnswer.NOT_RIGHT))
+    val logAfterFine = captureLog {
+      assertTrue(s.questionPanel!!.choose(QuestionAnswer.FINE))
+      assertFalse("duplicate tap ignored", s.questionPanel!!.choose(QuestionAnswer.NOT_RIGHT))
+    }
     assertFalse(s.questionPanel!!.shown)
     assertFalse(s.questionEntity!!.isEnabled())
-    val logAfterFine = DiagLog.shared().text().substring(beforeFine)
     assertTrue(logAfterFine.contains("device question PR #86 (Fine): Does the question panel sit to the right without covering the keys?"))
     assertFalse(logAfterFine.contains("device question PR #86 (Not right)"))
 
@@ -220,11 +223,12 @@ class DeviceQuestionsTest {
     s.playOneKeyRound()
     assertTrue(s.questionPanel!!.shown)
     assertEquals(42, s.questionPanel!!.current!!.pr)
-    val beforeLater = DiagLog.shared().text().length
     s.pass(DeviceQuestionPanel.TAP_GAP_MS)
-    assertTrue(s.questionPanel!!.choose(QuestionAnswer.LATER))
+    val logAfterLater = captureLog {
+      assertTrue(s.questionPanel!!.choose(QuestionAnswer.LATER))
+    }
     assertFalse(s.questionPanel!!.shown)
-    assertTrue(DiagLog.shared().text().substring(beforeLater).contains("device question PR #42 (Later): Do the gold stars appear beside the check?"))
+    assertTrue(logAfterLater.contains("device question PR #42 (Later): Do the gold stars appear beside the check?"))
 
     // Starting a round while a question is up hides it immediately.
     s.playOneKeyRound()
@@ -239,10 +243,11 @@ class DeviceQuestionsTest {
     s.click(R.id.btnStart)
     assertTrue(s.questionPanel!!.shown)
     assertEquals(42, s.questionPanel!!.current!!.pr)
-    val beforeNotRight = DiagLog.shared().text().length
     s.pass(DeviceQuestionPanel.TAP_GAP_MS)
-    assertTrue(s.questionPanel!!.choose(QuestionAnswer.NOT_RIGHT))
-    assertTrue(DiagLog.shared().text().substring(beforeNotRight).contains("device question PR #42 (Not right): Do the gold stars appear beside the check?"))
+    val logAfterNotRight = captureLog {
+      assertTrue(s.questionPanel!!.choose(QuestionAnswer.NOT_RIGHT))
+    }
+    assertTrue(logAfterNotRight.contains("device question PR #42 (Not right): Do the gold stars appear beside the check?"))
 
     // No more questions remain on the next round.
     s.playOneKeyRound()
@@ -331,4 +336,11 @@ class DeviceQuestionsTest {
 
   private inline fun <reified T : View> findViews(root: View): List<T> =
     mutableListOf<View>().apply { collectViews(root, this) }.filterIsInstance<T>()
+
+  private fun captureLog(block: () -> Unit): String {
+    val marker = "device-question-test-marker-${java.util.UUID.randomUUID()}"
+    DiagLog.log("test", marker)
+    block()
+    return DiagLog.shared().text().substringAfterLast(marker)
+  }
 }

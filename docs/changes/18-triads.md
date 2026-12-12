@@ -1,1 +1,0 @@
-**Triads** asks for six major and minor chords on a real MIDI piano. Line up the note guide, choose Triads from the studio controls, then play the three marked keys together with one hand and lift to check your answer.

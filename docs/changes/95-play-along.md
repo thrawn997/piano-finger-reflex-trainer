@@ -1,1 +1,0 @@
-**Play one hand with a partner.** In a two-hand song, open Options and tap You play to choose your hand. Turn on Key sounds to hear the studio play the other part, even when you pause in Step by step.

@@ -1,1 +1,0 @@
-**Larger, clearer mini dock controls.** Every button on the spatial mini dock now meets XR target sizing at seated reading distance, with wider gaps and dividers separating More/Fold, round length, hands, and Exit, and duplicate taps are ignored across every dock button and the ready card.
