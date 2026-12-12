@@ -758,9 +758,10 @@ def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tal
 
 
 def key_lights():
-    # A white key is held near its front edge (Z=0), so extend only slightly in front for fingertip margin
-    # and reach back into the white key body; start black keys behind the white key front apron.
-    for key, shape in (("white", dict(wide=20.5 * MM, front=8 * MM, back=76 * MM, corner=3 * MM)),
+    # A white key is held near its front edge (Z=0); keep the white outline on the wide front apron
+    # (+8 mm to -36 mm, matching song_key_* in make_song_lanes.py) so it never overhangs adjacent black
+    # keys (-40 mm and back). Black keys sit behind the white front apron and stand 12 mm higher.
+    for key, shape in (("white", dict(wide=19.6 * MM, front=8 * MM, back=36 * MM, corner=2.5 * MM)),
                        ("black", dict(wide=10.5 * MM, front=-40 * MM, back=115 * MM, corner=2.5 * MM, lift=12 * MM))):
         key_light("key_%s_ok" % key, MINT, **shape)
         key_light("key_%s_bad" % key, CORAL, **shape)
