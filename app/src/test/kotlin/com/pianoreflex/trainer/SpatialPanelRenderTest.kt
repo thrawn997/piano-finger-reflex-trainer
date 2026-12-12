@@ -1,6 +1,5 @@
 package com.pianoreflex.trainer
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -27,6 +26,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.io.File
 import java.io.FileOutputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -254,24 +254,6 @@ class SpatialPanelRenderTest {
     )
   }
 
-  private fun newSongReadout(context: Context): View {
-    val cls = Class.forName("com.pianoreflex.trainer.SongReadout")
-    val ctor = cls.getDeclaredConstructor(Context::class.java, Function0::class.java).apply { isAccessible = true }
-    return ctor.newInstance(context, {}) as View
-  }
-
-  private fun newSongResult(context: Context): View {
-    val cls = Class.forName("com.pianoreflex.trainer.SongResult")
-    val ctor = cls.getDeclaredConstructor(
-      Context::class.java,
-      Function0::class.java,
-      Function0::class.java,
-      Function0::class.java,
-      Function0::class.java,
-    ).apply { isAccessible = true }
-    return ctor.newInstance(context, {}, {}, {}, {}) as View
-  }
-
   private fun buildOverview(captures: List<Capture>): Bitmap {
     val titleH = 34
     val rowGap = 24
@@ -446,49 +428,41 @@ class SpatialPanelRenderTest {
 
     // 3. Song cue states (SongReadout — compact during play + expanded with key map)
     run {
-      val readoutCls = Class.forName("com.pianoreflex.trainer.SongReadout")
-      val showMethod = readoutCls.getDeclaredMethod(
-        "show",
-        String::class.java,
-        String::class.java,
-        Int::class.javaPrimitiveType,
-        Int::class.javaPrimitiveType,
-        Float::class.javaPrimitiveType,
-      ).apply { isAccessible = true }
-      val keyMapMethod = readoutCls.getDeclaredMethod("keyMap", Boolean::class.javaPrimitiveType)
-        .apply { isAccessible = true }
+      val solo = SongChart("single", "Sample", "Piano", 96, "F#2 C2 D2 E2")
+      val duet = SongChart("duet", "Sample", "Piano", 96, "C2 D2 E2 F2", "E2 F2 G2 A2")
+      val compactCue = SongReadout(activity) {}
+      compactCue.show("In time · 12 streak", "Next F♯4 · right 3", solo, listOf(0), KeyboardPromptView.MINT, 0.45f)
+      captures += Capture("song-cue-play", renderView(compactCue, 382 * scale, 104 * scale))
 
-      val compactCue = newSongReadout(activity)
-      showMethod.invoke(compactCue, "In time · 12 streak", "Next F♯4 · right 3", 6, KeyboardPromptView.MINT, 0.45f)
-      captures += Capture(
-        "song-cue-play",
-        renderView(compactCue, (382f * scale).toInt(), (104f * scale).toInt()),
-      )
+      val cue = SongReadout(activity) {}.apply { keyMap(true) }
+      fun map() = renderView(cue, 520 * scale, 104 * scale)
+      cue.show("A little early", "Next F♯4 · right 3", solo, listOf(0), KeyboardPromptView.AMBER, 0.72f)
+      captures += Capture("song-cue-keymap", map())
+      cue.show("On time · 8/46", "Play L C3 (5) + R E4 (3)", duet, listOf(0, 1), KeyboardPromptView.MINT, 0.35f)
+      captures += Capture("song-cue-two-hands-keymap", map())
 
-      val mapCue = newSongReadout(activity)
-      keyMapMethod.invoke(mapCue, true)
-      showMethod.invoke(mapCue, "A little early", "Next F♯4 · right 3", 6, KeyboardPromptView.AMBER, 0.72f)
-      captures += Capture(
-        "song-cue-keymap",
-        renderView(mapCue, (520f * scale).toInt(), (104f * scale).toInt()),
-      )
+      val chord = SongChart("chord", "Sample", "Piano", 96, "(C E G)2 D2 E2 F2", "(E G)2 F2 G2 A2")
+      val prompt = "Play L C3+E3+G3 + R E4+G4"
+      cue.show("On time · 8/46", prompt, chord, (0..4).toList(), KeyboardPromptView.MINT, 0.35f)
+      assertEquals("On time · 8/46. $prompt", cue.contentDescription)
+      // Sample just below the black keys and above the target dots.
+      fun Bitmap.key(white: Int) = getPixel(((17f + (white + .5f) * 122f / 14) * scale).toInt(), 65 * scale)
+      val full = map()
+      captures += Capture("song-cue-chord", full)
+      for (white in listOf(0, 2, 4)) assertEquals(SongReadout.LEFT_AMBER, full.key(white))
+      for (white in listOf(9, 11)) assertEquals(SongReadout.RIGHT_CYAN, full.key(white))
+      val remaining = chord.notes.indexOfFirst { it.semitone == 19 }
+      cue.show("On time · 8/46", "Play R G4", chord, listOf(remaining), KeyboardPromptView.MINT, 0.35f)
+      val partial = map()
+      for (white in listOf(0, 2, 4, 9)) assertEquals(full.key(1), partial.key(white))
+      assertEquals(SongReadout.RIGHT_CYAN, partial.key(11))
 
-      val showChordMethod = readoutCls.getDeclaredMethod(
-        "showChord",
-        String::class.java,
-        String::class.java,
-        Int::class.javaPrimitiveType,
-        Int::class.javaPrimitiveType,
-        Int::class.javaPrimitiveType,
-        Float::class.javaPrimitiveType,
-      ).apply { isAccessible = true }
-      val twoHandCue = newSongReadout(activity)
-      keyMapMethod.invoke(twoHandCue, true)
-      showChordMethod.invoke(twoHandCue, "On time · 8/46", "Play L C3 (5) + R E4 (3)", 0, 16, KeyboardPromptView.MINT, 0.35f)
-      captures += Capture(
-        "song-cue-two-hands-keymap",
-        renderView(twoHandCue, (520f * scale).toInt(), (104f * scale).toInt()),
-      )
+      val wide = SongChart("wide", "Sample", "Piano", 96, "D+2 C+2 B2 A2", twoOctaves = true)
+      cue.show("In time · 12 streak", "Next D5 · right 2", wide, listOf(0), KeyboardPromptView.MINT, 0.45f)
+      val melody = map()
+      assertEquals(SongReadout.GOLD, melody.key(8))
+      assertEquals(full.key(1), melody.key(1))
+      captures += Capture("song-cue-wide", melody)
     }
 
     // 4. Song card states (SongCard — chosen front card, idle side card & two-hand card)
@@ -499,6 +473,11 @@ class SpatialPanelRenderTest {
       val waltzChart = SongChart.library.firstOrNull { it.meter == SongMeter.WALTZ } ?: SongChart.library.last()
       val twoHandChart = SongChart.library.first { it.twoHands }
 
+      for (id in listOf("night-ferry", "blue-line-boogie", "sakura-sakura-two-hands", "moonlight-sonata-adagio")) {
+        val chart = SongChart.library.first { it.id == id }
+        val card = SongCard(activity, chart).apply { chosen = true; stars = 2 }
+        captures += Capture("song-card-$id", renderView(card, cardW, cardH))
+      }
       val chosenCard = SongCard(activity, chosenChart).apply {
         chosen = true
         stars = 3
@@ -531,23 +510,26 @@ class SpatialPanelRenderTest {
       assertTrue(before.sameAs(renderView(twoHandCard, cardW, cardH)))
     }
 
+    run {
+      val listener = java.lang.reflect.Proxy.newProxyInstance(
+        SongDeck.Listener::class.java.classLoader, arrayOf(SongDeck.Listener::class.java),
+      ) { _, method, _ -> error("Unexpected tap on ${method.name}") } as SongDeck.Listener
+      val deck = SongDeck(activity, listener)
+      deck.show("Für Elise", "Beethoven", listOf("Step by step" to "waits for each note",
+        "Practice" to "87 BPM · best 44/48", "Full tempo" to "116 BPM"), listOf(3, 2, 0),
+        "Whole song", "Fingers: right hand", "Parallel lanes", "Practice speed: 75%", true,
+        "Hit line 85 mm up the keys", SongRepeat.ONCE, favorited = true)
+      captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+    }
+
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)
     run {
-      val resultCls = Class.forName("com.pianoreflex.trainer.SongResult")
-      val askMethod = resultCls.getDeclaredMethod(
-        "ask",
-        String::class.java,
-        String::class.java,
-        Int::class.javaPrimitiveType,
-        String::class.java,
-        String::class.java,
-      ).apply { isAccessible = true }
       val resW = (440f * scale).toInt()
       val resH = (200f * scale).toInt()
 
-      val cleanResult = newSongResult(activity)
-      askMethod.invoke(
-        cleanResult,
+      val cleanResult = SongResult(activity, {}, {}, {})
+      cleanResult.ask(
+        "fur-elise",
         "Für Elise · Full tempo",
         "100% in time · Best streak 32",
         3,
@@ -556,9 +538,9 @@ class SpatialPanelRenderTest {
       )
       captures += Capture("song-result-clean", renderView(cleanResult, resW, resH))
 
-      val partResult = newSongResult(activity)
-      askMethod.invoke(
-        partResult,
+      val partResult = SongResult(activity, {}, {}, {})
+      partResult.ask(
+        "moonlight-sonata-adagio",
         "Moonlight Sonata · Practice",
         "84% right · Part 2 had 4 slips",
         2,
@@ -567,9 +549,9 @@ class SpatialPanelRenderTest {
       )
       captures += Capture("song-result-part", renderView(partResult, resW, resH))
 
-      val waiting = newSongResult(activity)
-      askMethod.invoke(
-        waiting,
+      val waiting = SongResult(activity, {}, {}, {})
+      waiting.ask(
+        "ode-to-joy",
         "Ode to Joy",
         "30/30 played · 18 in time",
         2,
@@ -577,6 +559,18 @@ class SpatialPanelRenderTest {
         activity.getString(R.string.song_step_part, 1),
       )
       captures += Capture("song-result-step", renderView(waiting, resW, resH))
+
+      partResult.ask(
+        "gymnopedie-no-1-two-hands",
+        "Gymnopédie No. 1 (Two Hands) · mostly late",
+        "121/138 played · 108 in time · 12 wrong · 34 in a row",
+        1,
+        activity.getString(R.string.song_next_song),
+        activity.getString(R.string.song_practice_part, 2, 108),
+      )
+      captures += Capture("song-result-long", renderView(partResult, resW, resH))
+      partResult.ask("night-ferry", "Part 2 of 4", "48/48 played · 47 in time", -1, "Next part")
+      captures += Capture("song-result-phrase", renderView(partResult, resW, resH))
     }
 
     // 6. Device question panel states (ordinary and important)

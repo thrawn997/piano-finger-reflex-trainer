@@ -18,6 +18,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -193,7 +195,7 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
 
   // All layout, score sampling and artwork generation happens on a card change, never on hover.
   private fun bind(song: SongChart) {
-    landscape = SongLandscape(song.id.hashCode())
+    landscape = SongLandscape(song.id)
     val meter = when (song.meter) {
       SongMeter.WALTZ -> " · 3/4"
       SongMeter.JIG -> " · 6/8"
@@ -506,78 +508,218 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   override fun onMeasure(widthSpec: Int, heightSpec: Int) =
     setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
 
-  private fun fit(text: String, size: Float, room: Float) {
-    ink.textSize = size
-    while (ink.measureText(text) > room && ink.textSize > 13f) ink.textSize -= 1f
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  private val bold = Ui.displayTypeface()
+  private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = 2.2f
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
   }
 
-  private fun edge(canvas: Canvas, at: RectF, colour: Int, fill: Int, hovered: Boolean = false, pressed: Boolean = false) {
+  private fun fit(text: String, size: Float, room: Float) {
+    ink.textSize = size
+    val width = ink.measureText(text)
+    if (width > room) ink.textSize = size * room / width
+  }
+
+  /** Upper tiles are laid out like the song cards. The shorter toolbar uses pill-shaped controls. */
+  private fun edge(canvas: Canvas, view: View, colour: Int, fill: Int): RectF {
+    val at = places.getValue(view)
+    val radius = if (at.top > SEAM) at.height() / 2 else 14f
+    val pressed = view.isPressed
+    val highlighted = view.isHovered || view.isFocused
     ink.style = Paint.Style.FILL
     ink.color = when {
       pressed -> ColorUtils.blendARGB(fill, Color.WHITE, .28f)
-      hovered -> ColorUtils.blendARGB(fill, colour, .20f)
+      highlighted -> ColorUtils.blendARGB(fill, colour, .20f)
       else -> fill
     }
-    canvas.drawRoundRect(at, 12f, 12f, ink)
+    canvas.drawRoundRect(at, radius, radius, ink)
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 2.5f + if (pressed) 2f else if (hovered) 1.5f else 0f
+    ink.strokeWidth = when {
+      pressed -> 4.5f
+      highlighted -> 4f
+      at.top > SEAM -> 1.8f
+      else -> 2.5f
+    }
     ink.color = when {
       pressed -> Color.WHITE
-      hovered -> ColorUtils.blendARGB(colour, Color.WHITE, .45f)
+      highlighted -> ColorUtils.blendARGB(colour, Color.WHITE, .45f)
       else -> colour
     }
-    canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, 11f, 11f, ink)
+    canvas.drawRoundRect(at.left + 1.5f, at.top + 1.5f, at.right - 1.5f, at.bottom - 1.5f, radius - 1.5f, radius - 1.5f, ink)
     ink.style = Paint.Style.FILL
+    return at
   }
 
-  /** A triangle pointing right (+1) or left (-1), [size] across, with its middle at x, y. */
-  private fun arrow(canvas: Canvas, x: Float, y: Float, size: Float, way: Int, colour: Int) {
-    shape.rewind()
-    shape.moveTo(x + way * size * .5f, y)
-    shape.lineTo(x - way * size * .5f, y - size * .6f)
-    shape.lineTo(x - way * size * .5f, y + size * .6f)
-    shape.close()
-    ink.style = Paint.Style.FILL
-    ink.color = colour
-    canvas.drawPath(shape, ink)
-  }
-
-  /** @param inset room kept clear at the left of the word, for what is drawn there. */
-  private fun button(canvas: Canvas, view: View, label: String, colour: Int = QUIET, fill: Int = Color.rgb(30, 46, 54), inset: Float = 0f) {
-    val at = places.getValue(view)
-    edge(canvas, at, colour, fill, view.isHovered, view.isPressed)
+  /** Graphic marks are decorative. Keep the full label and drop its icon first if space runs out. */
+  private fun button(canvas: Canvas, view: View, label: String, colour: Int = QUIET, fill: Int = PANEL) {
+    val at = edge(canvas, view, colour, fill)
     ink.color = Color.WHITE
     ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    fit(label, 21f, at.width() - 16f - inset)
+    ink.typeface = medium
+    if (at.top < SEAM) {
+      // The four directions on the alignment page.
+      val x = at.centerX()
+      val y = at.top + 21f
+      val angle = when (view) {
+        further -> -90f
+        nearer -> 90f
+        left -> 180f
+        else -> 0f
+      }
+      canvas.withRotation(angle, x, y) {
+        glyph.color = BRIGHT
+        drawLine(x - 10f, y, x + 10f, y, glyph)
+        drawLine(x + 3f, y - 7f, x + 10f, y, glyph)
+        drawLine(x + 3f, y + 7f, x + 10f, y, glyph)
+      }
+      fit(label, 21f, at.width() - 16f)
+      canvas.drawText(label, x, at.top + 55f, ink)
+      return
+    }
+    val room = at.width() - 12f
+    ink.textSize = 14.5f
+    val inset = if (view !== part && ink.measureText(label) + 22f <= room) 22f else 0f
+    fit(label, 19f, room - inset)
+    if (inset > 0f) {
+      val x = at.centerX() - (ink.measureText(label) + inset) / 2f + 8f
+      symbol(canvas, view, x, at.centerY(), colour)
+    }
     canvas.drawText(label, at.centerX() + inset / 2, at.centerY() + ink.textSize * .36f, ink)
+  }
+
+  /** The toolbar icons share a 16-unit grid and a rounded stroke. */
+  private fun symbol(canvas: Canvas, view: View, x: Float, y: Float, colour: Int) {
+    glyph.color = colour
+    canvas.withTranslation(x, y) {
+      when (view) {
+        all -> for (i in -1..1) {
+          drawPoint(-7f, i * 5f, glyph)
+          drawLine(-2f, i * 5f, 7f, i * 5f, glyph)
+        }
+        listen -> {
+          drawArc(-7f, -7f, 7f, 7f, 180f, 180f, false, glyph)
+          drawRoundRect(-7f, 0f, -4f, 6f, 1f, 1f, glyph)
+          drawRoundRect(4f, 0f, 7f, 6f, 1f, 1f, glyph)
+        }
+        options, adjust -> for (i in 0..1) {
+          val cy = if (i == 0) -3.8f else 3.8f
+          val cx = if (i == 0) 2f else -2f
+          drawLine(-7f, cy, cx - 2f, cy, glyph)
+          drawCircle(cx, cy, 2f, glyph)
+          drawLine(cx + 2f, cy, 7f, cy, glyph)
+        }
+        close -> {
+          drawLine(-5f, -5f, 5f, 5f, glyph)
+          drawLine(-5f, 5f, 5f, -5f, glyph)
+        }
+        keyMap -> {
+          drawRoundRect(-8f, -6f, 8f, 6f, 2f, 2f, glyph)
+          drawLine(-2.6f, -6f, -2.6f, 1f, glyph)
+          drawLine(2.6f, -6f, 2.6f, 1f, glyph)
+        }
+        done, adjusted -> {
+          drawLine(-7f, 0f, -2f, 5f, glyph)
+          drawLine(-2f, 5f, 7f, -5f, glyph)
+        }
+        repeatMode, reset -> {
+          drawArc(-6f, -6f, 6f, 6f, -135f, 280f, false, glyph)
+          drawLine(-5f, -7f, -5f, -3f, glyph)
+          drawLine(-5f, -3f, -1f, -3f, glyph)
+        }
+        else -> Unit
+      }
+    }
+  }
+
+  /** Open chevrons browse. Only the solid play triangle starts a performance. */
+  private fun browse(canvas: Canvas, view: View, way: Int) {
+    val at = edge(canvas, view, BRIGHT, BLUE)
+    val x = at.centerX()
+    val y = at.centerY()
+    shape.rewind()
+    shape.moveTo(x - way * 5f, y - 12f)
+    shape.lineTo(x + way * 6f, y)
+    shape.lineTo(x - way * 5f, y + 12f)
+    glyph.color = BRIGHT
+    glyph.strokeWidth = 5f
+    canvas.drawPath(shape, glyph)
+    glyph.strokeWidth = 2.2f
+  }
+
+  /** Denser pulses distinguish faster choices without relying on colour or animation. */
+  private fun pace(canvas: Canvas, i: Int, view: View) {
+    val at = edge(canvas, view, GO, GREEN)
+    val x = at.left + 18f
+    val y = at.top + if (paceStars[i] < 0) 25f else 19f
+    ink.color = ColorUtils.setAlphaComponent(GO, 50)
+    canvas.drawCircle(x, y, 10.5f, ink)
+    ink.color = GO
+    shape.rewind()
+    shape.moveTo(x - 3.5f, y - 6f)
+    shape.lineTo(x + 6.5f, y)
+    shape.lineTo(x - 3.5f, y + 6f)
+    shape.close()
+    canvas.drawPath(shape, ink)
+    ink.color = Color.WHITE
+    ink.textAlign = Paint.Align.LEFT
+    ink.typeface = bold
+    val (label, line) = paceLines[i]
+    fit(label, 20f, at.width() - 40f)
+    canvas.drawText(label, at.left + 32f, y + ink.textSize * .36f, ink)
+    ink.typeface = medium
+    ink.color = MINT
+    val room = at.width() - 18f
+    fit(line, 15f, room)
+    // Give a long personal best its own row before the numbers shrink below reading size.
+    val split = line.indexOf(" · ")
+    if (split > 0 && ink.textSize < 13f && paceStars[i] >= 0) {
+      ink.textSize = 15f
+      canvas.drawText(line, 0, split, at.left + 9f, at.top + 44f, ink)
+      val width = ink.measureText(line, split + 3, line.length)
+      if (width > room) ink.textSize = 15f * room / width
+      canvas.drawText(line, split + 3, line.length, at.left + 9f, at.top + 62f, ink)
+      drawStars(canvas, ink, shape, at.right - 53f, at.top + 39f, 6f, paceStars[i])
+      return
+    }
+    canvas.drawText(line, at.left + 9f, y + 24f, ink)
+    if (paceStars[i] < 0) return
+    val baseline = at.bottom - 13f
+    drawStars(canvas, ink, shape, at.left + 10f, baseline, 6.5f, paceStars[i])
+    ink.color = GO
+    val pulses = PULSES[i]
+    for (bar in pulses.indices) {
+      val cx = at.right - 12f - (pulses.lastIndex - bar) * 5f
+      val h = pulses[bar]
+      canvas.drawRoundRect(cx - 1.4f, baseline - h, cx + 1.4f, baseline + h, 1.4f, 1.4f, ink)
+    }
   }
 
   /** Something to set: what it is, small, over what it is set to. A tap goes on to the next choice. */
   private fun choice(canvas: Canvas, view: View, what: Int, value: String) {
-    val at = places.getValue(view)
-    edge(canvas, at, QUIET, Color.rgb(30, 46, 54), view.isHovered, view.isPressed)
+    val at = edge(canvas, view, QUIET, PANEL)
     ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    ink.typeface = medium
     ink.color = BRIGHT
     fit(context.getString(what), 16f, at.width() - 16f)
     canvas.drawText(context.getString(what), at.centerX(), at.top + 27f, ink)
-    ink.typeface = Ui.displayTypeface()
+    ink.typeface = bold
     ink.color = Color.WHITE
     fit(value, 21f, at.width() - 16f)
     canvas.drawText(value, at.centerX(), at.top + 54f, ink)
   }
 
   override fun onDraw(canvas: Canvas) {
-    val bold = Ui.displayTypeface()
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
-    ink.color = KeyboardPromptView.CARD
+    ink.color = SongLandscape.INK
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2.5f
-    ink.color = Color.rgb(95, 211, 230)
+    ink.color = BRIGHT
     canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND - 1f, ROUND - 1f, ink)
     ink.style = Paint.Style.FILL
     when (page) {
@@ -596,7 +738,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         fit(hint, 15f, 332f)
         canvas.drawText(hint, 12f, 122f, ink)
         button(canvas, reset, context.getString(R.string.song_adjust_reset))
-        button(canvas, adjusted, context.getString(R.string.song_adjust_done), GO, Color.rgb(24, 92, 78))
+        button(canvas, adjusted, context.getString(R.string.song_adjust_done), GO, GREEN)
       }
       Page.OPTIONS -> {
         playerLine?.let { choice(canvas, player, R.string.song_you_play, it) }
@@ -606,47 +748,18 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         button(canvas, keyMap, keyMap.contentDescription.toString())
         button(canvas, repeatMode, repeatMode.contentDescription.toString(), BRIGHT)
         if (adjustable) button(canvas, adjust, context.getString(R.string.song_adjust))
-        button(canvas, done, context.getString(R.string.song_adjust_done), GO, Color.rgb(24, 92, 78))
+        button(canvas, done, context.getString(R.string.song_adjust_done), GO, GREEN)
       }
       Page.MAIN -> {
-        // An arrow at each end to go round by: the one thing here that is neither green nor grey.
-        for ((view, way) in listOf(previous to -1, next to 1)) {
-          val at = places.getValue(view)
-          edge(canvas, at, BRIGHT, Color.rgb(18, 50, 62), view.isHovered, view.isPressed)
-          arrow(canvas, at.centerX(), at.centerY(), 28f, way, BRIGHT)
-        }
-        // The three that start the song: green, each with the triangle that means play, and the stars it has been played for.
-        for ((i, view) in paces.withIndex()) {
-          val at = places.getValue(view)
-          edge(canvas, at, GO, Color.rgb(24, 92, 78), view.isHovered, view.isPressed)
-          arrow(canvas, at.left + 18f, at.top + 20f, 14f, 1, GO)
-          ink.color = Color.WHITE
-          ink.textAlign = Paint.Align.LEFT
-          ink.typeface = bold
-          fit(paceLines[i].first, 20f, at.width() - 38f)
-          canvas.drawText(paceLines[i].first, at.left + 30f, at.top + 27f, ink)
-          ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-          ink.color = Color.rgb(170, 240, 206)
-          fit(paceLines[i].second, 15f, at.width() - 18f)
-          canvas.drawText(paceLines[i].second, at.left + 10f, at.top + 46f, ink)
-          if (paceStars[i] >= 0) drawStars(canvas, ink, shape, at.left + 10f, at.top + 60f, 6.5f, paceStars[i])
-        }
-        // Every song at once: three lines for a list, and the word.
-        button(canvas, all, context.getString(R.string.song_all), BRIGHT, Color.rgb(18, 50, 62), 22f)
-        places.getValue(all).let { at ->
-          ink.strokeWidth = 2.4f
-          ink.color = BRIGHT
-          for (line in -1..1) canvas.drawLine(at.left + 10f, at.centerY() + line * 6f, at.left + 24f, at.centerY() + line * 6f, ink)
-        }
-        places.getValue(favorite).let { at ->
-          val border = if (favorited) STAR_GOLD else QUIET
-          val fill = if (favorited) Color.rgb(54, 46, 20) else Color.rgb(30, 46, 54)
-          edge(canvas, at, border, fill, favorite.isHovered, favorite.isPressed)
-          drawStar(canvas, ink, shape, at.centerX(), at.centerY(), 11.5f, filled = favorited,
-            fillColor = STAR_GOLD, strokeColor = Color.rgb(210, 232, 238), glowAlpha = 60)
-        }
+        browse(canvas, previous, -1)
+        browse(canvas, next, 1)
+        for (i in paces.indices) pace(canvas, i, paces[i])
+        button(canvas, all, context.getString(R.string.song_all), BRIGHT, BLUE)
+        val star = edge(canvas, favorite, if (favorited) STAR_GOLD else QUIET, if (favorited) AMBER else PANEL)
+        drawStar(canvas, ink, shape, star.centerX(), star.centerY(), 11.5f, filled = favorited,
+          fillColor = STAR_GOLD, strokeColor = QUIET, glowAlpha = 60)
         partLine?.let { button(canvas, part, it.substringBefore(",")) }
-        button(canvas, listen, context.getString(R.string.song_listen))
+        button(canvas, listen, context.getString(R.string.song_listen), BRIGHT, BLUE)
         button(canvas, options, options.contentDescription.toString())
         button(canvas, close, context.getString(R.string.song_close_short))
       }
@@ -665,9 +778,19 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     private const val EDGE = 6f
     /** For this long after the page is turned, nothing on the new one is taken to have been tapped. */
     const val PAGE_GUARD_MS = 350L
-    private val BRIGHT = Color.rgb(104, 229, 238)
-    private val QUIET = Color.rgb(160, 186, 196)
+    private val BRIGHT = Color.rgb(126, 222, 255)
+    private val QUIET = Color.rgb(189, 196, 241)
     private val GO = Color.rgb(96, 232, 176)
+    private val MINT = Color.rgb(185, 250, 226)
+    private val PANEL = Color.rgb(25, 30, 57)
+    private val BLUE = Color.rgb(14, 39, 65)
+    private val GREEN = Color.rgb(7, 54, 52)
+    private val AMBER = Color.rgb(62, 43, 24)
+    private val PULSES = arrayOf(
+      floatArrayOf(2f, 5f, 2f),
+      floatArrayOf(2f, 5f, 3f, 6f, 2f),
+      floatArrayOf(2f, 4f, 6f, 3f, 5f, 7f, 3f, 5f, 2f),
+    )
   }
 }
 
