@@ -194,6 +194,8 @@ class PianoStrikeEffectsTest {
     // Not in the frame that asked for them.
     assertEquals(0, made)
     scene.pass(300)
+    // Said before the first is made, so a log that ends in the making shows it.
+    assertTrue(DiagLog.shared().text().contains("strike effects: making them ahead of time, 0 symbols and 0 key lights so far"))
     // One of each kind comes first, so any answer is ready early.
     assertTrue(made in 1..Strike.values().size)
     effects.prepare() // Asking again while they are being made changes nothing.

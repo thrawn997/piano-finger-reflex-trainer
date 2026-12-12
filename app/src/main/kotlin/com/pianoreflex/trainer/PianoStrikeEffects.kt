@@ -130,6 +130,8 @@ internal class PianoStrikeEffects(
       // Whatever asked for this (the alignment card appearing, say) is drawn first.
       delay(PREPARE_AFTER_MS)
       try {
+        // Said before the first is made: a log that ends here ended in the making.
+        DiagLog.log("studio", "strike effects: making them ahead of time, ${glyphs.size} symbols and ${slabs.size} key lights so far")
         // One of each first, so every kind of answer is ready early; then the spares for fast passages.
         for (round in 1..maxOf(LIGHTS_AT_ONCE, Strike.values().maxOf { it.atOnce })) {
           for (kind in KeyLight.values()) {

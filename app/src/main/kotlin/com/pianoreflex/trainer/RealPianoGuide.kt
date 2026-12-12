@@ -782,7 +782,7 @@ internal class RealPianoGuide(
       updateButton()
       DiagLog.log("studio", "real key guide drawn where the keys were last time, between MIDI ${first.midi} and ${second.midi}, at " +
         "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
-          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + spaces())
+          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + (if (visible) "" else ", while out of view") + spaces())
       updateCue()
       // Drawing it failed and has said so: there is no guide to announce.
       if (span !== measured) return false
