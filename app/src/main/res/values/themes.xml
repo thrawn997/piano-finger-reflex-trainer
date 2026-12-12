@@ -3,6 +3,13 @@
   <!-- Material 3 Expressive with the wallpaper-based colour scheme on Android 12+, light and dark. -->
   <style name="Theme.ReflexTrainer" parent="Theme.Material3Expressive.DynamicColors.DayNight.NoActionBar">
     <item name="android:windowBackground">?attr/colorSurfaceContainer</item>
+    <!-- The small controls and hand labels use matched pairs against the wallpaper-based surfaces. -->
+    <item name="colorPrimaryContainer">@color/studio_primary_container</item>
+    <item name="colorOnPrimaryContainer">@color/studio_onprimary_container</item>
+    <item name="colorSecondaryContainer">@color/studio_secondary_container</item>
+    <item name="colorOnSecondaryContainer">@color/studio_onsecondary_container</item>
+    <item name="colorTertiaryContainer">@color/studio_tertiary_container</item>
+    <item name="colorOnTertiaryContainer">@color/studio_ontertiary_container</item>
   </style>
 
   <style name="Widget.App.Card" parent="Widget.Material3.CardView.Filled">

@@ -10,4 +10,10 @@
   <color name="piano_white_edge">#B5AFBB</color>
   <color name="piano_black">#0F0D13</color>
   <color name="piano_label">#49454F</color>
+  <color name="studio_primary_container">#193E69</color>
+  <color name="studio_onprimary_container">#D7EAFF</color>
+  <color name="studio_secondary_container">#35395E</color>
+  <color name="studio_onsecondary_container">#E6E6FF</color>
+  <color name="studio_tertiary_container">#632C51</color>
+  <color name="studio_ontertiary_container">#FFDAEF</color>
 </resources>
