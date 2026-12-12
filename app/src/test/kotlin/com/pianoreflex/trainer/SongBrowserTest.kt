@@ -3,6 +3,7 @@ package com.pianoreflex.trainer
 import android.content.Context
 import android.view.View
 import android.widget.GridView
+import android.widget.TextView
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,5 +95,195 @@ class SongBrowserTest {
     assertEquals("19/19/t", prefs.getString("best/fur-elise/FULL", null))
     repeat(12) { reopened.remember("extra-$it") }
     assertEquals((11 downTo 4).map { "extra-$it" }, reopened.recentIds)
+  }
+
+  @Test fun favoritesToggleOrderAndPersistAcrossSongHistoryInstances() {
+    val prefs = settings()
+    val history = SongHistory(prefs)
+    assertTrue(history.favoriteIds.isEmpty())
+    assertFalse(history.isFavorite("fur-elise"))
+
+    assertTrue(history.toggleFavorite("fur-elise"))
+    assertTrue(history.isFavorite("fur-elise"))
+    assertEquals(listOf("fur-elise"), history.favoriteIds)
+
+    assertTrue(history.toggleFavorite("1-ghosts-i"))
+    assertEquals(listOf("1-ghosts-i", "fur-elise"), history.favoriteIds)
+
+    val reopened = SongHistory(prefs)
+    assertEquals(listOf("1-ghosts-i", "fur-elise"), reopened.favoriteIds)
+    assertTrue(reopened.isFavorite("fur-elise"))
+    assertTrue(reopened.isFavorite("1-ghosts-i"))
+
+    assertFalse(reopened.toggleFavorite("fur-elise"))
+    assertFalse(reopened.isFavorite("fur-elise"))
+    assertEquals(listOf("1-ghosts-i"), reopened.favoriteIds)
+
+    val afterRemove = SongHistory(prefs)
+    assertEquals(listOf("1-ghosts-i"), afterRemove.favoriteIds)
+    assertFalse(afterRemove.toggleFavorite("1-ghosts-i"))
+    assertTrue(afterRemove.favoriteIds.isEmpty())
+  }
+
+  @Test fun categoryFilterChipsClassifyLibraryCombineWithSearchAndGeneralizeToNewSongs() {
+    val catalog = SongCatalog(SongChart.library)
+    val history = SongHistory(settings())
+    val browser = SongBrowser(context, catalog, history, { 0 }, false, {}) {}
+    browser.show(0)
+    val grid = browser.grid
+    val exact = View.MeasureSpec.EXACTLY
+    browser.measure(View.MeasureSpec.makeMeasureSpec(700, exact), View.MeasureSpec.makeMeasureSpec(440, exact))
+    browser.layout(0, 0, 700, 440)
+
+    fun shownIds() = (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id }
+
+    // Every piece in the library belongs to at least one discovery category beyond All/Favorites.
+    val discovery = SongCategory.entries.filter { it != SongCategory.ALL && it != SongCategory.FAVORITES }
+    for (i in SongChart.library.indices) {
+      assertTrue("${SongChart.library[i].id} should match at least one category",
+        discovery.any { catalog.inCategory(i, it) })
+    }
+
+    assertEquals(SongChart.library.size, grid.count)
+
+    browser.categories.getValue(SongCategory.TWO_HANDS).performClick()
+    assertEquals(SongCategory.TWO_HANDS, browser.category)
+    assertEquals(SongChart.library.filter { it.twoHands }.map { it.id }.toSet(), shownIds().toSet())
+    assertTrue("ode-to-joy-two-hands" in shownIds())
+    assertTrue("greensleeves-two-hands" in shownIds())
+
+    browser.categories.getValue(SongCategory.STARTER).performClick()
+    assertTrue(shownIds().containsAll(listOf("hot-cross-buns", "ode-to-joy", "ode-to-joy-two-hands", "ah-vous-dirai-je-maman", "frere-jacques")))
+    assertFalse("fur-elise" in shownIds())
+    assertFalse("maple-leaf-rag" in shownIds())
+
+    browser.categories.getValue(SongCategory.CALM).performClick()
+    assertTrue(shownIds().containsAll(listOf(
+      "gymnopedie-no-1", "wiegenlied-lullaby", "prelude-in-e-minor", "moonlight-sonata-adagio",
+      "traumerei", "glasswater", "1-ghosts-i", "morning-prayer", "ases-death", "canon-in-d",
+    )))
+    assertFalse("fur-elise" in shownIds())
+    assertFalse("maple-leaf-rag" in shownIds())
+    assertFalse("rondo-alla-turca-march" in shownIds())
+    assertFalse("march-of-the-wooden-soldiers" in shownIds())
+
+    browser.categories.getValue(SongCategory.GROOVE_FOLK).performClick()
+    assertTrue(shownIds().containsAll(listOf(
+      "the-entertainer", "maple-leaf-rag", "greensleeves", "greensleeves-two-hands",
+      "jingle-bells", "when-the-saints-go-marching-in", "amazing-grace",
+    )))
+    assertFalse("fur-elise" in shownIds())
+    assertFalse("gymnopedie-no-1" in shownIds())
+
+    browser.categories.getValue(SongCategory.CLASSICAL).performClick()
+    assertTrue(shownIds().containsAll(listOf(
+      "fur-elise", "ode-to-joy", "ode-to-joy-two-hands", "minuet-in-g",
+      "air-on-the-g-string", "prelude-in-e-minor", "gymnopedie-no-1", "canon-in-d",
+    )))
+    assertFalse("the-entertainer" in shownIds())
+    assertFalse("glasswater" in shownIds())
+    assertFalse("1-ghosts-i" in shownIds())
+    assertFalse("hot-cross-buns" in shownIds())
+
+    browser.categories.getValue(SongCategory.ORIGINALS).performClick()
+    assertTrue(shownIds().containsAll(listOf(
+      "glasswater", "night-ferry", "lantern-waltz", "switchback",
+      "midnight-twelve-bar", "blue-line-boogie", "velvet-bossa", "rain-on-glass", "dusk-engine",
+      "13-ghosts-ii", "2-ghosts-i", "1-ghosts-i",
+    )))
+    assertFalse("fur-elise" in shownIds())
+
+    // Category filter and text search combine cleanly in either order.
+    browser.categories.getValue(SongCategory.TWO_HANDS).performClick()
+    browser.search.setText("ode")
+    assertEquals(listOf("ode-to-joy-two-hands"), shownIds())
+
+    browser.search.setText("chopin")
+    browser.categories.getValue(SongCategory.CALM).performClick()
+    assertTrue(shownIds().containsAll(listOf(
+      "prelude-in-e-minor", "prelude-in-e-minor-two-hands", "prelude-in-a-major", "prelude-in-c-minor",
+    )))
+
+    browser.search.setText("ghosts")
+    browser.categories.getValue(SongCategory.ORIGINALS).performClick()
+    assertEquals(3, grid.count)
+    browser.categories.getValue(SongCategory.CLASSICAL).performClick()
+    assertEquals(0, grid.count)
+
+    // Future songs added without touching SongChart constructors are classified gracefully.
+    val future = listOf(
+      SongChart("clair-de-lune", "Clair de Lune", "Claude Debussy", 66, "E D C4"),
+      SongChart("rain-on-glass", "Rain on Glass", "Piano Reflex original", 72, "C E G4"),
+      SongChart("sakura-sakura", "Sakura", "Traditional", 76, "E E F4"),
+      SongChart("midnight-blues", "Midnight Blues", "Piano Reflex original", 80, "C Eb F G"),
+      SongChart("bossa-breeze", "Bossa Breeze", "Piano Reflex original", 112, "C E G A"),
+      SongChart("wellerman", "Wellerman Shanty", "Traditional", 116, "C D E G"),
+      SongChart("habanera", "Habanera", "Georges Bizet", 104, "D C# C B"),
+      SongChart("pavane", "Pavane", "Gabriel Fauré", 78, "E F# G A"),
+    )
+    val futureCatalog = SongCatalog(future)
+    assertTrue(futureCatalog.inCategory(0, SongCategory.CALM) && futureCatalog.inCategory(0, SongCategory.CLASSICAL))
+    assertTrue(futureCatalog.inCategory(1, SongCategory.CALM) && futureCatalog.inCategory(1, SongCategory.ORIGINALS))
+    assertTrue(futureCatalog.inCategory(2, SongCategory.CALM) && futureCatalog.inCategory(2, SongCategory.GROOVE_FOLK))
+    assertTrue(futureCatalog.inCategory(3, SongCategory.GROOVE_FOLK) && futureCatalog.inCategory(3, SongCategory.ORIGINALS) && !futureCatalog.inCategory(3, SongCategory.CALM))
+    assertTrue(futureCatalog.inCategory(4, SongCategory.GROOVE_FOLK) && futureCatalog.inCategory(4, SongCategory.ORIGINALS))
+    assertTrue(futureCatalog.inCategory(5, SongCategory.GROOVE_FOLK) && futureCatalog.inCategory(5, SongCategory.STARTER))
+    assertTrue(futureCatalog.inCategory(6, SongCategory.CLASSICAL) && !futureCatalog.inCategory(6, SongCategory.CALM))
+    assertTrue(futureCatalog.inCategory(7, SongCategory.CLASSICAL) && futureCatalog.inCategory(7, SongCategory.CALM))
+  }
+
+  @Test fun rowFavoriteButtonTogglesWithoutPickingAndSyncsFavoritesFilter() {
+    val catalog = SongCatalog(SongChart.library)
+    val history = SongHistory(settings())
+    val picked = mutableListOf<Int>()
+    val browser = SongBrowser(context, catalog, history, { 0 }, false, picked::add) {}
+    browser.show(0)
+    val grid = browser.grid
+    val exact = View.MeasureSpec.EXACTLY
+    browser.measure(View.MeasureSpec.makeMeasureSpec(700, exact), View.MeasureSpec.makeMeasureSpec(440, exact))
+    browser.layout(0, 0, 700, 440)
+
+    val favChip = browser.categories.getValue(SongCategory.FAVORITES)
+    favChip.performClick()
+    assertEquals(0, grid.count)
+    assertEquals(context.getString(R.string.song_no_favorites), (grid.emptyView as TextView).text.toString())
+
+    browser.categories.getValue(SongCategory.ALL).performClick()
+    browser.search.setText("fur elise")
+    assertEquals(SongChart.library.count { it.title.startsWith("Für Elise") }, grid.count)
+    val eliseRow = grid.adapter.getView(0, null, grid)
+    val eliseStar = eliseRow.findViewById<TextView>(R.id.songFavorite)
+    assertEquals("\u2606", eliseStar.text.toString())
+    assertEquals("Add Für Elise to favorites", eliseStar.contentDescription.toString())
+
+    eliseStar.performClick()
+    assertTrue("starring a row must not pick or close the browser", picked.isEmpty())
+    assertTrue(history.isFavorite("fur-elise"))
+    assertEquals("★ Favorites (1)", favChip.text.toString())
+
+    val eliseRowAfter = grid.adapter.getView(0, null, grid)
+    val eliseStarAfter = eliseRowAfter.findViewById<TextView>(R.id.songFavorite)
+    assertEquals("\u2605", eliseStarAfter.text.toString())
+    assertEquals("Remove Für Elise from favorites", eliseStarAfter.contentDescription.toString())
+    assertTrue(eliseRowAfter.contentDescription.toString().contains("Favorite"))
+
+    browser.search.setText("2 ghosts")
+    assertEquals(1, grid.count)
+    grid.adapter.getView(0, null, grid).findViewById<View>(R.id.songFavorite).performClick()
+    assertTrue(picked.isEmpty())
+    assertEquals("★ Favorites (2)", favChip.text.toString())
+
+    browser.search.setText("")
+    favChip.performClick()
+    assertEquals(listOf("2-ghosts-i", "fur-elise"), (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id })
+
+    // Unstarring inside Favorites removes the entry immediately without picking it.
+    grid.adapter.getView(0, null, grid).findViewById<View>(R.id.songFavorite).performClick()
+    assertTrue(picked.isEmpty())
+    assertEquals(listOf("fur-elise"), (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id })
+
+    // Tapping the row itself picks the remaining favorite.
+    tap(grid, 0)
+    assertEquals(listOf(catalog.indexOf("fur-elise")!!), picked)
   }
 }

@@ -16,6 +16,22 @@ internal class SongHistory(private val settings: SharedPreferences) {
     settings.edit().putString("recentIds", ids.joinToString(",")).apply()
   }
 
+  /** Pinned arrangement IDs, ordered most-recently-favorited first. */
+  val favoriteIds: List<String>
+    get() = settings.getString("favoriteIds", null)?.split(',')?.filter { it.isNotEmpty() }?.distinct().orEmpty()
+
+  fun isFavorite(id: String): Boolean = id in favoriteIds
+
+  /** Pins or unpins [id], returning its new favorite state. */
+  fun toggleFavorite(id: String): Boolean {
+    if (id.isEmpty()) return false
+    val current = favoriteIds
+    val added = id !in current
+    val updated = if (added) listOf(id) + current else current.filter { it != id }
+    settings.edit().putString("favoriteIds", updated.joinToString(",")).apply()
+    return added
+  }
+
   /** Copy the original keys in a single preferences transaction, including all tempo suffixes. */
   private fun migrate() {
     val edit = settings.edit()

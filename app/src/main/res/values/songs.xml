@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="songBrowser" type="id" />
+    <item name="songFavorite" type="id" />
     <string name="song_search">Search title or composer</string>
     <string name="song_recent">Recent</string>
     <string name="song_all_letters">All</string>
     <string name="song_letter">%1$s · A–Z</string>
     <string name="song_alphabet">A–Z</string>
+    <string name="song_category_all">All</string>
+    <string name="song_category_favorites">Favorites</string>
+    <string name="song_category_favorites_count">★ Favorites (%1$d)</string>
+    <string name="song_category_starter">Starter</string>
+    <string name="song_category_calm">Calm</string>
+    <string name="song_category_groove_folk">Groove &amp; Folk</string>
+    <string name="song_category_classical">Classical</string>
+    <string name="song_category_originals">Originals</string>
+    <string name="song_favorite">Favorite</string>
+    <string name="song_favorite_add">Add %1$s to favorites</string>
+    <string name="song_favorite_remove">Remove %1$s from favorites</string>
     <string name="song_no_results">No matching songs</string>
+    <string name="song_no_favorites">No favorites yet. Tap ☆ on any song to pin it.</string>
     <string name="song_selected">Selected</string>
     <string name="song_key_map">Show miniature key map</string>
     <string name="song_key_map_on">Key map on</string>

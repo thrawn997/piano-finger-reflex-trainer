@@ -21,6 +21,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
@@ -28,27 +29,160 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Browsing categories and moods shown as filter chips in [SongBrowser]. */
+internal enum class SongCategory(val label: Int) {
+  ALL(R.string.song_category_all),
+  FAVORITES(R.string.song_category_favorites),
+  TWO_HANDS(R.string.song_two_hands),
+  STARTER(R.string.song_category_starter),
+  CALM(R.string.song_category_calm),
+  GROOVE_FOLK(R.string.song_category_groove_folk),
+  CLASSICAL(R.string.song_category_classical),
+  ORIGINALS(R.string.song_category_originals),
+}
+
 /** One metadata index serves the spatial and Android pickers. Results carry the original catalog index. */
 internal class SongCatalog(val songs: List<SongChart>) {
   private val whitespace = Regex("\\s+")
   private val accents = Regex("\\p{M}+")
+  private val wordBoundary = Regex("[^a-z0-9]+")
   private fun fold(s: String) = accents.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
+  private fun tokens(s: String) = s.split(wordBoundary).filterTo(HashSet()) { it.isNotEmpty() }
   private val titles = songs.map { fold(it.title) }
+  private val composers = songs.map { fold(it.composer) }
   private val searchable = songs.indices.map {
-    titles[it] + " " + fold(songs[it].composer) + if (songs[it].twoHands) " two hands" else ""
+    titles[it] + " " + composers[it] + if (songs[it].twoHands) " two hands" else ""
   }
   private val alphabetical = songs.indices.sortedWith(compareBy({ titles[it] }, { searchable[it] }, { songs[it].id }))
   private val byId = songs.indices.associateBy { songs[it].id }
+  // Lazily populated only if the player filters by Starter so opening the catalog never parses scores.
+  private val fiveFinger = arrayOfNulls<Boolean>(songs.size)
 
   fun indexOf(id: String): Int? = byId[id]
 
-  fun matches(query: String, recent: List<String>?): List<Int> {
-    val order = recent?.mapNotNull(byId::get) ?: alphabetical
+  private fun isFiveFinger(index: Int): Boolean =
+    fiveFinger[index] ?: runCatching { songs[index].fiveFinger }.getOrDefault(false).also { fiveFinger[index] = it }
+
+  fun inCategory(index: Int, category: SongCategory, favoriteIds: Set<String> = emptySet()): Boolean {
+    if (category == SongCategory.ALL) return true
+    val song = songs[index]
+    return when (category) {
+      SongCategory.ALL -> true
+      SongCategory.FAVORITES -> song.id in favoriteIds
+      SongCategory.TWO_HANDS -> song.twoHands
+      SongCategory.STARTER -> song.id in STARTER_IDS || isFiveFinger(index)
+      SongCategory.CALM -> isCalm(song, titles[index], composers[index], song.id)
+      SongCategory.GROOVE_FOLK -> isGrooveOrFolk(song, titles[index], composers[index], song.id)
+      SongCategory.CLASSICAL -> isClassical(composers[index])
+      SongCategory.ORIGINALS -> isOriginalOrModern(titles[index], composers[index])
+    }
+  }
+
+  private fun isCalm(song: SongChart, title: String, composer: String, id: String): Boolean {
+    val words = tokens("$title $id")
+    if (words.any { it in UPBEAT_WORDS }) return false
+    val slow = if (song.meter == SongMeter.JIG) song.bpm <= 68 else song.bpm <= 84
+    if (slow) return true
+    val composerWords = tokens(composer)
+    if (song.bpm <= 96 && (composerWords.any { it in CALM_COMPOSERS } || "nine inch nails" in composer)) return true
+    return words.any { it in CALM_WORDS } || CALM_PHRASES.any { it in title }
+  }
+
+  private fun isGrooveOrFolk(song: SongChart, title: String, composer: String, id: String): Boolean {
+    if (song.meter == SongMeter.JIG) return true
+    val composerWords = tokens(composer)
+    if (composerWords.any { it in GROOVE_FOLK_COMPOSERS }) return true
+    val words = tokens("$title $id")
+    return words.any { it in GROOVE_FOLK_WORDS } || GROOVE_FOLK_PHRASES.any { it in title }
+  }
+
+  private fun isClassical(composer: String): Boolean {
+    val composerWords = tokens(composer)
+    return composerWords.any { it in CLASSICAL_COMPOSERS }
+  }
+
+  private fun isOriginalOrModern(title: String, composer: String): Boolean {
+    if ("piano reflex" in composer || "nine inch nails" in composer || "cc by" in composer) return true
+    val composerWords = tokens(composer)
+    if ("original" in composerWords || "reznor" in composerWords) return true
+    return "ghosts" in tokens(title)
+  }
+
+  fun matches(
+    query: String,
+    recent: List<String>? = null,
+    category: SongCategory = SongCategory.ALL,
+    favorites: List<String> = emptyList(),
+  ): List<Int> {
+    val order = when {
+      recent != null -> recent.mapNotNull(byId::get)
+      category == SongCategory.FAVORITES -> favorites.mapNotNull(byId::get)
+      else -> alphabetical
+    }
+    val favoriteSet = if (category == SongCategory.FAVORITES && recent != null) favorites.toHashSet() else emptySet()
+    val filtered = when {
+      category == SongCategory.ALL -> order
+      category == SongCategory.FAVORITES && recent == null -> order
+      else -> order.filter { inCategory(it, category, favoriteSet) }
+    }
     val terms = fold(query).trim().split(whitespace).filter { it.isNotEmpty() }
-    return if (terms.isEmpty()) order else order.filter { i -> terms.all { it in searchable[i] } }
+    return if (terms.isEmpty()) filtered else filtered.filter { i -> terms.all { it in searchable[i] } }
   }
 
   fun initial(index: Int) = titles[index].firstOrNull()?.takeIf { it.isLetter() }?.uppercase() ?: "#"
+
+  companion object {
+    private val STARTER_IDS = setOf(
+      "hot-cross-buns", "mary-had-a-little-lamb", "au-clair-de-la-lune", "ode-to-joy",
+      "hanschen-klein-lightly-row", "jingle-bells", "largo-new-world-symphony", "ah-vous-dirai-je-maman",
+      "frere-jacques", "when-the-saints-go-marching-in",
+      "ode-to-joy-two-hands", "ah-vous-dirai-je-maman-two-hands", "frere-jacques-two-hands",
+    )
+    private val UPBEAT_WORDS = setOf(
+      "rag", "boogie", "march", "jig", "reel", "hornpipe", "polka", "tarantella",
+      "blues", "shanty", "cancan", "galop", "gallop", "toccata", "scherzo",
+      "allegro", "presto", "vivace", "swing", "bossa", "samba", "tango",
+      "habanera", "switchback", "entertainer",
+    )
+    private val CALM_COMPOSERS = setOf("satie", "debussy", "faure")
+    private val CALM_WORDS = setOf(
+      "adagio", "largo", "lento", "andante", "nocturne", "lullaby", "wiegenlied",
+      "berceuse", "moonlight", "traumerei", "reverie", "gymnopedie", "gnossienne",
+      "pavane", "sicilienne", "prayer", "elegy", "elegie", "consolation",
+      "barcarolle", "glasswater", "ghosts", "serenade", "sakura", "scarborough",
+    )
+    private val CALM_PHRASES = setOf(
+      "clair de lune", "rain on glass", "canon in d", "air on the g",
+      "bist du bei mir", "old french song", "amazing grace", "ave maria",
+    )
+    private val GROOVE_FOLK_COMPOSERS = setOf(
+      "traditional", "folk", "joplin", "pierpont", "spiritual", "foster",
+      "shanty", "celtic", "irish", "scottish", "japanese", "english",
+      "american", "carol", "hymn", "ragtime", "jazz", "blues",
+    )
+    private val GROOVE_FOLK_WORDS = setOf(
+      "rag", "blues", "boogie", "bossa", "samba", "swing", "jazz", "groove",
+      "funk", "stride", "shanty", "folk", "jig", "reel", "ballad", "sakura",
+      "scarborough", "greensleeves", "saints", "noel", "wenceslas", "jingle",
+      "entertainer", "carol", "hymn", "spiritual",
+    )
+    private val GROOVE_FOLK_PHRASES = setOf(
+      "amazing grace", "auld lang", "danny boy", "house of the rising",
+      "la bamba", "shenandoah", "oh susanna",
+    )
+    private val CLASSICAL_COMPOSERS = setOf(
+      "bach", "petzold", "mozart", "beethoven", "chopin", "satie", "brahms",
+      "schumann", "tchaikovsky", "grieg", "schubert", "burgmuller", "pachelbel",
+      "debussy", "faure", "bizet", "dvorak", "vivaldi", "handel", "haydn",
+      "liszt", "mendelssohn", "rachmaninoff", "rachmaninov", "ravel", "scarlatti",
+      "saens", "verdi", "rossini", "offenbach", "strauss", "elgar", "holst",
+      "sibelius", "purcell", "clementi", "diabelli", "czerny", "kuhlau",
+      "mussorgsky", "rimsky", "prokofiev", "shostakovich", "bartok", "albeniz",
+      "granados", "tarrega", "paganini", "boccherini", "telemann", "couperin",
+      "rameau", "gluck", "wagner", "mahler", "bruckner", "franck", "massenet",
+      "puccini", "borodin", "scriabin", "kabalevsky", "khachaturian",
+    )
+  }
 }
 
 internal class SongBrowser(
@@ -56,11 +190,15 @@ internal class SongBrowser(
   private val stars: (SongChart) -> Int, private val spatial: Boolean,
   private val pick: (Int) -> Unit, private val back: () -> Unit
 ) : LinearLayout(context) {
+  /** Called after a row's favorite star toggles so host UIs can refresh and log the change. */
+  var onFavorite: ((SongChart, Boolean) -> Unit)? = null
   private var unit = resources.displayMetrics.density
   private var selected = -1
   private var recentOnly = false
   private var jumping = false
   private var section: String? = null
+  var category = SongCategory.ALL
+    private set
   private var shownAt = -SongDeck.PAGE_GUARD_MS
   private var results = emptyList<Int>()
   private var letters = emptyList<String>()
@@ -87,6 +225,7 @@ internal class SongBrowser(
   val recent = action(R.string.song_recent) {
     if (spatial) shownAt = SystemClock.elapsedRealtime()
     recentOnly = !recentOnly
+    if (recentOnly) category = SongCategory.ALL
     jumping = false
     section = null
     search.setText("")
@@ -102,6 +241,14 @@ internal class SongBrowser(
     refresh()
   }
   val close = action(R.string.song_list_back) { hideKeyboard(); back() }
+  private val filterRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+  private val filterBar = HorizontalScrollView(context).apply {
+    isHorizontalScrollBarEnabled = true
+    isScrollbarFadingEnabled = false
+    isFillViewport = false
+    addView(filterRow, FrameLayout.LayoutParams(-2, -2))
+  }
+  val categories: Map<SongCategory, Button> = SongCategory.entries.associateWith { chip(it) }
   val grid = GridView(context).apply {
     isVerticalScrollBarEnabled = true
     stretchMode = GridView.STRETCH_COLUMN_WIDTH
@@ -147,6 +294,8 @@ internal class SongBrowser(
     addView(search, LayoutParams(-1, -2).apply { bottomMargin = px(6) })
     addView(toolbar, LayoutParams(-1, -2))
     for (button in listOf(recent, alphabet, close)) toolbar.addView(button, LayoutParams(0, -2, 1f))
+    addView(filterBar, LayoutParams(-1, -2))
+    for (cat in SongCategory.entries) filterRow.addView(categories.getValue(cat), LayoutParams(-2, -2))
     addView(FrameLayout(context).apply {
       addView(grid, FrameLayout.LayoutParams(-1, -1))
       addView(empty, FrameLayout.LayoutParams(-1, -1))
@@ -169,11 +318,22 @@ internal class SongBrowser(
     recentOnly = false
     jumping = false
     section = null
+    category = SongCategory.ALL
     search.setText("")
     refresh()
     grid.setSelection(results.indexOf(chosen).coerceAtLeast(0))
+    filterBar.scrollTo(0, 0)
     requestFocus()
     shownAt = if (spatial) SystemClock.elapsedRealtime() else -SongDeck.PAGE_GUARD_MS
+  }
+
+  fun selectCategory(choice: SongCategory) {
+    hideKeyboard()
+    recentOnly = false
+    jumping = false
+    section = null
+    category = choice
+    refresh()
   }
 
   fun hideKeyboard() {
@@ -183,8 +343,15 @@ internal class SongBrowser(
     }
   }
 
-  private fun refresh() {
-    val matches = catalog.matches(search.text.toString(), if (recentOnly) history.recentIds else null)
+  private fun refresh(resetScroll: Boolean = true) {
+    val favoriteIds = history.favoriteIds
+    val activeCategory = if (recentOnly) SongCategory.ALL else category
+    val matches = catalog.matches(
+      query = search.text.toString(),
+      recent = if (recentOnly) history.recentIds else null,
+      category = activeCategory,
+      favorites = favoriteIds,
+    )
     val letter = section
     results = if (letter == null || jumping) matches else matches.filter { catalog.initial(it) == letter }
     letters = if (jumping) listOf(context.getString(R.string.song_all_letters)) + matches.map(catalog::initial).distinct() else emptyList()
@@ -194,9 +361,23 @@ internal class SongBrowser(
     recent.setText(if (recentOnly) R.string.song_all else R.string.song_recent)
     alphabet.isSelected = jumping || letter != null
     alphabet.text = if (letter == null) context.getString(R.string.song_alphabet) else context.getString(R.string.song_letter, letter)
-    empty.setText(R.string.song_no_results)
+    val favCount = favoriteIds.count { catalog.indexOf(it) != null }
+    for ((cat, button) in categories) {
+      val active = !recentOnly && cat == category
+      button.isSelected = active
+      button.setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
+      if (cat == SongCategory.FAVORITES) {
+        button.text = if (favCount > 0) context.getString(R.string.song_category_favorites_count, favCount)
+        else context.getString(R.string.song_category_favorites)
+      }
+    }
+    empty.setText(if (activeCategory == SongCategory.FAVORITES && favCount == 0 && search.text.isNullOrBlank()) {
+      R.string.song_no_favorites
+    } else {
+      R.string.song_no_results
+    })
     entries.notifyDataSetChanged()
-    grid.setSelection(0)
+    if (resetScroll) grid.setSelection(0)
   }
 
   private fun action(label: Int, click: () -> Unit) = Button(context).apply {
@@ -205,6 +386,15 @@ internal class SongBrowser(
     setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(MUTED, WHITE)))
     background = states()
     setOnClickListener { if (takeTap()) click() }
+  }
+
+  private fun chip(cat: SongCategory) = Button(context).apply {
+    setText(cat.label)
+    isAllCaps = false
+    setSingleLine(true)
+    setTextColor(WHITE)
+    background = chipStates()
+    setOnClickListener { if (takeTap()) selectCategory(cat) }
   }
 
   private fun takeTap(): Boolean {
@@ -226,20 +416,33 @@ internal class SongBrowser(
     if (measuredUnit != unit) {
       measuredUnit = unit
       setPadding(px(8), px(4), px(8), px(5))
-      val gap = px(if (spatial) 8 else 6)
+      val gap = px(6)
       grid.verticalSpacing = gap
       grid.horizontalSpacing = gap
-      search.minHeight = px(if (spatial) 60 else 48)
-      type(search, if (spatial) 23 else 18)
-      type(empty, if (spatial) 22 else 17)
+      search.minHeight = px(if (spatial) 54 else 46)
+      type(search, if (spatial) 22 else 18)
+      type(empty, if (spatial) 21 else 16)
       toolbar.setPadding(0, 0, 0, gap)
       for (button in listOf(recent, alphabet, close)) {
         type(button, if (spatial) 20 else 16)
-        button.minHeight = px(if (spatial) 60 else 48)
+        button.minHeight = px(if (spatial) 54 else 46)
         button.minimumHeight = button.minHeight
         button.setPadding(px(4), 0, px(4), 0)
         val params = button.layoutParams as LayoutParams
         params.marginEnd = if (button === close) 0 else gap
+      }
+      filterBar.setPadding(0, 0, 0, gap)
+      val cats = SongCategory.entries
+      for ((idx, cat) in cats.withIndex()) {
+        val button = categories.getValue(cat)
+        type(button, if (spatial) 18 else 14)
+        button.minHeight = px(if (spatial) 48 else 40)
+        button.minimumHeight = button.minHeight
+        button.minWidth = px(if (spatial) 64 else 52)
+        button.minimumWidth = button.minWidth
+        button.setPadding(px(if (spatial) 14 else 11), 0, px(if (spatial) 14 else 11), 0)
+        val params = button.layoutParams as LayoutParams
+        params.marginEnd = if (idx == cats.lastIndex) 0 else gap
       }
     }
     val height = if (!spatial && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
@@ -250,9 +453,9 @@ internal class SongBrowser(
     super.onMeasure(widthMeasureSpec, height)
   }
 
-  private fun outline(edge: Int, fill: Int) = GradientDrawable().apply {
+  private fun outline(edge: Int, fill: Int, radius: Int = 8) = GradientDrawable().apply {
     setColor(fill)
-    cornerRadius = px(8).toFloat()
+    cornerRadius = px(radius).toFloat()
     setStroke(px(2).coerceAtLeast(1), edge)
   }
   private fun states() = StateListDrawable().apply {
@@ -263,16 +466,58 @@ internal class SongBrowser(
     addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, DARK))
     addState(intArrayOf(), outline(MUTED, DARK))
   }
+  private fun chipStates() = StateListDrawable().apply {
+    addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, TEAL, 14))
+    addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, TEAL, 14))
+    addState(intArrayOf(android.R.attr.state_focused), outline(WHITE, TEAL, 14))
+    addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, SELECTED_FILL, 14))
+    addState(intArrayOf(), outline(MUTED, DARK, 14))
+  }
+  private fun starStates() = StateListDrawable().apply {
+    addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, TEAL, 10))
+    addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, TEAL, 10))
+    addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, GOLD_FILL, 10))
+    addState(intArrayOf(), outline(MUTED, DARK, 10))
+  }
 
   private inner class Entry : LinearLayout(context) {
+    private var boundSong: SongChart? = null
     private val title = TextView(context).apply { setTextColor(WHITE); setTypeface(Typeface.DEFAULT, Typeface.BOLD); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
     private val detail = TextView(context).apply { setTextColor(PALE) }
-    init {
+    private val textBox = LinearLayout(context).apply {
       orientation = VERTICAL
-      background = states()
       addView(title)
       addView(detail)
+    }
+    private val favorite = TextView(context).apply {
+      id = R.id.songFavorite
+      gravity = Gravity.CENTER
+      isFocusable = false
+      isFocusableInTouchMode = false
+      isClickable = true
+      background = starStates()
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      setOnHoverListener { view, event ->
+        view.isHovered = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+        true
+      }
+      setOnClickListener {
+        val song = boundSong ?: return@setOnClickListener
+        if (!takeTap()) return@setOnClickListener
+        val added = history.toggleFavorite(song.id)
+        onFavorite?.invoke(song, added)
+        refresh(resetScroll = false)
+      }
+    }
+    init {
+      orientation = HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+      background = states()
+      addView(textBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      addView(favorite, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      textBox.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       title.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       detail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -285,35 +530,56 @@ internal class SongBrowser(
 
     private fun metrics() {
       minimumHeight = px(if (spatial) 64 else 56)
-      setPadding(px(12), px(3), px(12), px(3))
+      setPadding(px(12), px(3), px(8), px(3))
       type(title, if (spatial) 23 else 18)
       type(detail, if (spatial) 18 else 15)
+      type(favorite, if (spatial) 26 else 22)
+      favorite.minWidth = px(if (spatial) 56 else 48)
+      favorite.minimumWidth = favorite.minWidth
+      favorite.minHeight = px(if (spatial) 52 else 44)
+      favorite.minimumHeight = favorite.minHeight
+      (favorite.layoutParams as LayoutParams).marginStart = px(8)
     }
     fun bindLetter(letter: String) {
       metrics()
+      boundSong = null
       gravity = Gravity.CENTER
+      textBox.gravity = Gravity.CENTER
       title.gravity = Gravity.CENTER
       isActivated = false
       title.text = letter
       detail.visibility = View.GONE
+      favorite.visibility = View.GONE
       contentDescription = letter
     }
     fun bindSong(index: Int) {
       metrics()
       val song = catalog.songs[index]
+      boundSong = song
       val count = stars(song)
+      val isFav = history.isFavorite(song.id)
       gravity = Gravity.CENTER_VERTICAL
+      textBox.gravity = Gravity.START
       title.gravity = Gravity.START
       isActivated = index == selected
       title.text = song.title
       detail.visibility = View.VISIBLE
+      favorite.visibility = View.VISIBLE
+      favorite.isSelected = isFav
+      favorite.text = if (isFav) STAR_FILLED else STAR_HOLLOW
+      favorite.setTextColor(if (isFav) GOLD else PALE)
+      favorite.contentDescription = context.getString(
+        if (isFav) R.string.song_favorite_remove else R.string.song_favorite_add,
+        song.title,
+      )
       val subtitle = if (song.twoHands) "${song.composer} · ${context.getString(R.string.song_two_hands)}" else song.composer
-      detail.text = if (count > 0) android.text.SpannableString("$subtitle   ${"★".repeat(count)}").apply {
+      detail.text = if (count > 0) android.text.SpannableString("$subtitle   ${STAR_FILLED.repeat(count)}").apply {
         setSpan(android.text.style.ForegroundColorSpan(GOLD), length - count, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       } else subtitle
       val earned = resources.getQuantityString(R.plurals.song_stars, count, count)
       contentDescription = listOfNotNull(song.title, song.composer,
         context.getString(R.string.song_two_hands).takeIf { song.twoHands },
+        context.getString(R.string.song_favorite).takeIf { isFav },
         earned, context.getString(R.string.song_selected).takeIf { isActivated }).joinToString(", ")
     }
   }
@@ -321,9 +587,13 @@ internal class SongBrowser(
   companion object {
     const val W = 720f
     const val H = 440f
+    private const val STAR_FILLED = "\u2605"
+    private const val STAR_HOLLOW = "\u2606"
     private const val WHITE = Color.WHITE
     private val GOLD = Color.rgb(255, 203, 92)
+    private val GOLD_FILL = Color.rgb(54, 46, 20)
     private val TEAL = Color.rgb(32, 86, 99)
+    private val SELECTED_FILL = Color.rgb(40, 74, 86)
     private val PALE = Color.rgb(189, 235, 242)
     private val MUTED = Color.rgb(100, 150, 163)
     private val DARK = Color.rgb(25, 46, 55)
