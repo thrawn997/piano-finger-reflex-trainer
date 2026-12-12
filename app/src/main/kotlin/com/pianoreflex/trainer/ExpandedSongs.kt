@@ -231,6 +231,120 @@ internal fun expandedSongs() = listOf(
     "F8",
     opening = 4 to 2),
 
+  // Claude Debussy — Clair de Lune, Suite bergamasque III (Public Domain). Serene opening theme in Ab major (C–C+).
+  SongChart("clair-de-lune", "Clair de Lune", "Claude Debussy", 52,
+    "C+3 Ab3 | G1 Ab1 G1 F3 | Eb1 F1 Eb1 Db3 | C1 Db1 C1 Eb3 | " +
+    "F1 G1 F1 Eb3 | Db1 Eb1 Db1 C3 | Db3 Eb3 | F3 Eb3 | " +
+    "C+3 Ab3 | G1 Ab1 G1 F3 | Ab1 Bb1 Ab1 G3 | F1 G1 F1 Eb3 | " +
+    "G1 Ab1 G1 F3 | Eb1 F1 Eb1 Db3 | C1 Db1 Eb1 F1 G1 Bb1 | Ab6",
+    SongMeter.JIG, opening = 5 to 1),
+
+  // Frédéric Chopin — Nocturne in E-flat major, Op. 9 No. 2 (Public Domain). Singing opening theme in F major (C–C+).
+  SongChart("nocturne-op-9-no-2", "Nocturne, Op. 9 No. 2", "Frédéric Chopin", 54,
+    "C1 | A3 G A1 | G3 F C1 | A3 D C+1 | Bb1 A1 G1 F E1 | " +
+    "G3 F E1 | F3 D C1 | D1 E1 F1 G1 A1 Bb1 | A3 G C1 | " +
+    "A3 G1 A1 G1 | F1 G1 F1 E1 F1 C1 | A3 D C+1 | Bb1 A1 G1 F G1 | " +
+    "A3 G F1 | E1 F1 G1 A G1 | F1 G1 A1 Bb1 A1 G1 | F5",
+    SongMeter.JIG, pickup = 1, opening = 1 to 5),
+
+  // Edvard Grieg — Morning Mood, Peer Gynt Suite No. 1, Op. 46 No. 1 (Public Domain). Iconic dawn motif in C major with Eb major answer.
+  SongChart("morning-mood", "Morning Mood, Op. 46 No. 1", "Edvard Grieg", 62,
+    "G1 E1 D1 C1 D1 E1 | G1 E1 D1 C1 D1 E1 | G1 E1 G1 A1 E1 A1 | G1 E1 D1 C3 | " +
+    "Bb1 G1 F1 Eb1 F1 G1 | Bb1 G1 F1 Eb1 F1 G1 | Bb1 G1 Bb1 C+1 G1 C+1 | Bb1 G1 F1 Eb3 | " +
+    "C+1 A1 G1 E1 G1 A1 | C+1 A1 G1 E1 G1 A1 | B1 G1 F1 D1 F1 G1 | A1 G1 F1 E1 D1 E1 | " +
+    "G1 E1 D1 C1 D1 E1 | G1 E1 D1 C1 D1 E1 | G1 E1 G1 A1 E1 A1 | G1 E1 D1 C3",
+    SongMeter.JIG, opening = 5 to 1),
+
+  // Pyotr Ilyich Tchaikovsky — Swan Lake Theme, Op. 20 (Public Domain). Act II scene melody in E minor (C–C+, 0 folded notes).
+  SongChart("swan-lake-theme", "Swan Lake Theme", "Pyotr Ilyich Tchaikovsky", 84,
+    "B4 E1 F#1 G1 A1 | B3 G1 B3 G1 | B3 E1 G E | C G F#4 | " +
+    "B4 E1 F#1 G1 A1 | B3 G1 B3 G1 | B3 E1 G E | C G E4 | " +
+    "G3 A1 B C+ | B3 A1 G A | B3 C+1 B A | G4 F#4 | " +
+    "B4 E1 F#1 G1 A1 | B3 G1 B3 G1 | B3 E1 G E | C G E4",
+    opening = 4 to 2),
+
+  // Gabriel Fauré — Pavane, Op. 50 (Public Domain). Flowing flute melody in D minor (C#–C+).
+  SongChart("pavane-op-50", "Pavane, Op. 50", "Gabriel Fauré", 78,
+    "F G A | Bb3 A1 G F | E3 F1 G A | F3 E1 D4 | R F G A | " +
+    "Bb3 A1 G C+ | A3 G1 F E | G3 F1 E D | E6 R | " +
+    "A3 G1 F G | A3 Bb1 C+ A | G3 F1 E F | E F G A | " +
+    "Bb3 A1 G F | E3 F1 G A | F3 E1 D C# | D",
+    pickup = 6, opening = 2 to 4),
+
+  // Johannes Brahms — Hungarian Dance No. 5 (Public Domain). Dramatic minor theme and Vivace in F minor (C–C+).
+  SongChart("hungarian-dance-no-5", "Hungarian Dance No. 5", "Johannes Brahms", 112,
+    "C3 F1 Ab3 F1 | E1 F1 G1 E1 F4 | Db3 F1 C3 F1 | E1 F1 G1 E1 C4 | " +
+    "C3 F1 Ab3 F1 | Bb1 Ab1 G1 F1 G4 | Ab3 G1 F3 E1 | F1 G1 Ab1 G1 F4 | " +
+    "C+ Bb1 Ab1 Bb Ab1 G1 | Ab G1 F1 G4 | C+ Bb1 Ab1 Bb Ab1 G1 | Ab G1 F1 C4 | " +
+    "C3 F1 Ab3 F1 | E1 F1 G1 E1 F4 | Db3 F1 E1 F1 G1 E1 | F4 F4",
+    opening = 1 to 5),
+
+  // Georges Bizet — Habanera from Carmen (Public Domain). Chromatic verse in C minor and refrain in C major (C–C+).
+  SongChart("habanera-carmen", "Habanera (Carmen)", "Georges Bizet", 96,
+    "C+ B1 Bb1 A Ab1 G1 | Gb F1 E1 F G1 F1 | Eb D1 C1 D Eb1 D1 | C4 R4 | " +
+    "C+ B1 Bb1 A Ab1 G1 | Gb F1 E1 F G1 F1 | Eb D1 C1 D Eb1 D1 | C4 R G | " +
+    "E3 G1 C+3 G1 | A3 G1 F E | D3 F1 B3 A1 | G4 R G | " +
+    "E3 G1 C+3 B1 | A3 G1 F E | D1 E1 F1 G1 A1 B1 C+1 B1 | C+4 C4",
+    opening = 5 to 1),
+
+  // Traditional — Tarantella Napoletana (Public Domain). Fast 6/8 Neapolitan dance study in D minor (C–C+).
+  SongChart("tarantella-napoletana", "Tarantella Napoletana", "Traditional · Italian", 120,
+    "D1 D1 F1 E1 E1 G1 | F1 F1 A1 G1 F1 E1 | D1 D1 F1 E1 E1 G1 | F1 E1 D1 C#3 | " +
+    "D1 D1 F1 E1 E1 G1 | F1 F1 A1 G1 F1 E1 | F1 G1 A1 G1 F1 E1 | D3 D3 | " +
+    "A1 Bb1 A1 G1 F1 G1 | A1 Bb1 A1 G1 F1 E1 | F1 G1 A1 C+1 Bb1 A1 | G1 A1 G1 F1 E1 C1 | " +
+    "A1 Bb1 A1 G1 F1 G1 | A1 Bb1 A1 G1 F1 E1 | F1 G1 A1 G1 F1 E1 | D1 E1 F1 D3",
+    SongMeter.JIG, opening = 1 to 5),
+
+  // Traditional (Irish) — Danny Boy / Londonderry Air (Public Domain). Lyrical ballad in Eb major (C–C+).
+  SongChart("danny-boy", "Danny Boy (Londonderry Air)", "Traditional · Irish", 64,
+    "D1 Eb1 F1 | G3 F1 G1 C+1 Bb1 G1 | F1 Eb1 C3 Eb1 G1 Ab1 | Bb3 C+1 Bb1 G1 Eb1 G1 | F5 D1 Eb1 F1 | " +
+    "G3 F1 G1 C+1 Bb1 G1 | F1 Eb1 C3 D1 Eb1 F1 | G3 Ab1 G1 F1 Eb1 F1 | Eb5 G1 Ab1 Bb1 | " +
+    "C+3 Bb1 Bb1 G1 F1 G1 | F1 Eb1 C3 G1 Ab1 Bb1 | C+3 Bb1 Bb1 G1 Eb1 G1 | F5 G1 Ab1 Bb1 | " +
+    "C+3 Bb1 Ab1 G1 F1 G1 | F1 Eb1 C3 D1 Eb1 F1 | G3 C+1 Bb1 G1 F1 D1 | Eb5",
+    pickup = 3, opening = 2 to 4),
+
+  // Traditional (Irish) — The Kesh Jig (Public Domain). Complete A and B strains in C major (C–C+, 0 folded notes).
+  SongChart("the-kesh-jig", "The Kesh Jig", "Traditional · Irish", 112,
+    "C1 D1 C1 C1 D1 E1 | D1 E1 D1 D1 E1 G1 | A1 G1 G1 C+1 G1 G1 | A1 G1 E1 G1 E1 D1 | " +
+    "C1 D1 C1 C1 D1 E1 | D1 E1 D1 D1 E1 G1 | A1 G1 G1 C+1 G1 E1 | D1 C1 C1 C3 | " +
+    "E E1 G1 E1 E1 | A1 E1 E1 G1 E1 E1 | E E1 G1 E1 D1 | C1 D1 E1 G1 E1 D1 | " +
+    "E E1 G1 E1 E1 | A1 E1 E1 G1 E1 D1 | C+1 B1 A1 G1 E1 D1 | E1 C1 C1 C3",
+    SongMeter.JIG, opening = 1 to 5),
+
+  // Traditional (Sea Shanty) — Drunken Sailor (Public Domain). Complete verse and chorus in D Dorian (C–C+, 0 folded notes).
+  SongChart("drunken-sailor", "Drunken Sailor", "Traditional · Sea Shanty", 120,
+    "A A1 A1 A A1 A1 | A D F A | G G1 G1 G G1 G1 | G C E G | " +
+    "A A1 A1 A A1 A1 | A B C+ A | G3 E1 C E | D4 D4 | " +
+    "A4 A3 A1 | A D F A | G4 G3 G1 | G C E G | " +
+    "A4 A3 A1 | A B C+ A | G3 E1 C E | D4 D4",
+    opening = 3 to 3),
+
+  // Quirino Mendoza y Cortés — Cielito Lindo (1882, Public Domain). Bright Mexican waltz verse and chorus in C major (C–C+).
+  SongChart("cielito-lindo", "Cielito Lindo", "Traditional · Quirino Mendoza y Cortés", 132,
+    "C+4 C+ | A B G | C+4 C+ | A B G | " +
+    "C+4 C+ | A B G | F4 D | D4 R | " +
+    "B4 B | B A G | B4 B | B A G | " +
+    "F4 D | G F E | D4 C | C4 R | " +
+    "C+4 A | G4 F | G4 A | G F E | " +
+    "D F A | G4 F | E4 D | C6",
+    SongMeter.WALTZ, opening = 5 to 1),
+
+  // Traditional (Baroque / Iberian) — La Folia (Public Domain). Complete 16-bar sarabande ground theme in D minor (C#–Bb).
+  SongChart("la-folia", "La Folia", "Traditional · Baroque", 76,
+    "F F3 E1 | E E3 F1 | F F3 G1 | G G3 A1 | " +
+    "A A3 G1 | G G3 F1 | F E3 D1 | E6 | " +
+    "F F3 E1 | E E3 F1 | F F3 G1 | G G3 A1 | " +
+    "A A3 Bb1 | G G3 F1 | F E3 C#1 | D6",
+    SongMeter.WALTZ, opening = 3 to 3),
+
+  // Daniel Alomía Robles — El Cóndor Pasa (1913, Public Domain). Haunting Andean melody in D minor (C–C+, 0 folded notes).
+  SongChart("el-condor-pasa", "El Cóndor Pasa", "Traditional · Daniel Alomía Robles", 90,
+    "D1 C#1 D1 E1 F E1 F1 | G A6 | C+4 A4 | G1 F1 D6 | " +
+    "D1 C#1 D1 E1 F E1 F1 | G A6 | C+4 A1 G1 F1 G1 | D8 | " +
+    "C+4 C+ A | G3 F1 G A | F4 D4 | F4 G A | " +
+    "C+4 C+ A | G3 F1 E D | F3 E1 D C | D8",
+    opening = 2 to 4),
+
   // Nine Inch Nails — Ghosts I–IV (CC BY-NC-SA 3.0), transcribed from the official isolated piano stems.
   // Ordered at the end of the library so 1 Ghosts I and 2 Ghosts I appear immediately on the left arc of the initial carousel.
   // Complete piano theme from Piano 13.wav, transposed a whole step from G major to F major (C–Bb).

@@ -286,4 +286,40 @@ class SongBrowserTest {
     tap(grid, 0)
     assertEquals(listOf(catalog.indexOf("fur-elise")!!), picked)
   }
+
+  @Test fun myMidiCategoryFiltersImportedSongsAndShowsEmptyHintWhenNoneImported() {
+    val builtInCatalog = SongCatalog(SongChart.library)
+    val history = SongHistory(settings())
+    val browser = SongBrowser(context, builtInCatalog, history, { 0 }, false, {}) {}
+    browser.show(0)
+    val grid = browser.grid
+    val exact = View.MeasureSpec.EXACTLY
+    browser.measure(View.MeasureSpec.makeMeasureSpec(700, exact), View.MeasureSpec.makeMeasureSpec(440, exact))
+    browser.layout(0, 0, 700, 440)
+
+    val myMidiChip = browser.categories.getValue(SongCategory.MY_MIDI)
+    assertEquals(context.getString(R.string.song_category_my_midi), myMidiChip.text.toString())
+    myMidiChip.performClick()
+    assertEquals(0, grid.count)
+    assertEquals(context.getString(R.string.song_no_my_midi), (grid.emptyView as TextView).text.toString())
+
+    val importedSingle = SongChart("user-my-melody-12345678", "My Melody", "Imported MIDI", 104, "C D E F | G4 C4")
+    val importedDuet = SongChart("user-my-duet-abcdef01", "My Duet", "Imported MIDI", 96, "C4 G4", "E4 G4")
+    val updated = SongCatalog(SongChart.library + listOf(importedSingle, importedDuet))
+    browser.updateCatalog(updated)
+
+    assertEquals(context.getString(R.string.song_category_my_midi_count, 2), myMidiChip.text.toString())
+    assertEquals(listOf("user-my-duet-abcdef01", "user-my-melody-12345678"),
+      (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id })
+
+    // Combines cleanly with search and Two hands category.
+    browser.search.setText("duet")
+    assertEquals(listOf("user-my-duet-abcdef01"),
+      (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id })
+    browser.search.setText("")
+    browser.categories.getValue(SongCategory.TWO_HANDS).performClick()
+    val twoHandIds = (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id }
+    assertTrue("user-my-duet-abcdef01" in twoHandIds)
+    assertFalse("user-my-melody-12345678" in twoHandIds)
+  }
 }

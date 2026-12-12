@@ -1,0 +1,1 @@
+**Expanded single-line repertoire.** Fourteen public-domain classical, world and folk melodies join the catalog, including Debussy’s *Clair de Lune*, Chopin’s *Nocturne, Op. 9 No. 2*, Tchaikovsky’s *Swan Lake Theme*, *The Kesh Jig*, *Danny Boy*, *Cielito Lindo* and *El Cóndor Pasa*.

@@ -1,0 +1,1 @@
+**Custom MIDI songs.** Import your own `.mid` files from Settings as single-melody or two-hand arrangements, preview their opening notes, delete them anytime, and practise them in XR Songs under **My MIDI**.

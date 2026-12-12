@@ -680,7 +680,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
  * @param pick a card was tapped.
  * @param listed a song was chosen from the list of them all.
  */
-internal class SongCarousel(context: Context, session: Session, stage: Entity, private val catalog: SongCatalog, private val history: SongHistory,
+internal class SongCarousel(context: Context, session: Session, stage: Entity, private var catalog: SongCatalog, private val history: SongHistory,
   listener: SongDeck.Listener, private val stars: (SongChart) -> Int, pick: (Int) -> Unit, listed: (Int) -> Unit) {
   private val songs get() = catalog.songs
   private var order = songs.indices.toList()
@@ -736,7 +736,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   fun show(index: Int) {
     DiagLog.log("song", "studio artwork on ${cards.size} reusable song cards")
     order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
-    target = order.indexOf(index)
+    target = order.indexOf(index).coerceAtLeast(0)
     position = target.toFloat()
     open = true
     listing = false
@@ -745,6 +745,24 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     sign.setEnabled(true)
     mark()
     lay()
+  }
+
+  /** Replaces the library catalog when custom MIDI songs are imported or deleted. */
+  fun updateCatalog(updated: SongCatalog, focusIndex: Int? = null) {
+    if (catalog === updated) return
+    val currentId = songs.getOrNull(chosen)?.id
+    catalog = updated
+    order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
+    val nextIdx = focusIndex?.takeIf { it in songs.indices }
+      ?: currentId?.let(catalog::indexOf)
+      ?: 0
+    target = order.indexOf(nextIdx).coerceAtLeast(0)
+    position = target.toFloat()
+    index.updateCatalog(updated)
+    if (open) {
+      lay()
+      mark()
+    }
   }
 
   /** Folds the wheel away while a song is played. */
@@ -787,7 +805,11 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
 
   /** Brings a song round to the front, the short way. */
-  fun choose(index: Int) = turn(offset(order.indexOf(index).toFloat(), Math.floorMod(target, songs.size).toFloat()).roundToInt())
+  fun choose(index: Int) {
+    val slot = order.indexOf(index)
+    if (slot < 0) return
+    turn(offset(slot.toFloat(), Math.floorMod(target, songs.size).toFloat()).roundToInt())
+  }
 
   fun refreshFavorites() = cards.forEachIndexed { slot, card ->
     if (panels[slot].isEnabled()) card.favorite = history.isFavorite(card.chart.id)

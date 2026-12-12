@@ -11,12 +11,12 @@ class SongRunTest {
     assertEquals(30 to 64, song("Ode to Joy").let { it.notes.size to it.eighths })
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
-      if (song.twoHands) {
+      if (song.spanTwoOctaves) {
         assertTrue(song.title, song.lanes.size <= SongRunway.TWO_HAND_LANES && song.lanes.all { it in 0..23 })
       } else {
         assertTrue(song.title, song.lanes.size <= SongRunway.LANES && song.lanes.all { it in 0..12 })
       }
-      assertEquals(song.title, 0, song.eighths % song.meter.eighths)
+      assertEquals(song.title, 0, song.eighths % song.barUnits)
       for (pace in SongPace.values()) {
         val bpm = pace.bpm(song)
         val run = SongRun(song, 48, bpm, 12345)
@@ -24,9 +24,9 @@ class SongRunTest {
         assertEquals(1, run.countdown(run.firstBeat - 1))
         assertEquals(0, run.countdown(run.firstBeat))
         assertEquals(run.firstBeat, run.due.first())
-        assertEquals(Math.round(song.eighths * 60000.0 / (bpm * song.meter.eighthsPerBeat)), run.end - run.firstBeat)
+        assertEquals(Math.round(song.eighths * 60000.0 / (bpm * song.beatUnits)), run.end - run.firstBeat)
         // A right key belongs to its own note for at least as long as it is called slightly late, and never as long as an eighth and a bit.
-        assertTrue(song.title, run.reach >= SongRun.WINDOW && run.reach <= run.timeFor(1) + 1)
+        assertTrue(song.title, run.reach >= SongRun.WINDOW && run.reach <= run.straightTimeFor(song.subdivision) + 1)
         for ((i, note) in song.notes.withIndex()) assertEquals(SongRun.Mark.PERFECT, run.press(48 + note.semitone, run.due[i]))
         assertEquals(song.notes.size, run.perfect)
         assertEquals(song.notes.size, run.matched)
@@ -280,8 +280,9 @@ class SongRunTest {
       val run = SongRun(chart, 60, pace.bpm(chart), 0, pace.waits)
       for ((i, note) in chart.notes.withIndex()) {
         assertEquals(run.due[i], run.ribbonStart(i))
+        val expectedLength = run.timeFor(note.eighth + note.length) - run.timeFor(note.eighth)
         // Independent rounded timestamps can differ by 1 ms at a beat boundary.
-        assertTrue(kotlin.math.abs(run.timeFor(note.length) - (run.ribbonEnd(i) - run.due[i])) <= 1)
+        assertTrue("${chart.title} note $i", kotlin.math.abs(expectedLength - (run.ribbonEnd(i) - run.due[i])) <= 1)
       }
     }
     val chart = SongChart.library.first()
@@ -362,13 +363,13 @@ class SongRunTest {
     for (chart in SongChart.library) {
       val parts = chart.parts
       if (parts.isEmpty()) {
-        assertTrue(chart.title, chart.eighths < 6 * chart.meter.eighths)
+        assertTrue(chart.title, chart.eighths < 6 * chart.barUnits)
         continue
       }
       // Every note of the song is in one part and only one, in order.
       assertEquals(chart.title, chart.notes.map { it.semitone }, parts.flatMap { part -> part.notes.map { it.semitone } })
       assertEquals(chart.title, chart.bars.last, parts.last().bars.last)
-      val bar = chart.meter.eighths
+      val bar = chart.barUnits
       var note = 0
       for (part in parts) {
         // It begins at its first note, with nothing to sit through, and is no longer than its four bars
@@ -388,7 +389,7 @@ class SongRunTest {
         assertTrue(chart.title, part.lanes.all { it in chart.lanes })
         // It is played like any song: counted in, and over at its own end.
         val run = SongRun(part, 60, SongPace.PRACTICE.bpm(part), 0)
-        assertEquals(chart.title, run.firstBeat + run.timeFor(part.eighths), run.end)
+        assertEquals(chart.title, run.firstBeat + run.straightTimeFor(part.eighths), run.end)
         assertEquals(chart.title, part.notes.size, run.due.size)
       }
     }
@@ -596,5 +597,86 @@ class SongRunTest {
     assertThrows(IllegalArgumentException::class.java) {
       SongChart("one-silent", "Silent Left", "Test", 90, "R8", "E E F G").notes
     }
+  }
+
+  @Test fun withinHandChordsParseScoreInAnyOrderKeepRibbonsAndPlayAllPartnerNotes() {
+    val chart = SongChart(
+      id = "chord-study",
+      title = "Chord Study",
+      composer = "Test",
+      bpm = 80,
+      leftBars = "A2 (C# E G#)4 | E2 (G# B D#)4",
+      rightBars = "R2 G#2 B2 | A2 G#2 D#2",
+      meter = SongMeter.WALTZ,
+      leftOpening = 5,
+      rightOpening = 2,
+    )
+    assertTrue(chart.hasWithinHandChords)
+    assertFalse(chart.fiveFinger)
+    // At tick 2, left hand holds a three-note chord (C#, E, G#) alongside right hand G#4.
+    val beat2 = chart.notes.filter { it.eighth == 2 }
+    assertEquals(listOf(1, 4, 8, 20), beat2.map { it.semitone })
+    assertEquals(listOf(4, 4, 4, 2), beat2.map { it.length })
+
+    // In Step mode, all notes in the chord can land in any order and none collapse each other's ribbon.
+    val step = SongRun(chart, 48, 80, 0, waits = true)
+    assertEquals(SongRun.Mark.PERFECT, step.press(48 + 9, step.due[0]))
+    val chordGroup = step.upcomingGroup()
+    assertEquals(4, chordGroup.size)
+    for (idx in chordGroup) {
+      val expectedLen = step.timeFor(chart.notes[idx].eighth + chart.notes[idx].length) - step.timeFor(chart.notes[idx].eighth)
+      assertEquals(expectedLen, step.ribbonEnd(idx) - step.due[idx])
+    }
+    val t = step.due[chordGroup.first()]
+    // Press top-down out of score order; step stays on the group until the final chord tone lands.
+    assertEquals(SongRun.Mark.PERFECT, step.press(48 + 20, t))
+    assertEquals(SongRun.Mark.PERFECT, step.press(48 + 8, t + 5))
+    assertEquals(SongRun.Mark.PERFECT, step.press(48 + 1, t + 10))
+    assertEquals(1, step.upcomingGroup().size)
+    assertEquals(SongRun.Mark.PERFECT, step.press(48 + 4, t + 15))
+    assertEquals(4, step.chart.notes[step.upcomingGroup().first()].eighth)
+
+    // In Play-Along (right hand played), the studio sounds all three left-hand chord tones simultaneously.
+    val rightOnly = chart.forPlayer(NoteHand.RIGHT)
+    val playAlong = SongRun(rightOnly, 48, 80, 0, waits = false)
+    assertEquals(listOf(48 + 9), playAlong.partnerMidis(playAlong.firstBeat))
+    assertEquals(listOf(48 + 1, 48 + 4, 48 + 8), playAlong.partnerMidis(playAlong.firstBeat + playAlong.timeFor(2)))
+    assertTrue(playAlong.partnerMidis(playAlong.firstBeat + playAlong.timeFor(2)).isEmpty())
+
+    // Malformed chord tokens are rejected cleanly.
+    assertThrows(IllegalArgumentException::class.java) { SongChart("empty-chord", "Empty", "Test", 90, "()4 C4").notes }
+    assertThrows(IllegalArgumentException::class.java) { SongChart("single-chord", "Single", "Test", 90, "(C)4 C4").notes }
+    assertThrows(IllegalArgumentException::class.java) { SongChart("dup-chord", "Dup", "Test", 90, "(C C)4 C4").notes }
+    assertThrows(IllegalArgumentException::class.java) { SongChart("open-chord", "Open", "Test", 90, "(C E4 G4").notes }
+  }
+
+  @Test fun sixteenthSubdivisionSwingAndTwoOctaveSingleLineWorkEndToEnd() {
+    // Triplet swing (1/3) at 120 BPM (500 ms per beat): downbeats stay at 0 and 500 ms, off-beat eighth lands at 333 ms.
+    val swung = SongChart("swung-test", "Swung", "Test", 120, "C1 D1 E1 F1 G4", swing = 1f / 3f)
+    val swungRun = SongRun(swung, 60, 120, 0)
+    assertEquals(0L, swungRun.due[0] - swungRun.firstBeat)
+    assertEquals(333L, swungRun.due[1] - swungRun.firstBeat)
+    assertEquals(500L, swungRun.due[2] - swungRun.firstBeat)
+    assertEquals(833L, swungRun.due[3] - swungRun.firstBeat)
+    assertEquals(1000L, swungRun.due[4] - swungRun.firstBeat)
+    assertEquals(2000L, swungRun.end - swungRun.firstBeat)
+
+    // 16th-note two-octave single-line chart (subdivision = 2, twoOctaves = true).
+    val wide = song("Rondo alla turca (Two Octaves)")
+    assertFalse(wide.twoHands)
+    assertTrue(wide.twoOctaves)
+    assertTrue(wide.spanTwoOctaves)
+    assertEquals(2, wide.subdivision)
+    assertEquals(4, wide.beatUnits)
+    assertEquals(16, wide.barUnits)
+    assertTrue("two-octave melody must reach upper octave", wide.lanes.any { it >= 14 })
+    assertTrue("two-octave melody must reach lower octave", wide.lanes.any { it < 12 })
+    val wideRun = SongRun(wide, 48, 120, 0)
+    // At 120 BPM with subdivision = 2, one 16th note is 125 ms.
+    assertEquals(125L, wideRun.due[1] - wideRun.due[0])
+    assertEquals(500L, wideRun.straightTimeFor(wide.beatUnits))
+    val beats = mutableListOf<Pair<Long, Boolean>>()
+    wideRun.visibleBeats(wideRun.firstBeat) { remaining, isBar -> beats += remaining to isBar }
+    assertTrue(beats.any { it.second })
   }
 }

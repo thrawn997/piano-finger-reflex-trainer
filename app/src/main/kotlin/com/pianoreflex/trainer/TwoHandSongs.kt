@@ -409,4 +409,50 @@ internal fun twoHandSongs() = listOf(
     leftOpening = 5,
     rightOpening = 4,
   ),
+
+  // Erik Satie — Gymnopédie No. 1 (Public Domain).
+  // Transposed to E major with authentic three-note waltz chords in the left hand.
+  SongChart(
+    id = "gymnopedie-no-1-two-hands",
+    title = "Gymnopédie No. 1 (Two Hands)",
+    composer = "Erik Satie",
+    bpm = 74,
+    leftBars = "A2 (C# E G#)4 | E2 (G# B D#)4 | A2 (C# E G#)4 | E2 (G# B D#)4 | " +
+      "A2 (C# E G#)4 | E2 (G# B D#)4 | A2 (C# E G#)4 | E2 (G# B D#)4 | " +
+      "A2 (C# E G#)4 | E2 (G# B D#)4 | A2 (C# E G#)4 | E2 (G# B D#)4 | " +
+      "F#2 (A C# E)4 | B2 (D# F# A)4 | E2 (G# B D#)4 | E2 (G# B)4",
+    rightBars = "R6 | R6 | R2 G#2 B2 | A2 G#2 D#2 | " +
+      "C#2 D#2 E2 | C#6 | G#6 | E6 | " +
+      "R2 G#2 B2 | A2 G#2 D#2 | C#2 D#2 E2 | C#6 | " +
+      "E6 | A6 | G#4 F#2 | E6",
+    meter = SongMeter.WALTZ,
+    leftOpening = 5,
+    rightOpening = 2,
+  ),
+
+  // Piano Reflex original — Swingtime Blues (12-bar swung blues with left-hand shuffle dyads).
+  SongChart(
+    id = "swingtime-blues-two-hands",
+    title = "Swingtime Blues (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 104,
+    leftBars = "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C Bb)1 (C A)1 (C G)1 (C E)1 (C G)1 | " +
+      "(F A)1 (F A)1 (F Bb)1 (F Bb)1 (F A)1 (F A)1 (F Bb)1 (F A)1 | " +
+      "(F A)1 (F A)1 (F Bb)1 (F Bb)1 (F A)1 (F A)1 (F Bb)1 (F A)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(D G)1 (D G)1 (E G)1 (E G)1 (F G)1 (F G)1 (E G)1 (D G)1 | " +
+      "(C F)1 (C F)1 (D F)1 (D F)1 (Eb F)1 (Eb F)1 (D F)1 (C F)1 | " +
+      "(C G)1 (C G)1 (C A)1 (C A)1 (C G)1 (C G)1 (C A)1 (C G)1 | " +
+      "(D G)2 (F G)2 (C G)4",
+    rightBars = "R2 Eb1 E1 G2 E2 | C2 Eb1 E1 G4 | R2 G1 Bb1 (E G)2 E2 | F#1 F1 Eb2 C4 | " +
+      "R2 F1 Ab1 (F A)2 F2 | C2 Eb1 F1 Ab4 | R2 Eb1 E1 G2 Bb2 | G2 F1 Eb1 C4 | " +
+      "R2 G1 B1 (G B)2 G2 | F2 Ab1 F1 Eb2 C2 | C2 Eb1 E1 G2 E2 | G2 F1 D1 (C E)4",
+    leftOpening = 5,
+    rightOpening = 2,
+    swing = 1f / 3f,
+  ),
 )
