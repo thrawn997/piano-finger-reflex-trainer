@@ -705,15 +705,77 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var nextKeyMidi = -1
   /** What was just played, on the key it was played on: green for the key wanted, red for another. White keys first, then black. */
   private val playedKeys = arrayOf(mesh("song_key_ok"), mesh("song_key_ok_black"), mesh("song_key_bad"), mesh("song_key_bad_black"))
-  private var playedKey: GltfModelEntity? = null
-  private var playedUntil = 0L
   private val success = mesh("song_hit")
   private val retry = mesh("song_retry")
-  private var pulse: GltfModelEntity? = null
-  private var pulseOrigin = Pose()
-  private var pulseStart = 0L
-  private var pulseUntil = 0L
-  private var pulseGood = true
+  private val hitPulse = KeyPulse(success, true)
+  private val slipPulse = KeyPulse(retry, false)
+
+  /** One check and one cross can overlap, even if both events arrive on the same frame. */
+  private inner class KeyPulse(private val mark: GltfModelEntity, private val good: Boolean) {
+    var midi = -1
+      private set
+    private var start = 0L
+    private var origin = Pose()
+    private var light: GltfModelEntity? = null
+    private var litUntil = 0L
+    private var showing = false
+
+    fun clear() {
+      midi = -1
+      showing = false
+      mark.setEnabled(false)
+      mark.setScale(1f)
+      light?.setEnabled(false)
+      light = null
+    }
+
+    fun show(key: Int, contact: Pose, now: Long) {
+      midi = key
+      start = now
+      origin = contact
+      showing = true
+      mark.setPose(contact)
+      mark.setScale(1f)
+      mark.setEnabled(true)
+      light?.setEnabled(false)
+      val black = KeyShape.isBlack(key - placement.base)
+      light = playedKeys[(if (good) 0 else 2) + (if (black) 1 else 0)]
+      litUntil = now + if (good) PLAYED_OK_MS else PLAYED_BAD_MS
+      val at = placement.key(key) ?: return
+      light?.setPose(Pose(at.translation + Vector3(0f, .0008f, 0f)))
+      light?.setEnabled(true)
+    }
+
+    fun corrected(now: Long) {
+      litUntil = minOf(litUntil, now + 160)
+    }
+
+    fun draw(now: Long, animate: Boolean) {
+      if (midi < 0) return
+      if (light != null && now >= litUntil) {
+        light?.setEnabled(false)
+        light = null
+      }
+      if (!showing) {
+        if (light == null) midi = -1
+        return
+      }
+      if (now >= start + 230) {
+        showing = false
+        mark.setEnabled(false)
+        mark.setScale(1f)
+      } else if (animate && now > start) {
+        val u = (now - start) / 230f
+        val scale = if (u < .28f) 1f + .28f * sin(PI.toFloat() * (u / .28f) * .5f)
+          else 1.28f - .56f * ((u - .28f) / .72f)
+        mark.setScale(if (good) scale else 1f - .22f * u)
+        val offset = if (good) Vector3(0f, .009f * (1f - (1f - u) * (1f - u)), 0f)
+          else Vector3(.002f * sin(2f * PI.toFloat() * 3f * u) * (1f - u), 0f, 0f)
+        mark.setPose(Pose(origin.translation + offset, origin.rotation))
+      }
+    }
+  }
+
   private val padBySemitone = mutableMapOf<Int, GltfModelEntity>()
   private var padPulsed: GltfModelEntity? = null
   private var padPulseStart = 0L
@@ -829,16 +891,14 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     fingers = emptyList()
     badge = null
     badgeNote = -1
-    success.setEnabled(false)
-    retry.setEnabled(false)
-    pulse = null
+    hitPulse.clear()
+    slipPulse.clear()
     padPulsed?.setScale(1f)
     padPulsed = null
     nextKeys.forEach { it.setEnabled(false) }
     nextKey = null
     nextKeyMidi = -1
     playedKeys.forEach { it.setEnabled(false) }
-    playedKey = null
   }
 
   /** Lights the key to play next as a key, or puts that light away when there is none. */
@@ -1055,22 +1115,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private fun chip(slot: Int) = if (drawnBlack[slot]) blackChips[slot] else chips[slot]
 
   fun draw(run: SongRun, now: Long, animate: Boolean) {
-    val activePulse = pulse
-    if (activePulse != null) {
-      if (now >= pulseUntil) {
-        activePulse.setEnabled(false)
-        activePulse.setScale(1f)
-        pulse = null
-      } else if (animate && now > pulseStart) {
-        val u = ((now - pulseStart).toFloat() / (pulseUntil - pulseStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
-        val scale = if (u < .28f) 1f + .28f * sin(PI.toFloat() * (u / .28f) * .5f)
-          else 1.28f - .56f * ((u - .28f) / .72f)
-        activePulse.setScale(scale.coerceAtLeast(.5f))
-        val offset = if (pulseGood) Vector3(0f, .009f * (1f - (1f - u) * (1f - u)), 0f)
-          else Vector3(.004f * sin(2f * PI.toFloat() * 3f * u) * (1f - u), 0f, 0f)
-        activePulse.setPose(Pose(pulseOrigin.translation + offset, pulseOrigin.rotation))
-      }
-    }
+    hitPulse.draw(now, animate)
+    slipPulse.draw(now, animate)
     val activePad = padPulsed
     if (activePad != null) {
       if (now >= padPulseUntil || !animate) {
@@ -1080,10 +1126,6 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         val u = ((now - padPulseStart).toFloat() / (padPulseUntil - padPulseStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
         activePad.setScale(1f + .22f * (1f - u) * (1f - u))
       }
-    }
-    if (playedKey != null && now >= playedUntil) {
-      playedKey?.setEnabled(false)
-      playedKey = null
     }
     // The clock keeps time and accepts input while Step waits. The notes stay put on the compositor.
     if (run.waiting && parkedNote == run.nextExpired && parkedMotion == animate) return
@@ -1206,35 +1248,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   fun feedback(midi: Int, good: Boolean, now: Long) {
-    pulse?.setEnabled(false)
-    pulse?.setScale(1f)
-    pulse = null
     val contact = placement.contact(midi) ?: return
-    val mark = if (good) success else retry
-    mark.setPose(contact)
-    mark.setScale(1f)
-    mark.setEnabled(true)
-    pulse = mark
-    pulseOrigin = contact
-    pulseStart = now
-    pulseUntil = now + 230
-    pulseGood = good
-    // Swell the landing bar on a right note so impact feels crisp and kinetic.
-    padPulsed?.setScale(1f)
-    padPulsed = if (good) padBySemitone[midi - placement.base] else null
-    if (padPulsed != null) {
+    val other = if (good) slipPulse else hitPulse
+    if (other.midi == midi) other.clear() else if (good) slipPulse.corrected(now)
+    (if (good) hitPulse else slipPulse).show(midi, contact, now)
+    val pad = padBySemitone[midi - placement.base]
+    if (good || pad === padPulsed) {
+      padPulsed?.setScale(1f)
+      padPulsed = if (good) pad else null
       padPulseStart = now
       padPulseUntil = now + 180
     }
-    // And the key itself, as a key: a wrong one is then lit beside the one that was wanted.
-    playedKey?.setEnabled(false)
-    playedKey = null
-    val on = placement.key(midi) ?: return
-    val light = playedKeys[(if (good) 0 else 2) + (if (KeyShape.isBlack(midi - placement.base)) 1 else 0)]
-    light.setPose(Pose(on.translation + Vector3(0f, .0008f, 0f)))
-    light.setEnabled(true)
-    playedKey = light
-    playedUntil = now + if (good) PLAYED_OK_MS else PLAYED_BAD_MS
   }
 
   /** Calibration lives in perception space. Moving the parent keeps the entire running phrase aligned. */
@@ -1249,6 +1273,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   fun hide() {
+    hitPulse.clear()
+    slipPulse.clear()
     root.parent = null
     stage.parent = null
   }
