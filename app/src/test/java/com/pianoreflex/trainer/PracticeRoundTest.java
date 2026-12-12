@@ -1,0 +1,455 @@
+package com.pianoreflex.trainer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import com.pianoreflex.trainer.PracticeRound.FeedbackKind;
+import com.pianoreflex.trainer.PracticeRound.FingerCheckPlan;
+import com.pianoreflex.trainer.PracticeRound.FingerResult;
+import com.pianoreflex.trainer.PracticeRound.InputOutcome;
+import com.pianoreflex.trainer.PracticeRound.OutcomeKind;
+import com.pianoreflex.trainer.PracticeRound.Scored;
+import com.pianoreflex.trainer.PracticeRound.Settings;
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import org.junit.Test;
+
+/** Pure unit tests for {@link PracticeRound}: no activity, views or Robolectric needed. */
+public class PracticeRoundTest {
+  private static final long WALL = 1_796_500_000_000L;
+
+  private static Settings letters(int roundLength, int dailyGoal) {
+    return new Settings(StatsStore.LETTERS, 0, roundLength, dailyGoal, false, true);
+  }
+
+  private static Settings finger(int roundLength, boolean repeatAsAsked) {
+    return new Settings(StatsStore.FINGER, 0, roundLength, 50, false, repeatAsAsked);
+  }
+
+  private static Settings bothHands() {
+    return new Settings(StatsStore.BOTH, 0, 20, 50, false, true);
+  }
+
+  private static Settings runs() {
+    return new Settings(StatsStore.RUNS, 0, 20, 50, false, true);
+  }
+
+  @Test public void rightKeyScoresUpdatesTallyAndIgnoresFollowUpWhileAwaiting() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(1));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = letters(2, 50);
+
+    // Free play when no round is running flashes without scoring or recording.
+    InputOutcome idle = practice.onInput(cfg, history, "C", 0, true, 0, -1, 100L, 100L, WALL, null);
+    assertEquals(OutcomeKind.FREE_PLAY, idle.kind);
+    assertTrue(idle.flash && idle.flashOk && !idle.guideStrike);
+    assertTrue(history.isEmpty());
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "E";
+    practice.curRight = true;
+
+    // Arrival time is 500 ms after prompt, main thread handled it 70 ms later: elapsed is 500 ms.
+    InputOutcome out = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 1_500L, 1_570L, WALL, null);
+    assertEquals(OutcomeKind.SCORED, out.kind);
+    assertTrue(out.flash && out.flashOk && !out.flashStep && out.guideStrike);
+    assertTrue(out.answerGuide && out.answerOk && out.answerFast);
+    assertTrue(out.buzz && out.buzzOk);
+    assertNotNull(out.scored);
+    assertTrue(out.scored.ok);
+    assertEquals(500, out.scored.press.el);
+    assertEquals(FeedbackKind.CORRECT_FIRST, out.scored.feedback);
+    assertFalse(out.scored.roundOver);
+    assertEquals(460L, out.scored.nextDelayMs);
+    assertEquals(1, tally.done);
+    assertEquals(0, tally.misses);
+    assertEquals(1, history.size());
+    assertTrue(history.get(0).correct);
+    assertEquals("E", history.get(0).played);
+    assertEquals(1, history.get(0).attempt);
+    assertTrue(practice.awaiting);
+
+    // Another key while awaiting the next prompt is ignored.
+    InputOutcome ignored = practice.onInput(cfg, history, "F", -1, false, 1038, 65, 1_650L, 1_650L, WALL, null);
+    assertEquals(OutcomeKind.IGNORED_AWAITING, ignored.kind);
+    assertEquals(1, tally.done);
+    assertEquals(1, history.size());
+
+    // Final prompt of the round sets roundOver and uses the longer 900 ms pause.
+    practice.nextPrompt(cfg, history, 2_100L);
+    practice.curNote = "G";
+    InputOutcome last = practice.onInput(cfg, history, "G", -1, false, 1039, 67, 2_500L, 2_500L, WALL + 1000, null);
+    assertTrue(last.scored.roundOver);
+    assertEquals(900L, last.scored.nextDelayMs);
+  }
+
+  @Test public void wrongKeyRecordsOnlyFirstMissAndTracksAttemptCount() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(2));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = finger(20, false);
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 3;
+
+    InputOutcome firstMiss = practice.onInput(cfg, history, "D", -1, false, 1036, 62, 1_400L, 1_400L, WALL, null);
+    assertEquals(OutcomeKind.SCORED, firstMiss.kind);
+    assertTrue(firstMiss.playMiss && !firstMiss.playNote);
+    assertFalse(firstMiss.scored.ok);
+    assertEquals(FeedbackKind.WRONG_FINGER, firstMiss.scored.feedback);
+    assertFalse(practice.awaiting);
+    assertNotNull(firstMiss.scored.recorded);
+    assertEquals(1, tally.misses);
+    assertEquals(1, history.size());
+    assertFalse(history.get(0).correct);
+    assertEquals("D", history.get(0).played);
+    assertEquals(1, history.get(0).attempt);
+
+    // Second miss on the same prompt increments round misses without adding a second wrong row.
+    InputOutcome secondMiss = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 1_700L, 1_700L, WALL + 300, null);
+    assertFalse(secondMiss.scored.ok);
+    assertNull(secondMiss.scored.recorded);
+    assertEquals(2, tally.misses);
+    assertEquals(1, history.size());
+
+    // Answering on the third try records attempt = 3.
+    InputOutcome right = practice.onInput(cfg, history, "C", -1, false, 1035, 60, 2_000L, 2_000L, WALL + 600, null);
+    assertTrue(right.scored.ok);
+    assertNotNull(right.scored.recorded);
+    assertEquals(1, tally.done);
+    assertEquals(2, history.size());
+    assertTrue(history.get(1).correct);
+    assertEquals("C", history.get(1).played);
+    assertEquals(3, history.get(1).attempt);
+  }
+
+  @Test public void wrongHardwareKeyJustAfterAnotherKeyIsBrushedInPassing() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(3));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = letters(20, 50);
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+
+    // First wrong key sets lastPressAt and counts as a miss.
+    InputOutcome realMiss = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 1_400L, 1_400L, WALL, null);
+    assertEquals(OutcomeKind.SCORED, realMiss.kind);
+    assertEquals(1, tally.misses);
+
+    // Wrong hardware key 60 ms later is treated as a neighbour brushed in passing and not scored.
+    InputOutcome brushed = practice.onInput(cfg, history, "D", -1, false, 1036, 62, 1_460L, 1_460L, WALL + 60, null);
+    assertEquals(OutcomeKind.BRUSHED, brushed.kind);
+    assertFalse(brushed.flash || brushed.buzz || brushed.playMiss || brushed.playNote);
+    assertNull(brushed.scored);
+    assertTrue(brushed.logLine, brushed.logLine.contains("brushed in passing"));
+    assertEquals(1, tally.misses);
+
+    // An on-screen key (keyId < 1000) within 60 ms is intentional and still scored.
+    InputOutcome screenMiss = practice.onInput(cfg, history, "D", 1, true, 1, -1, 1_510L, 1_510L, WALL + 110, null);
+    assertEquals(OutcomeKind.SCORED, screenMiss.kind);
+    assertEquals(2, tally.misses);
+  }
+
+  @Test public void bothHandsPairsTwoDistinctKeysAndMeasuresGapAndLeader() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(4));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = bothHands();
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curFinger = 2;
+
+    // First hand down: waits for the other hand, flashes as a step, and asks to schedule the hint.
+    InputOutcome first = practice.onInput(cfg, history, "C", -1, false, 1028, 48, 1_500L, 1_500L, WALL, null);
+    assertEquals(OutcomeKind.BOTH_FIRST_KEY, first.kind);
+    assertTrue(first.flash && first.flashOk && first.flashStep && first.guideStrike);
+    assertTrue(first.scheduleOtherHandHint);
+    assertEquals(0, tally.done);
+
+    // Repeating the same key does not complete the pair, re-schedule the hint, or re-trigger guide strike.
+    InputOutcome repeat = practice.onInput(cfg, history, "C", -1, false, 1028, 48, 1_540L, 1_540L, WALL + 40, null);
+    assertEquals(OutcomeKind.BOTH_FIRST_KEY, repeat.kind);
+    assertFalse(repeat.scheduleOtherHandHint);
+    assertFalse(repeat.guideStrike);
+    assertEquals(0, tally.done);
+
+    // Second hand lands 140 ms later on a higher key: left hand led, gap exceeds TOGETHER_MS.
+    InputOutcome second = practice.onInput(cfg, history, "C", -1, false, 1035, 60, 1_640L, 1_640L, WALL + 140, null);
+    assertEquals(OutcomeKind.SCORED, second.kind);
+    assertTrue(second.cancelOtherHandHint);
+    assertTrue(second.scored.ok);
+    assertEquals(140, second.scored.press.gap);
+    assertTrue(second.scored.press.leftLed);
+    assertEquals(FeedbackKind.HANDS_APART, second.scored.feedback);
+    assertFalse(second.scored.positive);
+    assertEquals(1, tally.done);
+    assertEquals(Integer.valueOf(140), tally.gaps.get(0));
+    assertEquals(140, history.get(0).gapMs);
+
+    // Next pair: right hand lands 15 ms before left hand (within TOGETHER_MS).
+    practice.nextPrompt(cfg, history, 3_000L);
+    practice.curNote = "G";
+    practice.onInput(cfg, history, "G", -1, false, 1039, 67, 3_400L, 3_400L, WALL + 2000, null);
+    InputOutcome tight = practice.onInput(cfg, history, "G", -1, false, 1032, 55, 3_415L, 3_415L, WALL + 2015, null);
+    assertEquals(OutcomeKind.SCORED, tight.kind);
+    assertEquals(15, tight.scored.press.gap);
+    assertFalse(tight.scored.press.leftLed);
+    assertEquals(FeedbackKind.TOGETHER_FIRST, tight.scored.feedback);
+    assertTrue(tight.scored.positive);
+  }
+
+  @Test public void runTracksNineStepsChecksRoomAndResetsAfterAMistake() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(5));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = runs();
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+
+    // Guide reports not enough room to run upward from C5 (white key 42).
+    InputOutcome noRoomGuide = practice.onInput(cfg, history, "C", -1, false, 1042, 72, 1_300L, 1_300L, WALL, (w, d) -> w == 42 && d == 1);
+    assertEquals(OutcomeKind.RUN_NO_ROOM_GUIDE, noRoomGuide.kind);
+    assertEquals(0, practice.runStep);
+    assertEquals(0, tally.misses);
+
+    // On-screen keyboard ends at index 13, so starting at index 11 upwards has no room.
+    InputOutcome noRoomScreen = practice.onInput(cfg, history, "G", 11, true, 11, -1, 1_350L, 1_350L, WALL + 50, null);
+    // (Not matching curNote C -> scored wrong; try with curNote G.)
+    assertEquals(OutcomeKind.SCORED, noRoomScreen.kind);
+    practice.nextPrompt(cfg, history, 1_500L);
+    practice.curNote = "G";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    InputOutcome screenEdge = practice.onInput(cfg, history, "G", 11, true, 11, -1, 1_700L, 1_700L, WALL + 200, null);
+    assertEquals(OutcomeKind.RUN_NO_ROOM_SCREEN, screenEdge.kind);
+    assertTrue(screenEdge.flash && screenEdge.flashOk && !screenEdge.flashStep);
+    assertEquals(0, practice.runStep);
+
+    // Start a run from C4 (keyId 1035), play C-D-E, then miss F by playing G -> resets runStep to 0.
+    practice.nextPrompt(cfg, history, 2_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "C", -1, false, 1035, 60, 2_500L, 2_500L, WALL + 500, null).kind);
+    assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "D", -1, false, 1036, 62, 2_700L, 2_700L, WALL + 700, null).kind);
+    assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "E", -1, false, 1037, 64, 2_900L, 2_900L, WALL + 900, null).kind);
+    assertEquals(3, practice.runStep);
+
+    InputOutcome wrongMid = practice.onInput(cfg, history, "G", -1, false, 1039, 67, 3_100L, 3_100L, WALL + 1100, null);
+    assertEquals(OutcomeKind.SCORED, wrongMid.kind);
+    assertFalse(wrongMid.scored.ok);
+    assertEquals(FeedbackKind.WRONG_RUN, wrongMid.scored.feedback);
+    assertEquals("F", wrongMid.scored.press.runExpected);
+    assertEquals(0, practice.runStep);
+
+    // Complete all nine notes evenly spaced by 200 ms: reaction time is to the first note, evenness is 100%.
+    String[] notes = {"C", "D", "E", "F", "G", "F", "E", "D", "C"};
+    int[] keys = {1035, 1036, 1037, 1038, 1039, 1038, 1037, 1036, 1035};
+    long t = 4_000L;
+    InputOutcome last = null;
+    for (int i = 0; i < notes.length; i++) {
+      long at = t + i * 200L;
+      last = practice.onInput(cfg, history, notes[i], -1, false, keys[i], StudioKeys.semitoneOfWhite(keys[i] - 1000),
+          at, at, WALL + 2000 + i * 200L, null);
+      if (i < notes.length - 1) {
+        assertEquals(OutcomeKind.RUN_STEP, last.kind);
+        assertEquals(i + 1, practice.runStep);
+      }
+    }
+    assertNotNull(last);
+    assertEquals(OutcomeKind.SCORED, last.kind);
+    assertTrue(last.scored.ok);
+    assertEquals(0, practice.runStep);
+    assertEquals(2000, last.scored.press.el);     // 4000 - 2000 (time to the first note)
+    assertEquals(1600, last.scored.press.runMs);  // 8 gaps * 200 ms
+    assertEquals(100, last.scored.press.even);
+    assertEquals(FeedbackKind.RUN_EVEN, last.scored.feedback);
+    assertEquals(800L, last.scored.nextDelayMs);
+    assertEquals(1, tally.done);
+    assertEquals(Integer.valueOf(1600), tally.runMs.get(0));
+    assertEquals(Integer.valueOf(100), tally.even.get(0));
+  }
+
+  @Test public void heldPressTurnedDownByFingerCheckReopensPromptUntilTurnDownLimit() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(6));
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = finger(20, true);
+
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "E";
+    practice.curRight = true;
+    practice.curFinger = 3;
+
+    // 1) Right key played with the wrong hand -> held, then turned down and prompt reopened.
+    FingerCheckPlan plan1 = practice.prepareFingerCheck(cfg, 64);
+    assertTrue(plan1.checked && plan1.wait && plan1.number > 0);
+    InputOutcome held1 = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 1_400L, 1_400L, WALL, null);
+    practice.holdNumber = 0;
+    assertEquals(OutcomeKind.HELD, held1.kind);
+    assertTrue(practice.awaiting && practice.hasHeld());
+    assertTrue(held1.flash && held1.flashOk && held1.flashStep);
+    assertEquals(0, tally.done);
+    assertTrue(history.isEmpty());
+
+    FingerJudge.Verdict wrongHand = new FingerJudge.Verdict(false, 2, 10f, 1f);
+    FingerResult res1 = practice.onFingerVerdict(cfg, history, wrongHand, plan1.checkHand, plan1.askedRight,
+        plan1.askedFinger, plan1.number, 1_750L, WALL + 350);
+    assertTrue(res1.again);
+    assertEquals(PracticeRound.WRONG_HAND, res1.fault);
+    assertNotNull(res1.scored);
+    assertFalse(res1.scored.ok);
+    assertEquals(FeedbackKind.AGAIN_HAND, res1.scored.feedback);
+    assertFalse(practice.awaiting);
+    assertFalse(practice.hasHeld());
+    assertEquals(1, tally.misses);
+    assertEquals(1, tally.againHand);
+    assertEquals(1, practice.turnedDown);
+    assertEquals(1, history.size());
+    assertFalse(history.get(0).correct);
+
+    // 2) & 3) Two more turn-downs for plain wrong finger reach TURN_DOWN_MAX.
+    FingerJudge.Verdict wrongFinger = new FingerJudge.Verdict(true, 2, 10f, 1f);
+    for (int n = 2; n <= PracticeRound.TURN_DOWN_MAX; n++) {
+      FingerCheckPlan plan = practice.prepareFingerCheck(cfg, 64);
+      assertTrue(plan.wait);
+      assertEquals(OutcomeKind.HELD, practice.onInput(cfg, history, "E", -1, false, 1037, 64,
+          1_800L + n * 500L, 1_800L + n * 500L, WALL + n * 500L, null).kind);
+      practice.holdNumber = 0;
+      FingerResult res = practice.onFingerVerdict(cfg, history, wrongFinger, plan.checkHand, plan.askedRight,
+          plan.askedFinger, plan.number, 2_150L + n * 500L, WALL + n * 500L + 350L);
+      assertTrue(res.again);
+      assertEquals(PracticeRound.WRONG_FINGER, res.fault);
+      assertEquals(FeedbackKind.AGAIN_FINGER, res.scored.feedback);
+      assertFalse(practice.awaiting);
+    }
+    assertEquals(PracticeRound.TURN_DOWN_MAX, practice.turnedDown);
+    assertEquals(2, tally.againFinger);
+
+    // 4) Fourth right key is NOT held: accepted immediately whatever the finger check later says.
+    FingerCheckPlan plan4 = practice.prepareFingerCheck(cfg, 64);
+    assertFalse(plan4.wait);
+    assertEquals(0, plan4.number);
+    assertNotNull(plan4.logLine);
+    InputOutcome accepted = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 4_000L, 4_000L, WALL + 3000, null);
+    practice.holdNumber = 0;
+    assertEquals(OutcomeKind.SCORED, accepted.kind);
+    assertTrue(accepted.scored.ok);
+    assertEquals(1, tally.done);
+    // Late verdict for an unheld press returns no scored result and again = false.
+    FingerResult late = practice.onFingerVerdict(cfg, history, wrongFinger, plan4.checkHand, plan4.askedRight,
+        plan4.askedFinger, plan4.number, 4_350L, WALL + 3350);
+    assertNull(late.scored);
+    assertFalse(late.again);
+
+    // Next prompt: confirmed held key gets heldConfirmedStrike and subtracts the hold wait from nextDelayMs.
+    practice.nextPrompt(cfg, history, 5_000L);
+    practice.curNote = "G";
+    practice.curRight = true;
+    practice.curFinger = 4;
+    FingerCheckPlan plan5 = practice.prepareFingerCheck(cfg, 67);
+    practice.onInput(cfg, history, "G", -1, false, 1039, 67, 5_400L, 5_400L, WALL + 4000, null);
+    practice.holdNumber = 0;
+    FingerJudge.Verdict good = new FingerJudge.Verdict(true, 4, 10f, 1f);
+    FingerResult confirmed = practice.onFingerVerdict(cfg, history, good, plan5.checkHand, plan5.askedRight,
+        plan5.askedFinger, plan5.number, 5_750L, WALL + 4350);
+    assertFalse(confirmed.again);
+    assertTrue(confirmed.scored.ok);
+    assertTrue(confirmed.scored.heldConfirmedStrike);
+    assertEquals(110L, confirmed.scored.nextDelayMs); // 460 - (5750 - 5400)
+
+    // Timed-out held key is scored as played.
+    practice.nextPrompt(cfg, history, 6_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    practice.prepareFingerCheck(cfg, 60);
+    practice.onInput(cfg, history, "C", -1, false, 1035, 60, 6_300L, 6_300L, WALL + 5000, null);
+    practice.holdNumber = 0;
+    Scored timedOut = practice.onHoldTimedOut(cfg, history, 7_100L, WALL + 5800);
+    assertNotNull(timedOut);
+    assertTrue(timedOut.ok);
+    assertEquals(0L, timedOut.nextDelayMs);
+    assertFalse(practice.hasHeld());
+
+    // Held key flushed on stop stands as played.
+    practice.nextPrompt(cfg, history, 7_500L);
+    practice.curNote = "D";
+    practice.curRight = true;
+    practice.curFinger = 2;
+    practice.prepareFingerCheck(cfg, 62);
+    practice.onInput(cfg, history, "D", -1, false, 1036, 62, 7_800L, 7_800L, WALL + 6500, null);
+    practice.holdNumber = 0;
+    Scored flushed = practice.flushHeld(cfg, history, 7_900L, WALL + 6600);
+    practice.stop();
+    assertNotNull(flushed);
+    assertTrue(flushed.ok);
+    assertFalse(practice.running);
+    assertFalse(practice.hasHeld());
+    assertEquals(4, tally.done);
+  }
+
+  @Test public void promptChoiceAvoidsRepeatsAndReportsAwards() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(7));
+    List<Rep> history = new ArrayList<>();
+
+    // Black keys without weakSpots never repeats the same physical black key (including enharmonic spellings).
+    Settings black = new Settings(StatsStore.BLACK, 0, 20, 50, false, true);
+    practice.initForMode(StatsStore.BLACK, 0);
+    practice.start();
+    int prevSemi = StatsStore.noteSemitone(practice.curNote);
+    for (int i = 0; i < 40; i++) {
+      PracticeRound.PromptChosen chosen = practice.nextPrompt(black, history, i * 1000L);
+      assertTrue(StatsStore.isBlackNote(chosen.note));
+      int semi = StatsStore.noteSemitone(chosen.note);
+      assertTrue("repeated physical black key " + chosen.note, semi != prevSemi);
+      prevSemi = semi;
+    }
+
+    // Daily goal award and momentum-full award both produce diagnostic log lines.
+    Settings goalCfg = letters(20, 1);
+    practice.onModeChanged(StatsStore.LETTERS);
+    practice.start();
+    PracticeRound.PromptChosen adaptive = practice.nextPrompt(
+        new Settings(StatsStore.LETTERS, 0, 20, 1, true, true), history, 1_000L);
+    assertNotNull(adaptive.logLine);
+    assertTrue(adaptive.logLine, adaptive.logLine.startsWith("prompt chosen: "));
+
+    practice.curNote = "F";
+    InputOutcome goal = practice.onInput(goalCfg, history, "F", -1, false, 1038, 65, 1_400L, 1_400L, WALL, null);
+    assertEquals(FeedbackKind.GOAL, goal.scored.feedback);
+    assertEquals(PracticeRound.AWARD_DAILY_GOAL, goal.scored.award);
+    assertTrue(goal.scored.celebrate);
+    assertEquals("award daily goal after prompt 1 of the round: F in 400 ms, chime played", goal.scored.awardLogLine(true));
+
+    // Filling momentum to MOMENTUM_MAX without another award triggers AWARD_MOMENTUM (no confetti).
+    Settings momentumCfg = letters(20, 50);
+    tally.momentum = Progress.MOMENTUM_MAX - 1;
+    practice.nextPrompt(momentumCfg, history, 2_000L);
+    practice.curNote = "A";
+    InputOutcome full = practice.onInput(momentumCfg, history, "A", -1, false, 1040, 69, 2_300L, 2_300L, WALL + 1000, null);
+    assertEquals(PracticeRound.AWARD_MOMENTUM, full.scored.award);
+    assertFalse(full.scored.celebrate);
+    assertEquals("award momentum full after prompt 2 of the round: A in 300 ms, sound off", full.scored.awardLogLine(false));
+  }
+}
