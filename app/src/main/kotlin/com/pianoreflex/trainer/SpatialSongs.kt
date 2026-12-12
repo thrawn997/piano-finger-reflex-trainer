@@ -164,6 +164,30 @@ internal class SpatialSongs(
     return SongHand.values().firstOrNull { it.name == stored } ?: SongHand.NONE
   }
 
+  private var player = NoteHand.values().firstOrNull { it.name == settings.getString("player", null) } ?: NoteHand.NONE
+    set(value) {
+      field = value
+      settings.edit().putString("player", value.name).apply()
+    }
+
+  private fun playerName(hand: NoteHand) = activity.getString(when (hand) {
+    NoteHand.NONE -> R.string.song_play_both
+    NoteHand.RIGHT -> R.string.song_play_right
+    NoteHand.LEFT -> R.string.song_play_left
+  })
+
+  private fun partnerInstructions(chart: SongChart) = when {
+    !activity.studioSoundOn() -> R.string.song_accompaniment_off
+    chart.player == NoteHand.LEFT -> R.string.song_accompany_right
+    else -> R.string.song_accompany_left
+  }
+
+  private fun nextPlayer(hand: NoteHand) = when (hand) {
+    NoteHand.NONE -> NoteHand.RIGHT
+    NoteHand.RIGHT -> NoteHand.LEFT
+    NoteHand.LEFT -> NoteHand.NONE
+  }
+
   private var showMap
     get() = settings.getBoolean("keyMap", false)
     set(value) = settings.edit().putBoolean("keyMap", value).apply()
@@ -192,7 +216,8 @@ internal class SpatialSongs(
    * tenths of it. Three quarters is the speed there used to be, and has the name there always was.
    */
   private fun slot(chart: SongChart, pace: SongPace, at: Int = speed) =
-    "${chart.id}/${pace.name}" + if (pace.full || at == SongPace.PRACTICE_SPEED) "" else "@$at"
+    "${chart.id}/${pace.name}" + (if (chart.arrangement == null) "" else "/${chart.player.name}") +
+      if (pace.full || at == SongPace.PRACTICE_SPEED) "" else "@$at"
 
   /** The most stars a song has been played for at this pace, at the practice speed that is set. A part of a song keeps none: -1. */
   internal fun stars(chart: SongChart, pace: SongPace): Int =
@@ -246,8 +271,14 @@ internal class SpatialSongs(
     }
     val path = CheckBox(activity).apply { setText(R.string.song_parallel); isChecked = parallel }
     val map = CheckBox(activity).apply { setText(R.string.song_key_map); isChecked = showMap }
+    var selected = player
     val options = LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
+      if (chart.twoHands) addView(Button(activity).apply {
+        fun refresh() { text = activity.getString(R.string.song_you_play) + " " + playerName(selected) }
+        refresh()
+        setOnClickListener { selected = nextPlayer(selected); refresh() }
+      })
       addView(fingers)
       addView(path)
       addView(map)
@@ -260,7 +291,7 @@ internal class SpatialSongs(
         SongPace.PRACTICE -> activity.getString(R.string.song_practice_tempo, pace.bpm(chart, speed))
         SongPace.FULL -> activity.getString(R.string.song_full_tempo, pace.bpm(chart, speed))
       }
-      best(chart, pace)?.let { activity.getString(R.string.song_best, label, it.first, chart.notes.size) } ?: label
+      if (chart.twoHands) label else best(chart, pace)?.let { activity.getString(R.string.song_best, label, it.first, chart.notes.size) } ?: label
     }
     dialog = MaterialAlertDialogBuilder(activity).setTitle(chart.title).setView(options)
       .setItems(labels.toTypedArray()) { _, index ->
@@ -268,6 +299,7 @@ internal class SpatialSongs(
         settings.edit().putString("fingers", chosen.name).apply()
         parallel = path.isChecked
         showMap = map.isChecked
+        if (chart.twoHands) player = selected
         start(chart, paces[index])
       }.setNegativeButton(android.R.string.cancel, null).show()
   }
@@ -393,11 +425,12 @@ internal class SpatialSongs(
 
   /** What comes after a song: the next one round the wheel. After a part, the next part, and after the last of them the whole song. */
   private fun following(chart: SongChart): SongChart {
-    val song = chart.whole ?: return library[(library.indexOf(chart) + 1).mod(library.size)]
+    val song = chart.whole ?: return library[(library.indexOf(chart.arrangement ?: chart) + 1).mod(library.size)]
     return song.parts.getOrNull(chart.part + 1) ?: song
   }
 
-  private fun play(chart: SongChart, pace: SongPace, listen: Boolean = false, cycle: SongLoop? = null) {
+  private fun play(score: SongChart, pace: SongPace, listen: Boolean = false, cycle: SongLoop? = null) {
+    val chart = score.forPlayer(if (listen) NoteHand.NONE else player)
     val board = runway ?: return
     val hand = hand()
     if (placedTwoHands != chart.twoHands) {
@@ -411,7 +444,7 @@ internal class SpatialSongs(
     loop = cycle
     val repeated = cycle != null && cycle.pass > 1
     val bpm = pace.bpm(chart, cycle?.speed ?: speed)
-    val song = chart.whole ?: chart
+    val song = chart.whole ?: chart.arrangement ?: chart
     this.pace = pace
     listening = listen
     shownHand = hand
@@ -447,12 +480,15 @@ internal class SpatialSongs(
       listen && !activity.studioSoundOn() -> R.string.song_instructions_listen_silent
       listen -> R.string.song_instructions_listen
       armed -> R.string.song_instructions_ready
+      chart.arrangement != null -> partnerInstructions(chart)
       pace.waits -> if (chart.twoHands) R.string.song_instructions_two_hands_step else R.string.song_instructions_step
       else -> if (chart.twoHands) R.string.song_instructions_two_hands else R.string.song_instructions
     })
     DiagLog.log("song", "${named(chart)}, ${if (listen) "listening at $bpm BPM" else if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
       "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else "hub path"}" +
       if (at.adjustable && slide != 0) ", moved $slide mm along them" else "")
+    if (chart.arrangement != null) DiagLog.log("song", "player ${chart.player}, ${chart.notes.size} notes, " +
+      "accompaniment ${chart.accompaniment.size} notes, sound ${activity.studioSoundOn()}")
     if (armed) {
       // Laid out, its first key(s) marked, and nothing moving until the player is there.
       board.ready(chart)
@@ -510,7 +546,7 @@ internal class SpatialSongs(
     if (ring.chosen != front) part = -1
     front = ring.chosen
     val song = library[front]
-    val chart = chosenChart()
+    val chart = chosenChart().forPlayer(player)
     if (where?.adjustable == true && placedTwoHands != song.twoHands) {
       placement(hand(), null, song.twoHands)?.let {
         found = it
@@ -532,6 +568,9 @@ internal class SpatialSongs(
       }
     }
     val detail = when {
+      chart.arrangement != null -> if (activity.studioSoundOn())
+        activity.getString(R.string.song_partner, playerName(player), playerName(if (player == NoteHand.RIGHT) NoteHand.LEFT else NoteHand.RIGHT))
+        else activity.getString(R.string.song_partner_off, playerName(player))
       chart.whole != null -> activity.getString(R.string.song_part_detail, chart.part + 1, song.parts.size, chart.bars.first, chart.bars.last)
       song.twoHands -> activity.getString(R.string.song_card_detail_two_hands, song.composer, front + 1, library.size)
       else -> activity.getString(R.string.song_card_detail, song.composer, front + 1, library.size)
@@ -548,7 +587,8 @@ internal class SpatialSongs(
     })
     ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
       activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed), showMap,
-      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode)
+      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode,
+      if (song.twoHands) playerName(player) else null)
     if (tune) {
       // Its opening bars, once the wheel has come to rest on it.
       tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
@@ -569,6 +609,11 @@ internal class SpatialSongs(
         SongRepeat.RAMP -> if (pace == SongPace.PRACTICE) SongLoop(speed, ramp = true) else null
       }
       play(chosenChart(), pace, cycle = cycle)
+    }
+    override fun cyclePlayer() {
+      if (!browsing || !chosenChart().twoHands) return
+      player = nextPlayer(player)
+      chosen(false)
     }
     override fun cycleRepeat() {
       if (!browsing) return
@@ -717,7 +762,11 @@ internal class SpatialSongs(
       armed = false
       val counted = SongRun(playing.chart, playing.baseMidi, playing.bpm, now, false)
       run = counted
-      status(if (playing.chart.twoHands) R.string.song_instructions_two_hands else R.string.song_instructions)
+      status(when {
+        playing.chart.arrangement != null -> partnerInstructions(playing.chart)
+        playing.chart.twoHands -> R.string.song_instructions_two_hands
+        else -> R.string.song_instructions
+      })
       DiagLog.log("song", "${named(playing.chart)} counted in at a key played")
       try { runway?.let { step(counted, it, now, ValueAnimator.areAnimatorsEnabled()) } } catch (e: RuntimeException) { failed(e) }
       return true
@@ -727,6 +776,7 @@ internal class SpatialSongs(
     val mark = playing.press(midi, eventAt) ?: return true
     if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
+      if (playing.waits && mark.rightKey) playing.partnerMidi(now)?.let { activity.studioSongTone(it) }
       runway?.feedback(midi, mark.rightKey, now)
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
       if (cheered) {
@@ -835,6 +885,7 @@ internal class SpatialSongs(
   private fun step(playing: SongRun, board: SongRunway, now: Long, animate: Boolean) {
     if (listening) sound(playing, board, now)
     val waiting = playing.hold(now)
+    playing.partnerMidi(now)?.let { activity.studioSongTone(it) }
     if (waiting && button.keepScreenOn && now - lastPress > IDLE_MS) {
       // A song that waits would otherwise hold the display on for ever. The display may rest now; the song
       // waits on for as long as the device keeps the app in view, and ends with it if it is put away.

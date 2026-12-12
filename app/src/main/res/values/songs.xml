@@ -49,6 +49,15 @@
     <string name="song_path">Note path</string>
     <string name="song_speed">Practice speed</string>
     <string name="song_speed_value">Practice speed: %1$d%%</string>
+    <string name="song_you_play">You play</string>
+    <string name="song_play_both">Both hands</string>
+    <string name="song_play_right">Right hand</string>
+    <string name="song_play_left">Left hand</string>
+    <string name="song_accompaniment_off">Follow your hand’s notes. Turn on Key sounds to hear the other hand.</string>
+    <string name="song_accompany_right">Play the amber left-hand notes. The studio plays the right hand.</string>
+    <string name="song_accompany_left">Play the cyan right-hand notes. The studio plays the left hand.</string>
+    <string name="song_partner">You play %1$s · Studio plays %2$s</string>
+    <string name="song_partner_off">You play %1$s · Turn on Key sounds for accompaniment</string>
     <string name="song_fingers">Finger numbers</string>
     <string name="song_fingers_off">Fingers: off</string>
     <string name="song_fingers_right_hand">Fingers: right hand</string>
