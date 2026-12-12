@@ -1,1 +1,0 @@
-**A scene for each song.** Look for lighthouses, city lights and ringed planets as you browse, then see the same artwork behind your stars. The little keyboard now shows every note in a chord, and quick taps on the phone keep their glow.

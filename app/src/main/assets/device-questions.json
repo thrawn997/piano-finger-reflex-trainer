@@ -1,30 +1,15 @@
 {
-  "release": "2.31.0",
+  "release": "2.32.0",
   "questions": [
     {
-      "pr": 80,
-      "important": true,
-      "question": "With the virtual piano, does the keyboard appear below the prompt as before, and does \"keys to my hands\" still bring it under your hands?"
-    },
-    {
-      "pr": 89,
-      "important": true,
-      "question": "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?"
-    },
-    {
-      "pr": 90,
+      "pr": 119,
       "important": false,
-      "question": "When playing songs after calibrating, do the key highlights and landing bars stay aligned over the keys you press across both the left and right sides?"
+      "question": "Are the song titles and the next note easy to read against your piano?"
     },
     {
-      "pr": 97,
+      "pr": 122,
       "important": false,
-      "question": "Can you follow your part comfortably on the keys with the other hand playing?"
-    },
-    {
-      "pr": 100,
-      "important": false,
-      "question": "Can you read the next note through the effects at full speed?"
+      "question": "Is the next note easy to pick out while playing?"
     }
   ]
 }

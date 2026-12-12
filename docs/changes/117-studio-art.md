@@ -1,1 +1,0 @@
-**A new view from the piano.** Each song on the wheel has its own illustrated skyline with the opening notes traced below. Look for the matching mountain view on the phone and studio dock, and a clearer hand shape above the keys.

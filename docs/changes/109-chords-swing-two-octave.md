@@ -1,1 +1,0 @@
-**Richer piano arrangements with chords, swing, sixteenth notes and two-octave melodies.** Songs now support simultaneous chords within one hand, sixteenth-note and swung rhythms, and two-octave single-line melodies—starting with chorded *Gymnopédie No. 1 (Two Hands)*, swung *Swingtime Blues (Two Hands)*, and two-octave 16th-note *Rondo alla turca (Two Octaves)*.
