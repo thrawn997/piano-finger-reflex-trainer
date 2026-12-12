@@ -783,6 +783,11 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private val hub = mesh("song_hub")
   private var hubAt = Vector3.Zero
   private var hubSwell = 1f
+  private var streakStars = emptyArray<GltfModelEntity>()
+  private var starOrigin: Vector3? = null
+  private var starsVisible = false
+  private var starStart = 0L
+  private var starDuration = 0L
   private var swellUntil = 0L
   private var swellMs = SWELL_MS
   private var swellBy = SWELL
@@ -893,6 +898,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     badgeNote = -1
     hitPulse.clear()
     slipPulse.clear()
+    clearStars()
     padPulsed?.setScale(1f)
     padPulsed = null
     nextKeys.forEach { it.setEnabled(false) }
@@ -960,6 +966,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     releases = arrayOf(Pool("song_release", chips.size), Pool("song_release_black", chips.size))
     barlines = Pool("song_barline", 3)
     beatlines = Pool("song_beatline", 6)
+    if (SpatialSongs.STREAK_STAR in models) {
+      streakStars = Array(2) { mesh(SpatialSongs.STREAK_STAR).apply { setEnabled(false) } }
+    }
   }
 
   /** A song is about to be played: its keys laid out, its first finger shown, and the cue at the player’s edge. */
@@ -1117,6 +1126,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun draw(run: SongRun, now: Long, animate: Boolean) {
     hitPulse.draw(now, animate)
     slipPulse.draw(now, animate)
+    drawStars(now, animate)
     val activePad = padPulsed
     if (activePad != null) {
       if (now >= padPulseUntil || !animate) {
@@ -1240,11 +1250,44 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     swellUntil = now + SWELL_MS
   }
 
-  /** The hub leaps for a moment: another ten notes in a row. */
-  fun cheer(now: Long) {
-    swellBy = CHEER
-    swellMs = CHEER_MS
-    swellUntil = now + CHEER_MS
+  /** Another ten in a row. Measured keys already have their own celebration. */
+  fun cheer(now: Long, midi: Int, beatMs: Long) {
+    if (!parallel) {
+      swellBy = CHEER
+      swellMs = CHEER_MS
+      swellUntil = now + CHEER_MS
+    } else if (placement.shape == KeyShape.STUDIO && streakStars.isNotEmpty()) {
+      starOrigin = placement.contact(midi)?.translation ?: return
+      starStart = now
+      starsVisible = false
+      starDuration = minOf(CHEER_MS, beatMs)
+    }
+  }
+
+  private fun clearStars() {
+    if (starOrigin == null) return
+    starOrigin = null
+    for (star in streakStars) star.setEnabled(false)
+  }
+
+  /** Two stars on the player's side of the check, away from the next falling note. */
+  private fun drawStars(now: Long, animate: Boolean) {
+    val origin = starOrigin ?: return
+    val elapsed = now - starStart
+    if (elapsed >= starDuration) return clearStars()
+    if (!animate && starsVisible) return
+    val u = if (animate) elapsed.toFloat() / starDuration else .4f
+    val spread = .0045f + .0035f * (1f - (1f - u) * (1f - u))
+    val scale = .36f * minOf(1f, (1f - u) * 3f)
+    // The centre of the existing star sits 30 mm up its local Y axis. Lay it flat like the check.
+    val centre = origin + Vector3(0f, .003f * u, .014f + .030f * scale)
+    for (i in streakStars.indices) {
+      val star = streakStars[i]
+      star.setPose(Pose(centre + Vector3(if (i == 0) -spread else spread, 0f, 0f), STAR_TILT))
+      star.setScale(scale)
+      if (!starsVisible) star.setEnabled(true)
+    }
+    starsVisible = true
   }
 
   fun feedback(midi: Int, good: Boolean, now: Long) {
@@ -1275,6 +1318,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun hide() {
     hitPulse.clear()
     slipPulse.clear()
+    clearStars()
     root.parent = null
     stage.parent = null
   }
@@ -1309,6 +1353,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     private const val EMERGING = .88f
     private const val SWELL_MS = 180L
     private const val SWELL = .3f
+    private val STAR_TILT = Quaternion.fromEulerAngles(-90f, 0f, 0f)
     private const val CHEER_MS = 420L
     private const val CHEER = .8f
     /** How long the key that was played stays lit: a wrong one for longer, to be seen beside the one wanted. */
