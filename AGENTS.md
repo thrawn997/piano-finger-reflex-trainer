@@ -33,7 +33,10 @@ gradle :app:assembleDebug
 
 - Title says what changed. The body starts with `Closes #N`.
 - State what was run and what was not. Nothing is "tested on the glasses" unless a person wore them and said so.
-- For an issue labelled `needs-glasses`, include a section headed **On the glasses** listing what a person should look at on the device, as short steps. Put the `needs-glasses` label on the pull request too.
+- For an issue labelled `needs-glasses`, include a section headed **On the glasses** and put the `needs-glasses` label on the pull request too. The person's time on the device is short, so the section asks little of them:
+  - **At most one question for the person**, on a line starting `Ask:`. Ask only what eyes alone can judge, in a form that "fine" or "not right" answers: `Ask: Do the strikes still land past your fingers?` Write `Ask (important):` when a wrong answer would mean the app is unusable. A change with nothing only eyes can judge asks nothing.
+  - **Everything else from the log**, on lines starting `Log:`. Say what the diagnostic log should show if the change works: `Log: "keyboard built with 24 keys" after the studio opens, and no unclean exit.` If the log cannot show it yet, make the change write the line. Whoever next reads a log from the device checks these.
+  - `python3 tools/device_checklist.py vX.Y.Z` gathers both kinds, questions first.
 
 ## Merging
 
