@@ -74,6 +74,16 @@ internal fun concertSongs() = listOf(
     "F G | A4 F G | A G F E | D E F G | E C F G | A4 F G | A G F E | D G E C | F4",
     pickup = 4, opening = 3 to 3),
 
+  // Opening 16th-note turns of K. 331 in E minor across two full octaves (D#..G+), no octave folding.
+  SongChart("rondo-alla-turca-two-octaves", "Rondo alla turca (Two Octaves)", "Mozart", 108,
+    "F#1 E1 D#1 E1 | G2 R2 A1 G1 F#1 G1 B2 R2 C+1 B1 A#1 B1 | " +
+    "F#+1 E+1 D#+1 E+1 F#+1 E+1 D#+1 E+1 G+4 E+2 G+2 | " +
+    "F#+2 E+2 D+2 E+2 F#+2 E+2 D+2 E+2 | F#+2 E+2 D+2 C#+2 B4 F#1 E1 D#1 E1 | " +
+    "G2 R2 A1 G1 F#1 G1 B2 R2 C+1 B1 A#1 B1 | " +
+    "F#+1 E+1 D#+1 E+1 F#+1 E+1 D#+1 E+1 G+4 E+2 G+2 | " +
+    "F#+2 E+2 D+2 E+2 F#+2 E+2 D+2 C#+2 | B4 G2 F#2 E4",
+    pickup = 4, opening = 3 to 3, subdivision = 2, twoOctaves = true),
+
   SongChart("old-french-song", "Old French Song", "Pyotr Ilyich Tchaikovsky", 108,
     "C | E F# G A | B6 B | A B C+ A | B6 B | A B C+ A | B C+1 B1 A G | F#7 E1 | E6",
     pickup = 2, opening = 1 to 5)

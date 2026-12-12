@@ -17,40 +17,59 @@ class SongLibraryTest {
     for (chart in SongChart.library) {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
       assertTrue(chart.title, chart.notes.isNotEmpty())
-      assertEquals(chart.title, 0, chart.eighths % chart.meter.eighths)
+      assertEquals(chart.title, 0, chart.eighths % chart.barUnits)
       if (chart.twoHands) {
         var leftFree = 0
+        var leftOnset = -1
         var rightFree = 0
+        var rightOnset = -1
         var hasLeft = false
         var hasRight = false
         for (note in chart.notes) {
-          assertTrue("${chart.title}: a note of no length at eighth ${note.eighth}", note.length >= 1)
+          assertTrue("${chart.title}: a note of no length at tick ${note.eighth}", note.length >= 1)
           when (note.hand) {
             NoteHand.LEFT -> {
               hasLeft = true
               assertTrue("${chart.title}: left-hand key ${note.semitone}", note.semitone in 0..11)
-              assertTrue("${chart.title}: overlapping left-hand notes at eighth ${note.eighth}", note.eighth >= leftFree)
-              leftFree = note.eighth + note.length
+              if (note.eighth != leftOnset) {
+                assertTrue("${chart.title}: overlapping left-hand notes at tick ${note.eighth}", note.eighth >= leftFree)
+                leftOnset = note.eighth
+                leftFree = note.eighth + note.length
+              } else {
+                leftFree = maxOf(leftFree, note.eighth + note.length)
+              }
             }
             NoteHand.RIGHT -> {
               hasRight = true
               assertTrue("${chart.title}: right-hand key ${note.semitone}", note.semitone in 12..23)
-              assertTrue("${chart.title}: overlapping right-hand notes at eighth ${note.eighth}", note.eighth >= rightFree)
-              rightFree = note.eighth + note.length
+              if (note.eighth != rightOnset) {
+                assertTrue("${chart.title}: overlapping right-hand notes at tick ${note.eighth}", note.eighth >= rightFree)
+                rightOnset = note.eighth
+                rightFree = note.eighth + note.length
+              } else {
+                rightFree = maxOf(rightFree, note.eighth + note.length)
+              }
             }
-            NoteHand.NONE -> fail("${chart.title}: two-hand note missing hand at eighth ${note.eighth}")
+            NoteHand.NONE -> fail("${chart.title}: two-hand note missing hand at tick ${note.eighth}")
           }
         }
         assertTrue("${chart.title}: needs both hands", hasLeft && hasRight)
         assertTrue(chart.title, leftFree <= chart.eighths && rightFree <= chart.eighths)
       } else {
         var free = 0
+        var onset = -1
+        val maxPitch = if (chart.twoOctaves) 23 else 12
         for (note in chart.notes) {
           assertEquals(chart.title, NoteHand.NONE, note.hand)
-          assertTrue("${chart.title}: key ${note.semitone}", note.semitone in 0..12)
-          assertTrue("${chart.title}: a note of no length at eighth ${note.eighth}", note.length >= 1)
-          assertTrue("${chart.title}: two notes at once at eighth ${note.eighth}", note.eighth >= free)
-          free = note.eighth + note.length
+          assertTrue("${chart.title}: key ${note.semitone}", note.semitone in 0..maxPitch)
+          assertTrue("${chart.title}: a note of no length at tick ${note.eighth}", note.length >= 1)
+          if (note.eighth != onset) {
+            assertTrue("${chart.title}: overlapping notes at tick ${note.eighth}", note.eighth >= free)
+            onset = note.eighth
+            free = note.eighth + note.length
+          } else {
+            free = maxOf(free, note.eighth + note.length)
+          }
         }
         assertTrue(chart.title, free <= chart.eighths)
       }

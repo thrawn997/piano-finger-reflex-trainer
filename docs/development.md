@@ -40,7 +40,7 @@ To add a new recording (only when the repository owner asks to add one):
 
 ## Add a song arrangement
 
-The catalog stores single-note melodies that fit between one C and the next. If you have a MIDI file, the converter can show its tracks and produce an entry for the library. Run `python3 tools/midi_to_chart.py --help` for options and review the pitches and phrasing before adding it. Give each arrangement a stable ID so existing practice records continue to match it. Include its source, credits and licence with the other pieces. [MIDI converter](../tools/midi_to_chart.py) · [Expanded arrangements](../app/src/main/kotlin/com/pianoreflex/trainer/ExpandedSongs.kt) · [Song credits](../app/src/main/assets/song-credits.txt)
+The catalog stores single-note melodies (fitting `C–C+`, or `C–B+` with `twoOctaves = true`) and two-hand arrangements (`leftBars` + `rightBars`). Both support parenthesized within-hand chords such as `(C E G)4`, optional `subdivision = 2` for sixteenth-note grids, and optional `swing` (e.g. `1f / 3f`). If you have a MIDI file, the converter can show its tracks and produce an entry for the library. Run `python3 tools/midi_to_chart.py --help` for options and review the pitches and phrasing before adding it. Give each arrangement a stable ID so existing practice records continue to match it. Include its source, credits and licence with the other pieces. [MIDI converter](../tools/midi_to_chart.py) · [Expanded arrangements](../app/src/main/kotlin/com/pianoreflex/trainer/ExpandedSongs.kt) · [Song credits](../app/src/main/assets/song-credits.txt)
 
 ## Regenerate the XR models
 
