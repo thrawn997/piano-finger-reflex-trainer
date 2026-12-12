@@ -2032,4 +2032,129 @@ class SpatialSongsTest {
     bmp.recycle()
     s.controller.pause().stop().destroy()
   }
+
+  @Test fun twoHandSongsColourLanesByHandAndLightBothHandsOnChords() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.choose("Ode to Joy (Two Hands)", SongHand.RIGHT)
+    assertTrue(s.deck.contentDescription.toString().contains("Two hands"))
+    // Two-hand songs use the dedicated hand-coloured pad pools rather than single-line pads.
+    val twoHandMarks = getField<Array<Any>>(s.view, "twoHandMarks")
+    val leftWhitePads = getField<Array<GltfModelEntity>>(twoHandMarks[0], "pads")
+    val rightWhitePads = getField<Array<GltfModelEntity>>(twoHandMarks[2], "pads")
+    assertEquals(0, shown(s.whitePads))
+    assertEquals(4, shown(leftWhitePads)) // C, E, F, G in lower octave
+    assertEquals(5, shown(rightWhitePads)) // C, D, E, F, G in upper octave
+
+    // Play Step by step: both hands light simultaneously on the opening chord (LH C4 + RH E5 on virtual board).
+    s.play(SongPace.STEP)
+    val game = s.run
+    assertTrue(game.chart.twoHands)
+    assertEquals(s.text(R.string.song_instructions_two_hands_step), s.status)
+    val leftChips = getField<Array<GltfModelEntity>>(s.view, "leftChips")
+    val leftNextKeys = getField<Array<GltfModelEntity>>(s.view, "leftNextKeys")
+    val rightNextKeys = getField<Array<GltfModelEntity>>(s.view, "nextKeys")
+    val leftBrackets = getField<GltfModelEntity>(s.view, "brackets")
+    val rightBrackets = getField<GltfModelEntity>(s.view, "rightBrackets")
+    val leftBadges = getField<Map<Int, GltfModelEntity>>(s.view, "leftFingerBadges")
+    val twoBars = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "twoBarlines"), "all")
+    val oneBars = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "barlines"), "all")
+    val leftRibbons = getField<Array<GltfModelEntity>>(getField<Array<Any>>(s.view, "ribbons")[2], "all")
+    val rightRibbons = getField<Array<GltfModelEntity>>(getField<Array<Any>>(s.view, "ribbons")[0], "all")
+
+    s.advanceTo(game.firstBeat + 500)
+    assertTrue(game.waiting)
+    assertTrue(leftChips[0].isEnabled())
+    assertTrue(s.chips[1].isEnabled())
+    assertTrue(leftNextKeys[0].isEnabled() && rightNextKeys[0].isEnabled())
+    assertTrue(leftBrackets.isEnabled() && rightBrackets.isEnabled())
+    assertTrue(leftBadges.getValue(5).isEnabled()) // LH C -> pinky 5
+    assertTrue(s.badges.getValue(3).isEnabled()) // RH E -> middle 3
+    assertTrue(shown(leftRibbons) > 0 && shown(rightRibbons) > 0)
+    assertTrue(shown(twoBars) > 0 && shown(oneBars) == 0)
+    assertTrue(s.readout.contentDescription.toString(), s.readout.contentDescription.toString().contains("Play L C4 (5) + R E5 (3)"))
+
+    // Press right hand first: right chip hides, right green check shows, cue updates to left hand while still waiting.
+    s.activity.playStudioKey(16, StudioKeys.whiteIndex(16))
+    val rightCheck = getField<GltfModelEntity>(s.view, "success")
+    val leftCheck = getField<GltfModelEntity>(s.view, "leftSuccess")
+    assertTrue(rightCheck.isEnabled())
+    assertFalse(s.chips[1].isEnabled())
+    assertTrue(leftChips[0].isEnabled())
+    assertFalse(rightNextKeys[0].isEnabled())
+    assertTrue(leftNextKeys[0].isEnabled())
+    assertTrue(s.readout.contentDescription.toString(), s.readout.contentDescription.toString().contains("Play C4 · left 5"))
+
+    // Press left hand next: left green check shows alongside right green check, and the song advances.
+    s.activity.playStudioKey(0, StudioKeys.whiteIndex(0))
+    assertTrue(leftCheck.isEnabled() && rightCheck.isEnabled())
+    assertFalse(leftChips[0].isEnabled())
+    assertFalse(game.waiting)
+
+    // Finish the song cleanly and confirm 3 stars.
+    s.playThrough()
+    assertTrue(s.readout.contentDescription.toString().startsWith("3 stars"))
+    assertEquals(3, s.songs.stars(game.chart, SongPace.STEP))
+
+    // Return to wheel and switch back to a single-line song: single-octave pads and pools return unchanged.
+    assertTrue(s.tap(s.done))
+    s.choose("Hot Cross Buns", SongHand.NONE)
+    assertEquals(3, shown(s.whitePads))
+    assertEquals(0, shown(leftWhitePads))
+    assertEquals(0, shown(rightWhitePads))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun twoHandSongOnMeasuredPianoSpansBothOctavesAndColoursBlackKeysByHand() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    s.midi.onDevicesChanged(listOf("MIDI piano"))
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)),
+      GuidePoint(72, Vector3(.10f, .82f, -.829f)))!!
+    setField(guide, "span", span)
+    s.click(R.id.studioSongs)
+    s.choose("Greensleeves (Two Hands)", SongHand.RIGHT)
+    // Measured 2-octave span places left hand at C3 (48) and right hand at C4 (60), outlining all 10 black keys.
+    assertEquals(48, s.where.base)
+    val upperOutlines = getField<Array<GltfModelEntity>>(s.view, "upperOutlines")
+    assertEquals(5, shown(s.outlines))
+    assertEquals(5, shown(upperOutlines))
+    // Greensleeves (Two Hands) has Bb in the left hand (rose black lane) and C# + Bb in the right hand (violet black lanes).
+    val twoHandMarks = getField<Array<Any>>(s.view, "twoHandMarks")
+    val leftBlackPads = getField<Array<GltfModelEntity>>(twoHandMarks[1], "pads")
+    val rightBlackPads = getField<Array<GltfModelEntity>>(twoHandMarks[3], "pads")
+    assertEquals(1, shown(leftBlackPads))
+    assertEquals(2, shown(rightBlackPads))
+
+    // Listen mode sounds simultaneous two-hand notes together and returns cleanly to the wheel.
+    s.deck.listen.performClick()
+    s.clock.idle()
+    val game = s.run
+    assertEquals(48, game.baseMidi)
+    // Hub centres symmetrically between both octaves during two-hand hub play.
+    assertEquals(SongRunway.TWO_HAND_CENTER_WHITE * pitch, s.hub.getPose().translation.x, .0005f)
+    for (i in game.due.indices) s.advanceTo(game.due[i] + 5)
+    assertEquals(game.due.size, game.matched)
+    s.advanceTo(game.end + 40)
+    assertTrue(s.wheel.open)
+    // Switching back to a single-line song restores 5 black-key outlines and single-octave placement.
+    s.choose("Ode to Joy", SongHand.RIGHT)
+    assertEquals(60, s.where.base)
+    assertEquals(5, shown(s.outlines))
+    assertEquals(0, shown(upperOutlines))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun twoHandSongsAreSearchableAndTaggedInBrowser() {
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    s.turnPage(s.deck.all)
+    val index = s.wheel.index
+    index.search.setText("two hands")
+    assertEquals(twoHandSongs().size, index.grid.count)
+    val rowView = index.grid.adapter.getView(0, null, index.grid)
+    assertTrue(rowView.contentDescription.toString().contains("Two hands"))
+    s.controller.pause().stop().destroy()
+  }
 }

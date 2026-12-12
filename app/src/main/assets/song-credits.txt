@@ -45,3 +45,9 @@ License: https://creativecommons.org/licenses/by/4.0/
 Nine Inch Nails — "1 Ghosts I", "2 Ghosts I", and "13 Ghosts II" from Ghosts I–IV (Halo 26, © 2008 Trent Reznor and Atticus Ross / The Null Corporation), licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported. These single-note keyboard arrangements were transcribed directly from the official Ghosts I–IV multitrack piano stems, with "2 Ghosts I" and "13 Ghosts II" transposed to fit one octave, and are shared under the same CC BY-NC-SA 3.0 license.
 Source: https://archive.org/details/NineInchNailsGhostsI-ivMulti-trackStems
 License: https://creativecommons.org/licenses/by-nc-sa/3.0/
+
+Two-hand arrangements of public-domain compositions (left hand and right hand an octave apart):
+• Beethoven, Ode to Joy (Two Hands) — from Symphony No. 9 in D minor, Op. 125 (1824), public-domain composition arranged in C major five-finger position for two hands.
+• Mozart, Ah, vous dirai-je, maman (Two Hands) — theme from Twelve Variations in C major, K. 265 (c. 1781), public-domain composition arranged for two hands.
+• Frère Jacques (Two-Hand Round) — traditional French round (18th century), public-domain melody arranged as a two-voice canon an octave apart.
+• Greensleeves (Two Hands) — traditional English tune (16th century), public-domain melody arranged in D minor over a Romanesca bass for two hands.

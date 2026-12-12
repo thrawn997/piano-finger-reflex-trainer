@@ -2,8 +2,11 @@ package com.pianoreflex.trainer
 
 import kotlin.math.abs
 
-/** A monophonic arrangement. Position and duration are in eighth notes, independent of tempo. */
-internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int)
+/** Which hand a note belongs to in a two-hand arrangement, or [NONE] in a single-line melody. */
+internal enum class NoteHand { NONE, LEFT, RIGHT }
+
+/** One note of an arrangement. Position and duration are in eighth notes, independent of tempo. */
+internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int, val hand: NoteHand = NoteHand.NONE)
 
 internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
   COMMON(4, 2), WALTZ(3, 2), JIG(2, 3);
@@ -11,16 +14,26 @@ internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
 }
 
 /**
- * A melody, or a few bars of one. Only a whole song is written out: [parts] cuts it into phrases to
- * practise one at a time, each a chart of its own that begins at its own beginning.
+ * A melody or two-hand arrangement, or a few bars of one. Only a whole song is written out: [parts]
+ * cuts it into phrases to practise one at a time, each a chart of its own that begins at its own beginning.
  */
 internal class SongChart private constructor(val id: String, val title: String, val composer: String, val bpm: Int, val meter: SongMeter,
   val pickup: Int, private val opening: Pair<Int, Int>?, loadScore: () -> Pair<List<SongNote>, Int>,
-  val whole: SongChart?, val part: Int, partBars: IntRange?) {
+  val whole: SongChart?, val part: Int, partBars: IntRange?, val twoHands: Boolean = false) {
 
   constructor(id: String, title: String, composer: String, bpm: Int, bars: String, meter: SongMeter = SongMeter.COMMON,
     pickup: Int = 0, opening: Pair<Int, Int>? = null) : this(id, title, composer, bpm, meter, pickup, opening,
-      { parse(title, bpm, bars, meter, pickup) }, null, 0, null)
+      { parse(title, bpm, bars, meter, pickup) }, null, 0, null, twoHands = false)
+
+  /**
+   * A two-hand arrangement: [leftBars] in the lower octave (C–B, semitones 0–11) and [rightBars]
+   * an octave above (C–B, semitones 12–23). Both staves share [meter] and [pickup] and end together.
+   */
+  constructor(id: String, title: String, composer: String, bpm: Int, leftBars: String, rightBars: String,
+    meter: SongMeter = SongMeter.COMMON, pickup: Int = 0, leftOpening: Int? = null, rightOpening: Int? = null) :
+    this(id, title, composer, bpm, meter, pickup,
+      if (leftOpening != null && rightOpening != null) rightOpening to leftOpening else null,
+      { parseTwoHands(title, bpm, leftBars, rightBars, meter, pickup) }, null, 0, null, twoHands = true)
 
   // Browsing the library needs only the metadata. Decode a score once when its notes are first needed.
   private val score by lazy(loadScore)
@@ -28,6 +41,13 @@ internal class SongChart private constructor(val id: String, val title: String, 
   val eighths get() = score.second
   val bars by lazy { partBars ?: (1..eighths / meter.eighths) }
   val lanes by lazy { notes.map { it.semitone }.distinct().sorted() }
+
+  /** Which hand plays a lane: [NoteHand.NONE] in a single-line song, or [NoteHand.LEFT]/[NoteHand.RIGHT] in a two-hand song. */
+  fun laneHand(semitone: Int): NoteHand = when {
+    !twoHands -> NoteHand.NONE
+    semitone < 12 -> NoteHand.LEFT
+    else -> NoteHand.RIGHT
+  }
 
   /**
    * The song in phrases of four bars, to be practised one at a time: none for a song no longer than one
@@ -51,8 +71,8 @@ internal class SongChart private constructor(val id: String, val title: String, 
       val from = inside[index].first().eighth
       val to = cut.last + 1
       SongChart(id, title, composer, bpm, meter, (pickup - from).mod(meter.eighths), opening.takeIf { index == 0 },
-        { inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth)) } to (to - from) }, this, index,
-        index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS)
+        { inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth), it.hand) } to (to - from) }, this, index,
+        index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS, twoHands = twoHands)
     }
   }
 
@@ -61,18 +81,39 @@ internal class SongChart private constructor(val id: String, val title: String, 
     return (eighths * 60_000L + rate / 2) / rate
   }
 
-  /** Whether one hand plays the song all through without moving: thumb or little finger on C, a finger to each key up to G. */
-  val fiveFinger: Boolean by lazy { whole?.fiveFinger ?: lanes.all { it in FINGER_KEYS } }
+  /** Whether each playing hand stays on C–G throughout without moving: thumb or little finger on C, a finger to each key up to G. */
+  val fiveFinger: Boolean by lazy {
+    whole?.fiveFinger ?: if (twoHands) {
+      notes.all { (it.semitone - if (it.hand == NoteHand.RIGHT) 12 else 0) in FINGER_KEYS }
+    } else {
+      lanes.all { it in FINGER_KEYS }
+    }
+  }
 
   /**
-   * The finger for a note, 1 for the thumb. Every note has one in a five-finger melody. One that
+   * The finger for a note, 1 for the thumb. Every note has one in a five-finger arrangement. One that
    * uses keys outside C–G has the hand move along the way, and how is the player's choice: only the finger
-   * it starts on is given, and none for a part that begins further in, where the hand has already moved.
+   * each hand starts on is given, and none for a part that begins further in, where the hand has already moved.
    */
   fun finger(note: Int, right: Boolean): Int? {
+    val item = notes[note]
+    if (twoHands) {
+      val isRight = item.hand == NoteHand.RIGHT
+      val local = item.semitone - if (isRight) 12 else 0
+      if (fiveFinger) {
+        val key = FINGER_KEYS.indexOf(local)
+        return if (key < 0) null else if (isRight) key + 1 else 5 - key
+      }
+      if (part > 0) return null
+      val firstOfHand = notes.indexOfFirst { it.hand == item.hand }
+      if (note != firstOfHand) return null
+      if (opening != null) return if (isRight) opening.first else opening.second
+      val key = FINGER_KEYS.indexOf(local)
+      return if (key < 0) null else if (isRight) key + 1 else 5 - key
+    }
     if (!fiveFinger && (note != 0 || part > 0)) return null
     if (note == 0 && opening != null) return if (right) opening.first else opening.second
-    val key = FINGER_KEYS.indexOf(notes[note].semitone)
+    val key = FINGER_KEYS.indexOf(item.semitone)
     return if (key < 0) null else if (right) key + 1 else 5 - key
   }
 
@@ -86,6 +127,22 @@ internal class SongChart private constructor(val id: String, val title: String, 
     const val PHRASE_BARS = 4
 
     private fun parse(title: String, bpm: Int, bars: String, meter: SongMeter, pickup: Int): Pair<List<SongNote>, Int> {
+      val (found, position) = parseVoice(title, bpm, bars, meter, pickup, NoteHand.NONE, offset = 0, allowUpperC = true)
+      require(found.isNotEmpty()) { "$title has no notes" }
+      return found to position
+    }
+
+    private fun parseTwoHands(title: String, bpm: Int, leftBars: String, rightBars: String, meter: SongMeter, pickup: Int): Pair<List<SongNote>, Int> {
+      val (left, leftLen) = parseVoice("$title (left)", bpm, leftBars, meter, pickup, NoteHand.LEFT, offset = 0, allowUpperC = false)
+      val (right, rightLen) = parseVoice("$title (right)", bpm, rightBars, meter, pickup, NoteHand.RIGHT, offset = 12, allowUpperC = false)
+      require(leftLen == rightLen) { "$title: left hand ($leftLen eighths) and right hand ($rightLen eighths) must have the same length" }
+      require(left.isNotEmpty() && right.isNotEmpty()) { "$title must have notes for both hands" }
+      val merged = (left + right).sortedWith(compareBy<SongNote>({ it.eighth }, { it.semitone }))
+      return merged to leftLen
+    }
+
+    private fun parseVoice(title: String, bpm: Int, bars: String, meter: SongMeter, pickup: Int,
+      hand: NoteHand, offset: Int, allowUpperC: Boolean): Pair<List<SongNote>, Int> {
       require(bpm > 0 && pickup in 0 until meter.eighths)
       var position = 0
       val found = mutableListOf<SongNote>()
@@ -99,7 +156,8 @@ internal class SongChart private constructor(val id: String, val title: String, 
           require(length != null && length > 0) { "$title: invalid duration in $token" }
           if (symbol != "R") {
             val pitch = requireNotNull(PITCHES[symbol]) { "$title: no key for $token" }
-            found += SongNote(pitch, position, length)
+            require(allowUpperC || pitch in 0..11) { "$title: $token is outside the octave C–B" }
+            found += SongNote(pitch + offset, position, length, hand)
           }
           position += length
         }
@@ -111,7 +169,6 @@ internal class SongChart private constructor(val id: String, val title: String, 
         }
         require(position - start == expected) { "$title: the bar ending at eighth $position needs $expected eighths" }
       }
-      require(found.isNotEmpty()) { "$title has no notes" }
       return found to position
     }
 
@@ -143,7 +200,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
         "E3 G1 G4 | E3 D1 C4 | D3 E1 G3 E1 | D8 | E3 G1 G4 | E3 D1 C4 | D3 E1 D3 C1 | C8"),
       SongChart("ah-vous-dirai-je-maman", "Ah, vous dirai-je, maman", "Mozart", 104,
         "C C G G | A A G4 | F F E E | D D C4 | G G F F | E E D4 | G G F F | E E D4 | C C G G | A A G4 | F F E E | D D C4")
-    ).plus(concertSongs()).plus(expandedSongs()).also { songs -> require(songs.distinctBy { it.id }.size == songs.size) { "Duplicate arrangement ID" } }
+    ).plus(concertSongs()).plus(twoHandSongs()).plus(expandedSongs()).also { songs -> require(songs.distinctBy { it.id }.size == songs.size) { "Duplicate arrangement ID" } }
   }
 }
 
@@ -242,7 +299,25 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   /** The release stays on score in timed play, or follows the player when a step waits or starts early. */
   fun ribbonEnd(i: Int): Long {
     val release = (if (waits) ribbonStart(i) else due[i]) + timeFor(chart.notes[i].length)
-    return if (i == due.lastIndex) release else minOf(release, ribbonStart(i + 1))
+    val hand = chart.notes[i].hand
+    var next = i + 1
+    while (next < due.size && chart.notes[next].hand != hand) next++
+    return if (next == due.size) release else minOf(release, ribbonStart(next))
+  }
+
+  /** All unhit note indices sharing the earliest unhit onset from [nextExpired], in score order. */
+  fun upcomingGroup(): List<Int> {
+    var first = passed
+    while (first < due.size && hit(first)) first++
+    if (first >= due.size) return emptyList()
+    val eighth = chart.notes[first].eighth
+    val group = mutableListOf(first)
+    var j = first + 1
+    while (j < due.size && chart.notes[j].eighth == eighth) {
+      if (!hit(j)) group += j
+      j++
+    }
+    return group
   }
   fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)
   /** The beat of the count-in, down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
@@ -256,19 +331,27 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     if (waits) {
       while (passed < due.size && hit(passed)) passed++
       if (passed == due.size) return null
+      val groupEighth = chart.notes[passed].eighth
       // A press can arrive before the first frame after a pause. Account for the wait here too,
       // keeping small timing variations on the beat when the song has not stopped.
       if (at > due[passed] && (waiting || at - due[passed] > WINDOW)) hold(at)
-      // The next note's key is right whenever it comes: there is no time to be wrong about, only an order.
-      if (midi == baseMidi + chart.notes[passed].semitone) {
-        best = passed
+      // The next onset's key is right whenever it comes: in a two-hand chord either hand may land first.
+      var j = passed
+      while (j < due.size && chart.notes[j].eighth == groupEighth) {
+        if (!hit(j) && midi == baseMidi + chart.notes[j].semitone) {
+          best = j
+          break
+        }
+        j++
+      }
+      if (best >= 0) {
         // The note has been moved back by as long as it has waited; its own time was that much sooner.
-        offset = at - due[passed] + held
+        offset = at - due[best] + held
         if (offset < -WINDOW) {
           // Played well before it arrived. The rest comes forward, so the next note is its own
           // length away from this one and not that plus the time saved.
-          val saved = due[passed] - at
-          for (i in passed + 1 until due.size) due[i] -= saved
+          val saved = due[best] - at
+          for (i in passed until due.size) if (i != best && !hit(i)) due[i] -= saved
           end -= saved
         }
       }
@@ -305,7 +388,17 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       inTime[best] = true
     }
     if (abs(offset) <= FAR_MS) offsets += offset
-    if (waits) { held = 0; waiting = false }
+    if (waits) {
+      val groupEighth = chart.notes[passed].eighth
+      var remaining = false
+      var j = passed
+      while (j < due.size && chart.notes[j].eighth == groupEighth) {
+        if (!hit(j)) { remaining = true; break }
+        j++
+      }
+      while (passed < due.size && hit(passed)) passed++
+      if (!remaining) { held = 0; waiting = false }
+    }
     return when {
       abs(offset) <= PERFECT_MS -> { perfect++; Mark.PERFECT }
       abs(offset) <= WINDOW -> if (offset < 0) Mark.EARLY else Mark.LATE
@@ -325,7 +418,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     waiting = passed < due.size && now >= due[passed]
     if (waiting) {
       val late = now - due[passed]
-      for (i in passed until due.size) due[i] += late
+      for (i in passed until due.size) if (!hit(i)) due[i] += late
       end += late
       held += late
     }

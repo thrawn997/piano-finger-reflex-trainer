@@ -11,7 +11,11 @@ class SongRunTest {
     assertEquals(30 to 64, song("Ode to Joy").let { it.notes.size to it.eighths })
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
-      assertTrue(song.title, song.lanes.size <= SongRunway.LANES && song.lanes.all { it in 0..12 })
+      if (song.twoHands) {
+        assertTrue(song.title, song.lanes.size <= SongRunway.TWO_HAND_LANES && song.lanes.all { it in 0..23 })
+      } else {
+        assertTrue(song.title, song.lanes.size <= SongRunway.LANES && song.lanes.all { it in 0..12 })
+      }
       assertEquals(song.title, 0, song.eighths % song.meter.eighths)
       for (pace in SongPace.values()) {
         val bpm = pace.bpm(song)
@@ -306,8 +310,18 @@ class SongRunTest {
     assertEquals(1 to 5, twinkle.finger(0, true) to twinkle.finger(0, false))
     assertTrue((1 until twinkle.notes.size).all { twinkle.finger(it, true) == null })
     for (chart in SongChart.library) {
-      assertTrue(chart.title, chart.finger(0, true) in 1..5 && chart.finger(0, false) in 1..5)
-      for (i in 1 until chart.notes.size) assertEquals(chart.title, chart.fiveFinger, chart.finger(i, true) != null)
+      if (chart.twoHands) {
+        val firstLeft = chart.notes.indexOfFirst { it.hand == NoteHand.LEFT }
+        val firstRight = chart.notes.indexOfFirst { it.hand == NoteHand.RIGHT }
+        assertTrue(chart.title, chart.finger(firstLeft, false) in 1..5 && chart.finger(firstRight, true) in 1..5)
+        for (i in chart.notes.indices) {
+          val expected = chart.fiveFinger || i == firstLeft || i == firstRight
+          assertEquals("${chart.title} note $i", expected, chart.finger(i, true) != null)
+        }
+      } else {
+        assertTrue(chart.title, chart.finger(0, true) in 1..5 && chart.finger(0, false) in 1..5)
+        for (i in 1 until chart.notes.size) assertEquals(chart.title, chart.fiveFinger, chart.finger(i, true) != null)
+      }
     }
   }
 
@@ -505,5 +519,82 @@ class SongRunTest {
     assertTrue(early.bias!! in -85L..-80L)
     assertTrue(early.spread!! <= 4L)
     assertTrue(SongRun.BIAS_MS > SongRun.PERFECT_MS && SongRun.BIAS_MS < SongRun.WINDOW)
+  }
+
+  @Test fun twoHandChordsScoreInEitherOrderAndKeepSustainedRibbons() {
+    val ode = song("Ode to Joy (Two Hands)")
+    assertTrue(ode.twoHands)
+    assertTrue(ode.fiveFinger)
+    assertEquals(listOf(0, 1), SongRun(ode, 48, 88, 0).upcomingGroup())
+    // Bar 1 starts simultaneously on LH C3 (semitone 0, length 4) and RH E4 (semitone 16, length 2),
+    // followed by RH E4 at eighth 2 while LH C3 is still held.
+    val run = SongRun(ode, 48, 88, 0)
+    assertEquals(run.due[0] + run.timeFor(4), run.ribbonEnd(0))
+    assertEquals(run.due[1] + run.timeFor(2), run.ribbonEnd(1))
+    // Right hand lands 10 ms before left hand on the opening chord: both score PERFECT and build the streak.
+    assertEquals(SongRun.Mark.PERFECT, run.press(48 + 16, run.due[1] - 10))
+    assertEquals(listOf(0), run.upcomingGroup())
+    assertEquals(SongRun.Mark.PERFECT, run.press(48 + 0, run.due[0] + 5))
+    assertEquals(2 to 2, run.matched to run.streak)
+    assertEquals(listOf(2), run.upcomingGroup())
+    // Play the rest of the chart cleanly, alternating hand order on simultaneous chords.
+    var i = 2
+    while (i < ode.notes.size) {
+      val group = run.upcomingGroup()
+      val ordered = if (i % 4 == 0) group.reversed() else group
+      for (idx in ordered) {
+        assertEquals(SongRun.Mark.PERFECT, run.press(48 + ode.notes[idx].semitone, run.due[idx]))
+      }
+      i += group.size
+    }
+    assertEquals(ode.notes.size, run.matched)
+    assertEquals(ode.notes.size, run.longest)
+    assertEquals(0, run.extra)
+    assertEquals(3, run.stars)
+  }
+
+  @Test fun twoHandStepByStepWaitsForBothHandsInEitherOrder() {
+    val ode = song("Ode to Joy (Two Hands)")
+    val run = SongRun(ode, 48, 88, 0, waits = true)
+    val start = run.due[0]
+    val nextGap = run.due[2] - start
+    // Wait two seconds at the opening chord (LH C3 + RH E4).
+    assertTrue(run.hold(start + 2000))
+    assertTrue(run.waiting)
+    // Right hand plays first: accepted as WAITED, but the chord is still waiting for the left hand.
+    assertEquals(SongRun.Mark.WAITED, run.press(48 + 16, start + 2010))
+    assertEquals(listOf(0), run.upcomingGroup())
+    assertTrue(run.hold(start + 2030))
+    // Pressing right hand again while left hand is still missing is wrong.
+    assertEquals(SongRun.Mark.WRONG, run.press(48 + 16, start + 2035))
+    // Now left hand plays: finishes the chord and resumes the rhythm.
+    assertEquals(SongRun.Mark.WAITED, run.press(48 + 0, start + 2040))
+    assertFalse(run.waiting)
+    assertEquals(listOf(2), run.upcomingGroup())
+    assertEquals(start + 2040 + nextGap, run.due[2])
+
+    // Early chord strike: play the second beat's note, then strike the third-beat chord (LH G3 + RH F4) well ahead.
+    assertEquals(SongRun.Mark.PERFECT, run.press(48 + ode.notes[2].semitone, run.due[2]))
+    val chordGroup = run.upcomingGroup()
+    assertEquals(2, chordGroup.size)
+    val earlyAt = run.due[chordGroup[0]] - 800
+    val followingGap = run.due[chordGroup.last() + 1] - run.due[chordGroup[0]]
+    // Right hand lands early first, pulling its partner and the rest of the score forward; left hand follows 15 ms later.
+    assertEquals(SongRun.Mark.WAITED, run.press(48 + ode.notes[chordGroup[1]].semitone, earlyAt))
+    assertEquals(SongRun.Mark.PERFECT, run.press(48 + ode.notes[chordGroup[0]].semitone, earlyAt + 15))
+    assertFalse(run.waiting)
+    assertEquals(earlyAt + followingGap, run.due[chordGroup.last() + 1])
+  }
+
+  @Test fun twoHandChartValidationRejectsMismatchedBarsAndOutOfRangeKeys() {
+    assertThrows(IllegalArgumentException::class.java) {
+      SongChart("bad-len", "Bad Length", "Test", 90, "C4 G4", "E E F G | G F E D").notes
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      SongChart("bad-range", "Bad Range", "Test", 90, "C4 C+4", "E E F G").notes
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      SongChart("one-silent", "Silent Left", "Test", 90, "R8", "E E F G").notes
+    }
   }
 }

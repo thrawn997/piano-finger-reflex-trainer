@@ -102,6 +102,8 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
   private val contour = Path()
+  private val bassContour = Path()
+  private val twoHandsTag = context.getString(R.string.song_two_hands_short)
   var chosen = false
     set(value) {
       if (field == value) return
@@ -130,27 +132,34 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     rebuildContour(chart)
   }
 
-  /** Traces the opening 18 notes as a compact melodic waveform silhouette across the card. */
+  /** Traces the opening phrase as a compact waveform silhouette (two coloured voices for two-hand songs). */
   private fun rebuildContour(song: SongChart) {
     contour.rewind()
-    val sample = song.notes.take(18)
+    bassContour.rewind()
+    val left = 102f
+    val right = 149f
+    if (song.twoHands) {
+      traceVoice(contour, song.notes.filter { it.hand == NoteHand.RIGHT }.take(14), left, 138f, 99f, 106.5f)
+      traceVoice(bassContour, song.notes.filter { it.hand == NoteHand.LEFT }.take(14), left, 138f, 109.5f, 117f)
+      return
+    }
+    traceVoice(contour, song.notes.take(18), left, right, 101f, 115f)
+  }
+
+  private fun traceVoice(path: Path, sample: List<SongNote>, left: Float, right: Float, top: Float, bottom: Float) {
     if (sample.size < 2) return
     val minSemi = sample.minOf { it.semitone }.toFloat()
     val span = (sample.maxOf { it.semitone } - minSemi).coerceAtLeast(4f)
-    val left = 102f
-    val right = 149f
-    val top = 101f
-    val bottom = 115f
     var prevX = 0f
     var prevY = 0f
     sample.forEachIndexed { idx, note ->
       val x = left + (right - left) * idx / (sample.size - 1)
       val y = bottom - (note.semitone - minSemi) / span * (bottom - top)
-      if (idx == 0) contour.moveTo(x, y) else contour.quadTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
+      if (idx == 0) path.moveTo(x, y) else path.quadTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
       prevX = x
       prevY = y
     }
-    contour.lineTo(prevX, prevY)
+    path.lineTo(prevX, prevY)
   }
 
   override fun drawableStateChanged() {
@@ -171,8 +180,16 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     ink.strokeCap = Paint.Cap.ROUND
     ink.strokeJoin = Paint.Join.ROUND
     ink.strokeWidth = 2.2f
+    if (chart.twoHands) {
+      ink.color = Color.rgb(52, 224, 255)
+      canvas.drawPath(contour, ink)
+      ink.color = Color.rgb(255, 165, 24)
+      canvas.drawPath(bassContour, ink)
+    } else {
+      ink.color = baseEdge
+      canvas.drawPath(contour, ink)
+    }
     ink.color = baseEdge
-    canvas.drawPath(contour, ink)
     ink.strokeWidth = (if (chosen) 5f else 2.6f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
     if (isPressed) ink.color = Color.WHITE
     canvas.drawRoundRect(3f, 3f, W - 3f, H - 3f, 16f, 16f, ink)
@@ -190,7 +207,8 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     canvas.drawText(chart.composer, W / 2, 82f, ink)
     // Stars on the left-center, compact BPM/meter pill on the right-center.
     drawStars(canvas, ink, shape, 38f, 108f, 8.8f, stars)
-    val meta = if (chart.meter == SongMeter.WALTZ) "${chart.bpm} BPM · 3/4" else "${chart.bpm} BPM"
+    val baseMeta = if (chart.meter == SongMeter.WALTZ) "${chart.bpm} BPM · 3/4" else "${chart.bpm} BPM"
+    val meta = if (chart.twoHands) "$twoHandsTag · $baseMeta" else baseMeta
     ink.textSize = 14.5f
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     val pillW = ink.measureText(meta) + 18f

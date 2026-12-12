@@ -158,7 +158,7 @@ class StrikeModelsTest {
    * nothing else in the studio depends on them.
    */
   @Test fun theSongRunwayGlowsTheWayTheSymbolsKnownToShowOnTheGlassesDo() {
-    assertEquals(30, SpatialSongs.ASSETS.size)
+    assertEquals(47, SpatialSongs.ASSETS.size)
     assertTrue("strike_star_still" in SpatialSongs.ASSETS)
     for (name in SpatialSongs.ASSETS) {
       val model = Model(File(studio, "$name.glb"))

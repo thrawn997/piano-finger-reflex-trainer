@@ -91,9 +91,15 @@ def strip(ax, az, bx, bz, width):
 SLIDE = 33
 GOLD, GOLD_CREST, CYAN_RAIL = (1, .63, .12), (1, .92, .62), (.12, .62, .80)
 VIOLET, VIOLET_CREST, VIOLET_RAIL = (1, .40, .92), (1, .84, 1), (.58, .30, .92)
+LEFT_BAR, LEFT_CREST, LEFT_RAIL = (1, .60, .08), (1, .94, .60), (.95, .44, .06)
+LEFT_BLACK_BAR, LEFT_BLACK_CREST, LEFT_BLACK_RAIL = (1, .28, .50), (1, .82, .88), (.92, .16, .40)
+RIGHT_BAR, RIGHT_CREST = (.18, .86, 1), (.80, 1, 1)
 for name, half_width, bar, crest, rail in [
     ('song_pad', 5.6, GOLD, GOLD_CREST, CYAN_RAIL),
     ('song_pad_black', 4.5, VIOLET, VIOLET_CREST, VIOLET_RAIL),
+    ('song_pad_left', 5.6, LEFT_BAR, LEFT_CREST, LEFT_RAIL),
+    ('song_pad_left_black', 4.5, LEFT_BLACK_BAR, LEFT_BLACK_CREST, LEFT_BLACK_RAIL),
+    ('song_pad_right', 5.6, RIGHT_BAR, RIGHT_CREST, CYAN_RAIL),
 ]:
     pad = []
     for side in (-1, 1):
@@ -126,6 +132,8 @@ for i in range(STEPS):
 # Fine as it is, it has to be as bright as anything else here to be seen at all on see-through glasses.
 mesh('song_ray', [((.12, .70, .90), ray)])
 mesh('song_ray_black', [((.66, .34, .96), ray)])
+mesh('song_ray_left', [((.98, .56, .10), ray)])
+mesh('song_ray_left_black', [((1, .26, .48), ray)])
 
 # The hub: a sculpted 8-faceted crystal prism inside a dual gyroscopic halo, turning slowly.
 # The song cards go round it, and the notes of a song come out of it. Drawn about its own middle.
@@ -158,42 +166,49 @@ mesh('song_hub', [((.80, 1, 1), facets[0]), ((.14, .92, 1), facets[1]), ((.05, .
                   ((.38, .96, 1), ring(15.0, 16.6, -2.0, sides=24, gaps=(0, 6, 12, 18), tilt_x=math.radians(26)))])
 
 # A sculpted crystal chevron points at the key. Its pointed nose at (0, 1, 0) is the timestamped end.
-nose, left, right = (0, 1, 0), (-7.2, 1, -6.2), (7.2, 1, -6.2)
-back_l, back_r, notch = (-5.2, 1.8, -13.0), (5.2, 1.8, -13.0), (0, 2.2, -10.5)
-ridge_f, ridge_b = (0, 5.4, -5.2), (0, 4.6, -10.2)
-spine_l, spine_r = (-1.1, 4.6, -5.8), (1.1, 4.6, -5.8)
-mesh('song_note', [
-    ((.82, 1, 1), [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
-    ((.14, .92, 1), [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
-    ((.38, .96, 1), [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
-    ((.03, .50, .82), [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
-])
+def chevron(name, width, shoulder_z, back_w, back_z, notch_z, ridge_f_z, ridge_b_z, spine_w, spine_y, spine_z, colours):
+    nose = (0, 1, 0)
+    left, right = (-width, 1, shoulder_z), (width, 1, shoulder_z)
+    back_l, back_r, notch = (-back_w, 1.8, back_z), (back_w, 1.8, back_z), (0, 2.2, notch_z)
+    ridge_f, ridge_b = (0, 5.4, ridge_f_z), (0, 4.6, ridge_b_z)
+    spine_l, spine_r = (-spine_w, spine_y, spine_z), (spine_w, spine_y, spine_z)
+    c_crest, c_left, c_right, c_back = colours
+    mesh(name, [
+        (c_crest, [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
+        (c_left, [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
+        (c_right, [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
+        (c_back, [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
+    ])
+
+chevron('song_note', 7.2, -6.2, 5.2, -13.0, -10.5, -5.2, -10.2, 1.1, 4.6, -5.8,
+        ((.82, 1, 1), (.14, .92, 1), (.38, .96, 1), (.03, .50, .82)))
+# Warm amber-gold chevron for left-hand white keys in two-hand arrangements.
+chevron('song_note_left', 7.2, -6.2, 5.2, -13.0, -10.5, -5.2, -10.2, 1.1, 4.6, -5.8,
+        ((1, .95, .64), (1, .62, .08), (1, .74, .22), (.76, .34, .04)))
 # The note of a black key: blazing magenta-violet, slimmer and longer, with a rose-white dorsal crest.
-nose, left, right = (0, 1, 0), (-4.6, 1, -8.2), (4.6, 1, -8.2)
-back_l, back_r, notch = (-2.8, 1.8, -17.5), (2.8, 1.8, -17.5), (0, 2.2, -14.8)
-ridge_f, ridge_b = (0, 5.4, -7.2), (0, 4.6, -14.2)
-spine_l, spine_r = (-.85, 4.5, -7.8), (.85, 4.5, -7.8)
-mesh('song_note_black', [
-    ((1, .88, 1), [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
-    ((1, .50, .96), [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
-    ((1, .68, .98), [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
-    ((.48, .16, .82), [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
-])
+chevron('song_note_black', 4.6, -8.2, 2.8, -17.5, -14.8, -7.2, -14.2, .85, 4.5, -7.8,
+        ((1, .88, 1), (1, .50, .96), (1, .68, .98), (.48, .16, .82)))
+# Warm rose-magenta slimmer chevron for left-hand black keys in two-hand arrangements.
+chevron('song_note_left_black', 4.6, -8.2, 2.8, -17.5, -14.8, -7.2, -14.2, .85, 4.5, -7.8,
+        ((1, .84, .90), (1, .26, .48), (1, .44, .62), (.74, .10, .30)))
 
 # One fifth of a parallel ribbon as a 3-band glowing light-pipe: luminous center core flanked by deep outer rails.
 tile = math.hypot(140, 40) / 5
-mesh('song_ribbon', [
-    ((.06, .54, .84), quad((-3.2, 0, 0), (-1.1, .2, 0), (-1.1, .2, -tile), (-3.2, 0, -tile))
-                    + quad((1.1, .2, 0), (3.2, 0, 0), (3.2, 0, -tile), (1.1, .2, -tile))),
-    ((.56, .98, 1.0), quad((-1.1, .35, 0), (1.1, .35, 0), (1.1, .35, -tile), (-1.1, .35, -tile))),
-])
+def ribbon(name, outer_w, core_w, outer_colour, core_colour):
+    mesh(name, [
+        (outer_colour, quad((-outer_w, 0, 0), (-core_w, .2, 0), (-core_w, .2, -tile), (-outer_w, 0, -tile))
+                       + quad((core_w, .2, 0), (outer_w, 0, 0), (outer_w, 0, -tile), (core_w, .2, -tile))),
+        (core_colour, quad((-core_w, .35, 0), (core_w, .35, 0), (core_w, .35, -tile), (-core_w, .35, -tile))),
+    ])
+
+ribbon('song_ribbon', 3.2, 1.1, (.06, .54, .84), (.56, .98, 1.0))
 mesh('song_release', [((.78, 1, 1), strip(-3.9, 0, 3.9, 0, 1.8))])
-mesh('song_ribbon_black', [
-    ((.56, .22, .90), quad((-2.5, 0, 0), (-.9, .2, 0), (-.9, .2, -tile), (-2.5, 0, -tile))
-                    + quad((.9, .2, 0), (2.5, 0, 0), (2.5, 0, -tile), (.9, .2, -tile))),
-    ((1.0, .74, 1.0), quad((-.9, .35, 0), (.9, .35, 0), (.9, .35, -tile), (-.9, .35, -tile))),
-])
+ribbon('song_ribbon_black', 2.5, .9, (.56, .22, .90), (1.0, .74, 1.0))
 mesh('song_release_black', [((1, .84, 1), strip(-3.2, 0, 3.2, 0, 1.8))])
+ribbon('song_ribbon_left', 3.2, 1.1, (.86, .42, .05), (1.0, .86, .40))
+mesh('song_release_left', [((1, .92, .56), strip(-3.9, 0, 3.9, 0, 1.8))])
+ribbon('song_ribbon_left_black', 2.5, .9, (.84, .14, .38), (1.0, .68, .78))
+mesh('song_release_left_black', [((1, .78, .86), strip(-3.2, 0, 3.2, 0, 1.8))])
 hit_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-5.6, -1, -2, 2.7, 1.0) + strip(-2, 2.7, 5.6, -4.6, 1.0)]
 mesh('song_hit', [((.12, .96, .42), strip(-6.2, -1, -2, 3.2, 2.9) + strip(-2, 3.2, 6.2, -5.2, 2.9)), ((.70, 1, .82), hit_crest)])
 retry_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-3.6, -3.6, 3.6, 3.6, .95) + strip(-3.6, 3.6, 3.6, -3.6, .95)]
@@ -215,6 +230,8 @@ WHITE_SLAB = dict(half=9.8, near=8, far=-36)
 BLACK_SLAB = dict(half=4.7, near=-40, far=-112)
 key_slab('song_key', rim=(.34, .96, 1), fill=(.04, .36, .48), **WHITE_SLAB)
 key_slab('song_key_black', rim=(1, .60, .98), fill=(.42, .14, .48), **BLACK_SLAB)
+key_slab('song_key_left', rim=(1, .72, .18), fill=(.46, .24, .03), **WHITE_SLAB)
+key_slab('song_key_left_black', rim=(1, .38, .58), fill=(.48, .08, .22), **BLACK_SLAB)
 # What was played, on the key it was played on: green for the key that was wanted, red for any other.
 # A wrong key and the key that was wanted are then both lit, side by side, and the slip is seen.
 key_slab('song_key_ok', rim=(.20, 1, .52), fill=(.04, .52, .22), **WHITE_SLAB)
@@ -229,10 +246,15 @@ for side in (-1, 1):
     forks += strip(side*7.6, 3.7, side*5.8, 3.7, 1.9)
 mesh('song_brackets', [((1, .86, .40), forks)])
 mesh('song_brackets_black', [((1, .54, .98), forks)])
+mesh('song_brackets_right', [((.34, .96, 1), forks)])
+mesh('song_brackets_left_black', [((1, .34, .56), forks)])
 
-# Beat and bar dividers moving down the parallel runway across the eight white keys (7 * 23.5mm = 164.5mm).
+# Beat and bar dividers moving down the parallel runway across the eight white keys (7 * 23.5mm = 164.5mm),
+# and full two-octave dividers across all fourteen white keys (13 * 23.5mm = 305.5mm) for two-hand songs.
 mesh('song_barline', [((1.0, .92, .72), strip(-12, 0, 177, 0, 1.7))])
 mesh('song_beatline', [((.22, .74, .92), strip(-10, 0, 175, 0, 0.95))])
+mesh('song_barline_two', [((1.0, .92, .72), strip(-12, 0, 318, 0, 1.7))])
+mesh('song_beatline_two', [((.22, .74, .92), strip(-10, 0, 316, 0, 0.95))])
 
 # The finger for the next note lies just in front of its key, and reads upright from the player's
 # side. On see-through glasses the dark face is not there at all, only the raised numeral, so that
