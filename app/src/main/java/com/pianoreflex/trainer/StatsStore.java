@@ -12,6 +12,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -204,8 +206,20 @@ public class StatsStore {
   public static boolean saveAll(File f, List<Rep> reps) {
     File tmp = new File(f.getPath() + ".tmp");
     try (OutputStream out = new FileOutputStream(tmp)) { write(out, reps); }
-    catch (IOException e) { return false; }
-    return tmp.renameTo(f);
+    catch (IOException e) { tmp.delete(); return false; }
+    try {
+      Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      return true;
+    } catch (IOException atomicFailed) {
+      try {
+        Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return true;
+      } catch (IOException moveFailed) {
+        if (tmp.renameTo(f)) return true;
+        tmp.delete();
+        return false;
+      }
+    }
   }
 
   public static boolean append(File f, Rep r) {

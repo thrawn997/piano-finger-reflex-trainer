@@ -253,4 +253,28 @@ public class StatsStoreTest {
     assertTrue(shared, shared.contains("Black Keys mode - by day"));
     assertTrue(shared, shared.contains(",black,R,0,C#,900,1"));
   }
+
+  @Test public void saveAllOverwritesExistingFileWithoutLeavingATempFile() throws Exception {
+    File f = new File(tmp.getRoot(), "history.csv");
+    File temp = new File(f.getPath() + ".tmp");
+    assertTrue(StatsStore.saveAll(f, sample()));
+    assertEquals(4, StatsStore.load(f).size());
+    assertFalse(temp.exists());
+
+    List<Rep> replacement = new ArrayList<>();
+    replacement.add(new Rep(T0 + 2 * DAY, true, 3, "G", 780, true));
+    assertTrue(StatsStore.saveAll(f, replacement));
+    List<Rep> back = StatsStore.load(f);
+    assertEquals(1, back.size());
+    assertEquals("G", back.get(0).note);
+    assertEquals(780, back.get(0).ms);
+    assertFalse(temp.exists());
+
+    // Replacing a non-empty directory fails cleanly without leaving a temp file behind.
+    File blocked = tmp.newFolder("blocked");
+    assertTrue(new File(blocked, "keep.txt").createNewFile());
+    assertFalse(StatsStore.saveAll(blocked, replacement));
+    assertFalse(new File(blocked.getPath() + ".tmp").exists());
+    assertTrue(new File(blocked, "keep.txt").exists());
+  }
 }

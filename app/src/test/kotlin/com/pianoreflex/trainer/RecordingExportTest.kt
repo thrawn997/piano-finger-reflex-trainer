@@ -2,12 +2,16 @@ package com.pianoreflex.trainer
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.widget.Button
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.xr.arcore.HandJointType
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -19,14 +23,79 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.Resetter
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.getStaticField
 import org.robolectric.util.ReflectionHelpers.setField
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], shadows = [RecordingExportTest.WindowsFileProviderShadow::class])
 class RecordingExportTest {
+  /**
+   * AndroidX `FileProvider.SimplePathStrategy.belongsToRoot` checks `rootPath + '/'`, which never
+   * matches Windows backslash paths under Robolectric. On POSIX this delegates straight through to
+   * `FileProvider.getUriForFile`; on Windows it falls back to the same configured `mRoots` using
+   * `java.nio.file.Path` so `@xml/file_paths` is still enforced.
+   */
+  @Implements(FileProvider::class)
+  class WindowsFileProviderShadow {
+    companion object {
+      @JvmStatic
+      @Implementation
+      fun getUriForFile(context: Context, authority: String, file: File): Uri {
+        try {
+          return Shadow.directlyOn(
+            FileProvider::class.java,
+            "getUriForFile",
+            ClassParameter.from(Context::class.java, context),
+            ClassParameter.from(String::class.java, authority),
+            ClassParameter.from(File::class.java, file),
+          )
+        } catch (e: IllegalArgumentException) {
+          if (File.separatorChar == '/') throw e
+          return uriForFileOnWindows(authority, file, e)
+        }
+      }
+
+      @JvmStatic
+      @Resetter
+      fun reset() {
+        val cache = getStaticField<MutableMap<*, *>>(FileProvider::class.java, "sCache")
+        synchronized(cache) { cache.clear() }
+      }
+
+      private fun uriForFileOnWindows(
+        authority: String,
+        file: File,
+        original: IllegalArgumentException,
+      ): Uri {
+        val cache = getStaticField<Map<String, Any>>(FileProvider::class.java, "sCache")
+        val strategy = synchronized(cache) { cache[authority] } ?: throw original
+        val roots = getField<Map<String, File>>(strategy, "mRoots")
+        val target = file.canonicalFile.toPath()
+        var mostSpecific: Map.Entry<String, File>? = null
+        var bestRoot: Path? = null
+        for (entry in roots.entries) {
+          val root = entry.value.canonicalFile.toPath()
+          if (target.startsWith(root) && target != root) {
+            if (bestRoot == null || root.toString().length > bestRoot.toString().length) {
+              mostSpecific = entry
+              bestRoot = root
+            }
+          }
+        }
+        if (mostSpecific == null || bestRoot == null) throw original
+        val relative = bestRoot.relativize(target).joinToString("/") { it.toString() }
+        val encodedPath = "${Uri.encode(mostSpecific.key)}/${Uri.encode(relative, "/")}"
+        return Uri.Builder().scheme("content").authority(authority).encodedPath(encodedPath).build()
+      }
+    }
+  }
   @Test fun existingDriveFileGetsOldAndPendingCapturesWithTheirMIDIResults() {
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
     val activity = controller.get()
@@ -92,9 +161,18 @@ class RecordingExportTest {
     click(R.id.btnDiagShare)
     getField<ExecutorService>(activity, "io").submit {}.get(8, TimeUnit.SECONDS)
     flush()
-    val shared = File(activity.cacheDir, "shared").listFiles()!!.single { it.extension == "txt" }.readText()
+    val sharedFile = File(activity.cacheDir, "shared").listFiles()!!.single { it.extension == "txt" }
+    val shared = sharedFile.readText()
     assertEquals(handCsv, section(shared, "hands.csv"))
     assertEquals(section(report, "history.csv"), section(shared, "history.csv"))
+    val chooser = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    val shareIntent = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
+    val sharedUri = IntentCompat.getParcelableExtra(shareIntent, Intent.EXTRA_STREAM, Uri::class.java)
+    assertEquals(Uri.parse("content://${activity.packageName}.files/shared/${sharedFile.name}"), sharedUri)
+    assertThrows(IllegalArgumentException::class.java) {
+      FileProvider.getUriForFile(activity, "${activity.packageName}.files", File(activity.filesDir, "outside.txt"))
+    }
     click(R.id.btnDiagCopy)
     flush()
     val clipboard = activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
