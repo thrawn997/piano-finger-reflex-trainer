@@ -812,11 +812,12 @@ class SpatialSongsTest {
     near(Vector3(pitch / 2f, .004f + where.blackUp, -gate - SongPlacement.BLACK_BACK), cross.getPose().translation)
     assertTrue(s.readout.contentDescription.contains("Wrong key"))
     s.activity.playStudioKey(4, 2)
-    assertFalse(cross.isEnabled())
+    assertTrue(cross.isEnabled()) // The correction and slip both arrived before the next frame.
     assertFalse(chip.isEnabled())
     assertEquals(1, game.matched)
     assertTrue(s.readout.contentDescription.contains("On time"))
     val check = getField<GltfModelEntity>(s.view, "success")
+    assertTrue(check.isEnabled())
     near(landing + Vector3(0f, .004f, 0f), check.getPose().translation)
     // The next note is E again, so the third finger stays where it is. Then F with the fourth, on the next key along.
     assertEquals(listOf(3), badges.filter { it.value.isEnabled() }.keys.toList())
@@ -1898,6 +1899,45 @@ class SpatialSongsTest {
       assertTrue(game.matched > ebIndex)
       s.controller.pause().stop().destroy()
     }
+  }
+
+  @Test fun quickCorrectionsKeepTwoLocalMarksAndOnlyOneVerdictPerKey() = withReducedMotion {
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.NONE, SongPace.STEP)
+    val view = s.view
+    val game = s.run
+    val at = game.firstBeat
+    s.advanceTo(at)
+    val check = getField<GltfModelEntity>(view, "success")
+    val cross = getField<GltfModelEntity>(view, "retry")
+    val lights = getField<Array<GltfModelEntity>>(view, "playedKeys")
+    view.feedback(62, false, at)
+    view.feedback(64, true, at + 60)
+    view.feedback(1, false, at + 61)
+    view.draw(game, at + 100, false)
+    assertTrue(check.isEnabled() && cross.isEnabled())
+    assertEquals(s.where.contact(62), cross.getPose())
+    assertEquals(s.where.contact(64), check.getPose())
+    assertEquals(listOf(true, false, true, false), lights.map { it.isEnabled() })
+    view.draw(game, at + 235, false)
+    assertTrue(check.isEnabled())
+    assertFalse(cross.isEnabled())
+    assertEquals(1, lights.count { it.isEnabled() })
+    view.feedback(64, false, at + 245)
+    assertFalse(check.isEnabled())
+    assertTrue(cross.isEnabled())
+    view.feedback(64, true, at + 260)
+    assertFalse(cross.isEnabled())
+    repeat(12) { view.feedback(if (it % 2 == 0) 61 else 62, false, at + 270 + it) }
+    assertEquals(2, lights.count { it.isEnabled() })
+    view.draw(game, at + 900, false)
+    assertTrue(lights.none { it.isEnabled() })
+    assertFalse(check.isEnabled() || cross.isEnabled())
+    view.feedback(64, true, at + 910)
+    view.hide()
+    assertFalse(check.isEnabled())
+    assertTrue(lights.none { it.isEnabled() })
+    s.controller.pause().stop().destroy()
   }
 
   @Test fun threeStarFinishFiresCelebrationCallbackAndObsidianCardsRenderCleanly() {
