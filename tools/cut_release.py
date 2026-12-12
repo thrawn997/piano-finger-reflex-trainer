@@ -94,7 +94,7 @@ def bundle_questions(new, old, since_tag=None, pulls_json=None, since_iso=None):
     else:
         try:
             since = device_checklist.get("commits/" + tag)["commit"]["committer"]["date"]
-            pulls = device_checklist.merged_pulls()
+            pulls = device_checklist.merged_pulls(since)
         except Exception as problem:
             print(f"Warning: could not fetch device questions since {tag} ({problem}); bundling 0 questions.", file=sys.stderr)
             device_checklist.write_questions(str(QUESTIONS_ASSET), new, [])

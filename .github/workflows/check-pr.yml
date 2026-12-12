@@ -1,6 +1,6 @@
 name: Check pull request
 # Tests, lint and a build for every pull request, so that a branch is checked before it is merged.
-# Nothing here signs with the release key or publishes: that is build-apk.yml, on main only.
+# Nothing here signs with the release key or publishes: that is build-apk.yml / release.yml, on main only.
 on:
   pull_request:
 permissions:
@@ -12,62 +12,35 @@ jobs:
   check:
     name: Test, lint and build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: The version and the release notes agree
         run: python3 tools/cut_release.py --check
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - run: yes | sdkmanager --licenses >/dev/null || true
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-      # Robolectric downloads its Android jars from Maven Central while the tests run, outside the Gradle
-      # cache. When Maven Central hiccups every Robolectric test fails, so keep them between runs. The key
-      # names the Robolectric version and the SDK levels the tests ask for, so a new one is saved afresh.
-      - name: Which Robolectric jars the tests need
-        id: robolectric
+      - name: Check whether app or build files changed
+        id: scope
         run: |
-          version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
-          sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
-          echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
-      - name: Restore Robolectric's jars
-        id: robolectric-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
-          restore-keys: ${{ runner.os }}-robolectric-
-      # On a miss, fetch them with one small Robolectric test, retried with a pause, and save them at once,
-      # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
-      - name: Fetch Robolectric's jars on a miss
-        id: robolectric-fetch
-        if: steps.robolectric-cache.outputs.cache-hit != 'true'
-        run: |
-          for wait in 20 60 0; do
-            if gradle :app:testDebugUnitTest --tests com.pianoreflex.trainer.RoundTallyTest --no-daemon; then
-              echo "fetched=true" >> "$GITHUB_OUTPUT"
-              exit 0
+          base="${{ github.event.pull_request.base.sha }}"
+          if git fetch --no-tags --depth=1 origin "$base" && changed=$(git diff --name-only "$base" HEAD) && [ -n "$changed" ]; then
+            echo "Changed files:"
+            echo "$changed"
+            if echo "$changed" | grep -qvE '^(docs/|AGENTS\.md$|README\.md$|CLAUDE\.md$)'; then
+              echo "needs_gradle=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Only documentation changed; skipping Gradle test, lint and build."
+              echo "needs_gradle=false" >> "$GITHUB_OUTPUT"
             fi
-            sleep "$wait"
-          done
-          echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
-      - name: Save Robolectric's jars
-        if: steps.robolectric-fetch.outputs.fetched == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
+          else
+            echo "needs_gradle=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Setup Android SDK, Java 17, Gradle and Robolectric cache
+        if: steps.scope.outputs.needs_gradle == 'true'
+        uses: ./.github/actions/setup-android-gradle
       - name: Test, lint and assemble the trainer
+        if: steps.scope.outputs.needs_gradle == 'true'
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
       - name: Upload rendered spatial panels
-        if: success()
+        if: success() && steps.scope.outputs.needs_gradle == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: spatial-panels
@@ -75,7 +48,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Keep the reports when something fails
-        if: failure()
+        if: failure() && steps.scope.outputs.needs_gradle == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: reports

@@ -1,0 +1,61 @@
+name: Setup Android SDK, Java 17, Gradle and Robolectric cache
+description: Configures Java 17, accepts preinstalled Android SDK licenses, provisions Gradle 8.14.3, and caches Robolectric SDK jars.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+    - name: Accept Android SDK licenses
+      shell: bash
+      run: |
+        sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+        echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+        echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+        sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+        if [ ! -x "$sdkmanager" ]; then
+          sdkmanager="$(command -v sdkmanager)"
+        fi
+        yes | "$sdkmanager" --licenses >/dev/null || true
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: "8.14.3"
+    # Robolectric downloads its Android jars from Maven Central while the tests run, outside the Gradle
+    # cache. When Maven Central hiccups every Robolectric test fails, so keep them between runs. The key
+    # names the Robolectric version and the SDK levels the tests ask for, so a new one is saved afresh.
+    - name: Which Robolectric jars the tests need
+      id: robolectric
+      shell: bash
+      run: |
+        version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
+        sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
+        echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
+    - name: Restore Robolectric's jars
+      id: robolectric-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
+        restore-keys: ${{ runner.os }}-robolectric-
+    # On a miss, fetch them with one small Robolectric test, retried with a pause, and save them at once,
+    # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
+    - name: Fetch Robolectric's jars on a miss
+      id: robolectric-fetch
+      if: steps.robolectric-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        for wait in 20 60 0; do
+          if gradle :app:testDebugUnitTest --tests com.pianoreflex.trainer.RoundTallyTest --no-daemon; then
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sleep "$wait"
+        done
+        echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
+    - name: Save Robolectric's jars
+      if: steps.robolectric-fetch.outputs.fetched == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}

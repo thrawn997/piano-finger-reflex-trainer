@@ -16,12 +16,10 @@ Several AI agents and one person work here from a shared queue of GitHub issues.
 
 ## Before opening a pull request
 
-Run all three, and say in the pull request that you did:
+Run all three (one Gradle invocation avoids repeating configuration), and say in the pull request that you did:
 
 ```sh
-gradle :app:testDebugUnitTest
-gradle :app:lintDebug
-gradle :app:assembleDebug
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 - Never skip, disable or delete a test to get a pass. If a test is wrong, fix it and say why in the pull request.
@@ -51,7 +49,9 @@ gradle :app:assembleDebug
 A push to `main` builds the app. It publishes a release only when `versionName` names a version that has no release yet. So a merge that leaves the version alone publishes nothing, and that is every ordinary merge.
 
 - **On a branch:** never touch the version or `docs/release-notes.md`. Describe a change a player would notice in one small file under `docs/changes/`, as [its README](docs/changes/README.md) says. The pull request check fails if the notes and the version disagree.
-- **Cutting a release** is its own step, done only when the person asks for one. Cut it only from a `main` whose last build passed. On a branch from the latest `main`, run `python3 tools/cut_release.py X.Y.Z "One-line headline"`. It gathers the files under `docs/changes/` into `docs/release-notes.md`, deletes them, and raises `versionCode` and `versionName`. Read the notes it wrote, tidy the wording, open a pull request and merge it like any other. The build on `main` then publishes.
+- **Cutting a release** is its own step, done only when the person asks for one. Cut it only from a `main` whose last build passed:
+  - **Fastest (one CI run):** trigger the **Cut and publish release** workflow on `main` (`gh workflow run release.yml --ref main -f version=X.Y.Z -f headline="One-line headline"`). It runs `cut_release.py`, tests, lints, builds, verifies the APK signature, commits the version bump to `main` (failing cleanly before publishing if `main` moved), and publishes the release in one run.
+  - **With a PR (when hand-editing the release notes first):** on a branch from the latest `main`, run `python3 tools/cut_release.py X.Y.Z "One-line headline"`, tidy `docs/release-notes.md`, open a pull request and merge it like any other. The build on `main` then publishes.
 - `versionCode` only ever goes up, and the script refuses a version that is not above the current one. Android will not install a lower one over a higher one.
 
 ## Things learnt the hard way

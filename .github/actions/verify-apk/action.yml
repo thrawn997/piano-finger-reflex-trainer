@@ -1,0 +1,47 @@
+name: Verify signed APK
+description: Verifies the built APK's application ID, versionName, and release signing certificate SHA-256.
+inputs:
+  expected-version:
+    description: Optional exact versionName to enforce (e.g. 2.31.0).
+    required: false
+    default: ""
+outputs:
+  tag:
+    description: Release tag (vX.Y.Z)
+    value: ${{ steps.verify.outputs.tag }}
+  apk:
+    description: Path to copied versioned APK in RUNNER_TEMP
+    value: ${{ steps.verify.outputs.apk }}
+  apk_name:
+    description: Filename of the versioned APK
+    value: ${{ steps.verify.outputs.apk_name }}
+runs:
+  using: composite
+  steps:
+    - name: Verify the installable APK and read its version
+      id: verify
+      shell: bash
+      env:
+        EXPECTED_VERSION: ${{ inputs.expected-version }}
+      run: |
+        apk=app/build/outputs/apk/debug/app-debug.apk
+        build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+        "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+        package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
+        version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
+        [[ "$package" == "com.pianoreflex.trainer" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        if [ -n "$EXPECTED_VERSION" ]; then
+          [[ "$version" == "$EXPECTED_VERSION" ]]
+        fi
+        want=$(keytool -exportcert -keystore "$TRAINER_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
+        "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate.txt"
+        got=$(awk '/certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certificate.txt" | sort -u)
+        echo "Keystore certificate SHA-256: $want"
+        echo "Verified APK certificate SHA-256: $got"
+        [[ "$want" == "$got" && "$got" == "dcff472fc66adfbeed455e26dd0ea237952f0b5ae6c3cd03fde59eb61cf13ddc" ]]
+        name="PianoFingerReflexTrainer-v$version.apk"
+        dest="$RUNNER_TEMP/$name"
+        cp "$apk" "$dest"
+        echo "tag=v$version" >> "$GITHUB_OUTPUT"
+        echo "apk=$dest" >> "$GITHUB_OUTPUT"
+        echo "apk_name=$name" >> "$GITHUB_OUTPUT"

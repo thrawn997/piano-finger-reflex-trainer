@@ -6,20 +6,63 @@ on:
 permissions:
   contents: write
 jobs:
-  build-apk:
+  plan:
+    name: Plan main build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    concurrency: trainer-release
+    outputs:
+      is_release: ${{ steps.inspect.outputs.is_release }}
+      docs_only: ${{ steps.inspect.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - run: yes | sdkmanager --licenses >/dev/null || true
+          fetch-depth: 2
+      - name: The version and the release notes agree
+        run: python3 tools/cut_release.py --check
+      - name: Decide whether this push cuts a release or only changes docs
+        id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle | head -n 1)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            is_release=false
+          else
+            is_release=true
+          fi
+          docs_only=false
+          if [ "$is_release" = "false" ] && [ "${{ github.event_name }}" = "push" ]; then
+            before="${{ github.event.before }}"
+            if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] \
+                && git fetch --no-tags --depth=1 origin "$before" >/dev/null 2>&1; then
+              changed=$(git diff --name-only "$before" HEAD || true)
+            elif git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+              changed=$(git diff --name-only HEAD^1 HEAD || true)
+            else
+              changed=""
+            fi
+            if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^(docs/|AGENTS\.md$|README\.md$|CLAUDE\.md$)'; then
+              docs_only=true
+            fi
+          fi
+          echo "version=$version tag=$tag is_release=$is_release docs_only=$docs_only"
+          echo "is_release=$is_release" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  # Ordinary merges onto main do not publish a release, so a newer merge can safely cancel
+  # an older in-flight verification run instead of queueing serially behind it.
+  verify-main:
+    name: Verify main
+    needs: plan
+    if: needs.plan.outputs.is_release != 'true' && needs.plan.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: main-verify
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
       - name: Restore persistent debug keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
@@ -32,68 +75,58 @@ jobs:
           fi
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "Alias name|SHA256"
           echo "TRAINER_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-      # Robolectric's Android jars come from Maven Central at test time, outside the Gradle cache. Saving
-      # them here on main also lets every pull request check restore them. See check-pr.yml.
-      - name: Which Robolectric jars the tests need
-        id: robolectric
-        run: |
-          version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
-          sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
-          echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
-      - name: Restore Robolectric's jars
-        id: robolectric-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
-          restore-keys: ${{ runner.os }}-robolectric-
-      # On a miss, fetch them with one small Robolectric test, retried with a pause, and save them at once,
-      # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
-      - name: Fetch Robolectric's jars on a miss
-        id: robolectric-fetch
-        if: steps.robolectric-cache.outputs.cache-hit != 'true'
-        run: |
-          for wait in 20 60 0; do
-            if gradle :app:testDebugUnitTest --tests com.pianoreflex.trainer.RoundTallyTest --no-daemon; then
-              echo "fetched=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep "$wait"
-          done
-          echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
-      - name: Save Robolectric's jars
-        if: steps.robolectric-fetch.outputs.fetched == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
+      - uses: ./.github/actions/setup-android-gradle
       - name: Test, lint and assemble the trainer
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
-      - name: Verify the installable APK and read its version
-        id: package
-        run: |
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
-          package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
-          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
-          [[ "$package" == "com.pianoreflex.trainer" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          want=$(keytool -exportcert -keystore "$TRAINER_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
-          "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate.txt"
-          got=$(awk '/certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certificate.txt" | sort -u)
-          echo "Keystore certificate SHA-256: $want"
-          echo "Verified APK certificate SHA-256: $got"
-          [[ "$want" == "$got" && "$got" == "dcff472fc66adfbeed455e26dd0ea237952f0b5ae6c3cd03fde59eb61cf13ddc" ]]
-          file="PianoFingerReflexTrainer-v$version.apk"
-          cp "$apk" "$file"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "apk=$file" >> "$GITHUB_OUTPUT"
+      - id: package
+        uses: ./.github/actions/verify-apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.package.outputs.apk }}
+          name: ${{ steps.package.outputs.apk_name }}
+          path: ${{ steps.package.outputs.apk }}
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  # Releases are never cancelled and run in their own concurrency group so they never wait
+  # behind an ordinary main verification build.
+  build-apk:
+    name: Release APK
+    needs: plan
+    if: needs.plan.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: trainer-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore persistent debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$HOME/.android/debug.keystore"
+          if [ -n "${ANDROID_USER_HOME:-}" ] && [ "$ANDROID_USER_HOME" != "$HOME/.android" ]; then
+            mkdir -p "$ANDROID_USER_HOME"
+            cp "$HOME/.android/debug.keystore" "$ANDROID_USER_HOME/debug.keystore"
+          fi
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E "Alias name|SHA256"
+          echo "TRAINER_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-android-gradle
+      - name: Test, lint and assemble the trainer
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+      - id: package
+        uses: ./.github/actions/verify-apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
           path: ${{ steps.package.outputs.apk }}
       - name: Publish each version once
         env:
@@ -117,3 +150,12 @@ jobs:
           fi
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --latest \
             --title "Piano Finger Reflex Trainer $TAG" --notes-file docs/release-notes.md
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7

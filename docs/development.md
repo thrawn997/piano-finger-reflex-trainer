@@ -9,9 +9,7 @@ The app is a single Android project. You can build the phone interface and the s
 From the repository root, use JDK 17, Gradle 8.14.3 and Android SDK Platform 36. These are the versions used by the GitHub build. The project uses the installed `gradle` command.
 
 ```sh
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
-gradle :app:lintDebug
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build normally uses your machine’s debug signing key. For an in-place update of an installation from GitHub Releases, use the signed release APK. [Latest release](https://github.com/thrawn997/piano-finger-reflex-trainer/releases/latest)
@@ -62,7 +60,7 @@ What has merged but not yet been worn is listed by `python3 tools/device_checkli
 
 The workflow for `main` runs the tests, lint and APK build, and publishes a release when the version in [app/build.gradle](../app/build.gradle) has none yet.
 
-Changes are described as they are made, one small file each under [docs/changes/](changes/README.md), and a branch leaves the version and the release notes alone. To release, run `python3 tools/cut_release.py X.Y.Z "Headline"` on a branch from `main`: it writes [the release notes](release-notes.md) from those files, removes them, bundles up to five `Ask:` questions from merged `needs-glasses` pull requests into `app/src/main/assets/device-questions.json` for the in-app post-round check panel, and raises `versionCode` and `versionName`. The first line of the notes names the version, for example `<!-- v2.23.0 -->`, and the build refuses to publish notes written for another. [Release script](../tools/cut_release.py)
+Changes are described as they are made, one small file each under [docs/changes/](changes/README.md), and a branch leaves the version and the release notes alone. To release in a single CI run, trigger the [Cut and publish release](../.github/workflows/release.yml) workflow on `main` (for example `gh workflow run release.yml --ref main -f version=X.Y.Z -f headline="Headline"`): it runs [the release script](../tools/cut_release.py), runs the full test, lint and signed-APK checks once, commits the version bump to `main` (aborting before publishing if `main` moved), and publishes the GitHub Release. If you want to edit [the release notes](release-notes.md) in a pull request first, run `python3 tools/cut_release.py X.Y.Z "Headline"` on a branch from `main`, open a pull request and merge it; the `main` workflow then publishes. The first line of the notes names the version, for example `<!-- v2.23.0 -->`, and the build refuses to publish notes written for another.
 
 GitHub Actions restores the release signing key from its configured secret, verifies the APK’s application ID and signature, and publishes one release per version. A documentation change can use the current app version. [Build and release workflow](../.github/workflows/build-apk.yml)
 
