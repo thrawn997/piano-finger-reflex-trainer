@@ -564,6 +564,40 @@ class RealPianoGuideTest {
     ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
   }
 
+  @Test fun triadsUseTheAlignedOctaveAndLightAllThreeKeysBeforeReturningToPractice() {
+    onGlasses()
+    with(Played()) {
+      open()
+      for (note in listOf(48, 52, 55, 59, 62)) {
+        play(note, right = note == 62)
+        midi.onNoteOff(note, "Test piano", android.os.SystemClock.elapsedRealtime())
+      }
+      assertNotNull(guide.songSpan())
+      click(R.id.studioTriads)
+      val round = getField<TriadRound>(guide, "triads")
+      assertEquals(3, markers.count { it.isEnabled() })
+      assertTrue(label!!.contentDescription.toString().contains(round.chord.spelling))
+      val chord = round.chord
+      clock.idleFor(Duration.ofMillis(300))
+      val now = android.os.SystemClock.elapsedRealtime()
+      for (key in chord.keys) midi.onNoteOn(key, 80, "Test piano", now)
+      for (key in chord.keys) midi.onNoteOff(key, "Test piano", now + 60)
+      assertEquals(3, lights().size)
+      assertTrue(label!!.contentDescription.toString().contains("Together"))
+      clock.idleFor(Duration.ofMillis(800))
+      assertEquals(1, round.done)
+      assertEquals(3, markers.count { it.isEnabled() })
+      assertNotEquals(chord, round.chord)
+      click(R.id.studioTriads)
+      assertTrue(label!!.offersStart)
+      assertEquals(2, markers.count { it.isEnabled() })
+      click(R.id.studioTriads)
+      midi.onDevicesChanged(emptyList())
+      assertNull(getField<TriadRound?>(guide, "triads"))
+      controller.pause().stop().destroy()
+    }
+  }
+
   @Test fun theGuideLinesItselfUpFromAFewNotesAndIsThereForTheRound() {
     onGlasses()
     with(Played()) {

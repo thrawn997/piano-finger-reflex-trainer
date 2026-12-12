@@ -93,6 +93,45 @@ internal fun drawStars(canvas: Canvas, ink: Paint, shape: Path, left: Float, y: 
   ink.style = Paint.Style.FILL
 }
 
+/** One five-point star centred at ([x], [y]), drawn directly as vector geometry so it never depends on font glyphs. */
+internal fun drawStar(
+  canvas: Canvas,
+  ink: Paint,
+  shape: Path,
+  x: Float,
+  y: Float,
+  r: Float,
+  filled: Boolean,
+  fillColor: Int = STAR_GOLD,
+  strokeColor: Int = STAR_EMPTY,
+  glowAlpha: Int = 54,
+) {
+  if (filled && glowAlpha > 0) {
+    ink.style = Paint.Style.FILL
+    ink.color = ColorUtils.setAlphaComponent(fillColor, glowAlpha)
+    canvas.drawCircle(x, y, r * 1.22f, ink)
+  }
+  shape.rewind()
+  for (point in 0 until 10) {
+    val reach = if (point % 2 == 0) r else r * .44f
+    val angle = Math.toRadians(-90.0 + point * 36.0)
+    val px = x + reach * cos(angle).toFloat()
+    val py = y + reach * sin(angle).toFloat()
+    if (point == 0) shape.moveTo(px, py) else shape.lineTo(px, py)
+  }
+  shape.close()
+  if (filled) {
+    ink.style = Paint.Style.FILL
+    ink.color = fillColor
+  } else {
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = (r * .18f).coerceAtLeast(1.6f)
+    ink.color = strokeColor
+  }
+  canvas.drawPath(shape, ink)
+  ink.style = Paint.Style.FILL
+}
+
 /**
  * One song on the wheel. The card at the front is the song that is chosen; any other comes round when
  * tapped, and a card pulled sideways takes the wheel round with it. Under its name are the stars it has
@@ -112,6 +151,13 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     }
 
   var stars = 0
+    set(value) {
+      if (field == value) return
+      field = value
+      invalidate()
+    }
+
+  var favorite = false
     set(value) {
       if (field == value) return
       field = value
@@ -198,8 +244,10 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
     ink.typeface = Ui.displayTypeface()
     ink.color = if (chosen) Color.WHITE else Color.rgb(180, 234, 244)
     ink.textSize = 34f
-    while (ink.measureText(chart.title) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
+    val titleRoom = if (favorite) W - 56f else W - 28f
+    while (ink.measureText(chart.title) > titleRoom && ink.textSize > 17f) ink.textSize -= 1f
     canvas.drawText(chart.title, W / 2, 52f, ink)
+    if (favorite) drawStar(canvas, ink, shape, W - 21f, 21f, 8.2f, filled = true, glowAlpha = 64)
     ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     ink.color = if (chosen) Color.rgb(255, 218, 126) else Color.rgb(158, 222, 236)
     ink.textSize = 23f
@@ -251,6 +299,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun turn(by: Int)
     /** Every song at once, to go straight to one. */
     fun choose()
+    /** Pins or unpins the song currently at the front of the wheel. */
+    fun toggleFavorite()
     fun play(pace: SongPace)
     /** Plays the song by itself, to be heard and watched. */
     fun listen()
@@ -286,6 +336,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   private var speedLine = ""
   private var adjustLine = ""
   private var adjustable = false
+  private var favorited = false
   private var page = Page.MAIN
   /** When the page was last turned: long ago, before the first time. */
   private var turnedAt = -PAGE_GUARD_MS
@@ -299,11 +350,12 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val paces = SongPace.values().mapIndexed { i, pace ->
     target(R.string.song_play, 72f + i * 140f, 6f, 206f + i * 140f, 78f) { listener.play(pace) }
   }
-  val all = target(R.string.song_all, 6f, 86f, 132f, 126f) { listener.choose() }
-  val part = target(R.string.song_whole, 138f, 86f, 268f, 126f) { listener.part() }
-  val listen = target(R.string.song_listen, 274f, 86f, 366f, 126f) { listener.listen() }
-  val options = target(R.string.song_options, 372f, 86f, 470f, 126f) { page(Page.OPTIONS) }
-  val close = target(R.string.song_close, 476f, 86f, 554f, 126f) { listener.close() }
+  val all = target(R.string.song_all, 6f, 86f, 118f, 126f) { listener.choose() }
+  val favorite = target(R.string.song_favorite, 124f, 86f, 184f, 126f) { listener.toggleFavorite() }
+  val part = target(R.string.song_whole, 190f, 86f, 294f, 126f) { listener.part() }
+  val listen = target(R.string.song_listen, 300f, 86f, 374f, 126f) { listener.listen() }
+  val options = target(R.string.song_options, 380f, 86f, 476f, 126f) { page(Page.OPTIONS) }
+  val close = target(R.string.song_close, 482f, 86f, 554f, 126f) { listener.close() }
   val player = target(R.string.song_you_play, 6f, 6f, 140f, 78f) { listener.cyclePlayer() }
   private var playerLine: String? = null
   val fingers = target(R.string.song_fingers, 6f, 6f, 186f, 78f) { listener.fingers() }
@@ -320,7 +372,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val reset = target(R.string.song_adjust_reset, 354f, 86f, 448f, 126f) { listener.resetAdjust() }
   val adjusted = target(R.string.song_adjust_done, 454f, 86f, 554f, 126f) { page(Page.MAIN) }
   private val pages = mapOf(
-    Page.MAIN to paces + listOf(previous, next, all, part, listen, options, close),
+    Page.MAIN to paces + listOf(previous, next, all, favorite, part, listen, options, close),
     Page.OPTIONS to listOf(player, fingers, path, speed, adjust, keyMap, repeatMode, done),
     Page.ADJUST to listOf(further, nearer, left, right, reset, adjusted))
 
@@ -365,8 +417,10 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
    * @param adjustLine where the hit line is, for the page that moves it, or null on keys that were not measured.
    */
   fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, paceStars: List<Int>, partLine: String?,
-    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?, repeat: SongRepeat, playerLine: String? = null) {
+    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?, repeat: SongRepeat,
+    playerLine: String? = null, favorited: Boolean = false) {
     this.playerLine = playerLine
+    this.favorited = favorited
     val duet = playerLine != null
     player.contentDescription = context.getString(R.string.song_you_play) + " " + playerLine.orEmpty()
     places.getValue(fingers).set(if (duet) 144f else 6f, 6f, if (duet) 278f else 186f, 78f)
@@ -389,6 +443,10 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     adjustable = adjustLine != null
     contentDescription = "$title. $detail"
     all.contentDescription = context.getString(R.string.song_open_list, title)
+    favorite.contentDescription = context.getString(
+      if (favorited) R.string.song_favorite_remove else R.string.song_favorite_add,
+      title,
+    )
     for ((i, view) in paces.withIndex()) view.contentDescription = context.getString(R.string.song_play_as, paceLines[i].first, title)
     listen.contentDescription = context.getString(R.string.song_listen_to, title)
     part.contentDescription = partLine ?: context.getString(R.string.song_whole)
@@ -548,11 +606,18 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
           if (paceStars[i] >= 0) drawStars(canvas, ink, shape, at.left + 10f, at.top + 60f, 6.5f, paceStars[i])
         }
         // Every song at once: three lines for a list, and the word.
-        button(canvas, all, context.getString(R.string.song_all), BRIGHT, Color.rgb(18, 50, 62), 26f)
+        button(canvas, all, context.getString(R.string.song_all), BRIGHT, Color.rgb(18, 50, 62), 22f)
         places.getValue(all).let { at ->
-          ink.strokeWidth = 2.6f
+          ink.strokeWidth = 2.4f
           ink.color = BRIGHT
-          for (line in -1..1) canvas.drawLine(at.left + 12f, at.centerY() + line * 6.5f, at.left + 28f, at.centerY() + line * 6.5f, ink)
+          for (line in -1..1) canvas.drawLine(at.left + 10f, at.centerY() + line * 6f, at.left + 24f, at.centerY() + line * 6f, ink)
+        }
+        places.getValue(favorite).let { at ->
+          val border = if (favorited) STAR_GOLD else QUIET
+          val fill = if (favorited) Color.rgb(54, 46, 20) else Color.rgb(30, 46, 54)
+          edge(canvas, at, border, fill, favorite.isHovered, favorite.isPressed)
+          drawStar(canvas, ink, shape, at.centerX(), at.centerY(), 11.5f, filled = favorited,
+            fillColor = STAR_GOLD, strokeColor = Color.rgb(210, 232, 238), glowAlpha = 60)
         }
         partLine?.let { button(canvas, part, it.substringBefore(",")) }
         button(canvas, listen, context.getString(R.string.song_listen))
@@ -697,7 +762,15 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   /** Brings a song round to the front, the short way. */
   fun choose(index: Int) = turn(offset(order.indexOf(index).toFloat(), Math.floorMod(target, songs.size).toFloat()).roundToInt())
 
-  private fun mark() = cards.forEachIndexed { slot, card -> card.chosen = panels[slot].isEnabled() && card.chart === songs[chosen] }
+  fun refreshFavorites() = cards.forEachIndexed { slot, card ->
+    if (panels[slot].isEnabled()) card.favorite = history.isFavorite(card.chart.id)
+  }
+
+  private fun mark() = cards.forEachIndexed { slot, card ->
+    val active = panels[slot].isEnabled()
+    card.chosen = active && card.chart === songs[chosen]
+    if (active) card.favorite = history.isFavorite(card.chart.id)
+  }
 
   /** How many cards round from [from] a card is, the short way: negative to the left. */
   private fun offset(card: Float, from: Float): Float {
@@ -728,6 +801,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         val index = order[Math.floorMod(place, songs.size)]
         cards[slot].chart = songs[index]
         cards[slot].stars = stars(songs[index])
+        cards[slot].favorite = history.isFavorite(songs[index].id)
         cards[slot].chosen = index == chosen
         val angle = Math.toRadians(round.toDouble()).toFloat()
         panel.setPose(Pose(hub + Vector3(RADIUS * sin(angle), CARD_UP, RADIUS * cos(angle)),

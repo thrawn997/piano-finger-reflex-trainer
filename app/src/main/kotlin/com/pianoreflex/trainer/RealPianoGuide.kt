@@ -106,7 +106,137 @@ internal class RealPianoGuide(
   private var watch: Job? = null
   private val originChanged = Runnable { spaceChecked("the device says its space has moved") }
 
+  // Triads are a short MIDI-only round. A phone tap has no key-up information.
+  private val triadButton = activity.findViewById<Button>(R.id.studioTriads)
+  private val downKeys = mutableSetOf<Int>()
+  private var triads: TriadRound? = null
+  private var triadAnswer: TriadRound.Answer? = null
+  private var triadDelay: Job? = null
+  private var waitForLift = false
+
+  private fun startTriads() {
+    val measured = span
+    when {
+      !visible -> return
+      activity.studioRoundRunning() -> return say(R.string.guide_between_rounds)
+      !activity.studioMidiConnected() -> return say(R.string.guide_connect)
+      aligning || measured == null -> return say(R.string.triads_align)
+    }
+    val low = measured.ends.first.midi
+    val octaves = (measured.ends.second.midi - low) / 12
+    if (octaves < 1) return say(R.string.triads_align)
+    val base = low + 12 * ((octaves - 1) / 2)
+    restoreEndpoints?.cancel()
+    audition = null
+    together?.cancel()
+    loneC = -1
+    effects.hideAll()
+    hideMastery()
+    triads = TriadRound(base, SystemClock.elapsedRealtime())
+    waitForLift = downKeys.isNotEmpty()
+    triadButton.setText(R.string.triads_stop)
+    setMessage(R.string.triads_tip)
+    DiagLog.log("triads", "started at MIDI $base, window ${TriadRound.WINDOW_MS} ms")
+    updateCue()
+    triads?.ready(SystemClock.elapsedRealtime())
+  }
+
+  fun stopTriads(redraw: Boolean = true) {
+    if (triads == null) return
+    triadDelay?.cancel()
+    triadDelay = null
+    triadAnswer = null
+    triads = null
+    triadButton.setText(R.string.triads_open)
+    lastCue = null
+    effects.hideAll()
+    if (redraw) updateCue()
+  }
+
+  fun triadDisconnected() {
+    downKeys.clear()
+    stopTriads()
+  }
+
+  fun triadKey(note: Int, down: Boolean, at: Long): Boolean {
+    if (down) downKeys.add(note) else downKeys.remove(note)
+    val round = triads ?: return false
+    if (triadAnswer != null || round.finished) return true
+    if (waitForLift) {
+      if (downKeys.isEmpty()) {
+        waitForLift = false
+        round.ready(SystemClock.elapsedRealtime())
+        updateCue()
+      }
+      return true
+    }
+    val answer = round.key(note, down, at) ?: return true
+    triadAnswer = answer
+    val right = answer.verdict == TriadRound.Verdict.RIGHT
+    if (right) for (key in round.chord.keys) strike(key, Strike.RIGHT)
+    else for (key in answer.notes.filterNot { it in round.chord.keys }) strike(key, Strike.WRONG)
+    DiagLog.log("triads", "target ${round.chord.keys}, ${answer.verdict}, reaction ${answer.reactionMs} ms")
+    updateCue()
+    triadDelay = activity.lifecycleScope.launch {
+      delay(if (right) 700 else 950)
+      triadAnswer = null
+      round.advance(answer, SystemClock.elapsedRealtime())
+      waitForLift = downKeys.isNotEmpty()
+      updateCue()
+      if (round.finished) {
+        DiagLog.log("triads", "finished, ${round.firstTry}/6 on the first try")
+        activity.updateLogCopy()
+        delay(3000)
+        stopTriads()
+      }
+    }
+    return true
+  }
+
+  private fun drawTriads(round: TriadRound, measured: KeyboardSpan) {
+    val answer = triadAnswer
+    val chord = if (round.finished) null else round.chord
+    val instruction = when {
+      chord == null -> KeyboardNotice(KeyboardNotice.Badge.DONE, activity.getString(R.string.triads_done),
+        activity.getString(R.string.triads_result, round.firstTry), KeyboardNotice.Tone.GOOD)
+      answer?.verdict == TriadRound.Verdict.RIGHT -> KeyboardNotice(KeyboardNotice.Badge.DONE, chord.spelling,
+        activity.getString(R.string.triads_time, answer.reactionMs), KeyboardNotice.Tone.GOOD)
+      answer != null -> notice(KeyboardNotice.Badge.RETRY, R.string.triads_retry,
+        if (answer.verdict == TriadRound.Verdict.EXTRA) R.string.triads_just_three else R.string.triads_together, KeyboardNotice.Tone.WARN)
+      waitForLift -> notice(KeyboardNotice.Badge.PLAY, R.string.triads_lift, 0)
+      else -> {
+        val hand = when (activity.studioHandFilter()) {
+          1 -> R.string.triads_right
+          2 -> R.string.triads_left
+          else -> R.string.triads_either
+        }
+        KeyboardNotice(KeyboardNotice.Badge.THREE,
+          activity.getString(if (chord.minor) R.string.triads_minor else R.string.triads_major, chord.rootName),
+          activity.getString(hand, chord.spelling))
+      }
+    }
+    cardView().apply {
+      offerStart(false)
+      offerSkip(false)
+      offerHint(false)
+      display(instruction)
+      progress(round.done, 6)
+    }
+    putCard(measured.promptPose)
+    drawnAt = whereDrawn()
+    val keys = if (answer == null && !waitForLift && chord != null) chord.keys else emptyList()
+    val scene = session.scene
+    if (keys.isNotEmpty()) pointer(2)
+    markers.forEachIndexed { i, marker ->
+      keys.getOrNull(i)?.let { midi ->
+        marker.setPose(scene.perceptionSpace.transformPoseTo(Pose(measured.markerAtMidi(midi)), scene.activitySpace))
+      }
+      marker.setEnabled(i < keys.size)
+    }
+  }
+
   init {
+    triadButton.setOnClickListener { if (triads == null) startTriads() else stopTriads() }
     try {
       session.scene.activitySpace.addOriginChangedListener(androidx.core.content.ContextCompat.getMainExecutor(activity), originChanged)
     } catch (e: RuntimeException) {
@@ -246,6 +376,8 @@ internal class RealPianoGuide(
       return
     }
     visible = show
+    triadButton.visibility = if (show) View.VISIBLE else View.GONE
+    if (!show) stopTriads(false)
     button.visibility = if (show) View.VISIBLE else View.GONE
     watch?.cancel()
     watch = null
@@ -845,7 +977,7 @@ internal class RealPianoGuide(
    * only when the playing says the keys are plainly somewhere else.
    */
   fun keysChanged() {
-    if (aligning) return
+    if (aligning || triads != null) return
     val line = activity.handTracker().learner.line
     val current = span
     val drawnBy = learnt
@@ -1125,6 +1257,10 @@ internal class RealPianoGuide(
     }
     val measured = span ?: return
     if (!visible) return
+    triads?.let {
+      try { drawTriads(it, measured) } catch (e: RuntimeException) { failed(e) }
+      return
+    }
     val roundCue = activity.studioGuideCue()
     val prompt = activity.studioKeyboardPrompt()
     if (prompt != previousPrompt || roundCue != previousRoundCue) {
@@ -1295,6 +1431,7 @@ internal class RealPianoGuide(
   }
 
   fun clear() {
+    stopTriads(false)
     aligning = false
     capture?.cancel()
     timeout?.cancel()

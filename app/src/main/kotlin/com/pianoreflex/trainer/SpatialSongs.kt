@@ -150,7 +150,9 @@ internal class SpatialSongs(
       front = index
       part = -1
       pickTempo(library[index])
-    }) { dialog?.dismiss() }
+    }) { dialog?.dismiss() }.apply {
+      onFavorite = { song, added -> DiagLog.log("song", "${song.title} ${if (added) "added to" else "removed from"} favorites") }
+    }
     dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.song_choose).setView(picker).create().also {
       it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
         android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -373,7 +375,9 @@ internal class SpatialSongs(
         if (wheel == null && !noWheel) {
           // A song asked for by name can be played without the wheel, so the wheel is not allowed to stop it.
           try {
-            wheel = SongCarousel(activity, session, runway!!.stage, catalog, history, sign, { mostStars(it) }, { pick(it) }) { listed(it) }
+            wheel = SongCarousel(activity, session, runway!!.stage, catalog, history, sign, { mostStars(it) }, { pick(it) }) { listed(it) }.apply {
+              index.onFavorite = { song, added -> favoriteChanged(song, added) }
+            }
             DiagLog.log("song", "the wheel of ${library.size} songs and its sign are made")
           } catch (e: RuntimeException) {
             noWheel = true
@@ -591,7 +595,7 @@ internal class SpatialSongs(
     ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
       activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed), showMap,
       where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode,
-      if (song.twoHands) playerName(player) else null)
+      if (song.twoHands) playerName(player) else null, favorited = history.isFavorite(song.id))
     if (tune) {
       // Its opening bars, once the wheel has come to rest on it.
       tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
@@ -643,6 +647,12 @@ internal class SpatialSongs(
       wheel?.list()
       DiagLog.log("song", "every song listed in place of the wheel")
     }
+    override fun toggleFavorite() {
+      if (!browsing) return
+      val song = library[front]
+      val added = history.toggleFavorite(song.id)
+      favoriteChanged(song, added)
+    }
     override fun path() {
       if (browsing) {
         parallel = !parallel
@@ -674,11 +684,20 @@ internal class SpatialSongs(
   private fun listed(index: Int) {
     val ring = wheel ?: return
     if (!browsing || !ring.listing) return
+    val filter = ring.index.category
     ring.show(index)
     runway?.hurry(SystemClock.elapsedRealtime())
     activity.studioUiTick(3)
     chosen(true)
-    DiagLog.log("song", "${library[index].title} chosen from the list")
+    val suffix = if (filter == SongCategory.ALL) "" else " (${filter.name.lowercase(java.util.Locale.ROOT)})"
+    DiagLog.log("song", "${library[index].title} chosen from the list$suffix")
+  }
+
+  private fun favoriteChanged(song: SongChart, added: Boolean) {
+    activity.studioUiTick(if (added) 3 else 1)
+    wheel?.refreshFavorites()
+    if (browsing && library[front].id == song.id) chosen(false)
+    DiagLog.log("song", "${song.title} ${if (added) "added to" else "removed from"} favorites")
   }
 
   /** A card on the wheel was tapped: it comes round to the front. Only the buttons on the console start a song. */

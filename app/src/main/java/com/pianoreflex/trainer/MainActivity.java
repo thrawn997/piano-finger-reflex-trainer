@@ -332,7 +332,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         tvMidiLog.setText(getString(R.string.midi_details, lines));
         tvMidiLog.setVisibility(View.VISIBLE);
       }
+      @Override public void onNoteOff(int note, String dev, long at) {
+        if (studio != null) studio.triadKey(note, false, at);
+      }
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
+        if (studio != null && studio.triadKey(note, true, at)) return;
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
           if (studio.songPress(note, at, vel)) {
