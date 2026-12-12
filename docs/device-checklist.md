@@ -2,7 +2,7 @@
 
 Every pull request merged since v2.29.0 that needs a person to wear the glasses, oldest first. Written by `python3 tools/device_checklist.py v2.29.0 --write`: run it again rather than editing this.
 
-9 to look at. Nothing here has been tried on the device unless a person says so in the pull request.
+13 to look at. Nothing here has been tried on the device unless a person says so in the pull request.
 
 ## [#47](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/47) Honor the last Step by step press after a long pause
 
@@ -69,3 +69,35 @@ Merged 2026-12-12.
 
 - [ ] Sit at a piano in a lit room. Check each panel against both light and dark surfaces and record any text or controls that disappear.
 - [ ] Look down at a comfortable two-octave span. Check that you can read the next instruction and see the landing keys together without looking up.
+
+## [#65](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/65) Loop a part at the keys or build up to full tempo
+
+Merged 2026-12-12.
+
+- [ ] Loop one part three times. Check that the count-in is clear between passes and that Stop works during the count-in.
+- [ ] Enable the ramp and hear the tempo rise after a clean pass. Leave a note out on the next pass and check that the speed holds.
+
+## [#66](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/66) Improve finger-check guess when three neighbouring fingers move together
+
+Merged 2026-12-12.
+
+- [ ] Start a **Finger + key** round on a real piano with the finger check on.
+- [ ] Play several ring-finger (`4`) prompts where neighbouring fingers naturally dip with it.
+- [ ] Confirm no right-finger press is called wrong, and check the diagnostic log for any unsure presses to verify the guessed finger matches the finger played.
+
+## [#68](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/68) Show a quick correction on both keys without leaving a trail
+
+Merged 2026-12-12.
+
+- [ ] On the virtual keyboard, correct an adjacent key quickly against a bright background. Check that the shapes alone tell the story without looking at a panel.
+- [ ] Try the same on a real keyboard and check that the existing burst stays legible. Stop and restart mid-effect.
+
+## [#69](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/69) Add Black keys drill for sharps and flats
+
+Merged 2026-12-12.
+
+- [ ] Open the spatial dock's drill chip, select **Black keys**, and verify all five drill chips fit cleanly and remain easy to tap.
+- [ ] Start a round at your real piano and check that the card above the keys names a sharp or flat cleanly (C♯–B♭) with the right or left hand.
+- [ ] Tap the prompt card for a hint and confirm the amber pointers sit over the matching black keys.
+- [ ] Play a wrong white key, a wrong black key, and then the right black key: confirm each key light and strike symbol lands on the key you pressed.
+- [ ] Finish a round, open **More → Progress → Black keys**, and confirm the ten sharp/flat rings update without affecting the other four drills.
