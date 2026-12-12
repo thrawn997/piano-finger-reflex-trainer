@@ -121,11 +121,17 @@ class PhoneAccessibilityTest {
     assertNoClipping(activity.findViewById(R.id.pagePractice), "Practice (Summary @ $qualifiers)")
     callInstanceMethod<Unit>(activity, "showPrompt")
 
-    // 4. Progress page across Finger, Both hands, Runs, and Black keys tabs
+    // 3b. Practice page: Hold & play cue pill + active round
+    activity.findViewById<View>(R.id.modeHold).performClick()
+    clock.idle()
+    layoutRoot(root, widthPx, heightPx, clock)
+    assertNoClipping(activity.findViewById(R.id.pagePractice), "Practice (Hold & play @ $qualifiers)")
+
+    // 4. Progress page across Finger, Both hands, Runs, Black keys, and Hold & play tabs
     val nav = activity.findViewById<NavigationBarView>(R.id.nav)
     nav.selectedItemId = R.id.nav_progress
     clock.idle()
-    for (btnId in intArrayOf(R.id.statsFinger, R.id.statsBoth, R.id.statsRuns, R.id.statsBlack)) {
+    for (btnId in intArrayOf(R.id.statsFinger, R.id.statsBoth, R.id.statsRuns, R.id.statsBlack, R.id.statsHold)) {
       activity.findViewById<View>(btnId).performClick()
       clock.idle()
       callInstanceMethod<Unit>(activity, "renderProgress")
@@ -363,6 +369,8 @@ class PhoneAccessibilityTest {
     history.add(Rep(now - 1500, StatsStore.RUNS, true, 1, "C", 1300, true, -1, 4200, 86, true))
     history.add(Rep(now - 1000, StatsStore.BLACK, true, 0, "C#", 900, true, -1, -1, -1, true))
     history.add(Rep(now - 500, StatsStore.BLACK, false, 0, "Eb", 2700, true, -1, -1, -1, true))
+    history.add(Rep(now - 350, StatsStore.HOLD, true, 2, "D", 1050, true, -1, -1, -1, true))
+    history.add(Rep(now - 250, StatsStore.HOLD, false, 4, "G", 1450, false, -1, -1, -1, true))
   }
 
   private fun layoutRoot(root: View, widthPx: Int, heightPx: Int, clock: org.robolectric.shadows.ShadowLooper) {

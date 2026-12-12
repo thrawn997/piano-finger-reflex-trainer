@@ -159,6 +159,16 @@
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_black" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/modeHold"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/mode_hold" />
     </com.pianoreflex.trainer.WrappingToggleGroup>
 
     <com.google.android.material.card.MaterialCardView
@@ -218,6 +228,18 @@
             android:importantForAccessibility="no"
             app:trackCornerRadius="3dp"
             app:trackThickness="6dp" />
+
+        <TextView
+            android:id="@+id/tvHoldCue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:paddingHorizontal="@dimen/space_md"
+            android:paddingVertical="4dp"
+            android:textAppearance="?attr/textAppearanceLabelLargeEmphasized"
+            android:visibility="gone" />
 
         <com.pianoreflex.trainer.AdaptiveRowLayout
             android:id="@+id/promptRow"

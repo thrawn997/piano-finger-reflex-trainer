@@ -15,6 +15,8 @@
   <string name="mode_runs">Runs</string>
   <string name="mode_black">Black keys</string>
   <string name="mode_black_short">Black</string>
+  <string name="mode_hold">Hold &amp; play</string>
+  <string name="mode_hold_short">Hold</string>
   <string name="mode_label">Practice mode</string>
 
   <string name="start">Start</string>
@@ -25,9 +27,16 @@
   <string name="hint_idle_black">Tap Start, then play the sharp or flat you see with the hand shown.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
   <string name="hint_idle_runs">Tap Start. Thumb on the key shown, then five keys out and back.</string>
+  <string name="hint_idle_hold">Tap Start, hold the anchor key down, and play each key with the other fingers of that hand.</string>
   <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
   <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_round_start_black">Play each sharp or flat as it appears.</string>
+  <string name="hint_round_start_hold">Hold the anchor key down with that finger, then play the prompted keys without lifting it.</string>
+  <string name="hold_cue_press">Hold %1$s (finger %2$d) down</string>
+  <string name="hold_cue_holding">Holding %1$s (finger %2$d) ✓</string>
+  <string name="feedback_hold_engaged">Holding %1$s (finger %2$d) — play %3$s with finger %4$d.</string>
+  <string name="feedback_hold_need_anchor">Hold %1$s with finger %2$d first, then play %3$s.</string>
+  <string name="feedback_hold_lifted">Lifted %1$s — hold %1$s with finger %2$d down again.</string>
   <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
   <string name="hint_next_finger">Every key is instant with each hand. Try Finger + key next.</string>
   <string name="hint_next_both">Each hand is instant on its own. Try Both hands next.</string>
@@ -144,6 +153,7 @@
   <string name="prompt_description_run_up">%1$s, thumb on %2$s, five keys up and back</string>
   <string name="prompt_description_run_down">%1$s, thumb on %2$s, five keys down and back</string>
   <string name="prompt_description_finger">%1$s, finger %2$d, play %3$s</string>
+  <string name="prompt_description_hold">%1$s, hold %2$s with finger %3$d, play %4$s with finger %5$d</string>
 
   <string name="progress_title">Progress</string>
   <string name="kpi_accuracy">Accuracy</string>
@@ -565,6 +575,14 @@
   <plurals name="summary_wrong_hand_value">
     <item quantity="one">%1$d right note played with the other hand</item>
     <item quantity="other">%1$d right notes played with the other hand</item>
+  </plurals>
+  <string name="guide_hold_cue">HOLD %1$s · %2$d</string>
+  <string name="guide_holding_cue">HOLDING %1$s · %2$d</string>
+  <string name="summary_hold_drops">Held key lifts</string>
+  <string name="summary_hold_drops_none">None</string>
+  <plurals name="summary_hold_drops_value">
+    <item quantity="one">%1$d lift</item>
+    <item quantity="other">%1$d lifts</item>
   </plurals>
   <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, hold two Cs at once with an index finger on each to line it up by hand.</string>
   <string name="guide_remembered">Your keys are where they were last time. Check the two amber tips above your Cs. If they are off, hold two Cs together with an index finger on each to line the guide up. With the finger check and Find my keys from my playing on, it also settles onto the keys by itself as you play.</string>

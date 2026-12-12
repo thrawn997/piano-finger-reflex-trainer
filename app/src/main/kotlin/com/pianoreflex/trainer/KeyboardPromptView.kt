@@ -39,6 +39,10 @@ internal data class KeyboardPrompt(
   /** In a run: how many of its [steps] notes have been played. */
   val step: Int = 0,
   val steps: Int = 0,
+  /** In Hold & play: key letter and finger to keep held down, and whether it is currently held. */
+  val holdNote: String = "",
+  val holdFinger: Int = 0,
+  val holding: Boolean = false,
 ) {
   companion object {
     const val LEFT = 0
@@ -195,7 +199,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     if (!fresh) return
     stepComplete = false
     prompt = value
-    contentDescription = listOf(value.hand, value.note, value.detail).filter { it.isNotEmpty() }.joinToString(", ")
+    val holdPart = if (value.holdNote.isNotEmpty()) {
+      context.getString(if (value.holding) R.string.hold_cue_holding else R.string.hold_cue_press, value.holdNote, value.holdFinger)
+    } else ""
+    contentDescription = listOf(value.hand, holdPart, value.note, value.detail).filter { it.isNotEmpty() }.joinToString(", ")
     if (moved) lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
     invalidate()
   }
@@ -456,13 +463,43 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       }
     }
     val hands = if (cue.side == KeyboardPrompt.BOTH && cue.finger > 0) 2 else if (cue.finger > 0) 1 else 0
-    val room = if (hands == 0) 176f else if (hands == 1) 94f else 84f
+    val hasHold = cue.holdNote.isNotEmpty()
+    val room = if (hands == 0) 176f else if (hasHold) 114f else if (hands == 1) 94f else 84f
     // With advice on the lower line the hand's name moves up beside the hint ring, and must stop short of it.
-    val beside = if (hintOffered && cue.detail.isNotEmpty()) minOf(room, W - 21f - 10.5f - 7f - TEXT_X) else room
+    val beside = if (hintOffered && (cue.detail.isNotEmpty() || hasHold)) minOf(176f, W - 21f - 10.5f - 7f - TEXT_X) else room
     ink.letterSpacing = .06f
-    fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, beside)
+    if (hasHold) {
+      fitted(c, cue.hand.uppercase(), TEXT_X, 28f, 16f, accent, bold, beside)
+    } else {
+      fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, beside)
+    }
     ink.letterSpacing = 0f
-    if (cue.finger > 0) {
+    if (hasHold) {
+      val fingerColor = if (cue.holding) MINT else AMBER
+      if (cue.finger > 0) {
+        val number = cue.finger.toString()
+        text(c, number, TEXT_X, 57f, 34f, Color.WHITE, bold, Paint.Align.LEFT)
+        ink.textSize = 34f
+        ink.typeface = bold
+        val after = TEXT_X + ink.measureText(number) + 7f
+        fitted(c, cue.fingerName, after, 55f, 18f, TEXT, medium, room - (after - TEXT_X))
+        hand(c, 246f, 60f, .36f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent, cue.holdFinger, fingerColor)
+      }
+      box.set(TEXT_X, 65f, 278f, 83f)
+      ink.style = Paint.Style.FILL
+      ink.color = ColorUtils.blendARGB(CARD, fingerColor, if (cue.holding) .22f else .14f)
+      c.drawRoundRect(box, 9f, 9f, ink)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 1.8f
+      ink.color = fingerColor
+      c.drawRoundRect(box, 9f, 9f, ink)
+      ink.style = if (cue.holding) Paint.Style.FILL else Paint.Style.STROKE
+      ink.strokeWidth = 2f
+      c.drawCircle(TEXT_X + 12f, 74f, 4f, ink)
+      ink.style = Paint.Style.FILL
+      val holdText = context.getString(if (cue.holding) R.string.guide_holding_cue else R.string.guide_hold_cue, cue.holdNote, cue.holdFinger)
+      fitted(c, holdText, TEXT_X + 21f, 78f, 12.2f, Color.WHITE, bold, 278f - TEXT_X - 28f)
+    } else if (cue.finger > 0) {
       val number = cue.finger.toString()
       text(c, number, TEXT_X, 78f, 46f, Color.WHITE, bold, Paint.Align.LEFT)
       ink.textSize = 46f
@@ -631,8 +668,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
   }
 
-  /** A small hand seen from above, fingers up, with the finger to use lit and ringed at its tip. Stands on [base]. */
-  private fun hand(c: Canvas, cx: Float, base: Float, s: Float, right: Boolean, finger: Int, accent: Int) {
+  /** A small hand seen from above, fingers up, with the finger to use lit and ringed at its tip (and an optional held anchor pinned). Stands on [base]. */
+  private fun hand(c: Canvas, cx: Float, base: Float, s: Float, right: Boolean, finger: Int, accent: Int,
+    holdFinger: Int = 0, holdColor: Int = AMBER) {
     c.withSave {
       translate(cx, base)
       scale(if (right) s else -s, s)
@@ -644,6 +682,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       // Paint the target last so the index finger never covers the tilted thumb.
       fun drawDigit(f: Int) = withSave {
         val active = f == finger
+        val held = f == holdFinger && !active
         val x = FINGER_DX[f - 1]
         val top = -30f - FINGER_UP[f - 1]
         if (f == 1) rotate(-41f, x, -25f)
@@ -657,16 +696,20 @@ internal class KeyboardPromptView(context: Context) : View(context) {
           ink.style = Paint.Style.FILL
         }
         box.set(x - 10f, top, x + 10f, if (f == 1) -15f else -25f)
-        ink.color = if (active) accent else dim
+        ink.color = if (active) accent else if (held) holdColor else dim
         drawRoundRect(box, 10f, 10f, ink)
         if (active) {
           ink.color = CARD
           drawCircle(x, top + 10f, 5.8f, ink)
           ink.color = Color.WHITE
           drawCircle(x, top + 10f, 3.6f, ink)
+        } else if (held) {
+          ink.color = CARD
+          drawRect(x - 5.5f, top + 8f, x + 5.5f, top + 13f, ink)
         }
       }
-      for (f in 1..5) if (f != finger) drawDigit(f)
+      for (f in 1..5) if (f != finger && f != holdFinger) drawDigit(f)
+      if (holdFinger in 1..5 && holdFinger != finger) drawDigit(holdFinger)
       if (finger in 1..5) drawDigit(finger)
     }
   }

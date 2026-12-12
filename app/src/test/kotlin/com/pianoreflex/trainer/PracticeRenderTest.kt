@@ -81,7 +81,7 @@ class PracticeRenderTest {
         val hand = activity.findViewById<TextView>(R.id.tvHand)
         val handColor = (hand.background as GradientDrawable).color!!.defaultColor
         assertTrue("Hand label contrast", ColorUtils.calculateContrast(hand.currentTextColor, handColor) >= 4.5)
-        for (id in listOf(R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns, R.id.modeBlack, R.id.btnStart)) {
+        for (id in listOf(R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns, R.id.modeBlack, R.id.modeHold, R.id.btnStart)) {
           val button = activity.findViewById<MaterialButton>(id)
           val tint = button.backgroundTintList!!
           val background = tint.getColorForState(button.drawableState, tint.defaultColor)

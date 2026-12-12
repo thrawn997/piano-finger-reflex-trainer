@@ -1,6 +1,7 @@
 package com.pianoreflex.trainer;
 
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -52,6 +53,7 @@ final class PracticeRound {
     boolean bothHands() { return mode == StatsStore.BOTH; }
     boolean runs() { return mode == StatsStore.RUNS; }
     boolean blackKeys() { return mode == StatsStore.BLACK; }
+    boolean hold() { return mode == StatsStore.HOLD; }
     boolean noFinger() { return PracticeRound.noFinger(mode); }
   }
 
@@ -102,14 +104,19 @@ final class PracticeRound {
   static final class Press {
     final String note, runExpected;
     final int keyId, midiNote, el, gap, runMs, even, slowGap, number;
-    final boolean ok, leftLed;
+    final boolean ok, leftLed, holdLift;
     final long at;
 
     Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
         boolean leftLed, String runExpected, long at, int number) {
+      this(note, keyId, midiNote, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, false);
+    }
+
+    Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
+        boolean leftLed, String runExpected, long at, int number, boolean holdLift) {
       this.note = note; this.keyId = keyId; this.midiNote = midiNote; this.ok = ok; this.el = el; this.gap = gap;
       this.runMs = runMs; this.even = even; this.slowGap = slowGap; this.leftLed = leftLed; this.runExpected = runExpected;
-      this.at = at; this.number = number;
+      this.at = at; this.number = number; this.holdLift = holdLift;
     }
   }
 
@@ -122,6 +129,9 @@ final class PracticeRound {
     RUN_NO_ROOM_GUIDE,
     RUN_NO_ROOM_SCREEN,
     RUN_STEP,
+    HOLD_ENGAGED,
+    HOLD_NEED_ANCHOR,
+    HOLD_LIFTED_BETWEEN,
     HELD,
     SCORED
   }
@@ -167,6 +177,7 @@ final class PracticeRound {
     WRONG_BOTH,
     WRONG_RUN,
     WRONG_FINGER,
+    HOLD_LIFTED,
     GOAL,
     LEVEL_UP,
     FIRST_LEVEL,
@@ -264,6 +275,16 @@ final class PracticeRound {
   /** How many right keys of the prompt showing were turned down for the hand or finger that played them. */
   int turnedDown;
 
+  /** Hold & play state: which hand, 5-finger position (0..3), anchor finger (1..5), key name, and MIDI pitch. */
+  boolean holdRight = true;
+  int holdRoot = 0;
+  int holdFinger = 3;
+  String holdNote = "E";
+  int holdMidi = NO_KEY;
+  boolean holdDown = false;
+  int holdDrops = 0;
+  private boolean holdNeedAnchor = true;
+
   /** What the saved presses say of each hand, finger and key in the way of practising it was made for. */
   PromptPicker picker;
   int pickerMode = -1;
@@ -280,6 +301,11 @@ final class PracticeRound {
   }
 
   static boolean noFinger(int mode) { return mode == StatsStore.LETTERS || mode == StatsStore.BLACK; }
+
+  static String holdNoteFor(boolean right, int root, int finger) {
+    int offset = right ? (finger - 1) : (5 - finger);
+    return WHITE[Math.floorMod(root + offset, WHITE.length)];
+  }
 
   static int idxOf(String note) {
     for (int i = 0; i < WHITE.length; i++) if (WHITE[i].equals(note)) return i;
@@ -300,6 +326,7 @@ final class PracticeRound {
   void initForMode(int mode, int handFilter) {
     if (mode == StatsStore.BLACK) curNote = "F#";
     curRight = mode == StatsStore.BOTH || handFilter != 2;
+    if (mode == StatsStore.HOLD) resetHoldPreview(curRight);
   }
 
   void onModeChanged(int mode) {
@@ -307,7 +334,26 @@ final class PracticeRound {
     if (mode == StatsStore.RUNS) curFinger = 1;
     if (mode == StatsStore.BLACK && !StatsStore.isBlackNote(curNote)) curNote = "F#";
     else if (mode != StatsStore.BLACK && StatsStore.isBlackNote(curNote)) curNote = "F";
+    if (mode == StatsStore.HOLD) resetHoldPreview(curRight);
     lastPick = null;
+  }
+
+  private void resetHoldPreview(boolean right) {
+    holdRight = right;
+    holdRoot = 0;
+    holdFinger = 3;
+    holdNote = holdNoteFor(holdRight, holdRoot, holdFinger);
+    curRight = holdRight;
+    curFinger = holdRight ? 2 : 4;
+    curNote = holdNoteFor(holdRight, holdRoot, curFinger);
+    clearHoldDown();
+    holdDrops = 0;
+    holdNeedAnchor = true;
+  }
+
+  void clearHoldDown() {
+    holdDown = false;
+    holdMidi = NO_KEY;
   }
 
   void invalidatePicker() { picker = null; }
@@ -325,6 +371,9 @@ final class PracticeRound {
 
   void start() {
     running = true;
+    holdNeedAnchor = true;
+    clearHoldDown();
+    holdDrops = 0;
     round.reset();
   }
 
@@ -344,6 +393,7 @@ final class PracticeRound {
     awaiting = false;
     firstKey = NO_KEY;
     runStep = 0;
+    clearHoldDown();
   }
 
   /** Chooses the next prompt and resets per-prompt tracking. */
@@ -354,6 +404,60 @@ final class PracticeRound {
     runStep = 0;
     promptMissed = false;
     promptTries = 0;
+
+    if (cfg.hold()) {
+      boolean freshAnchor = holdNeedAnchor || !running;
+      if (freshAnchor) {
+        holdRight = cfg.handFilter == 1 || (cfg.handFilter != 2 && rng.nextBoolean());
+        holdRoot = rng.nextInt(4);
+        holdFinger = 1 + rng.nextInt(5);
+        holdNote = holdNoteFor(holdRight, holdRoot, holdFinger);
+        holdNeedAnchor = false;
+      }
+      List<Integer> candidates = new ArrayList<>(4);
+      for (int f = 1; f <= 5; f++) {
+        if (f == holdFinger) continue;
+        if (!freshAnchor && f == curFinger) continue;
+        candidates.add(f);
+      }
+      if (candidates.isEmpty()) {
+        for (int f = 1; f <= 5; f++) if (f != holdFinger) candidates.add(f);
+      }
+      int chosen;
+      if (cfg.weakSpots) {
+        PromptPicker p = picker(cfg.mode, history);
+        double[] weights = new double[candidates.size()];
+        double totalWeight = 0;
+        for (int i = 0; i < candidates.size(); i++) {
+          int f = candidates.get(i);
+          int ni = idxOf(holdNoteFor(holdRight, holdRoot, f));
+          double w = Math.exp(p.need(holdRight, f, ni) / .55) + .16;
+          weights[i] = w;
+          totalWeight += w;
+        }
+        double r = rng.nextDouble() * totalWeight;
+        int pickIdx = candidates.size() - 1;
+        for (int i = 0; i < candidates.size(); i++) {
+          r -= weights[i];
+          if (r <= 0) { pickIdx = i; break; }
+        }
+        chosen = candidates.get(pickIdx);
+      } else {
+        chosen = candidates.get(rng.nextInt(candidates.size()));
+      }
+      String note = holdNoteFor(holdRight, holdRoot, chosen);
+      String logLine = running
+          ? "prompt chosen: " + (holdRight ? "right" : "left") + " " + chosen + " on " + note
+              + " while holding " + holdNote + " (finger " + holdFinger + ")"
+              + (holdDown ? ", anchor held" : ", waiting for anchor")
+          : null;
+      lastPick = new PromptPicker.Pick(holdRight, chosen, idxOf(note), "");
+      curRight = holdRight;
+      curFinger = chosen;
+      curNote = note;
+      startMs = nowElapsedMs;
+      return new PromptChosen(holdRight, chosen, note, logLine);
+    }
 
     boolean bothHands = cfg.bothHands(), runs = cfg.runs(), blackKeys = cfg.blackKeys(), lettersOnly = cfg.lettersOnly();
     boolean noFinger = cfg.noFinger();
@@ -409,7 +513,8 @@ final class PracticeRound {
     boolean askedRight = curRight;
     int askedFinger = noFinger ? 0 : curFinger;
     boolean rightKey = matchesCurNote(midiNote);
-    boolean checked = !runs && rightKey;
+    // Hold & play works from MIDI note-off events with no hand tracking required.
+    boolean checked = !runs && !cfg.hold() && rightKey;
     // The right key where one hand is asked for is not scored until the glasses have said which
     // hand and finger played it: played with another, it is wrong, and asked for again.
     boolean wait = checked && checkHand && cfg.repeatAsAsked;
@@ -454,6 +559,27 @@ final class PracticeRound {
     // The press is timed from when it reached the device, not from when the main thread got round to it.
     long pressedAt = Math.min(eventAt, handledAt);
     long arrivalDelay = handledAt - pressedAt;
+    if (cfg.hold() && midiNote >= 0) {
+      if (!holdDown) {
+        if (note.equals(holdNote)) {
+          holdDown = true;
+          holdMidi = midiNote;
+          startMs = pressedAt;
+          return new InputOutcome(OutcomeKind.HOLD_ENGAGED, note, keyIndex, keyId, midiNote, pitch, semi, synth, false,
+              eventAt, synth, false, true, true, true, keyId >= 1000, false, false, false, false, false, 0,
+              true, true, "held anchor key " + holdNote + " (MIDI " + midiNote + ") with finger " + holdFinger, null, null);
+        }
+        return new InputOutcome(OutcomeKind.HOLD_NEED_ANCHOR, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, false, true, true, false, false, keyId >= 1000, false, false, true, false, false, 0,
+            true, false, from + " key " + note + " pressed while anchor key " + holdNote + " (finger " + holdFinger + ") was not held",
+            null, null);
+      } else if (midiNote == holdMidi) {
+        return new InputOutcome(OutcomeKind.IGNORED_AWAITING, note, keyIndex, keyId, midiNote, pitch, semi, synth, false,
+            eventAt, synth, false, false, false, false, false, false, false, false, false, false, 0, false, false,
+            from + " key " + note + ", not scored, anchor key already held", null, null);
+      }
+    }
+
     boolean blackKeys = cfg.blackKeys(), bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
     boolean ok = blackKeys ? semi == StatsStore.noteSemitone(curNote) : note.equals(curNote);
     long sincePress = handledAt - lastPressAt;
@@ -548,6 +674,32 @@ final class PracticeRound {
         true, ok, answerFast, answerMs, true, ok, logLine, press, scored);
   }
 
+  /** Detects lifting the held anchor key during Hold & play and counts mid-prompt lifts as a miss. */
+  InputOutcome onNoteOff(Settings cfg, List<Rep> history, int midiNote, long eventAt, long handledAt, long nowWallMs) {
+    if (!running || !cfg.hold() || !holdDown || midiNote != holdMidi) return null;
+    if (cfg.roundLength > 0 && round.done >= cfg.roundLength) {
+      clearHoldDown();
+      return null;
+    }
+    clearHoldDown();
+    holdDrops++;
+    int semi = Math.max(0, StatsStore.noteSemitone(holdNote));
+    int keyId = 1000 + (midiNote / 12) * 7 + idxOf(holdNote);
+    if (awaiting) {
+      round.momentum = 0;
+      return new InputOutcome(OutcomeKind.HOLD_LIFTED_BETWEEN, holdNote, -1, keyId, midiNote, midiNote, semi, false, false,
+          eventAt, false, true, true, false, false, true, false, false, true, false, false, 0,
+          true, false, "lifted held key " + holdNote + " (MIDI " + midiNote + ") between prompts", null, null);
+    }
+    int el = (int) Math.max(80L, Math.min(eventAt, handledAt) - startMs);
+    Press press = new Press(holdNote, keyId, midiNote, false, el, -1, -1, -1, 0, false, null, handledAt, 0, true);
+    Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs);
+    return new InputOutcome(OutcomeKind.SCORED, holdNote, -1, keyId, midiNote, midiNote, semi, false, false,
+        eventAt, false, true, true, false, false, true, false, false, true, false, false, 0,
+        true, false, "lifted held key " + holdNote + " (MIDI " + midiNote + ") during Hold & play, counted as a miss",
+        press, scored);
+  }
+
   /**
    * The glasses have had their look at the hand that played a right key. A key that was waiting for
    * that is scored now: wrong, and asked for again, if the hand or plainly the finger was not the one
@@ -620,6 +772,8 @@ final class PracticeRound {
         turnedDown++;
         awaiting = false;
         feedback = fault == WRONG_HAND ? FeedbackKind.AGAIN_HAND : FeedbackKind.AGAIN_FINGER;
+      } else if (press.holdLift) {
+        feedback = FeedbackKind.HOLD_LIFTED;
       } else if (noFinger) {
         feedback = FeedbackKind.WRONG_LETTERS;
       } else if (cfg.bothHands()) {
