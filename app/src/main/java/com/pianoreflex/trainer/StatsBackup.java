@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
+import android.content.UriPermission;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -14,11 +15,19 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.core.app.ShareCompat;
 import androidx.core.content.FileProvider;
 import com.google.android.material.button.MaterialButton;
-import java.io.File;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.channels.ClosedByInterruptException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -31,6 +40,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class StatsBackup {
   private static final String PREF_COPY = "statsCopy", PREF_NAME = "statsCopyName", PREF_UPDATED = "statsCopyUpdated";
   private static final String PREF_COUNT = "statsCopyCount", PREF_TS = "statsCopyTs";
+  static final String PREF_ERROR = "statsCopyError", PREF_WRITING = "statsCopyWriting";
+  static final String ERR_PERMISSION = "permission", ERR_MISSING = "missing", ERR_OFFLINE = "offline", ERR_INTERRUPTED = "interrupted", ERR_OTHER = "other";
+
+  private static final AtomicInteger ACTIVE_WRITES = new AtomicInteger();
 
   private final Activity activity;
   private final BackupHost host;
@@ -55,6 +68,23 @@ final class StatsBackup {
     this.button = button;
     this.now = now;
     this.line = line;
+    reconcileInterrupted();
+  }
+
+  private void reconcileInterrupted() {
+    if (ACTIVE_WRITES.get() > 0) return;
+    if (prefs.getString(PREF_COPY, null) == null) {
+      if (prefs.contains(PREF_WRITING)) prefs.edit().remove(PREF_WRITING).apply();
+      return;
+    }
+    if (prefs.getBoolean(PREF_WRITING, false)) {
+      prefs.edit()
+          .remove(PREF_WRITING)
+          .putLong(PREF_UPDATED, -1L)
+          .putString(PREF_ERROR, ERR_INTERRUPTED)
+          .apply();
+      DiagLog.log("app", "previous stats CSV sync was interrupted before finishing; will retry");
+    }
   }
 
   private static String exportName() {
@@ -74,6 +104,8 @@ final class StatsBackup {
           .remove(PREF_UPDATED)
           .remove(PREF_COUNT)
           .remove(PREF_TS)
+          .remove(PREF_ERROR)
+          .remove(PREF_WRITING)
           .apply();
       DiagLog.log("app", "stopped auto-syncing stats CSV");
       show();
@@ -100,6 +132,8 @@ final class StatsBackup {
           .remove(PREF_UPDATED)
           .remove(PREF_COUNT)
           .remove(PREF_TS)
+          .remove(PREF_ERROR)
+          .remove(PREF_WRITING)
           .apply();
     }
     show();
@@ -128,14 +162,77 @@ final class StatsBackup {
     writeTo(Uri.parse(kept), true, force, reportKind);
   }
 
+  void onStop() {
+    if (inFlight.get() > 0) DiagLog.log("app", "app stopped while stats CSV sync was in flight");
+    update(false, REPORT_NONE);
+  }
+
+  private boolean hasPersistedWritePermission(Uri uri) {
+    try {
+      for (UriPermission p : activity.getContentResolver().getPersistedUriPermissions()) {
+        if (uri.equals(p.getUri()) && p.isWritePermission()) return true;
+      }
+      return false;
+    } catch (RuntimeException e) {
+      return true;
+    }
+  }
+
+  static String classifyError(Throwable e) {
+    for (Throwable cur = e; cur != null; cur = cur.getCause()) {
+      if (cur instanceof SecurityException) return ERR_PERMISSION;
+      if (cur instanceof FileNotFoundException) return ERR_MISSING;
+      if (cur instanceof UnknownHostException || cur instanceof SocketTimeoutException
+          || cur instanceof ConnectException || cur instanceof SocketException
+          || cur instanceof NoRouteToHostException) {
+        return ERR_OFFLINE;
+      }
+      if (cur instanceof InterruptedIOException || cur instanceof ClosedByInterruptException
+          || cur instanceof InterruptedException) {
+        return ERR_INTERRUPTED;
+      }
+    }
+    for (Throwable cur = e; cur != null; cur = cur.getCause()) {
+      String msg = cur.getMessage();
+      if (msg == null) continue;
+      String m = msg.toLowerCase(Locale.US);
+      if (m.contains("permission") || m.contains("denied") || m.contains("revoked")) return ERR_PERMISSION;
+      if (m.contains("not found") || m.contains("no such file") || m.contains("deleted") || m.contains("does not exist")) return ERR_MISSING;
+      if (m.contains("offline") || m.contains("network") || m.contains("internet") || m.contains("unreachable")
+          || m.contains("timed out") || m.contains("timeout") || m.contains("no connection")) {
+        return ERR_OFFLINE;
+      }
+      if (m.contains("interrupt") || m.contains("cancel") || m.contains("aborted")) return ERR_INTERRUPTED;
+    }
+    return ERR_OTHER;
+  }
+
+  private String errorStatusMessage(String err) {
+    if (ERR_PERMISSION.equals(err)) return activity.getString(R.string.data_sync_error_permission);
+    if (ERR_MISSING.equals(err)) return activity.getString(R.string.data_sync_error_missing);
+    if (ERR_OFFLINE.equals(err)) return activity.getString(R.string.data_sync_error_offline);
+    if (ERR_INTERRUPTED.equals(err)) return activity.getString(R.string.data_sync_error_interrupted);
+    return activity.getString(R.string.data_sync_retry);
+  }
+
+  private String errorSnackMessage(String err) {
+    if (ERR_PERMISSION.equals(err)) return activity.getString(R.string.data_sync_failed_permission);
+    if (ERR_MISSING.equals(err)) return activity.getString(R.string.data_sync_failed_missing);
+    if (ERR_OFFLINE.equals(err)) return activity.getString(R.string.data_sync_failed_offline);
+    if (ERR_INTERRUPTED.equals(err)) return activity.getString(R.string.data_sync_failed_interrupted);
+    return activity.getString(R.string.data_sync_failed);
+  }
+
   private void writeTo(Uri uri, boolean keep, boolean force, int reportKind) {
     final List<Rep> snapshot = new ArrayList<>(host.history());
     final long lastTs = latestRepTs();
     inFlight.incrementAndGet();
+    ACTIVE_WRITES.incrementAndGet();
     show();
     copies.execute(() -> {
       boolean skipped = false;
       boolean ok = true;
+      String errorKind = null;
       try {
         if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) {
           skipped = true;
@@ -146,31 +243,44 @@ final class StatsBackup {
           skipped = true;
           return;
         }
+        if (keep && !hasPersistedWritePermission(uri)) {
+          throw new SecurityException("persisted write permission revoked");
+        }
+        if (keep) prefs.edit().putBoolean(PREF_WRITING, true).commit();
         try (OutputStream out = activity.getContentResolver().openOutputStream(uri, "wt")) {
           if (out == null) throw new java.io.IOException("document provider unavailable");
           StatsStore.write(out, snapshot);
         }
       } catch (Exception e) {
         ok = false;
-        DiagLog.log("app", "could not update the auto-synced stats CSV (" + e.getClass().getSimpleName() + ")");
+        errorKind = classifyError(e);
+        DiagLog.log("app", "could not update the auto-synced stats CSV (" + errorKind + ": " + e.getClass().getSimpleName() + ")");
       } finally {
         if (!skipped) {
           if (ok) DiagLog.log("app", "auto-synced stats CSV (" + snapshot.size() + " presses)");
           if (keep && uri.toString().equals(prefs.getString(PREF_COPY, null))) {
-            SharedPreferences.Editor ed = prefs.edit().putLong(PREF_UPDATED, ok ? System.currentTimeMillis() : -1L);
-            if (ok) ed.putInt(PREF_COUNT, snapshot.size()).putLong(PREF_TS, lastTs);
+            SharedPreferences.Editor ed = prefs.edit()
+                .remove(PREF_WRITING)
+                .putLong(PREF_UPDATED, ok ? System.currentTimeMillis() : -1L);
+            if (ok) {
+              ed.putInt(PREF_COUNT, snapshot.size()).putLong(PREF_TS, lastTs).remove(PREF_ERROR);
+            } else {
+              ed.putString(PREF_ERROR, errorKind != null ? errorKind : ERR_OTHER);
+            }
             ed.apply();
           }
         }
         inFlight.decrementAndGet();
+        ACTIVE_WRITES.decrementAndGet();
         final boolean written = ok;
         final boolean wasSkipped = skipped;
+        final String failedKind = errorKind;
         ui.post(() -> {
           if (activity.isFinishing() || activity.isDestroyed()) return;
           show();
           if (wasSkipped || reportKind == REPORT_NONE) return;
           if (!written) {
-            host.snack(activity.getString(R.string.data_sync_failed));
+            host.snack(errorSnackMessage(failedKind));
           } else if (!keep) {
             host.snack(activity.getString(R.string.data_sync_saved_once));
           } else if (reportKind == REPORT_SYNCED) {
@@ -194,7 +304,7 @@ final class StatsBackup {
     String status = activity.getString(R.string.data_sync_active,
         name != null && !name.isEmpty() ? name : activity.getString(R.string.data_sync_file));
     long updated = prefs.getLong(PREF_UPDATED, 0L);
-    if (updated < 0L) status += "\n" + activity.getString(R.string.data_sync_retry);
+    if (updated < 0L) status += "\n" + errorStatusMessage(prefs.getString(PREF_ERROR, null));
     if (updated > 0L) {
       int count = prefs.getInt(PREF_COUNT, host.history().size());
       java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);

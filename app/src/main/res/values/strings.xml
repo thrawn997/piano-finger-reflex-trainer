@@ -258,6 +258,10 @@
   <string name="data_sync_now">Sync now</string>
   <string name="data_sync_active">Auto-syncing your stats CSV to %1$s after every round, every 20 presses in Endless mode, and when you open or leave the app.</string>
   <string name="data_sync_retry">The last sync failed. Your stats are still on this device and will retry automatically after a round or when you open or leave the app.</string>
+  <string name="data_sync_error_permission">Access to this file was revoked. Your stats are still safe on this device. Tap Stop auto-sync, then pick a file in Drive or Files again.</string>
+  <string name="data_sync_error_missing">The target file was deleted or moved. Your stats are still safe on this device. Tap Stop auto-sync, then pick a new file in Drive or Files.</string>
+  <string name="data_sync_error_offline">No internet connection — the last sync failed. Your stats are still safe on this device and will sync automatically when you\'re back online, or tap Sync now.</string>
+  <string name="data_sync_error_interrupted">The last sync was interrupted when the app stopped. Your stats are still safe on this device — tap Sync now or reopen the app to finish syncing.</string>
   <string name="data_sync_in_progress">Syncing…</string>
   <plurals name="data_sync_updated">
     <item quantity="one">Last synced: %1$s · %2$,d press</item>
@@ -268,6 +272,10 @@
   <string name="data_sync_file">the file you chose</string>
   <string name="data_sync_stopped">Auto-sync stopped.</string>
   <string name="data_sync_failed">Couldn\'t sync stats to that file. Try choosing another file, or use Share.</string>
+  <string name="data_sync_failed_permission">Access to that file was revoked. Tap Stop auto-sync and pick a file again, or use Share.</string>
+  <string name="data_sync_failed_missing">That file was deleted or moved. Tap Stop auto-sync and pick a new file, or use Share.</string>
+  <string name="data_sync_failed_offline">No internet connection. Your stats are safe on this device and will sync once you\'re back online.</string>
+  <string name="data_sync_failed_interrupted">Sync was interrupted before it finished. Tap Sync now to try again.</string>
   <string name="data_save">Save a copy</string>
   <string name="data_share">Share</string>
   <string name="data_import">Import</string>
