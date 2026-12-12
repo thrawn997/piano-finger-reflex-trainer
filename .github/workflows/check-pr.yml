@@ -1,6 +1,6 @@
 name: Check pull request
 # Tests, lint and a build for every pull request, so that a branch is checked before it is merged.
-# Pure-JVM tests, lint and APK build run in parallel with 4 balanced Robolectric test shards.
+# Pure-JVM tests + APK build, lint, and 4 balanced Robolectric test shards all run in parallel.
 # Nothing here signs with the release key or publishes: that is build-apk.yml / release.yml, on main only.
 on:
   pull_request:
@@ -38,8 +38,8 @@ jobs:
             echo "needs_gradle=true" >> "$GITHUB_OUTPUT"
           fi
 
-  lint-and-build:
-    name: Pure-JVM tests, lint and APK
+  build-and-jvm-tests:
+    name: Pure-JVM tests and APK
     needs: plan
     if: needs.plan.outputs.needs_gradle == 'true'
     runs-on: ubuntu-latest
@@ -50,22 +50,44 @@ jobs:
         with:
           robolectric-cache: "false"
           cache-read-only: "true"
-      - name: Run pure-JVM unit tests, lint and assemble
+      - name: Run pure-JVM unit tests and assemble APK
         run: |
           mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
           if [ "${#jvm_args[@]}" -gt 0 ]; then
-            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleDebug --no-daemon --stacktrace
           else
-            gradle :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleDebug --no-daemon --stacktrace
           fi
       - name: Keep the reports when something fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: reports-lint-and-build
+          name: reports-build-and-jvm
           path: |
             app/build/reports
             app/build/test-results
+          retention-days: 7
+
+  lint:
+    name: Android lint
+    needs: plan
+    if: needs.plan.outputs.needs_gradle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "true"
+      - name: Run Android lint
+        run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-lint
+          path: app/build/reports
           retention-days: 7
 
   robolectric-tests:
@@ -116,19 +138,21 @@ jobs:
 
   check:
     name: Test, lint and build
-    needs: [plan, lint-and-build, robolectric-tests]
+    needs: [plan, build-and-jvm-tests, lint, robolectric-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Summarize check results
         run: |
           echo "plan=${{ needs.plan.result }} needs_gradle=${{ needs.plan.outputs.needs_gradle }}"
-          echo "lint-and-build=${{ needs.lint-and-build.result }} robolectric-tests=${{ needs.robolectric-tests.result }}"
+          echo "build-and-jvm-tests=${{ needs.build-and-jvm-tests.result }} lint=${{ needs.lint.result }} robolectric-tests=${{ needs.robolectric-tests.result }}"
           if [ "${{ needs.plan.result }}" != "success" ]; then
             exit 1
           fi
           if [ "${{ needs.plan.outputs.needs_gradle }}" = "true" ]; then
-            if [ "${{ needs.lint-and-build.result }}" != "success" ] || [ "${{ needs.robolectric-tests.result }}" != "success" ]; then
+            if [ "${{ needs.build-and-jvm-tests.result }}" != "success" ] \
+                || [ "${{ needs.lint.result }}" != "success" ] \
+                || [ "${{ needs.robolectric-tests.result }}" != "success" ]; then
               exit 1
             fi
           fi

@@ -1,8 +1,8 @@
 name: Cut and publish release
-# Cuts a version directly from main in a single tested, signed CI run (parallelized across 4
-# Robolectric shards + lint/build) instead of running the full suite once on a release PR and a
-# second time after merging. Pushing with GITHUB_TOKEN does not re-trigger build-apk.yml, and
-# non-force push fails cleanly before publishing if main moved while checks ran.
+# Cuts a version directly from main in a single tested, signed CI run (parallelized across
+# APK build + pure-JVM tests, Android lint, and 4 Robolectric shards) instead of running the full
+# suite once on a release PR and a second time after merging. Pushing with GITHUB_TOKEN does not
+# re-trigger build-apk.yml, and non-force push fails cleanly before publishing if main moved.
 on:
   workflow_dispatch:
     inputs:
@@ -81,8 +81,8 @@ jobs:
           path: ${{ runner.temp }}/release.patch
           retention-days: 1
 
-  lint-and-build:
-    name: Pure-JVM tests, lint and signed APK
+  build-and-jvm-tests:
+    name: Pure-JVM tests and signed APK
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -115,13 +115,13 @@ jobs:
         with:
           robolectric-cache: "false"
           cache-read-only: "false"
-      - name: Run pure-JVM unit tests, lint and assemble
+      - name: Run pure-JVM unit tests and assemble APK
         run: |
           mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
           if [ "${#jvm_args[@]}" -gt 0 ]; then
-            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleDebug --no-daemon --stacktrace
           else
-            gradle :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleDebug --no-daemon --stacktrace
           fi
       - id: package
         uses: ./.github/actions/verify-apk
@@ -139,6 +139,35 @@ jobs:
           path: |
             app/build/reports
             app/build/test-results
+          retention-days: 7
+
+  lint:
+    name: Android lint
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}
+      - name: Apply prepared release bump
+        run: git apply --index "${{ runner.temp }}/release.patch"
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "true"
+      - name: Run Android lint
+        run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-release-lint
+          path: app/build/reports
           retention-days: 7
 
   robolectric-tests:
@@ -182,7 +211,7 @@ jobs:
 
   publish:
     name: Commit bump and publish release
-    needs: [prepare, lint-and-build, robolectric-tests]
+    needs: [prepare, build-and-jvm-tests, lint, robolectric-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -195,14 +224,14 @@ jobs:
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.lint-and-build.outputs.apk_name }}
+          name: ${{ needs.build-and-jvm-tests.outputs.apk_name }}
           path: ${{ runner.temp }}/release-apk
       - name: Commit and push release bump, then publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-          TAG: ${{ needs.lint-and-build.outputs.tag }}
-          APK: ${{ runner.temp }}/release-apk/${{ needs.lint-and-build.outputs.apk_name }}
+          TAG: ${{ needs.build-and-jvm-tests.outputs.tag }}
+          APK: ${{ runner.temp }}/release-apk/${{ needs.build-and-jvm-tests.outputs.apk_name }}
         run: |
           [[ -f "$APK" ]]
           git apply --index "${{ runner.temp }}/release.patch"
