@@ -1,6 +1,7 @@
 name: Check pull request
 # Tests, lint and a build for every pull request, so that a branch is checked before it is merged.
-# Nothing here signs with the release key or publishes: that is build-apk.yml, on main only.
+# Pure-JVM tests + APK build, lint, and 4 balanced Robolectric test shards all run in parallel.
+# Nothing here signs with the release key or publishes: that is build-apk.yml / release.yml, on main only.
 on:
   pull_request:
 permissions:
@@ -9,65 +10,116 @@ concurrency:
   group: check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  check:
-    name: Test, lint and build
+  plan:
+    name: Plan PR check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    outputs:
+      needs_gradle: ${{ steps.scope.outputs.needs_gradle }}
     steps:
       - uses: actions/checkout@v4
       - name: The version and the release notes agree
         run: python3 tools/cut_release.py --check
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - run: yes | sdkmanager --licenses >/dev/null || true
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-      # Robolectric downloads its Android jars from Maven Central while the tests run, outside the Gradle
-      # cache. When Maven Central hiccups every Robolectric test fails, so keep them between runs. The key
-      # names the Robolectric version and the SDK levels the tests ask for, so a new one is saved afresh.
-      - name: Which Robolectric jars the tests need
-        id: robolectric
+      - name: Verify test sharding covers every test class
+        run: python3 tools/test_shards.py --verify 4
+      - name: Check whether app or build files changed
+        id: scope
         run: |
-          version=$(grep -oE "org\.robolectric:robolectric:[0-9.]+" app/build.gradle | cut -d: -f3)
-          sdks=$(grep -rhoE "sdk *= *\[?[0-9, ]+" app/src/test | grep -oE "[0-9]+" | sort -un | paste -sd- - || true)
-          echo "key=robolectric-$version-sdk-${sdks:-default}" >> "$GITHUB_OUTPUT"
-      - name: Restore Robolectric's jars
-        id: robolectric-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
-          restore-keys: ${{ runner.os }}-robolectric-
-      # On a miss, fetch them with one small Robolectric test, retried with a pause, and save them at once,
-      # so neither a Maven Central hiccup nor a later failing test leaves the next run cold too.
-      - name: Fetch Robolectric's jars on a miss
-        id: robolectric-fetch
-        if: steps.robolectric-cache.outputs.cache-hit != 'true'
-        run: |
-          for wait in 20 60 0; do
-            if gradle :app:testDebugUnitTest --tests com.pianoreflex.trainer.RoundTallyTest --no-daemon; then
-              echo "fetched=true" >> "$GITHUB_OUTPUT"
-              exit 0
+          base="${{ github.event.pull_request.base.sha }}"
+          if git fetch --no-tags --depth=1 origin "$base" && changed=$(git diff --name-only "$base" HEAD) && [ -n "$changed" ]; then
+            echo "Changed files:"
+            echo "$changed"
+            if echo "$changed" | grep -qvE '^(docs/|AGENTS\.md$|README\.md$|CLAUDE\.md$)'; then
+              echo "needs_gradle=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Only documentation changed; skipping Gradle test, lint and build."
+              echo "needs_gradle=false" >> "$GITHUB_OUTPUT"
             fi
-            sleep "$wait"
-          done
-          echo "::warning::Could not fetch Robolectric's jars; the test step will try once more."
-      - name: Save Robolectric's jars
-        if: steps.robolectric-fetch.outputs.fetched == 'true'
-        uses: actions/cache/save@v4
+          else
+            echo "needs_gradle=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-jvm-tests:
+    name: Pure-JVM tests and APK
+    needs: plan
+    if: needs.plan.outputs.needs_gradle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android-gradle
         with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-${{ steps.robolectric.outputs.key }}
-      - name: Test, lint and assemble the trainer
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
+          robolectric-cache: "false"
+          cache-read-only: "true"
+      - name: Run pure-JVM unit tests and assemble APK
+        run: |
+          mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
+          if [ "${#jvm_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleDebug --no-daemon --stacktrace
+          else
+            gradle :app:assembleDebug --no-daemon --stacktrace
+          fi
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-build-and-jvm
+          path: |
+            app/build/reports
+            app/build/test-results
+          retention-days: 7
+
+  lint:
+    name: Android lint
+    needs: plan
+    if: needs.plan.outputs.needs_gradle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "false"
+          cache-read-only: "true"
+      - name: Run Android lint
+        run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Keep the reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-lint
+          path: app/build/reports
+          retention-days: 7
+
+  robolectric-tests:
+    name: Robolectric tests (${{ matrix.shard }}/4)
+    needs: plan
+    if: needs.plan.outputs.needs_gradle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select tests for shard ${{ matrix.shard }}/4
+        id: shard
+        run: |
+          python3 tools/test_shards.py robo "${{ matrix.shard }}" 4
+          has_panels=$(python3 tools/test_shards.py --has-panels robo "${{ matrix.shard }}" 4)
+          echo "has_panels=$has_panels" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-android-gradle
+        with:
+          robolectric-cache: "true"
+          cache-read-only: "true"
+      - name: Run Robolectric shard ${{ matrix.shard }}/4
+        run: |
+          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 4)
+          if [ "${#test_args[@]}" -gt 0 ]; then
+            gradle :app:testDebugUnitTest "${test_args[@]}" --no-daemon --stacktrace
+          fi
       - name: Upload rendered spatial panels
-        if: success()
+        if: success() && steps.shard.outputs.has_panels == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: spatial-panels
@@ -78,8 +130,29 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: reports
+          name: reports-robolectric-${{ matrix.shard }}
           path: |
             app/build/reports
             app/build/test-results
           retention-days: 7
+
+  check:
+    name: Test, lint and build
+    needs: [plan, build-and-jvm-tests, lint, robolectric-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize check results
+        run: |
+          echo "plan=${{ needs.plan.result }} needs_gradle=${{ needs.plan.outputs.needs_gradle }}"
+          echo "build-and-jvm-tests=${{ needs.build-and-jvm-tests.result }} lint=${{ needs.lint.result }} robolectric-tests=${{ needs.robolectric-tests.result }}"
+          if [ "${{ needs.plan.result }}" != "success" ]; then
+            exit 1
+          fi
+          if [ "${{ needs.plan.outputs.needs_gradle }}" = "true" ]; then
+            if [ "${{ needs.build-and-jvm-tests.result }}" != "success" ] \
+                || [ "${{ needs.lint.result }}" != "success" ] \
+                || [ "${{ needs.robolectric-tests.result }}" != "success" ]; then
+              exit 1
+            fi
+          fi

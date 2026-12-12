@@ -36,21 +36,21 @@ QUESTIONS_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 def get(path):
     request = urllib.request.Request("https://api.github.com/repos/%s/%s" % (REPO, path),
                                      headers={"Accept": "application/vnd.github+json", "User-Agent": "device-checklist"})
-    token = os.environ.get("GITHUB_TOKEN")
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         request.add_header("Authorization", "Bearer " + token)
     with urllib.request.urlopen(request, timeout=30) as answer:
         return json.load(answer)
 
 
-def merged_pulls():
-    """Every merged pull request, newest first. Stops at the first page that comes back short."""
+def merged_pulls(since=None):
+    """Every merged pull request, newest first. Stops early once updated_at falls at or before `since`."""
     found = []
     page = 1
     while True:
         batch = get("pulls?state=closed&sort=updated&direction=desc&per_page=100&page=%d" % page)
         found += [p for p in batch if p.get("merged_at")]
-        if len(batch) < 100:
+        if len(batch) < 100 or (since and batch and (batch[-1].get("updated_at") or "") <= since):
             return found
         page += 1
 
@@ -198,7 +198,7 @@ def main():
             since = get("commits/" + args.tag)["commit"]["committer"]["date"]
         except Exception as problem:  # an unknown tag, or no network
             sys.exit("Could not read %s from GitHub: %s" % (args.tag, problem))
-        pulls = merged_pulls()
+        pulls = merged_pulls(since)
     if args.write_questions:
         bundled = gather_questions(since, pulls)
         write_questions(args.write_questions, args.release, bundled)

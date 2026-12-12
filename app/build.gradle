@@ -41,12 +41,37 @@ android {
   testOptions {
     unitTests {
       includeAndroidResources = true
-      // The whole suite runs in one process, and every Robolectric test leaves a little behind. At the
-      // default of 512 MB it spent half its time collecting garbage and, on a slower machine, ran out.
+      // Every Robolectric test retains Android theme/resource tables in the worker JVM, so recycling
+      // workers after 6 classes avoids Old Gen GC thrashing while letting each 5-6 class CI shard
+      // finish in a single JVM boot. On 4-vCPU cloud runners, running multiple Robolectric JVMs on
+      // one machine contends for memory bandwidth and slows the suite down (CI shards across separate
+      // runners instead); only enable 2 local parallel forks on 8+ core, 16+ GB workstations.
       all {
         maxHeapSize = '2g'
-        forkEvery = 5
+        def cpus = Runtime.runtime.availableProcessors()
+        def osBean = java.lang.management.ManagementFactory.operatingSystemMXBean
+        def ramGb = (osBean instanceof com.sun.management.OperatingSystemMXBean)
+            ? (osBean.totalMemorySize >> 30)
+            : 8L
+        def ci = System.getenv("CI")?.toBoolean() ?: false
+        maxParallelForks = (!ci && cpus >= 8 && ramGb >= 16L) ? 2 : 1
+        forkEvery = 6
+        // SpatialPanelRenderTest writes PNGs here; declare the output so build-cache hits still
+        // materialize app/build/reports/spatial-panels for CI artifact upload.
+        if (name == 'testDebugUnitTest') {
+          outputs.dir(layout.buildDirectory.dir("reports/spatial-panels"))
+        }
       }
+    }
+  }
+}
+
+androidComponents {
+  beforeVariants(selector().all()) { variantBuilder ->
+    // No instrumented androidTest sources exist yet; skipping the variant avoids unused manifest,
+    // resource and lintAnalyzeDebugAndroidTest work on every build.
+    if (!file("src/androidTest").exists()) {
+      variantBuilder.androidTest.enable = false
     }
   }
 }
