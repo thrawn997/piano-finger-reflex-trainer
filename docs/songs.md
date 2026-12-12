@@ -26,6 +26,12 @@ The library includes short studies and longer single-note melodies. Some phrases
 
 The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening. In **All songs**, you can also jump to a letter with **A–Z** or find the last eight pieces under **Recent**. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
+## Play one hand at a time
+
+Choose a two-hand arrangement and open **Options → You play**. Tap to cycle through **Both hands**, **Right hand** and **Left hand**. With **Key sounds** on, the studio plays the other hand. Only your notes come down the lanes and count towards your score. Each hand keeps its own best. **Listen** always plays both parts.
+
+Try the right hand in *Ode to Joy* first. In **Step by step**, the partner waits with you on shared beats. In *Frère Jacques*, listen for two bars before the left hand comes in. To switch back, tap the hand name in place of Options.
+
 ## Find a comfortable pace
 
 | Choice | How it plays |

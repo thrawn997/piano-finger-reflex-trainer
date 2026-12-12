@@ -19,7 +19,8 @@ internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
  */
 internal class SongChart private constructor(val id: String, val title: String, val composer: String, val bpm: Int, val meter: SongMeter,
   val pickup: Int, private val opening: Pair<Int, Int>?, loadScore: () -> Pair<List<SongNote>, Int>,
-  val whole: SongChart?, val part: Int, partBars: IntRange?, val twoHands: Boolean = false) {
+  val whole: SongChart?, val part: Int, partBars: IntRange?, val twoHands: Boolean = false,
+  val arrangement: SongChart? = null, val player: NoteHand = NoteHand.NONE) {
 
   constructor(id: String, title: String, composer: String, bpm: Int, bars: String, meter: SongMeter = SongMeter.COMMON,
     pickup: Int = 0, opening: Pair<Int, Int>? = null) : this(id, title, composer, bpm, meter, pickup, opening,
@@ -42,6 +43,19 @@ internal class SongChart private constructor(val id: String, val title: String, 
   val bars by lazy { partBars ?: (1..eighths / meter.eighths) }
   val lanes by lazy { notes.map { it.semitone }.distinct().sorted() }
 
+  // Preserve both octaves, all rests (including a delayed entrance), and the original phrase boundaries.
+  // Only the player's notes reach the scoring and rendering code. NONE means play the full score.
+  fun forPlayer(hand: NoteHand): SongChart {
+    if (hand == player || !twoHands) return this
+    if (arrangement != null) return arrangement.forPlayer(hand)
+    val line = notes.filter { it.hand == hand }
+    if (line.isEmpty()) return this
+    return SongChart(id, title, composer, bpm, meter, pickup, opening, { line to eighths },
+      whole, part, bars, twoHands = true, arrangement = this, player = hand)
+  }
+
+  val accompaniment by lazy { arrangement?.notes?.filter { it.hand != player }.orEmpty() }
+
   /** Which hand plays a lane: [NoteHand.NONE] in a single-line song, or [NoteHand.LEFT]/[NoteHand.RIGHT] in a two-hand song. */
   fun laneHand(semitone: Int): NoteHand = when {
     !twoHands -> NoteHand.NONE
@@ -59,6 +73,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
    * a rest, or the end of a note held over from the part before, which is that part's to play.
    */
   val parts: List<SongChart> by lazy {
+    if (arrangement != null) return@lazy arrangement.parts.map { it.forPlayer(player) }
     val phrase = PHRASE_BARS * meter.eighths
     val count = eighths / phrase + if (eighths % phrase >= phrase / 2) 1 else 0
     val cuts = if (whole != null || count < 2) emptyList() else (0 until count).map { index ->
@@ -319,12 +334,31 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     }
     return group
   }
+  private var partnerIndex = 0
+
+  /** Consume each partner onset once, on the same moving clock as the beat lines. A slow frame
+   * skips obsolete attacks. In Step a shared onset belongs to the player until they strike. */
+  fun partnerMidi(now: Long): Int? {
+    val line = chart.accompaniment
+    if (partnerIndex >= line.size || now >= end) return null
+    val elapsed = now - (end - timeFor(chart.eighths))
+    val through = if (waits && passed < due.size)
+      minOf(elapsed, timeFor(chart.notes[passed].eighth) - 1) else elapsed
+    val before = partnerIndex
+    while (partnerIndex < line.size && timeFor(line[partnerIndex].eighth) <= through) partnerIndex++
+    if (partnerIndex == before) return null
+    val note = line[partnerIndex - 1]
+    if (elapsed >= timeFor(note.eighth + note.length)) return null
+    return baseMidi + note.semitone
+  }
+
   fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)
   /** The beat of the count-in, down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
   fun countdown(now: Long): Int = if (now >= firstBeat || (waits && matched > 0)) 0 else
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
+    if (chart.arrangement != null && at < due.first() - ahead) return null
     if (at < firstBeat - ahead || (!waits && at > due.last() + reach)) return null
     var best = -1
     var offset = 0L

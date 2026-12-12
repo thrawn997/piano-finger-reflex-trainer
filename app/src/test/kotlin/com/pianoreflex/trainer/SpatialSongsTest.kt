@@ -2033,6 +2033,37 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun accompanimentScoresOnlyMyHandAndListenStillUsesBoth() {
+    val s = Studio()
+    val title = "Ode to Joy (Two Hands)"
+    s.choose(title, SongHand.RIGHT)
+    s.turnPage(s.deck.options)
+    assertEquals(View.VISIBLE, s.deck.player.visibility)
+    s.deck.player.performClick()
+    assertEquals("You play Right hand", s.deck.player.contentDescription)
+    s.turnPage(s.deck.done)
+    s.play(SongPace.FULL)
+    val game = s.run
+    assertEquals(NoteHand.RIGHT, game.chart.player)
+    assertTrue(game.chart.notes.all { it.hand == NoteHand.RIGHT })
+    for (i in game.due.indices) {
+      s.advanceTo(game.due[i])
+      s.songs.press(game.baseMidi + game.chart.notes[i].semitone, game.due[i])
+    }
+    s.advanceTo(game.end + 40)
+    assertEquals(game.due.size, game.matched)
+    assertEquals(3, s.songs.stars(game.chart, SongPace.FULL))
+    assertEquals(0, s.songs.stars(s.song(title), SongPace.FULL))
+    assertTrue(s.tap(s.again))
+    assertEquals(NoteHand.RIGHT, s.run.chart.player)
+    s.songs.open()
+    s.settle()
+    s.deck.listen.performClick()
+    assertSame(s.song(title), s.run.chart)
+    assertTrue(s.run.chart.accompaniment.isEmpty())
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun twoHandSongsColourLanesByHandAndLightBothHandsOnChords() {
     RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
     val s = Studio()
