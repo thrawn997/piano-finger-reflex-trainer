@@ -10,6 +10,8 @@
     <string name="song_category_all">All</string>
     <string name="song_category_favorites">Favorites</string>
     <string name="song_category_favorites_count">★ Favorites (%1$d)</string>
+    <string name="song_category_my_midi">My MIDI</string>
+    <string name="song_category_my_midi_count">My MIDI (%1$d)</string>
     <string name="song_category_starter">Starter</string>
     <string name="song_category_calm">Calm</string>
     <string name="song_category_groove_folk">Groove &amp; Folk</string>
@@ -20,6 +22,7 @@
     <string name="song_favorite_remove">Remove %1$s from favorites</string>
     <string name="song_no_results">No matching songs</string>
     <string name="song_no_favorites">No favorites yet. Tap ☆ on any song to pin it.</string>
+    <string name="song_no_my_midi">No imported MIDI songs yet. Import a .mid file in Settings.</string>
     <string name="song_selected">Selected</string>
     <string name="song_key_map">Show miniature key map</string>
     <string name="song_key_map_on">Key map on</string>
