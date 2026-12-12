@@ -799,6 +799,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether Android XR devices automatically open the spatial studio on launch. */
   boolean studioAutoEnter() { return prefs.getBoolean("autoEnterStudio", true); }
 
+  /** Whether the studio was opened and the app has not yet seen it stay open: true at launch if the studio closed the app. */
+  boolean studioUnsettled() { return prefs.getBoolean("studioUnsettled", false); }
+
+  /** Saved at once, not in the background: what closes the app may do so before a background save is done. */
+  @android.annotation.SuppressLint("ApplySharedPref")
+  void studioUnsettled(boolean unsettled) {
+    if (studioUnsettled() != unsettled) prefs.edit().putBoolean("studioUnsettled", unsettled).commit();
+  }
+
   int studioHandFilter() { return handFilter; }
   boolean studioBothHandsMode() { return bothHands; }
 

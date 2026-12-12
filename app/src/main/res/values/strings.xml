@@ -463,6 +463,7 @@
   <string name="studio_leave">Back to Home Space</string>
   <string name="studio_real_piano">Use my piano</string>
   <string name="studio_virtual_piano">Use virtual piano</string>
+  <string name="studio_not_reopened">The spatial studio closed the app last time, so it wasn’t opened by itself. Open it with the button, or send the log from Settings first.</string>
   <string name="studio_unavailable">The spatial studio couldn’t open (%1$s). You can keep practicing here, and the log in Settings has the details.</string>
   <string name="studio_reach">Keys to my hands</string>
   <string name="studio_reach_back">Keys back to the prompt</string>
