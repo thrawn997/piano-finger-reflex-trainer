@@ -1,0 +1,71 @@
+# What to look at on the glasses
+
+Every pull request merged since v2.29.0 that needs a person to wear the glasses, oldest first. Written by `python3 tools/device_checklist.py v2.29.0 --write`: run it again rather than editing this.
+
+9 to look at. Nothing here has been tried on the device unless a person says so in the pull request.
+
+## [#47](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/47) Honor the last Step by step press after a long pause
+
+Merged 2026-12-11.
+
+- [ ] Pause on the last note of a part, then play it once. Check the key responds immediately and the result appears once.
+- [ ] Repeat one note earlier. Check that the final note has room to arrive.
+
+## [#49](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/49) Preserve a timed streak when a MIDI callback follows the miss frame
+
+Merged 2026-12-11.
+
+- [ ] Play a phrase with repeated notes on a MIDI keyboard. Check that a quick run earns one celebration per ten and no lingering miss after a credited note.
+- [ ] Skip one note and check that the next streak starts fresh.
+
+## [#50](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/50) Ground 3-point black-key calibration constants in keyboard specs and recorded noise
+
+Merged 2026-12-11.
+
+- [ ] Sit at your piano and align with two Cs (tap the card on Step 3 to skip the black key). Note where the key lights sit at the front edge of the white keys and on a black key.
+- [ ] Run **Align** again and complete Step 3 by holding the front tip of a black key between the two Cs (e.g. F#). Check that a level keyboard stays flat and note whether the key lights sit better at the white-key front edge and on black keys.
+- [ ] Repeat Step 3 once after deliberately holding the two Cs noticeably too far back or too far forward on the white keys, and verify the third point pulls the overlay back toward the keys.
+- [ ] Share the diagnostic log afterwards so we can read the new raw lack ... mm back ... mm up figures from your keyboard.
+
+## [#55](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/55) Capture unclean exits with prior log tail and measure studio start-up time
+
+Merged 2026-12-11.
+
+- [ ] Open the app into the spatial studio and complete a normal session, then share or save a diagnostic report.
+- [ ] Check that the `Spatial studio:` summary line near the top includes `start-up <N> ms`, and that the log contains `studio start-up: <N> ms from full-space request to first model shown (full space ..., models ..., scene ...)`.
+- [ ] After any unexpected close/abort (if one ever happens), launch the app once, share a diagnostic report, and check that the `---- last session ended without a clean exit ----` block with the exit reason and the last 20 log lines appears at the top — and does not repeat on a later launch.
+
+## [#57](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/57) Cancel pending prompts and chimes when a round stops
+
+Merged 2026-12-11.
+
+- [ ] Score a note in practice, then stop and restart quickly. Leave the first prompt unanswered for two seconds and check that it stays put.
+- [ ] Repeat at the end of a short round and check that the new round stays open.
+
+## [#59](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/59) Keep the beat grid aligned through pauses and early steps
+
+Merged 2026-12-11.
+
+- [ ] With parallel lanes on, pause on the second E, then play it. Check the next line and F arrive together.
+- [ ] Wait longer than the original song length and resume. The grid should still be there, with no catch-up sweep.
+
+## [#61](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/61) Measure mixer timing and add a quieter, adjustable song metronome
+
+Merged 2026-12-11.
+
+- [ ] With the keyboard's own sound on, play a slow phrase and a quick run. Check for delayed or uneven responses, crackles and chimes that overpower the piano.
+- [ ] Try all three metronome settings, then reopen the app and check that the choice sticks.
+
+## [#62](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/62) Keep Step by step when retrying the suggested phrase
+
+Merged 2026-12-11.
+
+- [ ] Take your time on several notes in one part of a longer song, then choose that part from the result.
+- [ ] Pause at its first note for five seconds. Check that the note waits and the retry stays within view at the keys. Repeat after a timed run to check the pace is clear.
+
+## [#64](https://github.com/thrawn997/piano-finger-reflex-trainer/pull/64) Keep XR prompts and song titles clear over a bright piano
+
+Merged 2026-12-12.
+
+- [ ] Sit at a piano in a lit room. Check each panel against both light and dark surfaces and record any text or controls that disappear.
+- [ ] Look down at a comfortable two-octave span. Check that you can read the next instruction and see the landing keys together without looking up.
