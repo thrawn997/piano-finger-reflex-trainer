@@ -113,6 +113,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var virtualAsked = false
   private var midiWas = false
   /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
+  private val settled = Runnable {
+    if (!closed && inStudio) {
+      log("the studio stayed open")
+      activity.studioUnsettled(false)
+    }
+  }
   private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
   /**
@@ -258,7 +264,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (realPiano) activity.updateLogCopy()
     }
     reach.setOnClickListener { if (placed) backToStand() else bringToHands() }
-    if (activity.studioAutoEnter()) {
+    if (activity.studioAutoEnter() && activity.studioUnsettled()) {
+      // The studio was opened last time and the app did not live to see it settle. Opening it again by itself
+      // would close the app again before anything could be done about it, the log included.
+      log("the studio did not stay open last time: not opened on launch")
+      say(R.string.studio_not_reopened)
+      activity.updateLogCopy()
+    } else if (activity.studioAutoEnter()) {
       Handler(Looper.getMainLooper()).post {
         if (!closed && !inStudio && !loading && !leftByHand && practiceVisible) {
           log("opening the spatial studio on launch")
@@ -270,6 +282,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun enterStudio() {
     if (loading || inStudio) return
+    // Written down before anything spatial is asked for: if the app dies of it, the next launch knows.
+    activity.studioUnsettled(true)
     activity.lifecycleScope.launch {
       space.isEnabled = false
       try {
@@ -547,7 +561,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val practicing = inStudio && practiceVisible
     val virtual = practicing && !realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (virtual) roundInput?.let { it.used = true; if (placed) it.placed = true }
-    if (was != inStudio) log(if (inStudio) "in the studio" else "out of the studio")
+    if (was != inStudio) {
+      log(if (inStudio) "in the studio" else "out of the studio")
+      status.removeCallbacks(settled)
+      // Left with the app still running, the studio did not close it. In it, that is known a little later.
+      if (inStudio) status.postDelayed(settled, SETTLE_MS) else activity.studioUnsettled(false)
+    }
     try {
       statsPanel?.setEnabled(practicing && !panelHidden)
       piano?.setEnabled(virtual)
@@ -1267,6 +1286,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     android.util.Log.getStackTraceString(t).lineSequence().take(8).joinToString(" | ") { it.trim() }
 
   private fun unavailable(step: String, t: Throwable) {
+    // A failure the app handled is not one that closes it: the studio may be tried again next launch.
+    activity.studioUnsettled(false)
     log("could not open the studio while $step: " + trace(t))
     say(R.string.studio_unavailable, t.javaClass.simpleName + " while " + step)
   }
@@ -1455,6 +1476,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     const val FLASH_MS = 380L
     const val DIP_MS = 160L
     const val SPACE_WAIT_MS = 5000L
+    /** In the studio this long with the app still running, the studio is taken to have opened safely. */
+    const val SETTLE_MS = 8000L
     /** An app stopped within this long of its window being put away was stopped by that. */
     const val PUT_AWAY_TRIAL_MS = 1500L
     /** Stopped twice running within this long of it, the same. */
