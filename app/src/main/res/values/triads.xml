@@ -1,0 +1,18 @@
+<resources>
+    <string name="triads_open">Triads</string>
+    <string name="triads_stop">Stop triads</string>
+    <string name="triads_align">Line up the guide between two Cs to play triads.</string>
+    <string name="triads_tip">Play all three marked keys together with one hand, then lift.</string>
+    <string name="triads_lift">Lift all keys</string>
+    <string name="triads_retry">Try again</string>
+    <string name="triads_together">Play the three keys together</string>
+    <string name="triads_just_three">Play only the marked keys</string>
+    <string name="triads_right">Right hand · %1$s</string>
+    <string name="triads_left">Left hand · %1$s</string>
+    <string name="triads_either">One hand · %1$s</string>
+    <string name="triads_major">%1$s major</string>
+    <string name="triads_minor">%1$s minor</string>
+    <string name="triads_time">Together · %1$d ms</string>
+    <string name="triads_done">Six chords played</string>
+    <string name="triads_result">%1$d of 6 on the first try</string>
+</resources>

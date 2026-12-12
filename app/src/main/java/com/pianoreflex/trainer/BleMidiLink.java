@@ -43,6 +43,7 @@ final class BleMidiLink {
     /** A working connection dropped. */
     void onLost(BleMidiLink link);
     /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
+    default void onNoteOff(BleMidiLink link, int note, long at) {}
     void onNoteOn(BleMidiLink link, int note, int velocity, long at);
     void onDetail(String line);
   }
@@ -420,13 +421,17 @@ final class BleMidiLink {
     }
     int before = notes;
     java.util.ArrayList<int[]> heard = new java.util.ArrayList<>(2);
-    int last = BleMidi.parseTimed(value, value.length, (note, velocity, stamp) -> heard.add(new int[]{note, velocity, stamp}));
+    int last = BleMidi.parseKeys(value, value.length, (note, velocity, stamp) -> heard.add(new int[]{note, velocity, stamp}));
     for (int[] one : heard) {
-      notes++;
+      if (one[1] > 0) notes++;
       final int note = one[0], velocity = one[1];
       // Notes that waited for the same radio slot arrive together. The keyboard's clock says how far apart they were played.
       final long played = at - BleMidi.earlier(one[2], last);
-      urgent.post(() -> { if (!closed) events.onNoteOn(this, note, velocity, played); });
+      urgent.post(() -> {
+        if (closed) return;
+        if (velocity == 0) events.onNoteOff(this, note, played);
+        else events.onNoteOn(this, note, velocity, played);
+      });
     }
     // The first packets are kept whole. After that only the ones with a key press in them, so a
     // keyboard that sends a steady stream of timing data can't push everything else out of the record.

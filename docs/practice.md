@@ -44,3 +44,11 @@ When you feel like playing a tune, open **Songs** on the studio console. [Song g
 Your scored presses are saved on your device. Under **Back up and share**, use **Save a copy** to export your practice history as a CSV, or **Import** to bring an earlier copy onto another device. The Android file picker lets you choose Files or Google Drive when available.
 
 For help with a connection or an XR session, start with your device model and a description of what happened. **Settings → Troubleshooting** also has a diagnostic report. The full report includes practice history and any hand-joint recordings from Finger check. You can review it before sharing. **Keep a copy in Drive or Files** updates a file you choose after rounds, when you switch to your own piano, and when you leave the app. [Get help on GitHub](https://github.com/thrawn997/piano-finger-reflex-trainer/issues)
+
+## Play a chord with one hand
+
+In Spatial Studio, connect a MIDI piano and line up the note guide. Open **More** on the dock and tap **Triads** beside **Songs**. Fold the menu to see the card at your keys. You can use either hand or follow your hand preference.
+
+Play the three marked keys together, then lift all three. The drill checks that only those keys were down together and that you struck them within 150 milliseconds of each other. The time on the card ends at the last strike, so hold the chord as long as you like. If you miss, the same chord comes back.
+
+The round fits one octave and includes C, D and F in major and minor. At the end you’ll see how many you got on the first try. Use **Stop triads** to leave early.

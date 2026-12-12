@@ -24,6 +24,7 @@ public class NativeMidiController {
     void onDevicesChanged(List<String> names);
     /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
     void onNoteOn(int midiNote, int velocity, String deviceName, long at);
+    default void onNoteOff(int midiNote, String deviceName, long at) {}
     default void onNoteOn(int midiNote, int velocity, String deviceName) {
       onNoteOn(midiNote, velocity, deviceName, SystemClock.elapsedRealtime());
     }
@@ -166,6 +167,9 @@ public class NativeMidiController {
         detail(name + ": connection lost. It will come back when the keyboard does");
         notifyDevices();
         if (!closed) link(bluetooth, name, true, null);
+      }
+      @Override public void onNoteOff(BleMidiLink l, int note, long at) {
+        if (!closed) listener.onNoteOff(note, name, at);
       }
       @Override public void onNoteOn(BleMidiLink l, int note, int velocity, long at) {
         if (!heardDirect) { heardDirect = true; detail(name + ": notes are arriving"); }
@@ -320,7 +324,12 @@ public class NativeMidiController {
           if (idx == 0) { d1 = b; idx = 1; }
           else {
             idx = 0;
-            if ((status & 0xF0) == 0x90 && b > 0) {
+            if ((status & 0xF0) == 0x80 || ((status & 0xF0) == 0x90 && b == 0)) {
+              final int note = d1;
+              urgent.post(() -> {
+                if (!closed && !linked(entry.address)) listener.onNoteOff(note, entry.name, at);
+              });
+            } else if ((status & 0xF0) == 0x90) {
               final int note = d1, vel = b;
               urgent.post(() -> {
                 if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }

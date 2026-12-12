@@ -27,6 +27,13 @@ final class BleMidi {
    * slot after its last message, so the readings say how long before that each note was played.
    */
   static int parseTimed(byte[] packet, int length, TimedNoteSink sink) {
+    return parseKeys(packet, length, (note, velocity, stamp) -> {
+      if (velocity > 0) sink.noteOn(note, velocity, stamp);
+    });
+  }
+
+  /** The triad drill needs releases too. Both encodings of a release have zero strength here. */
+  static int parseKeys(byte[] packet, int length, TimedNoteSink sink) {
     if (packet == null || length < 3 || (packet[0] & 0x80) == 0) return -1;
     int status = 0, need = 0, have = 0, first = 0;
     // The header carries the upper six bits of the clock once; each message brings the lower seven.
@@ -59,7 +66,8 @@ final class BleMidi {
         if (sysex || status == 0) continue;
         if (need == 2 && have == 0) { first = b; have = 1; noteStamp = stamp; continue; }
         have = 0;
-        if ((status & 0xF0) == 0x90 && need == 2 && b > 0) sink.noteOn(first, b, noteStamp);
+        int kind = status & 0xF0;
+        if (kind == 0x90 || kind == 0x80) sink.noteOn(first, kind == 0x80 ? 0 : b, noteStamp);
       }
     }
     return stamp;
