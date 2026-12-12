@@ -13,6 +13,8 @@ import java.util.List;
  */
 final class RoundTally {
   private static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
+  /** Enough slots for either the seven white keys or the ten sharp/flat black-key names. */
+  private static final int MAX_KEYS = StatsStore.BLACK_NOTES.length;
 
   /** Prompts answered rightly, and wrong keys counted against the round. */
   int done, misses;
@@ -26,8 +28,8 @@ final class RoundTally {
   int againHand, againFinger;
   /** The times of the right answers added up, in milliseconds. */
   long sum;
-  /** For each white key from C to B: the times of its right answers added up, how many there were, and its wrong keys. */
-  final int[] keySum = new int[7], keyCount = new int[7], keyMiss = new int[7];
+  /** Per key in the active drill: total right-answer ms, count of right answers, and misses. */
+  final int[] keySum = new int[MAX_KEYS], keyCount = new int[MAX_KEYS], keyMiss = new int[MAX_KEYS];
   /** Keys that went up a level in this round, as they are to be listed. */
   final List<String> levelUps = new ArrayList<>();
   /** Both hands: the time between the two. Runs: how even each was, and how long it took. */
@@ -76,7 +78,7 @@ final class RoundTally {
   /** The key that went worst, or -1 when none was answered. */
   int slowest() {
     int slowest = -1;
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < MAX_KEYS; i++) {
       if (keyCount[i] == 0) continue;
       if (slowest < 0 || keyScore(i) > keyScore(slowest)) slowest = i;
     }
@@ -86,7 +88,7 @@ final class RoundTally {
   /** The key that went best, or -1 when none was answered. */
   int fastest() {
     int fastest = -1;
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < MAX_KEYS; i++) {
       if (keyCount[i] == 0) continue;
       if (fastest < 0 || keyScore(i) < keyScore(fastest)) fastest = i;
     }
@@ -117,11 +119,15 @@ final class RoundTally {
    * @param sprint the round was against the clock, and [sprintNewBest] whether more were answered than ever before.
    */
   String[] recap(Resources res, int last, boolean runs, boolean sprint, boolean sprintNewBest) {
+    return recap(res, last, runs, sprint, sprintNewBest, WHITE);
+  }
+
+  String[] recap(Resources res, int last, boolean runs, boolean sprint, boolean sprintNewBest, String[] keyNames) {
     int avg = average();
     String right = res.getString(R.string.card_recap_right, accuracy());
     int slowest = slowest();
     boolean needsWatch = !runs && keysPlayed() > 1 && (keyMiss[slowest] > 0 || keyAverage(slowest) > avg + 150);
-    String again = needsWatch ? res.getString(R.string.card_recap_watch, WHITE[slowest])
+    String again = needsWatch ? res.getString(R.string.card_recap_watch, keyNames[slowest])
         : res.getString(misses == 0 ? R.string.card_recap_clean : R.string.card_recap_again);
     if (sprint) {
       String headline = res.getString(R.string.sprint_summary_headline, done);

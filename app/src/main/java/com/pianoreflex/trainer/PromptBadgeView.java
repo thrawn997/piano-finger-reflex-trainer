@@ -78,11 +78,34 @@ public class PromptBadgeView extends View {
 
   @Override protected void onDraw(Canvas c) {
     float cx = getWidth() / 2f, cy = getHeight() / 2f;
+    float minDim = Math.min(getWidth(), getHeight());
     c.save();
     c.rotate(shapeRotation, cx, cy);
     c.drawPath(path, fill);
     c.drawPath(path, rim);
     c.restore();
+    if (label.length() == 2 && (label.charAt(1) == '\u266F' || label.charAt(1) == '\u266D')) {
+      String letter = label.substring(0, 1), acc = label.substring(1);
+      float letterSize = minDim * 0.44f, accSize = minDim * 0.30f;
+      text.setTextSize(letterSize);
+      float lw = text.measureText(letter);
+      Paint.FontMetrics lfm = text.getFontMetrics();
+      text.setTextSize(accSize);
+      float aw = text.measureText(acc);
+      Paint.FontMetrics afm = text.getFontMetrics();
+      float total = lw + aw;
+      float left = cx - total / 2f;
+      text.setTextSize(letterSize);
+      c.drawText(letter, left + lw / 2f, cy - (lfm.ascent + lfm.descent) / 2f, text);
+      text.setTextSize(accSize);
+      c.drawText(acc, left + lw + aw / 2f, cy - minDim * 0.06f - (afm.ascent + afm.descent) / 2f, text);
+      return;
+    }
+    float baseSize = minDim * (label.length() > 1 ? 0.40f : 0.56f);
+    text.setTextSize(baseSize);
+    float wide = text.measureText(label);
+    float maxW = minDim * 0.68f;
+    if (wide > maxW && wide > 0f) text.setTextSize(baseSize * maxW / wide);
     Paint.FontMetrics fm = text.getFontMetrics();
     c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, text);
   }

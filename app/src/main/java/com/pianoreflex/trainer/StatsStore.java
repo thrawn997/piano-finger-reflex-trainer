@@ -24,13 +24,95 @@ import java.util.Set;
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
   public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct";
-  /** The practice modes, in the order they are meant to be learned. */
-  public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3;
-  public static final int MODES = 4;
-  private static final String[] MODE_WORD = {"letter", "finger", "both", "run"};
+  /** The practice modes, in the order they appear in the mode switcher. */
+  public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4;
+  public static final int MODES = 5;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black"};
+  public static final String[] WHITE_NOTES = {"C", "D", "E", "F", "G", "A", "B"};
+  /** Sharp and flat prompt spellings for the five black keys, stored in ASCII in history CSVs. */
+  public static final String[] BLACK_NOTES = {"C#", "Db", "D#", "Eb", "F#", "Gb", "G#", "Ab", "A#", "Bb"};
+  /** Display names with musical sharp and flat signs, matching {@link #BLACK_NOTES}. */
+  public static final String[] BLACK_DISPLAY = {"C\u266F", "D\u266D", "D\u266F", "E\u266D", "F\u266F", "G\u266D", "G\u266F", "A\u266D", "A\u266F", "B\u266D"};
+  private static final String[] BLACK_SPOKEN = {"C sharp", "D flat", "D sharp", "E flat", "F sharp", "G flat", "G sharp", "A flat", "A sharp", "B flat"};
+  private static final int[] WHITE_SEMI = {0, 2, 4, 5, 7, 9, 11};
+  private static final int[] BLACK_SEMI = {1, 1, 3, 3, 6, 6, 8, 8, 10, 10};
 
   /** The word a mode is saved under. */
   static String modeWord(int mode) { return MODE_WORD[mode]; }
+
+  /** Index in {@link #WHITE_NOTES} (0..6), or -1 if not a white key letter. */
+  public static int whiteNoteIndex(String note) {
+    if (note == null || note.length() != 1) return -1;
+    for (int i = 0; i < WHITE_NOTES.length; i++) if (WHITE_NOTES[i].equals(note)) return i;
+    return -1;
+  }
+
+  /** Index in {@link #BLACK_NOTES} (0..9), or -1 if not a sharp or flat black key spelling. */
+  public static int blackNoteIndex(String note) {
+    if (note == null || note.length() != 2) return -1;
+    for (int i = 0; i < BLACK_NOTES.length; i++) if (BLACK_NOTES[i].equals(note)) return i;
+    return -1;
+  }
+
+  public static boolean isBlackNote(String note) { return blackNoteIndex(note) >= 0; }
+
+  /** Semitone within an octave (0 for C through 11 for B), or -1 if not a valid note name. */
+  public static int noteSemitone(String note) {
+    int w = whiteNoteIndex(note);
+    if (w >= 0) return WHITE_SEMI[w];
+    int b = blackNoteIndex(note);
+    return b >= 0 ? BLACK_SEMI[b] : -1;
+  }
+
+  /** Formats a stored note name for display on screen and in XR (e.g. {@code F#} -> {@code F♯}, {@code Bb} -> {@code B♭}). */
+  public static String noteDisplay(String note) {
+    int b = blackNoteIndex(note);
+    return b >= 0 ? BLACK_DISPLAY[b] : note;
+  }
+
+  /** Formats a stored note name for speech and accessibility (e.g. {@code Db} -> {@code D flat}). */
+  public static String noteSpoken(String note) {
+    int b = blackNoteIndex(note);
+    return b >= 0 ? BLACK_SPOKEN[b] : note;
+  }
+
+  /** Canonical sharp or flat spelling for a black key's semitone (1, 3, 6, 8 or 10 mod 12), or null for a white key. */
+  public static String blackNameForSemitone(int semitone, boolean preferFlat) {
+    int in = Math.floorMod(semitone, 12);
+    for (int i = 0; i < BLACK_SEMI.length; i += 2) {
+      if (BLACK_SEMI[i] == in) return BLACK_NOTES[preferFlat ? i + 1 : i];
+    }
+    return null;
+  }
+
+  /** Enharmonic display pair for free-play feedback on a black key (e.g. {@code C♯ / D♭}). */
+  public static String blackPairDisplay(int semitone) {
+    int in = Math.floorMod(semitone, 12);
+    for (int i = 0; i < BLACK_SEMI.length; i += 2) {
+      if (BLACK_SEMI[i] == in) return BLACK_DISPLAY[i] + " / " + BLACK_DISPLAY[i + 1];
+    }
+    return "";
+  }
+
+  /** Normalizes a CSV note cell to canonical ASCII ({@code C}..{@code B} or {@code C#}/{@code Db}..{@code Bb}), or null if invalid. */
+  static String normalizeNote(String raw) {
+    if (raw == null) return null;
+    String s = raw.trim();
+    if (s.length() == 1) {
+      char c = Character.toUpperCase(s.charAt(0));
+      return c >= 'A' && c <= 'G' ? String.valueOf(c) : null;
+    }
+    if (s.length() == 2) {
+      char letter = Character.toUpperCase(s.charAt(0));
+      char acc = s.charAt(1);
+      String candidate;
+      if (acc == '#' || acc == '\u266F') candidate = letter + "#";
+      else if (acc == 'b' || acc == 'B' || acc == '\u266D') candidate = letter + "b";
+      else return null;
+      return blackNoteIndex(candidate) >= 0 ? candidate : null;
+    }
+    return null;
+  }
 
   public static class Day {
     public final String date;
@@ -64,11 +146,16 @@ public class StatsStore {
     try {
       long ts = Long.parseLong(p[1].trim());
       int finger = Integer.parseInt(p[4].trim()), ms = Integer.parseInt(p[6].trim());
-      String note = p[5].trim().toUpperCase(Locale.US);
-      if (ts <= 0 || finger < 0 || finger > 5 || ms < 0 || ms > 3600000) return null;
-      if (note.length() != 1 || note.charAt(0) < 'A' || note.charAt(0) > 'G') return null;
+      String note = normalizeNote(p[5]);
+      if (ts <= 0 || finger < 0 || finger > 5 || ms < 0 || ms > 3600000 || note == null) return null;
       String word = p[2].trim(), hand = p[3].trim();
-      int mode = "run".equalsIgnoreCase(word) ? RUNS : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH : FINGER;
+      boolean blackNote = isBlackNote(note);
+      int mode = "black".equalsIgnoreCase(word) ? BLACK
+          : "run".equalsIgnoreCase(word) ? RUNS
+          : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH
+          : FINGER;
+      if ((mode == BLACK) != blackNote) return null;
+      if (mode == BLACK) finger = 0;
       return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
           column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty());
     } catch (NumberFormatException e) {
@@ -142,7 +229,7 @@ public class StatsStore {
     return added;
   }
 
-  /** Reps of one mode (LETTERS, FINGER, BOTH or RUNS). */
+  /** Reps of one mode (LETTERS, FINGER, BOTH, RUNS or BLACK). */
   public static List<Rep> forMode(List<Rep> all, int mode) {
     List<Rep> out = new ArrayList<>();
     for (Rep r : all) if (r.mode() == mode) out.add(r);
@@ -160,6 +247,13 @@ public class StatsStore {
   public static List<Rep> lettersForHand(List<Rep> all, boolean rightHand) {
     List<Rep> out = new ArrayList<>();
     for (Rep r : all) if (r.mode() == LETTERS && (!r.handKnown || r.rightHand == rightHand)) out.add(r);
+    return out;
+  }
+
+  /** Black keys reps played by one hand. Rows that never said which hand count for both. */
+  public static List<Rep> blackForHand(List<Rep> all, boolean rightHand) {
+    List<Rep> out = new ArrayList<>();
+    for (Rep r : all) if (r.mode() == BLACK && (!r.handKnown || r.rightHand == rightHand)) out.add(r);
     return out;
   }
 
@@ -184,7 +278,7 @@ public class StatsStore {
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
     sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
     sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode"};
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode"};
     for (int m = LETTERS; m < MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;

@@ -113,10 +113,13 @@ final class Progress {
 
   private static final String[] KEYS = {"C", "D", "E", "F", "G", "A", "B"};
 
-  /** How many of the seven keys have reached at least the given level in these reps. */
-  static int keysAt(List<Rep> modeReps, int level) {
+  /** How many of the seven white keys have reached at least the given level in these reps. */
+  static int keysAt(List<Rep> modeReps, int level) { return keysAt(modeReps, level, KEYS); }
+
+  /** How many of [keys] have reached at least the given level in these reps. */
+  static int keysAt(List<Rep> modeReps, int level, String[] keys) {
     int n = 0;
-    for (String note : KEYS) if (mastery(modeReps, note).level >= level) n++;
+    for (String note : keys) if (mastery(modeReps, note).level >= level) n++;
     return n;
   }
 
@@ -473,21 +476,33 @@ final class Progress {
       if (rLow && lLow) return Advice.evenness(evenR <= evenL, Math.min(evenR, evenL));
       if (rLow) return Advice.evenness(true, evenR);
       if (lLow) return Advice.evenness(false, evenL);
+    } else if (mode == StatsStore.BLACK) {
+      List<Rep> blackR = StatsStore.blackForHand(all, true), blackL = StatsStore.blackForHand(all, false);
+      int total = StatsStore.BLACK_NOTES.length;
+      int doneR = keysAt(blackR, MASTERED, StatsStore.BLACK_NOTES);
+      int doneL = keysAt(blackL, MASTERED, StatsStore.BLACK_NOTES);
+      if (doneR == total && doneL == total) return Advice.keepSharp(mode);
+      if (doneR == total && blackL.isEmpty()) return Advice.nextHand(mode, false);
+      if (doneL == total && blackR.isEmpty()) return Advice.nextHand(mode, true);
     }
 
-    PromptPicker picker = PromptPicker.from(modeReps);
-    int[][][] prompts = new int[2][PromptPicker.FINGERS][PromptPicker.NOTES];
-    int[][][] misses = new int[2][PromptPicker.FINGERS][PromptPicker.NOTES];
-    boolean[][][] knownHand = new boolean[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    boolean black = mode == StatsStore.BLACK;
+    String[] noteNames = black ? StatsStore.BLACK_NOTES : KEYS;
+    int noteCount = noteNames.length;
+    PromptPicker picker = PromptPicker.from(modeReps, mode);
+    int[][][] prompts = new int[2][PromptPicker.FINGERS][noteCount];
+    int[][][] misses = new int[2][PromptPicker.FINGERS][noteCount];
+    boolean[][][] knownHand = new boolean[2][PromptPicker.FINGERS][noteCount];
     @SuppressWarnings("unchecked")
-    List<Integer>[][][] times = new List[2][PromptPicker.FINGERS][PromptPicker.NOTES];
+    List<Integer>[][][] times = new List[2][PromptPicker.FINGERS][noteCount];
     int i = 0;
     while (i < modeReps.size()) {
       Rep first = modeReps.get(i);
       int j = i;
       while (j + 1 < modeReps.size() && !modeReps.get(j).correct && samePrompt(first, modeReps.get(j + 1))) j++;
       Rep end = modeReps.get(j);
-      int note = first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
+      int note = black ? StatsStore.blackNoteIndex(first.note)
+          : first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
       if (note >= 0 && first.finger >= 0 && first.finger < PromptPicker.FINGERS) {
         int h = first.rightHand ? 1 : 0;
         int f = first.finger;
@@ -502,14 +517,15 @@ final class Progress {
       i = j + 1;
     }
 
-    int fingerFrom = mode == StatsStore.LETTERS ? 0 : 1;
-    int fingerTo = mode == StatsStore.LETTERS ? 0 : (mode == StatsStore.RUNS ? 1 : 5);
+    boolean noFinger = mode == StatsStore.LETTERS || mode == StatsStore.BLACK;
+    int fingerFrom = noFinger ? 0 : 1;
+    int fingerTo = noFinger ? 0 : (mode == StatsStore.RUNS ? 1 : 5);
     int bestH = -1, bestF = -1, bestN = -1;
     double bestNeed = Double.NEGATIVE_INFINITY;
     int bestPrompts = -1, bestMissPct = -1, bestMs = -1;
     for (int h = 0; h < 2; h++) {
       for (int f = fingerFrom; f <= fingerTo; f++) {
-        for (int n = 0; n < PromptPicker.NOTES; n++) {
+        for (int n = 0; n < noteCount; n++) {
           int pc = prompts[h][f][n];
           if (pc == 0) continue;
           double nd = picker.need(h == 1, f, n);
@@ -527,8 +543,8 @@ final class Progress {
       }
     }
     if (bestH < 0) return Advice.start(mode);
-    boolean hasHand = mode != StatsStore.BOTH && (mode != StatsStore.LETTERS || knownHand[bestH][bestF][bestN]);
-    return Advice.focus(mode, bestH == 1, hasHand, bestF, KEYS[bestN], bestMs, bestMissPct);
+    boolean hasHand = mode != StatsStore.BOTH && (!noFinger || knownHand[bestH][bestF][bestN]);
+    return Advice.focus(mode, bestH == 1, hasHand, bestF, noteNames[bestN], bestMs, bestMissPct);
   }
 
   private static boolean samePrompt(Rep a, Rep b) {

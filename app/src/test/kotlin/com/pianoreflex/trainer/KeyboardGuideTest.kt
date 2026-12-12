@@ -414,4 +414,17 @@ class KeyboardGuideTest {
     val dockBottomUp = (flat.standPose.translation.y - .80f) - underOffset * kotlin.math.cos(Math.toRadians(26.0)).toFloat()
     assertTrue("mini dock bottom ($dockBottomUp m) clears Play card top ($cardTopUp m)", dockBottomUp > cardTopUp)
   }
+
+  @Test fun blackKeyGuideCueAndMarkerLandOnMatchingBlackKeysBetweenTheTwoCs() {
+    val flat = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)), GuidePoint(72, Vector3(.329f, .80f, -.50f)))!!
+    assertEquals(listOf(54, 66), GuideCue.Black(6).midis(flat))
+    assertEquals(listOf(49, 61), GuideCue.Black(1).midis(flat))
+    assertEquals(listOf(66), GuideCue.SingleMidi(66).midis(flat))
+    assertTrue(GuideCue.SingleMidi(73).midis(flat).isEmpty())
+
+    val fSharpMarker = flat.markerAtMidi(54)
+    assertEquals(KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH, fSharpMarker.x, .0002f)
+    assertEquals(.80f + KeyboardSpan.BLACK_STEP_UP + .018f, fSharpMarker.y, .0002f)
+    assertEquals(-.50f - KeyboardSpan.BLACK_FRONT_DEPTH, fSharpMarker.z, .0002f)
+  }
 }

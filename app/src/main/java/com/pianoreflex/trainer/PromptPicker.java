@@ -21,6 +21,7 @@ import java.util.Random;
  */
 final class PromptPicker {
   static final int NOTES = 7;
+  static final int BLACK_NOTES = StatsStore.BLACK_NOTES.length;
   /** Finger 0 is a prompt that names no finger. */
   static final int FINGERS = 6;
   /** A prompt left unanswered while the player looked away says nothing about the fingers: times count up to this. */
@@ -58,18 +59,30 @@ final class PromptPicker {
     Pick(boolean right, int finger, int note, String why) { this.right = right; this.finger = finger; this.note = note; this.why = why; }
   }
 
-  private final double[][][] time = new double[2][FINGERS][NOTES], miss = new double[2][FINGERS][NOTES];
-  private final int[][][] count = new int[2][FINGERS][NOTES], last = new int[2][FINGERS][NOTES], retries = new int[2][FINGERS][NOTES];
-  private final boolean[][][] struggled = new boolean[2][FINGERS][NOTES];
+  final int noteCount;
+  private final double[][][] time, miss;
+  private final int[][][] count, last, retries;
+  private final boolean[][][] struggled;
   private final double[][] fingerTime = new double[2][FINGERS], fingerMiss = new double[2][FINGERS];
-  private final double[] noteTime = new double[NOTES], noteMiss = new double[NOTES];
+  private final double[] noteTime, noteMiss;
   private final int[] pace = new int[PACE_OVER];
   private final int[] recentHand = new int[WINDOW], recentFinger = new int[WINDOW], recentNote = new int[WINDOW];
   private int paced, clock, warmAt, recentCount;
   /** Combinations to come back to, and the prompt each is due at. */
   private final List<int[]> back = new ArrayList<>();
 
-  PromptPicker() {
+  PromptPicker() { this(NOTES); }
+
+  PromptPicker(int noteCount) {
+    this.noteCount = noteCount;
+    time = new double[2][FINGERS][noteCount];
+    miss = new double[2][FINGERS][noteCount];
+    count = new int[2][FINGERS][noteCount];
+    last = new int[2][FINGERS][noteCount];
+    retries = new int[2][FINGERS][noteCount];
+    struggled = new boolean[2][FINGERS][noteCount];
+    noteTime = new double[noteCount];
+    noteMiss = new double[noteCount];
     for (double[][] hand : time) for (double[] finger : hand) Arrays.fill(finger, START_MS);
     for (double[][] hand : miss) for (double[] finger : hand) Arrays.fill(finger, START_MISS);
     for (double[] hand : fingerTime) Arrays.fill(hand, START_MS);
@@ -84,14 +97,21 @@ final class PromptPicker {
    * by the last of them if that was right.
    */
   static PromptPicker from(List<Rep> reps) {
-    PromptPicker picker = new PromptPicker();
+    boolean black = !reps.isEmpty() && reps.get(0).mode() == StatsStore.BLACK;
+    return from(reps, black ? StatsStore.BLACK : StatsStore.LETTERS);
+  }
+
+  static PromptPicker from(List<Rep> reps, int mode) {
+    boolean black = mode == StatsStore.BLACK;
+    PromptPicker picker = new PromptPicker(black ? BLACK_NOTES : NOTES);
     int i = 0;
     while (i < reps.size()) {
       Rep first = reps.get(i);
       int j = i;
       while (j + 1 < reps.size() && !reps.get(j).correct && same(first, reps.get(j + 1))) j++;
       Rep end = reps.get(j);
-      int note = first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
+      int note = black ? StatsStore.blackNoteIndex(first.note)
+          : first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
       if (note >= 0 && first.finger >= 0 && first.finger < FINGERS) {
         picker.answered(first.rightHand, first.finger, note, first.correct, end.correct ? end.ms : -1, null);
       }
@@ -207,6 +227,11 @@ final class PromptPicker {
     return Math.max(-1, Math.min(2.5, (slow - aim) / aim + 2 * missed + .3 * stale));
   }
 
+  /** True when two note indices refer to the same physical piano key (including enharmonic black-key spellings). */
+  private boolean samePhysicalKey(int a, int b) {
+    return a == b || (noteCount == BLACK_NOTES && a / 2 == b / 2);
+  }
+
   /**
    * The next thing to ask for.
    *
@@ -221,7 +246,7 @@ final class PromptPicker {
       boolean right = due[0] == 1;
       if (right ? !rightAllowed : !leftAllowed) continue;
       if (due[1] < fingerFrom || due[1] > fingerTo) continue;
-      if (was != null && was.right == right && was.finger == due[1] && was.note == due[2]) continue;
+      if (was != null && was.right == right && was.finger == due[1] && samePhysicalKey(was.note, due[2])) continue;
       back.remove(i);
       return new Pick(right, due[1], due[2], "back after a miss or a slow one");
     }
@@ -229,8 +254,8 @@ final class PromptPicker {
     for (int h = 0; h < 2; h++) {
       if (h == 1 ? !rightAllowed : !leftAllowed) continue;
       for (int f = fingerFrom; f <= fingerTo; f++) {
-        for (int n = 0; n < NOTES; n++) {
-          if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
+        for (int n = 0; n < noteCount; n++) {
+          if (was != null && was.right == (h == 1) && was.finger == f && samePhysicalKey(was.note, n)) continue;
           // Do not steal a combo already queued for spaced retry during normal sampling.
           if (inBack(h, f, n)) continue;
           cells.add(new int[] {h, f, n});
@@ -241,21 +266,21 @@ final class PromptPicker {
       for (int h = 0; h < 2; h++) {
         if (h == 1 ? !rightAllowed : !leftAllowed) continue;
         for (int f = fingerFrom; f <= fingerTo; f++) {
-          for (int n = 0; n < NOTES; n++) {
+          for (int n = 0; n < noteCount; n++) {
             if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
             cells.add(new int[] {h, f, n});
           }
         }
       }
     }
-    if (cells.isEmpty()) return new Pick(rightAllowed, fingerFrom, rng.nextInt(NOTES), "nothing else to ask for");
+    if (cells.isEmpty()) return new Pick(rightAllowed, fingerFrom, rng.nextInt(noteCount), "nothing else to ask for");
 
     int handsAllowed = (rightAllowed ? 1 : 0) + (leftAllowed ? 1 : 0);
     int fingerChoices = handsAllowed * (fingerTo - fingerFrom + 1);
-    int poolSize = fingerChoices * NOTES;
+    int poolSize = fingerChoices * noteCount;
     int fingerCap = fingerChoices > 1 ? Math.max(3, (WINDOW + fingerChoices - 1) / fingerChoices + 1) : Integer.MAX_VALUE;
     int[][] fingerWindow = new int[2][FINGERS];
-    int[] noteWindow = new int[NOTES];
+    int[] noteWindow = new int[noteCount];
     int win = Math.min(recentCount, WINDOW);
     for (int i = 0; i < win; i++) {
       fingerWindow[recentHand[i]][recentFinger[i]]++;
@@ -289,7 +314,12 @@ final class PromptPicker {
       double need = need(c[0] == 1, c[1], c[2]);
       // A reach along the keys with the same hand is practice the same key twice over is not,
       // centred so staying on the same hand is not favoured over switching hands.
-      if (was != null && was.right == (c[0] == 1)) need += .05 * (Math.abs(c[2] - was.note) - 2.3);
+      if (was != null && was.right == (c[0] == 1)) {
+        double reach = noteCount == BLACK_NOTES
+            ? Math.abs(c[2] / 2 - was.note / 2) - 1.6
+            : Math.abs(c[2] - was.note) - 2.3;
+        need += .05 * reach;
+      }
       raw[i] = Math.exp(need / SHARPNESS);
       totalRaw += raw[i];
     }
@@ -303,7 +333,7 @@ final class PromptPicker {
       double p = (1 - EVEN_SHARE) * raw[i] / totalRaw + EVEN_SHARE * even;
       if (was != null) {
         if (fingerChoices > 1 && was.right == (c[0] == 1) && was.finger == c[1]) p *= ADJ_FINGER_DECAY;
-        if (was.note == c[2]) p *= ADJ_NOTE_DECAY;
+        if (samePhysicalKey(was.note, c[2])) p *= ADJ_NOTE_DECAY;
       }
       if (win >= 6) {
         int fc = fingerWindow[c[0]][c[1]];
@@ -366,7 +396,7 @@ final class PromptPicker {
     for (int h = 0; h < 2; h++) {
       if (h == 1 ? !rightAllowed : !leftAllowed) continue;
       for (int f = fingerFrom; f <= fingerTo; f++) {
-        for (int n = 0; n < NOTES; n++) {
+        for (int n = 0; n < noteCount; n++) {
           double weight = Math.exp(need(h == 1, f, n) / SHARPNESS);
           total += weight;
           cells++;

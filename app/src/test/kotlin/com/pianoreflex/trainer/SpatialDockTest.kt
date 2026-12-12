@@ -273,6 +273,25 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.mode_runs), s.dock!!.face.activeMode)
     assertTrue(s.dock!!.face.handsUsable)
 
+    // Black keys drill is selectable from the spatial dock mode wing and keeps hand filtering enabled.
+    s.toggleModes()
+    assertEquals(StatsStore.MODES, s.dock!!.face.modes.size)
+    s.tap(s.text(R.string.mode_black))
+    setField(s.dock!!, "modeOpen", false)
+    callInstanceMethod<Boolean>(s.dock!!, "sync")
+    s.dock!!.cue()
+    assertEquals(s.text(R.string.mode_black), s.dock!!.face.activeMode)
+    assertEquals(StatsStore.BLACK, callInstanceMethod<Int>(s.activity, "mode"))
+    assertTrue(s.dock!!.face.handsUsable)
+
+    // Return to Runs before checking hand and length cyclers below.
+    s.toggleModes()
+    s.tap(s.text(R.string.mode_runs))
+    setField(s.dock!!, "modeOpen", false)
+    callInstanceMethod<Boolean>(s.dock!!, "sync")
+    s.dock!!.cue()
+    assertEquals(s.text(R.string.mode_runs), s.dock!!.face.activeMode)
+
     s.cycleHands()
     assertEquals(s.text(R.string.hand_right_title), s.dock!!.face.handsLabel)
     s.cycleHands()

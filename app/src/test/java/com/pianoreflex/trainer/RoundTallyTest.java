@@ -94,4 +94,16 @@ public class RoundTallyTest {
     assertEquals(res.getString(R.string.sprint_summary_headline, 9), sprint[0]);
     assertTrue(sprint[1], sprint[1].startsWith(res.getString(R.string.sprint_new_best) + " · "));
   }
+
+  @Test public void blackKeysRoundTallyTracksAllTenSpellingsAndNamesWeakestInRecap() {
+    RoundTally round = new RoundTally();
+    round.answered(0, 700, -1, -1, 0); // C#
+    round.answered(4, 800, -1, -1, 0); // F#
+    round.missed(9);                   // Bb
+    round.answered(9, 1500, -1, -1, 0);
+    assertEquals(0, round.fastest());
+    assertEquals(9, round.slowest());
+    String[] recap = round.recap(res, 1000, false, false, false, StatsStore.BLACK_DISPLAY);
+    assertTrue(recap[1], recap[1].contains("Watch B\u266D"));
+  }
 }
