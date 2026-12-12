@@ -911,6 +911,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun hasStatsPanel() = statsPanel != null
 
   fun midiConnectionChanged(connected: Boolean) {
+    if (!connected) guide?.triadDisconnected()
     if (!connected && realPiano && songs?.active == true) {
       songs?.stop()
       say(R.string.song_connect)
@@ -1015,6 +1016,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val song = waiting.song
     if (song != null) songs?.start(song.first, song.second) else songs?.open()
   }
+
+  fun triadKey(note: Int, down: Boolean, at: Long) = guide?.triadKey(note, down, at) == true
 
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
 
@@ -1269,6 +1272,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun roundStarted() {
+    guide?.stopTriads()
     songWaiting = null
     questionPanel?.hide()
     songs?.available(false)
