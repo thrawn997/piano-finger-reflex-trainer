@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/pageSettings"
     android:layout_width="match_parent"
@@ -16,20 +17,28 @@
       android:paddingTop="@dimen/space_md"
       android:paddingBottom="@dimen/space_lg">
 
-    <TextView
+    <com.pianoreflex.trainer.StudioHeading
+        android:id="@+id/settingsTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:accessibilityHeading="true"
-        android:paddingHorizontal="@dimen/space_sm"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="14dp"
+        android:minHeight="98dp"
+        android:gravity="center_vertical|start"
         android:text="@string/settings_title"
         android:textAppearance="?attr/textAppearanceHeadlineLargeEmphasized"
-        android:textColor="?attr/colorOnSurface" />
+        android:textColor="@android:color/white" />
 
     <TextView
         style="@style/Widget.App.SectionLabel"
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_play"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_practice" />
 
     <LinearLayout
@@ -43,6 +52,10 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_feedback"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_feedback" />
 
     <LinearLayout
@@ -56,6 +69,10 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_piano"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_keyboard" />
 
     <LinearLayout
@@ -69,6 +86,10 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_melody"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_songs" />
 
     <LinearLayout
@@ -82,6 +103,10 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_hands"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_hands" />
 
     <LinearLayout
@@ -95,6 +120,10 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:drawableStartCompat="@drawable/ic_pulse"
+        android:drawablePadding="9dp"
+        app:drawableTint="?attr/colorPrimary"
+        android:gravity="center_vertical"
         android:text="@string/section_diag" />
 
     <LinearLayout

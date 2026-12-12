@@ -15,7 +15,7 @@ public class MomentumView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
-  private final int empty, emptyStroke, filled, full, onFull;
+  private final int empty, emptyStroke, filled, onFilled, full, onFull;
   private int level = 0;
   private float shown = 0f;
   private ValueAnimator anim;
@@ -26,9 +26,10 @@ public class MomentumView extends View {
     super(c, a);
     int card = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
     int onSurface = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
-    empty = ColorUtils.blendARGB(card, onSurface, 0.14f);
+    empty = ColorUtils.blendARGB(card, onSurface, 0.09f);
     emptyStroke = Ui.withAlpha(onSurface, 0x48);
     filled = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
+    onFilled = Ui.attr(c, com.google.android.material.R.attr.colorOnPrimary);
     full = Ui.attr(c, com.google.android.material.R.attr.colorTertiary);
     onFull = Ui.attr(c, com.google.android.material.R.attr.colorOnTertiary);
     stroke.setStyle(Paint.Style.STROKE);
@@ -62,39 +63,43 @@ public class MomentumView extends View {
 
   @Override protected void onDetachedFromWindow() {
     if (anim != null) { anim.cancel(); anim = null; }
+    shown = level;
     super.onDetachedFromWindow();
   }
 
   @Override protected void onDraw(Canvas c) {
     int n = Progress.MOMENTUM_MAX;
     Context ctx = getContext();
-    float gap = Ui.dp(ctx, 3.5f), barH = Math.min(getHeight(), Ui.dp(ctx, 12));
-    float w = (getWidth() - gap * (n - 1)) / n, top = (getHeight() - barH) / 2f;
-    float halo = Ui.dp(ctx, 2.2f);
-    int lit = level >= n ? full : filled;
+    if (getWidth() < n * 2 || getHeight() < 2) return;
+    // Ascending beat levels. Small accents follow the short fill animation.
+    float slot = getWidth() / (float) n;
+    float gap = Math.min(slot * .35f, Ui.dp(ctx, 4f));
+    float width = slot - gap;
+    float maxH = Math.min(getHeight() * .82f, Ui.dp(ctx, 23));
+    float base = (getHeight() + maxH) * .5f;
+    float halo = gap * .48f;
+    float radius = Math.min(width * .5f, maxH * .2f);
     for (int i = 0; i < n; i++) {
       float fillAmt = Math.max(0f, Math.min(1f, shown - i));
-      float left = i * (w + gap), right = left + w;
-      rf.set(left, top, right, top + barH);
+      float position = i / (float) (n - 1);
+      float x = (i + .5f) * slot;
+      float top = base - maxH * (.38f + .62f * position);
+      int lit = level >= n ? full : ColorUtils.blendARGB(filled, full, .65f * position);
+      rf.set(x - width * .5f, top, x + width * .5f, base);
       if (fillAmt > 0.01f && level >= n) {
-        p.setColor(Ui.withAlpha(lit, (int) (72 * fillAmt)));
-        c.drawRoundRect(left - halo, top - halo, right + halo, top + barH + halo,
-            (barH + halo * 2f) / 2f, (barH + halo * 2f) / 2f, p);
+        p.setColor(Ui.withAlpha(lit, (int) (65 * fillAmt)));
+        c.drawRoundRect(rf.left - halo, top - halo, rf.right + halo, base + halo,
+            radius + halo, radius + halo, p);
       }
       p.setColor(ColorUtils.blendARGB(empty, lit, fillAmt));
-      c.drawRoundRect(rf, barH / 2f, barH / 2f, p);
-      if (fillAmt <= 0.05f) {
+      c.drawRoundRect(rf, radius, radius, p);
+      if (fillAmt <= .05f) {
         stroke.setColor(emptyStroke);
-        c.drawRoundRect(rf, barH / 2f, barH / 2f, stroke);
-      } else if (fillAmt > 0.25f) {
-        p.setColor(Ui.withAlpha(0xFFFFFFFF, (int) (68 * fillAmt)));
-        float inset = Ui.dp(ctx, 1.5f);
-        c.drawRoundRect(left + inset, top + Ui.dp(ctx, 1.2f), right - inset, top + barH * 0.42f,
-            barH * 0.2f, barH * 0.2f, p);
-        if (level >= n) {
-          p.setColor(Ui.withAlpha(onFull, (int) (210 * fillAmt)));
-          c.drawCircle((left + right) / 2f, top + barH / 2f, Math.min(barH * 0.16f, Ui.dp(ctx, 1.8f)), p);
-        }
+        c.drawRoundRect(rf, radius, radius, stroke);
+      } else {
+        float dot = Math.min(width * .22f, maxH * .065f);
+        p.setColor(Ui.withAlpha(level >= n ? onFull : onFilled, (int) (140 * fillAmt)));
+        c.drawCircle(x, top + radius, dot, p);
       }
     }
   }

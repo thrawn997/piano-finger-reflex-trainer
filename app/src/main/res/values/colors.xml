@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="launcher_background">#3B3F8F</color>
   <!-- Speed tiers carry meaning, so they stay fixed instead of following the wallpaper colours. -->
   <color name="tier_fast">#1B6E3C</color>
   <color name="tier_ok">#7A5900</color>
@@ -14,8 +13,18 @@
   <color name="piano_label">#49454F</color>
   <color name="studio_primary_container">#D9E8FF</color>
   <color name="studio_onprimary_container">#123D75</color>
-  <color name="studio_secondary_container">#E1E4FC</color>
+  <color name="studio_secondary_container">#D7E3FC</color>
   <color name="studio_onsecondary_container">#333763</color>
   <color name="studio_tertiary_container">#FFDAEB</color>
   <color name="studio_ontertiary_container">#75234F</color>
+  <color name="studio_canvas">#EAF0FC</color>
+  <color name="studio_paper">#FFFFFF</color>
+  <color name="studio_ink">#101D3D</color>
+  <color name="studio_muted">#465776</color>
+  <color name="studio_right">#304EBC</color>
+  <color name="studio_on_right">#FFFFFF</color>
+  <color name="studio_left">#94245E</color>
+  <color name="studio_on_left">#FFFFFF</color>
+  <color name="studio_selected">#33469C</color>
+  <color name="studio_on_selected">#FFFFFF</color>
 </resources>

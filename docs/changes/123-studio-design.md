@@ -1,0 +1,1 @@
+**A new look from the first tap.** Look for the star above the piano keys on your home screen, then follow the new hand and finger cues in the studio. On your phone, illustrated page headings and clearer charts make it easier to find your way and see how far you’ve come.

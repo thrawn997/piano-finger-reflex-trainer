@@ -11,6 +11,7 @@ import android.widget.Checkable
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
@@ -54,7 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -642,6 +649,119 @@ private val DockPalette = darkColorScheme(
   tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(25, 30, 57), onSurfaceVariant = QUIET,
   surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(14, 39, 65), outline = QUIET, outlineVariant = Color(90, 194, 212))
 
+
+/** Small silhouettes read above a real keyboard, even when two accent colours wash out to white. */
+private enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, LENGTH, EXIT, DOCK }
+
+@Composable
+private fun drillMark(label: String): Mark = when (label) {
+  stringResource(R.string.mode_finger) -> Mark.FINGER
+  stringResource(R.string.mode_both) -> Mark.BOTH
+  stringResource(R.string.mode_runs) -> Mark.RUN
+  stringResource(R.string.mode_black) -> Mark.BLACK
+  else -> Mark.LETTER
+}
+
+@Composable
+private fun DockMark(mark: Mark, ink: Color, edge: Int = 22) {
+  Canvas(Modifier.size(edge.dp)) {
+    scale(size.width / 24f, pivot = Offset.Zero) {
+      fun line(x: Float, y: Float, ex: Float, ey: Float, width: Float = 2.4f) {
+        drawLine(ink, Offset(x, y), Offset(ex, ey), width, StrokeCap.Round)
+      }
+      fun hand(x: Float, direction: Float, s: Float) {
+        val height = if (s < 1f) .7f else 1f
+        fun finger(u: Float, top: Float) = line(x + u * s * direction, 18f - top * height,
+          x + u * s * direction, 16f, 2.9f * s)
+        finger(-4f, 14f)
+        finger(0f, 16f)
+        finger(4f, 14f)
+        finger(8f, 11f)
+        line(x - 5f * direction * s, 18f, x - 10f * direction * s, 18f - 7f * height, 3.2f * s)
+        drawRoundRect(ink, Offset(x + (direction * 2 - 7.5f) * s, 18f - 6f * height),
+          Size(15f * s, 10f * height), CornerRadius(4f * s))
+      }
+      when (mark) {
+        Mark.LETTER -> {
+          line(4f, 20f, 11.5f, 4f, 3f)
+          line(12.5f, 4f, 20f, 20f, 3f)
+          line(7f, 14f, 17f, 14f, 3f)
+        }
+        // A fingertip tapping a key describes the drill without suggesting a particular hand.
+        Mark.FINGER -> {
+          drawCircle(ink, 5.8f, Offset(12f, 7f), style = Stroke(1.8f))
+          line(12f, 7f, 12f, 15f, 5.6f)
+          line(4f, 20f, 20f, 20f, 3.4f)
+        }
+        Mark.RIGHT -> hand(12f, 1f, 1f)
+        Mark.LEFT -> hand(12f, -1f, 1f)
+        Mark.BOTH -> {
+          hand(5f, -1f, .5f)
+          hand(19f, 1f, .5f)
+        }
+        Mark.RUN -> for (i in 0..3) {
+          val x = 4.5f + 5f * i
+          val y = 17f - 4f * i
+          line(x, y, x, 20f, 3f)
+        }
+        Mark.BLACK -> {
+          drawRoundRect(ink, Offset(1.5f, 3f), Size(21f, 18f), CornerRadius(2.5f))
+          for (x in 8..16 step 8) {
+            drawLine(DARK, Offset(x.toFloat(), 3f), Offset(x.toFloat(), 13f), 4f)
+            drawLine(DARK, Offset(x.toFloat(), 13f), Offset(x.toFloat(), 21f), 1.5f)
+          }
+        }
+        Mark.LENGTH -> {
+          drawCircle(ink, 8f, Offset(12f, 14f), style = Stroke(2.3f))
+          line(10f, 2f, 14f, 2f)
+          line(12f, 14f, 15f, 11f)
+          line(18f, 8f, 20f, 6f)
+        }
+        Mark.EXIT -> {
+          line(10f, 3f, 3f, 3f)
+          line(3f, 3f, 3f, 21f)
+          line(3f, 21f, 10f, 21f)
+          line(10f, 12f, 21f, 12f)
+          line(16f, 7f, 21f, 12f)
+          line(16f, 17f, 21f, 12f)
+        }
+        Mark.DOCK -> {
+          line(3f, 16f, 3f, 21f)
+          line(3f, 21f, 21f, 21f)
+          line(21f, 16f, 21f, 21f)
+          line(12f, 3f, 12f, 15f)
+          line(7f, 10f, 12f, 15f)
+          line(17f, 10f, 12f, 15f)
+        }
+      }
+    }
+  }
+}
+
+/** A meter has no outline to tap. Its text stays on a dark field as the day's count grows. */
+@Composable
+private fun DailyMeter(face: DockFace, modifier: Modifier) {
+  val tint = if (face.goalMet) GOLD else GO
+  Column(modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center) {
+    Text(face.today, color = if (face.goalMet) GOLD else Color.White, fontSize = 16.sp,
+      fontWeight = FontWeight.Bold, maxLines = 1)
+    Spacer(Modifier.height(5.dp))
+    Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+      val r = size.height * .5f
+      val start = Offset(r, r)
+      val end = Offset(size.width - r, r)
+      drawLine(QUIET.copy(alpha = .42f), start, end, r, StrokeCap.Round)
+      if (face.todayFraction > 0f) {
+        val head = Offset(r + (size.width - 2 * r) * face.todayFraction.coerceIn(0f, 1f), r)
+        drawLine(tint, start, head, r, StrokeCap.Round)
+        drawCircle(tint, r, head)
+        drawCircle(Color.White, r * .5f, head)
+      }
+    }
+  }
+}
+
 @Composable
 internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () -> Unit, dockHome: () -> Unit) {
   Surface(
@@ -650,7 +770,7 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
     border = BorderStroke(2.dp, BRIGHT),
     shape = RoundedCornerShape(22.dp)
   ) {
-    Box(Modifier.fillMaxSize().background(DARK, RoundedCornerShape(22.dp))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(DARK, DARK, Color(19, 34, 65))))) {
       Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.fillMaxWidth().height(60.dp)) {
           Surface(
@@ -662,7 +782,7 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             shape = RoundedCornerShape(30.dp)
           ) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-              Box(Modifier.size(9.dp).background(if (face.start.stopping) GO else GOLD, CircleShape))
+              DockMark(drillMark(face.activeMode), if (face.start.stopping) GO else GOLD, 21)
               Spacer(Modifier.width(8.dp))
               Text(face.activeMode, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
               Spacer(Modifier.width(4.dp))
@@ -698,7 +818,10 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               border = BorderStroke(2.dp, BRIGHT),
               shape = RoundedCornerShape(30.dp)
             ) {
-              Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+              Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                DockMark(Mark.DOCK, BRIGHT, 20)
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.dock_back_to_keys), color = BRIGHT, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
               }
             }
@@ -722,26 +845,32 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               FilledTonalButton(
                 onClick = { tap(face.start.name) },
                 modifier = Modifier.weight(1.25f).height(62.dp).testTag("dock_start"),
+                shape = RoundedCornerShape(19.dp),
                 enabled = face.start.usable,
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(36, 56, 66), contentColor = Color.White),
                 border = BorderStroke(2.5.dp, QUIET)
               ) {
-                Icon(Icons.Filled.Close, null, Modifier.size(22.dp), tint = Color.White)
-                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(30.dp).background(QUIET.copy(alpha = .23f), CircleShape), contentAlignment = Alignment.Center) {
+                  Box(Modifier.size(13.dp).background(Color.White, RoundedCornerShape(2.dp)))
+                }
+                Spacer(Modifier.width(9.dp))
                 Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
               }
             } else {
               Button(
                 onClick = { tap(face.start.name) },
                 modifier = Modifier.weight(1.25f).height(62.dp).testTag("dock_start"),
+                shape = RoundedCornerShape(19.dp),
                 enabled = face.start.usable,
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
                 border = BorderStroke(2.5.dp, if (face.start.usable) GO else QUIET.copy(alpha = .4f))
               ) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(24.dp), tint = GO)
-                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(32.dp).background(GO.copy(alpha = .22f), CircleShape), contentAlignment = Alignment.Center) {
+                  Icon(Icons.Filled.PlayArrow, null, Modifier.size(26.dp), tint = if (face.start.usable) GO else QUIET)
+                }
+                Spacer(Modifier.width(9.dp))
                 Text(face.start.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
               }
             }
@@ -750,6 +879,7 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             OutlinedButton(
               onClick = { tap(face.songs.name) },
               modifier = Modifier.weight(1f).height(62.dp).testTag("dock_songs"),
+              shape = RoundedCornerShape(19.dp),
               enabled = face.songs.usable,
               contentPadding = PaddingValues(horizontal = 12.dp),
               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = Color.White),
@@ -760,34 +890,17 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
               Text(face.songs.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
           } else if (face.today.isNotEmpty()) {
-            Surface(
-              modifier = Modifier.weight(1f).height(62.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant,
-              border = BorderStroke(2.2.dp, if (face.goalMet) GOLD else BRIGHT.copy(alpha = .75f)),
-              shape = RoundedCornerShape(31.dp)
-            ) {
-              Box(Modifier.fillMaxSize()) {
-                if (face.todayFraction > 0f) {
-                  Box(
-                    Modifier
-                      .fillMaxHeight()
-                      .fillMaxWidth(face.todayFraction)
-                      .background((if (face.goalMet) GOLD else GO).copy(alpha = .28f))
-                  )
-                }
-                Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                  Text(face.today, color = if (face.goalMet) GOLD else Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-              }
-            }
+            DailyMeter(face, Modifier.weight(1f).height(62.dp))
           }
           if (face.guide.shown) {
             OutlinedButton(
               onClick = { tap(face.guide.name) },
               modifier = Modifier.weight(1.05f).height(62.dp).testTag("dock_guide"),
+              shape = RoundedCornerShape(19.dp),
               enabled = face.guide.usable,
               contentPadding = PaddingValues(horizontal = 12.dp),
-              colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+              colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = Color.White, disabledContentColor = QUIET.copy(alpha = .7f)),
               border = BorderStroke(2.5.dp, QUIET.copy(alpha = if (face.guide.usable) 1f else .4f))
             ) {
               Icon(painterResource(R.drawable.ic_piano), null, Modifier.size(24.dp), tint = if (face.guide.usable) QUIET else QUIET.copy(alpha = .4f))
@@ -841,9 +954,12 @@ internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: ()
           modifier = Modifier.weight(1.00f).height(64.dp).testTag("dock_length"),
           enabled = face.lengthUsable,
           contentPadding = PaddingValues(horizontal = 10.dp),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = Color.White, disabledContentColor = QUIET.copy(alpha = .72f)),
           border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.lengthUsable) 1f else .4f))
         ) {
+          DockMark(Mark.LENGTH, if (face.lengthUsable) BRIGHT else QUIET.copy(alpha = .6f))
+          Spacer(Modifier.width(7.dp))
           Text(face.lengthLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
         Spacer(Modifier.width(28.dp))
@@ -852,9 +968,17 @@ internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: ()
           modifier = Modifier.weight(1.05f).height(64.dp).testTag("dock_hands"),
           enabled = face.handsUsable,
           contentPadding = PaddingValues(horizontal = 10.dp),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = Color.White, disabledContentColor = QUIET.copy(alpha = .72f)),
           border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.handsUsable) 1f else .4f))
         ) {
+          val hand = when (face.handsLabel) {
+            stringResource(R.string.hand_left_title) -> Mark.LEFT
+            stringResource(R.string.hand_right_title) -> Mark.RIGHT
+            else -> Mark.BOTH
+          }
+          DockMark(hand, if (face.handsUsable) BRIGHT else QUIET.copy(alpha = .6f), 25)
+          Spacer(Modifier.width(7.dp))
           Text(face.handsLabel, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         PillGroupDivider()
@@ -863,9 +987,12 @@ internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: ()
           modifier = Modifier.weight(.85f).height(64.dp).testTag("dock_leave"),
           enabled = face.leave.usable,
           contentPadding = PaddingValues(horizontal = 10.dp),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
+          colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = Color.White, disabledContentColor = QUIET.copy(alpha = .72f)),
           border = BorderStroke(2.dp, QUIET.copy(alpha = if (face.leave.usable) 1f else .4f))
         ) {
+          DockMark(Mark.EXIT, if (face.leave.usable) QUIET else QUIET.copy(alpha = .6f), 21)
+          Spacer(Modifier.width(7.dp))
           Text(face.leave.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
       }
@@ -889,10 +1016,15 @@ internal fun ModeWingBar(face: DockFace, choose: (String) -> Unit) {
             selected = button.checked,
             onClick = { choose(button.name) },
             label = {
-              Text(button.text, Modifier.fillMaxWidth(), fontSize = 14.sp, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
+              Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                DockMark(drillMark(button.text), if (button.checked) GOLD else BRIGHT, 23)
+                Spacer(Modifier.height(2.dp))
+                Text(button.text, fontSize = 14.sp, maxLines = 1, softWrap = false,
+                  overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                  fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
+              }
             },
+            shape = RoundedCornerShape(if (button.checked) 24.dp else 14.dp),
             modifier = Modifier.weight(1f).height(64.dp).testTag("dock_mode_${button.name}"),
             enabled = button.usable,
             colors = FilterChipDefaults.filterChipColors(

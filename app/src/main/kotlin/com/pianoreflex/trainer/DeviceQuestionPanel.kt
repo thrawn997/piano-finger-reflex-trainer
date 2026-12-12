@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,10 +32,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -246,7 +252,7 @@ private val Q_QUIET = Color(178, 210, 220)
 private val Q_GO = Color(96, 232, 176)
 private val Q_GOLD = Color(255, 201, 71)
 private val Q_CORAL = Color(255, 118, 128)
-private val Q_DARK = Color(10, 22, 29)
+private val Q_DARK = Color(SongLandscape.INK)
 
 /** Solid dark interior with bright borders so every edge reads cleanly on additive see-through glasses. */
 private val QuestionPalette = darkColorScheme(
@@ -277,7 +283,7 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
             shape = RoundedCornerShape(16.dp),
           ) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-              Box(Modifier.size(8.dp).background(accent, CircleShape))
+              Spectacles(accent)
               Spacer(Modifier.width(7.dp))
               Text(
                 stringResource(
@@ -291,6 +297,7 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
               )
             }
           }
+          Staff(Modifier.weight(1f).padding(horizontal = 14.dp).height(42.dp), accent)
           if (face.remaining > 1) {
             Text(
               pluralStringResource(R.plurals.device_question_remaining, face.remaining, face.remaining),
@@ -305,8 +312,8 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
           Text(
             face.question.text,
             color = Color.White,
-            fontSize = 17.5.sp,
-            lineHeight = 22.5.sp,
+            fontSize = 19.sp,
+            lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 5,
             overflow = TextOverflow.Ellipsis,
@@ -324,6 +331,8 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White),
             border = BorderStroke(2.5.dp, Q_GO),
           ) {
+            ResponseSymbol(QuestionAnswer.FINE)
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.device_question_fine), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
           }
           OutlinedButton(
@@ -333,6 +342,8 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(56, 20, 28), contentColor = Color.White),
             border = BorderStroke(2.5.dp, Q_CORAL),
           ) {
+            ResponseSymbol(QuestionAnswer.NOT_RIGHT)
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.device_question_not_right), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
           }
           OutlinedButton(
@@ -342,8 +353,76 @@ internal fun DeviceQuestionCard(face: QuestionPanelFace, choose: (QuestionAnswer
             colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Color.White),
             border = BorderStroke(2.dp, Q_QUIET),
           ) {
+            ResponseSymbol(QuestionAnswer.LATER)
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.device_question_later), fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
           }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Spectacles(color: Color) {
+  Canvas(Modifier.width(26.dp).height(18.dp)) {
+    scale(size.width / 26f, size.height / 18f, Offset.Zero) {
+      drawCircle(color, 4.8f, Offset(6.4f, 10.5f), style = Stroke(2f))
+      drawCircle(color, 4.8f, Offset(19.6f, 10.5f), style = Stroke(2f))
+      drawLine(color, Offset(11f, 9f), Offset(15f, 9f), 2f)
+      drawLine(color, Offset(2f, 8f), Offset(5f, 2f), 2f, StrokeCap.Round)
+      drawLine(color, Offset(24f, 8f), Offset(21f, 2f), 2f, StrokeCap.Round)
+    }
+  }
+}
+
+/** A short phrase fills the space between the title and the remaining count. */
+@Composable
+private fun Staff(modifier: Modifier, color: Color) {
+  val stave = remember {
+    Path().apply {
+      for (line in 0..4) {
+        val y = 10f + line * 4
+        moveTo(0f, y)
+        cubicTo(48f, y + 23f, 109f, y - 14f, 160f, y + 5f)
+      }
+    }
+  }
+  Canvas(modifier) {
+    if (size.width < size.height * 2) return@Canvas
+    scale(size.width / 160f, size.height / 42f, Offset.Zero) {
+      drawPath(stave, color.copy(alpha = .32f), style = Stroke(.85f))
+      fun note(x: Float, y: Float, tone: Color) {
+        drawCircle(tone, 3.2f, Offset(x, y))
+        drawLine(tone, Offset(x + 2.4f, y), Offset(x + 2.4f, y - 13f), 1.6f, StrokeCap.Round)
+      }
+      note(28f, 29f, color)
+      note(65f, 25f, Color.White)
+      note(94f, 19f, color)
+      note(128f, 22f, Q_GOLD)
+    }
+  }
+}
+
+@Composable
+private fun ResponseSymbol(answer: QuestionAnswer) {
+  Canvas(Modifier.size(21.dp)) {
+    scale(size.width / 20f, size.height / 20f, Offset.Zero) {
+      fun line(color: Color, x1: Float, y1: Float, x2: Float, y2: Float) =
+        drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.5f, StrokeCap.Round)
+      when (answer) {
+        QuestionAnswer.FINE -> {
+          line(Q_GO, 2f, 10f, 7f, 15f)
+          line(Q_GO, 7f, 15f, 18f, 4f)
+        }
+        QuestionAnswer.NOT_RIGHT -> {
+          line(Q_CORAL, 4f, 4f, 16f, 16f)
+          line(Q_CORAL, 4f, 16f, 16f, 4f)
+        }
+        QuestionAnswer.LATER -> {
+          drawCircle(Q_QUIET, 8.7f, Offset(10f, 10f), style = Stroke(2f))
+          line(Q_QUIET, 10f, 5f, 10f, 10f)
+          line(Q_QUIET, 10f, 10f, 14f, 12f)
         }
       }
     }

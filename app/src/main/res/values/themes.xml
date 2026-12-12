@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Material 3 Expressive with the wallpaper-based colour scheme on Android 12+, light and dark. -->
+  <!-- Material 3 Expressive. Pin the studio surfaces and the blue/rose hand pairs in both themes. -->
   <style name="Theme.ReflexTrainer" parent="Theme.Material3Expressive.DynamicColors.DayNight.NoActionBar">
     <item name="android:windowBackground">?attr/colorSurfaceContainer</item>
-    <!-- The small controls and hand labels use matched pairs against the wallpaper-based surfaces. -->
+    <item name="colorSurfaceContainer">@color/studio_canvas</item>
+    <item name="colorSurfaceBright">@color/studio_paper</item>
+    <item name="colorOnSurface">@color/studio_ink</item>
+    <item name="colorOnSurfaceVariant">@color/studio_muted</item>
+    <item name="colorPrimary">@color/studio_right</item>
+    <item name="colorOnPrimary">@color/studio_on_right</item>
+    <item name="colorTertiary">@color/studio_left</item>
+    <item name="colorOnTertiary">@color/studio_on_left</item>
+    <item name="colorSecondary">@color/studio_selected</item>
+    <item name="colorOnSecondary">@color/studio_on_selected</item>
     <item name="colorPrimaryContainer">@color/studio_primary_container</item>
     <item name="colorOnPrimaryContainer">@color/studio_onprimary_container</item>
     <item name="colorSecondaryContainer">@color/studio_secondary_container</item>
