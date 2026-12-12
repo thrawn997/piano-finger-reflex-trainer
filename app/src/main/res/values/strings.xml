@@ -390,6 +390,17 @@
   <string name="diag_saved">Log saved.</string>
   <string name="diag_save_failed">Couldn\'t save the log there. Try another place, or use Share full log.</string>
   <string name="diag_copy_failed">Couldn\'t copy the log. Use Share log instead.</string>
+  <string name="pref_device_questions">Ask glasses check questions</string>
+  <string name="pref_device_questions_summary">After a round in the spatial studio, ask up to five short questions about recent changes and log your answers.</string>
+  <string name="device_question_badge">Glasses check · #%1$d</string>
+  <string name="device_question_badge_important">Important · #%1$d</string>
+  <plurals name="device_question_remaining">
+    <item quantity="one">%1$d left</item>
+    <item quantity="other">%1$d left</item>
+  </plurals>
+  <string name="device_question_fine">Fine</string>
+  <string name="device_question_not_right">Not right</string>
+  <string name="device_question_later">Later</string>
   <string name="version_line">Version %1$s</string>
   <string name="studio_enter">Enter spatial studio</string>
   <string name="studio_leave">Back to Home Space</string>

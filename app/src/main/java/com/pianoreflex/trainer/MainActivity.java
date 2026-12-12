@@ -992,6 +992,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether panels at the real piano lean toward the player's head. */
   boolean studioHeadLean() { return prefs.getBoolean("headLean", true); }
 
+  /** Whether bundled glasses-check questions are offered after a round in the spatial studio. */
+  boolean studioDeviceQuestions() { return prefs.getBoolean(DeviceQuestions.PREF_ENABLED, true); }
+
   void studioHeadLean(boolean on) {
     prefs.edit().putBoolean("headLean", on).apply();
     if (headLeanSwitch != null) headLeanSwitch.setChecked(on);
@@ -1189,7 +1192,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     sprintShownSec = 0;
     if (studio != null) {
       studio.updateSprint(0, 0);
-      studio.roundEnded();
+      studio.roundEnded(saveRoundLog);
     }
     log(round.endedLine());
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -2566,6 +2569,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     diagRow.findViewById(R.id.btnDiagCopy).setOnClickListener(v -> logBackup.copy());
     diagRow.findViewById(R.id.btnDiagShare).setOnClickListener(v -> logBackup.share());
     logBackup.show();
+    if (studio != null) {
+      addSwitch(inf, diagGroup, R.string.pref_device_questions, R.string.pref_device_questions_summary, studioDeviceQuestions(), on -> {
+        save(DeviceQuestions.PREF_ENABLED, on);
+        studio.deviceQuestionsChanged(on);
+      });
+    }
     shapeGroup(diagGroup);
 
     String version = "";

@@ -30,6 +30,7 @@ ASK = re.compile(r"^\**ask\s*(\(\s*important\s*\))?\s*:\**\s*(.*\S)\s*$", re.IGN
 LOG = re.compile(r"^\**log\s*:\**\s*(.*\S)\s*$", re.IGNORECASE)
 SHOWN = 5  # questions put to the person before the rest are set aside as "further"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "device-checklist.md")
+QUESTIONS_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "assets", "device-questions.json")
 
 
 def get(path):
@@ -145,10 +146,45 @@ def checklist(tag, since, pulls):
     return "\n".join(out).rstrip() + "\n", wanted
 
 
+def gather_questions(since, pulls, limit=SHOWN):
+    """Returns up to `limit` bundled device questions from merged PRs since `since`, important first then oldest first."""
+    wanted = [p for p in pulls if p.get("merged_at") and p["merged_at"] > since
+              and (LABEL in [label["name"] for label in p.get("labels", [])] or steps(p.get("body"))[1])]
+    wanted.sort(key=lambda p: p["merged_at"])
+    gathered = []
+    seen_prs = set()
+    for pull in wanted:
+        pr_num = pull.get("number")
+        if not isinstance(pr_num, int) or pr_num <= 0 or pr_num in seen_prs:
+            continue
+        asks, _, _ = sort_steps(steps(pull.get("body"))[1])
+        if not asks:
+            continue
+        important, text = asks[0]
+        seen_prs.add(pr_num)
+        gathered.append({"pr": pr_num, "important": bool(important), "question": text})
+    gathered.sort(key=lambda q: not q["important"])  # stable: important first, oldest first within each group
+    return gathered[:limit]
+
+
+def write_questions(path, release, questions):
+    """Writes the bundled in-app device questions asset as UTF-8 JSON."""
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    payload = {"release": release or "", "questions": list(questions)}
+    with open(path, "w", encoding="utf-8") as out:
+        json.dump(payload, out, indent=2, ensure_ascii=False)
+        out.write("\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tag", help="the last version that was tried on the glasses, such as v2.29.0")
     parser.add_argument("--write", action="store_true", help="write docs/device-checklist.md instead of printing")
+    parser.add_argument("--write-questions", nargs="?", const=QUESTIONS_OUT, metavar="PATH",
+                        help="write the in-app JSON asset of up to %d Ask: questions (default: app/src/main/assets/device-questions.json)" % SHOWN)
+    parser.add_argument("--release", default="", help="release version recorded inside the questions asset (with --write-questions)")
     parser.add_argument("--json", help="read pull requests from this file instead of the API")
     parser.add_argument("--since", help="with --json: the time of the tag, such as 2026-12-11T18:40:00Z")
     args = parser.parse_args()
@@ -163,13 +199,18 @@ def main():
         except Exception as problem:  # an unknown tag, or no network
             sys.exit("Could not read %s from GitHub: %s" % (args.tag, problem))
         pulls = merged_pulls()
-    text, wanted = checklist(args.tag, since, pulls)
-    if args.write:
-        with open(OUT, "w", encoding="utf-8") as out:
-            out.write(text)
-        print("Wrote docs/device-checklist.md: %d pull request(s) since %s" % (len(wanted), args.tag))
-    else:
-        sys.stdout.write(text)
+    if args.write_questions:
+        bundled = gather_questions(since, pulls)
+        write_questions(args.write_questions, args.release, bundled)
+        print("Wrote %s: %d question(s) since %s" % (args.write_questions, len(bundled), args.tag))
+    if args.write or not args.write_questions:
+        text, wanted = checklist(args.tag, since, pulls)
+        if args.write:
+            with open(OUT, "w", encoding="utf-8") as out:
+                out.write(text)
+            print("Wrote docs/device-checklist.md: %d pull request(s) since %s" % (len(wanted), args.tag))
+        elif not args.write_questions:
+            sys.stdout.write(text)
 
 
 if __name__ == "__main__":

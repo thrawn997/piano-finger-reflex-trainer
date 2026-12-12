@@ -566,6 +566,38 @@ class SpatialPanelRenderTest {
       captures += Capture("song-result-step", renderView(waiting, resW, resH))
     }
 
+    // 6. Device question panel states (ordinary and important)
+    run {
+      val qPaletteField = Class.forName("com.pianoreflex.trainer.DeviceQuestionPanelKt")
+        .getDeclaredField("QuestionPalette").apply { isAccessible = true }
+      val qPalette = qPaletteField.get(null) as ColorScheme
+      val qW = (DeviceQuestionPanel.UNITS * scale).toInt()
+      val qH = (DeviceQuestionPanel.PANEL_UNITS * scale).toInt()
+
+      captures += Capture(
+        "device-question-important",
+        renderCompose(activity, qPalette, DeviceQuestionPanel.UNITS, qW, qH) {
+          DeviceQuestionCard(
+            QuestionPanelFace(
+              DeviceQuestion(86, "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?", important = true),
+              remaining = 3,
+            ),
+          ) {}
+        },
+      )
+      captures += Capture(
+        "device-question-normal",
+        renderCompose(activity, qPalette, DeviceQuestionPanel.UNITS, qW, qH) {
+          DeviceQuestionCard(
+            QuestionPanelFace(
+              DeviceQuestion(42, "Do the two gold stars appear beside the check every ten right notes?", important = false),
+              remaining = 1,
+            ),
+          ) {}
+        },
+      )
+    }
+
     // Write every PNG over black and additive mid-grey, plus a combined contact sheet.
     val outDir = outputDir()
     for (cap in captures) {

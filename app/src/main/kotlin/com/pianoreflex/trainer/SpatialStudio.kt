@@ -71,6 +71,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var statsPanel: PanelEntity? = null
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
+  /** Bundled device questions for this release, shown one at a time after a round ends. */
+  internal var questions = DeviceQuestions(activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE), DeviceQuestions.fromAssets(activity))
+  private var questionPanel: DeviceQuestionPanel? = null
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
   private var dock: StudioConsole? = null
   /** Shows the app's window or puts it away. */
@@ -361,8 +364,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun setPracticeVisible(visible: Boolean) {
     practiceVisible = visible
+    if (!visible) questionPanel?.hide()
     if (!visible && !inStudio && !loading) clearStartUpTiming()
     refresh()
+  }
+
+  fun deviceQuestionsChanged(on: Boolean) {
+    if (!on) questionPanel?.hide()
   }
 
   fun setLabelsVisible(visible: Boolean) {
@@ -435,6 +443,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         try { window?.stand(dockWindow) } catch (t: Throwable) { log("the app's window could not be put in its place: $t") }
       }
       guide?.updateCue()
+      repositionQuestion()
     } catch (t: Throwable) {
       log("the console could not stand in for the app's window: $t")
       keepPanel = true
@@ -731,6 +740,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           if (playing) {
             songWaiting = null
             menuOpen = false
+            questionPanel?.hide()
           }
           val showGuide = !playing && inStudio && practiceVisible && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
           if (!playing) say(if (realPiano) activity.studioStatusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
@@ -1260,6 +1270,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun roundStarted() {
     songWaiting = null
+    questionPanel?.hide()
     songs?.available(false)
     roundInput = RoundInput(pointerDowns, pinches, handFrames, presses).also {
       it.used = virtualVisible
@@ -1267,20 +1278,51 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
   }
 
-  fun roundEnded() {
+  @JvmOverloads
+  fun roundEnded(completed: Boolean = true) {
     songs?.available(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     maybeStartHeadLean()
-    val input = roundInput ?: return
+    val input = roundInput
     roundInput = null
-    if (input.timedStrikes > 0) {
-      log("MIDI event to XR strike submitted: ${input.timedStrikes} notes, " +
-        "mean ${input.totalSubmitMs / input.timedStrikes} ms, max ${input.worstSubmitMs} ms")
+    if (input != null) {
+      if (input.timedStrikes > 0) {
+        log("MIDI event to XR strike submitted: ${input.timedStrikes} notes, " +
+          "mean ${input.totalSubmitMs / input.timedStrikes} ms, max ${input.worstSubmitMs} ms")
+      }
+      if (input.used) {
+        log("virtual keyboard this round: $pointerKeys/${keys.size} keys accept pointer input, " +
+          "${pointerDowns - input.downs} pointer downs, ${pinches - input.pinches} played; " +
+          "placed at hands=${input.placed}, ${handFrames - input.hands} tracked hand updates, ${presses - input.taps} fingertip presses")
+      }
     }
-    if (input.used) {
-      log("virtual keyboard this round: $pointerKeys/${keys.size} keys accept pointer input, " +
-        "${pointerDowns - input.downs} pointer downs, ${pinches - input.pinches} played; " +
-        "placed at hands=${input.placed}, ${handFrames - input.hands} tracked hand updates, ${presses - input.taps} fingertip presses")
+    if (completed) maybeOfferQuestion()
+  }
+
+  private fun questionAnchor(): Pair<Pose, Float>? =
+    (dock as? SpatialDock)?.takeIf { it.shown }?.anchorPose()
+
+  private fun maybeOfferQuestion() {
+    val current = session ?: return
+    if (!inStudio || !practiceVisible || activity.studioRoundRunning() || songs?.active == true ||
+        !activity.studioDeviceQuestions() || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+    val next = questions.next() ?: return
+    val panel = questionPanel ?: DeviceQuestionPanel(activity, current) { question, answer ->
+      questions.record(question, answer)
+      activity.updateLogCopy()
+    }.also { questionPanel = it }
+    panel.show(next, questions.remainingCount, questionAnchor(), current.scene.mainPanelEntity, statsPanel?.isEnabled() == true)
+  }
+
+  private fun repositionQuestion() {
+    val current = session ?: return
+    val panel = questionPanel ?: return
+    if (!panel.shown) return
+    if (!inStudio || !practiceVisible || activity.studioRoundRunning() || songs?.active == true ||
+        !activity.studioDeviceQuestions() || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      panel.hide()
+      return
     }
+    panel.reposition(questionAnchor(), current.scene.mainPanelEntity, statsPanel?.isEnabled() == true)
   }
 
   /** One line for the top of the diagnostic log. */
@@ -1296,6 +1338,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun clearModels() {
     clearStartUpTiming()
+    questionPanel?.close()
+    questionPanel = null
     songs?.close()
     songs = null
     dock?.close()
@@ -1370,6 +1414,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     // Nothing of the console is kept going while the app is out of view, and the app is not left without
     // its window. Each by itself, so that whatever becomes of the one the other is asked for.
+    questionPanel?.hide()
     try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
     if (panelHidden) windowBack()
     songs?.available(false)
