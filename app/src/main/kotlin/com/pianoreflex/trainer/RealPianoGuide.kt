@@ -85,7 +85,7 @@ internal class RealPianoGuide(
   private var lastCue: GuideCue? = null
   private var capture: Job? = null
   private var timeout: Job? = null
-  private var audition: GuideCue.Single? = null
+  private var audition: GuideCue? = null
   private var restoreEndpoints: Job? = null
   private var tip: Vector3? = null
   private var wrist: Vector3? = null
@@ -403,8 +403,13 @@ internal class RealPianoGuide(
       val measured = span ?: return false
       octaveAdvice = null
       val white = StudioKeys.whiteIndex(midi)
-      if (visible && !activity.studioRoundRunning() && white in measured.first..measured.last) {
-        audition = GuideCue.Single(white)
+      val cue = when {
+        white in measured.first..measured.last -> GuideCue.Single(white)
+        white < 0 && midi in measured.ends.first.midi..measured.ends.second.midi -> GuideCue.SingleMidi(midi)
+        else -> null
+      }
+      if (visible && !activity.studioRoundRunning() && cue != null) {
+        audition = cue
         updateCue()
         restoreEndpoints?.cancel()
         restoreEndpoints = activity.lifecycleScope.launch {
@@ -1165,14 +1170,14 @@ internal class RealPianoGuide(
       if (message != status) setMessage(status)
       if (cue == lastCue) return
       val scene = session.scene
-      val targets = cue.keys(measured)
+      val targets = cue.midis(measured)
       markers.forEachIndexed { index, marker ->
-        val white = targets.getOrNull(index)
-        if (white != null) {
-          val at = Pose(measured.markerAt(white))
+        val midi = targets.getOrNull(index)
+        if (midi != null) {
+          val at = Pose(measured.markerAtMidi(midi))
           marker.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
         }
-        marker.setEnabled(white != null)
+        marker.setEnabled(midi != null)
       }
       lastCue = cue
     } catch (e: RuntimeException) {

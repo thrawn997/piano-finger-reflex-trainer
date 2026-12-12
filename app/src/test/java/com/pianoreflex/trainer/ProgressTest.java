@@ -462,4 +462,78 @@ public class ProgressTest {
     }
     assertEquals(Progress.Advice.KEEP_SHARP, Progress.recommend(allMastered).kind);
   }
+
+  private static void addBlackKeys(List<Rep> reps, boolean right, int ms) {
+    for (String k : StatsStore.BLACK_NOTES) {
+      for (int i = 0; i < 3; i++) {
+        reps.add(new Rep(NOON + reps.size() * 1000L, StatsStore.BLACK, right, 0, k, ms, true, -1, -1, -1, true));
+      }
+    }
+  }
+
+  @Test public void blackKeysProgressIsTrackedSeparatelyAndLeavesExistingFourDrillsUntouched() {
+    // Baseline history across all four existing drills.
+    List<Rep> base = new ArrayList<>();
+    addLetters(base, true, 1000);
+    addAllKeys(base, true, 2, 1600);
+    for (int i = 0; i < 3; i++) {
+      base.add(new Rep(NOON + base.size() * 1000L, true, 3, "G", 1500, true, true, 40));
+      base.add(new Rep(NOON + base.size() * 1000L, StatsStore.RUNS, true, 1, "D", 950, true, -1, 2300, 90, true));
+    }
+    Progress.Step[] lessonBefore = Progress.lesson(base);
+    Progress.Advice overallBefore = Progress.recommend(base);
+    Progress.Advice lettersBefore = Progress.recommend(base, StatsStore.LETTERS);
+    Progress.Advice fingerBefore = Progress.recommend(base, StatsStore.FINGER);
+    Progress.Advice bothBefore = Progress.recommend(base, StatsStore.BOTH);
+    Progress.Advice runsBefore = Progress.recommend(base, StatsStore.RUNS);
+
+    // Add substantial Black keys practice — slow, fast and missed — and verify existing four drills are untouched.
+    List<Rep> withBlack = new ArrayList<>(base);
+    withBlack.add(new Rep(NOON - 7 * DAY, StatsStore.BLACK, true, 0, "F#", 1900, true, -1, -1, -1, true));
+    withBlack.add(new Rep(NOON - 7 * DAY + 1000, StatsStore.BLACK, true, 0, "F#", 1800, true, -1, -1, -1, true));
+    withBlack.add(new Rep(NOON - 7 * DAY + 2000, StatsStore.BLACK, true, 0, "F#", 1700, true, -1, -1, -1, true));
+    withBlack.add(new Rep(NOON + 10000, StatsStore.BLACK, false, 0, "Gb", 1200, false, -1, -1, -1, true));
+    withBlack.add(new Rep(NOON + 11000, StatsStore.BLACK, false, 0, "Gb", 2900, true, -1, -1, -1, true));
+    withBlack.add(new Rep(NOON + 12000, StatsStore.BLACK, false, 0, "Gb", 2700, true, -1, -1, -1, true));
+
+    Progress.Step[] lessonAfter = Progress.lesson(withBlack);
+    assertEquals(lessonBefore.length, lessonAfter.length);
+    for (int i = 0; i < lessonBefore.length; i++) {
+      assertEquals(lessonBefore[i].done, lessonAfter[i].done);
+      assertEquals(lessonBefore[i].total, lessonAfter[i].total);
+      assertEquals(lessonBefore[i].started, lessonAfter[i].started);
+    }
+    assertEquals(overallBefore.kind, Progress.recommend(withBlack).kind);
+    assertEquals(overallBefore.mode, Progress.recommend(withBlack).mode);
+    assertEquals(lettersBefore.kind, Progress.recommend(withBlack, StatsStore.LETTERS).kind);
+    assertEquals(fingerBefore.note, Progress.recommend(withBlack, StatsStore.FINGER).note);
+    assertEquals(bothBefore.note, Progress.recommend(withBlack, StatsStore.BOTH).note);
+    assertEquals(runsBefore.kind, Progress.recommend(withBlack, StatsStore.RUNS).kind);
+
+    // Enharmonic spellings F# and Gb keep their own mastery in Black keys mode.
+    List<Rep> blackOnly = StatsStore.forMode(withBlack, StatsStore.BLACK);
+    assertEquals(Progress.QUICK, Progress.mastery(blackOnly, "F#").level);
+    assertEquals(Progress.NEW, Progress.mastery(blackOnly, "Gb").level);
+    assertEquals(2, Progress.weeklyMedians(blackOnly, 12).size());
+
+    // Recommendation for Black keys: empty -> START, weak spelling -> FOCUS, one hand done -> NEXT_HAND, both done -> KEEP_SHARP.
+    assertEquals(Progress.Advice.START, Progress.recommend(base, StatsStore.BLACK).kind);
+    Progress.Advice focus = Progress.recommend(withBlack, StatsStore.BLACK);
+    assertEquals(Progress.Advice.FOCUS, focus.kind);
+    assertEquals(StatsStore.BLACK, focus.mode);
+    assertEquals("Gb", focus.note);
+    assertFalse(focus.rightHand);
+    assertTrue(focus.hasHand);
+
+    List<Rep> rightDone = new ArrayList<>();
+    addBlackKeys(rightDone, true, 900);
+    Progress.Advice nextHand = Progress.recommend(rightDone, StatsStore.BLACK);
+    assertEquals(Progress.Advice.NEXT_HAND, nextHand.kind);
+    assertFalse(nextHand.rightHand);
+
+    addBlackKeys(rightDone, false, 900);
+    Progress.Advice sharp = Progress.recommend(rightDone, StatsStore.BLACK);
+    assertEquals(Progress.Advice.KEEP_SHARP, sharp.kind);
+    assertEquals(StatsStore.BLACK, sharp.mode);
+  }
 }

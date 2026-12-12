@@ -1476,5 +1476,117 @@ class RealPianoGuideTest {
     assertEquals("midpoint front-edge depth locked from 3-point calibration", midZBefore, midZAfter, .0015f)
     controller.pause().stop().destroy()
   }
+
+  @Test fun blackKeysRoundAtRealPianoLightsAndStrikesBlackKeysAndWorksOnPhoneKeyboard() {
+    onGlasses()
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+    fun hold(note: Int, x: Float) {
+      midi.onNoteOn(note, 90, "Test piano")
+      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+      val i = HandTracker.TIPS[1] * 3
+      joints[i] = x; joints[i + 1] = .8f; joints[i + 2] = -.5f
+      hands.handListener!!.onHand(true, true, joints)
+      clock.idleFor(Duration.ofMillis(500))
+    }
+
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    click(R.id.studioGuide)
+    val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+    val label = getField<KeyboardPromptView>(guide, "cardView")
+    val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+    hold(48, 0f)
+    hold(72, .329f)
+    label.performClick()
+    clock.idle()
+
+    val markers = getField<List<GltfModelEntity>>(guide, "markers").toList()
+    fun effects() = session.scene.activitySpace.children.filterIsInstance<GltfModelEntity>()
+      .filter { it !in markers && it.isEnabled() }
+    fun strikes() = effects().filter { it.getPose().translation.y > .815f }
+    fun lights() = effects().filter { it.getPose().translation.y < .815f }
+
+    // Switch to Black keys and start a round.
+    click(R.id.modeBlack)
+    assertEquals(StatsStore.BLACK, callInstanceMethod<Int>(activity, "mode"))
+    label.performClick()
+    clock.idle()
+    assertTrue(activity.studioRoundRunning())
+
+    val initialNote = getField<String>(activity, "curNote")
+    assertTrue("prompt must be a sharp or flat, got $initialNote", StatsStore.isBlackNote(initialNote))
+    val initialPrompt = activity.studioKeyboardPrompt()!!
+    assertEquals(StatsStore.noteDisplay(initialNote), initialPrompt.note)
+    assertEquals(0, initialPrompt.finger)
+
+    // Pin prompt to Gb (semitone 6 -> F#3/Gb3 = 54, F#4/Gb4 = 66) to verify exact black-key placement.
+    setField(activity, "curNote", "Gb")
+    setField(activity, "curRight", true)
+    guide.updateCue()
+    assertEquals("G\u266D", activity.studioKeyboardPrompt()!!.note)
+    assertEquals(GuideCue.Black(6), activity.studioGuideCue())
+
+    // Tapping the card for a hint places amber pointers above both F#/Gb black keys between C3 and C5.
+    label.performClick()
+    val shownMarkers = markers.filter { it.isEnabled() }.map { it.getPose().translation }.sortedBy { it.x }
+    assertEquals(2, shownMarkers.size)
+    assertEquals(KeyShape.PIANO.tail(6) * KeyboardSpan.FULL_SIZE_PITCH, shownMarkers[0].x, .0002f)
+    assertEquals((7f + KeyShape.PIANO.tail(6)) * KeyboardSpan.FULL_SIZE_PITCH, shownMarkers[1].x, .0002f)
+    assertTrue(shownMarkers[0].z < -.5f)
+
+    // A wrong white key (G4 = 67) is scored as a miss and marked on G4.
+    midi.onNoteOn(67, 90, "Test piano")
+    assertEquals(0, activity.studioRoundDone())
+    assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
+    assertEquals((7 + 4) * KeyboardSpan.FULL_SIZE_PITCH, strikes().single().getPose().translation.x, .0002f)
+    assertEquals((7 + 4) * KeyboardSpan.FULL_SIZE_PITCH, lights().single().getPose().translation.x, .0002f)
+    clock.idleFor(Duration.ofMillis(1100))
+
+    // A wrong black key (Ab4 = 68) is scored as a miss and names the flat spelling to match Gb.
+    midi.onNoteOn(68, 90, "Test piano")
+    assertEquals(0, activity.studioRoundDone())
+    assertEquals(2, getField<Int>(getField<Any>(activity, "round"), "misses"))
+    val abX = (7f + KeyShape.PIANO.tail(8)) * KeyboardSpan.FULL_SIZE_PITCH
+    assertEquals(abX, strikes().single().getPose().translation.x, .0002f)
+    assertEquals(abX, lights().single().getPose().translation.x, .0002f)
+    val missFeedback = activity.findViewById<TextView>(R.id.tvFeedback).text.toString()
+    assertTrue(missFeedback, missFeedback.contains("A\u266D") && missFeedback.contains("G\u266D"))
+    clock.idleFor(Duration.ofMillis(1100))
+
+    // Playing Gb4 (MIDI 66) answers the prompt: green BLACK_OK light and Strike.RIGHT land on the black key.
+    midi.onNoteOn(66, 90, "Test piano")
+    assertEquals(1, activity.studioRoundDone())
+    val gbX = (7f + KeyShape.PIANO.tail(6)) * KeyboardSpan.FULL_SIZE_PITCH
+    assertEquals(gbX, strikes().single().getPose().translation.x, .0002f)
+    assertEquals(gbX, lights().single().getPose().translation.x, .0002f)
+    val shownLights = getField<List<Any>>(getField<PianoStrikeEffects>(guide, "effects"), "slabs")
+      .filter { getField<GltfModelEntity>(it, "entity").isEnabled() }.map { getField<KeyLight>(it, "kind") }
+    assertTrue(shownLights.toString(), KeyLight.BLACK_OK in shownLights)
+    val history = getField<List<TrainerAudioStore.Rep>>(activity, "history")
+    assertTrue(history.last().correct)
+    assertEquals(StatsStore.BLACK, history.last().mode())
+    assertEquals("Gb", history.last().note)
+
+    // Phone PianoView also scores black keys cleanly (onBlackKey + onWhiteKey).
+    clock.idleFor(Duration.ofMillis(600))
+    setField(activity, "curNote", "C#")
+    setField(activity, "awaiting", false)
+    val pianoListener = getField<PianoView.Listener>(activity.findViewById<PianoView>(R.id.piano), "listener")
+    pianoListener.onWhiteKey("C")
+    assertEquals(1, activity.studioRoundDone())
+    pianoListener.onBlackKey(13) // C#5 on the 2-octave on-screen keyboard
+    assertEquals(2, activity.studioRoundDone())
+    assertEquals("C#", history.last().note)
+    assertTrue(history.last().correct)
+
+    click(R.id.btnStart)
+    controller.pause().stop().destroy()
+  }
 }
 

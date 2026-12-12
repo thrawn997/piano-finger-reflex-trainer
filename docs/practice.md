@@ -4,7 +4,7 @@ You can tap the on-screen keys as soon as you open **Practice**. This is a good 
 
 ## Choose a drill
 
-The four drills follow the five levels in Bill Hilton’s *How To Play Piano for Beginners, Lesson 1*. Try them in order or pick one that suits what you’re working on today.
+The first four drills follow the five levels in Bill Hilton’s *How To Play Piano for Beginners, Lesson 1*, and **Black keys** practises sharps and flats by name. Try them in order or pick one that suits what you’re working on today.
 
 | Drill | What to play |
 | --- | --- |
@@ -12,6 +12,7 @@ The four drills follow the five levels in Bill Hilton’s *How To Play Piano for
 | Finger + key | Play the letter with the named finger. Your thumb is 1 and your little finger is 5 on either hand. |
 | Both hands | Play the same letter in two octaves, once with each hand, using the finger shown. The trainer measures the time between the two presses. |
 | Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. If you lose your place, begin the pattern again. |
+| Black keys | Use the named hand to play the sharp or flat shown, in any octave. |
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
 

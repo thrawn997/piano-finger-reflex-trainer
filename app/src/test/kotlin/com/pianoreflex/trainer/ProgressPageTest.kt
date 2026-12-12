@@ -80,4 +80,46 @@ class ProgressPageTest {
 
     controller.pause().stop().destroy()
   }
+
+  @Test fun blackKeysTabShowsTenSharpAndFlatMasteryRingsAndHidesFingerBreakdown() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val nav = activity.findViewById<NavigationBarView>(R.id.nav)
+    nav.selectedItemId = R.id.nav_progress
+    clock.idle()
+
+    val history = getField<MutableList<Rep>>(activity, "history")
+    val now = System.currentTimeMillis()
+    history.add(Rep(now - 5000, StatsStore.BLACK, true, 0, "C#", 900, true, -1, -1, -1, true))
+    history.add(Rep(now - 4000, StatsStore.BLACK, true, 0, "C#", 880, true, -1, -1, -1, true))
+    history.add(Rep(now - 3000, StatsStore.BLACK, true, 0, "C#", 860, true, -1, -1, -1, true))
+    history.add(Rep(now - 2000, StatsStore.BLACK, false, 0, "Eb", 1400, false, -1, -1, -1, true))
+    history.add(Rep(now - 1000, StatsStore.BLACK, false, 0, "Eb", 2600, true, -1, -1, -1, true))
+
+    activity.findViewById<android.view.View>(R.id.statsBlack).performClick()
+    clock.idle()
+    callInstanceMethod<Unit>(activity, "renderProgress")
+
+    val masteryRows = activity.findViewById<android.widget.LinearLayout>(R.id.masteryRows)
+    val visibleMastery = (0 until masteryRows.childCount).map { masteryRows.getChildAt(it) }
+      .filter { it.visibility == android.view.View.VISIBLE }
+    org.junit.Assert.assertEquals(StatsStore.BLACK_NOTES.size, visibleMastery.size)
+    assertTrue(visibleMastery[0].contentDescription.toString().startsWith("C sharp, Instant"))
+    assertTrue(visibleMastery[9].contentDescription.toString().startsWith("B flat, New"))
+    org.junit.Assert.assertEquals(android.view.View.GONE, activity.findViewById<android.view.View>(R.id.tvByFinger).visibility)
+    org.junit.Assert.assertEquals(android.view.View.GONE, activity.findViewById<android.view.View>(R.id.rowFingers).visibility)
+    val advice = activity.findViewById<TextView>(R.id.tvNextPractice).text.toString()
+    assertTrue(advice, advice.contains("E\u266D") && advice.contains("left hand"))
+
+    // Switching back to Letters shows the seven white keys again.
+    activity.findViewById<android.view.View>(R.id.statsLetters).performClick()
+    clock.idle()
+    callInstanceMethod<Unit>(activity, "renderProgress")
+    val whiteVisible = (0 until masteryRows.childCount).map { masteryRows.getChildAt(it) }
+      .filter { it.visibility == android.view.View.VISIBLE }
+    org.junit.Assert.assertEquals(7, whiteVisible.size)
+
+    controller.pause().stop().destroy()
+  }
 }

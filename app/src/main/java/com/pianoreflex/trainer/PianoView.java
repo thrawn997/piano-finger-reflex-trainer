@@ -19,7 +19,7 @@ import androidx.core.graphics.ColorUtils;
 
 /**
  * Two-octave on-screen keyboard. Every finger that lands is its own key press, so several keys can be
- * played at once. White keys report their note; black keys sound but are never part of a prompt.
+ * played at once. White keys report their note; black keys report their semitone above the lowest C.
  */
 public class PianoView extends View {
   public interface Listener {
@@ -43,12 +43,14 @@ public class PianoView extends View {
   private LinearGradient whiteShader, whiteDownShader, blackShader, blackDownShader, railShadow;
   private Listener listener;
   private boolean showLabels = false;
+  private boolean showBlackLabels = false;
   private String flashNote = null;
   private int flashIndex = -1;
+  private int flashBlackSemi = -1;
   private boolean flashOk = true;
   private float flashLevel = 0f;
   private ValueAnimator flashAnim;
-  private final Runnable clearFlash = () -> { flashNote = null; flashLevel = 0f; invalidate(); };
+  private final Runnable clearFlash = () -> { flashNote = null; flashBlackSemi = -1; flashLevel = 0f; invalidate(); };
   /** Which key each finger currently on the keyboard is holding down (pointer id to key). */
   private final android.util.SparseIntArray held = new android.util.SparseIntArray();
 
@@ -72,9 +74,24 @@ public class PianoView extends View {
 
   public void setShowLabels(boolean show) { showLabels = show; invalidate(); }
 
-  /** Lights a key green or red. With index -1 (a hardware keyboard press) every key of that note lights. */
+  public void setShowBlackLabels(boolean show) { showBlackLabels = show; invalidate(); }
+
+  /** Lights a white key green or red. With index -1 (a hardware keyboard press) every key of that note lights. */
   public void flash(String note, int index, boolean ok) {
-    flashNote = note; flashIndex = index; flashOk = ok;
+    flashNote = note; flashIndex = index; flashBlackSemi = -1; flashOk = ok;
+    startFlash();
+  }
+
+  /**
+   * Lights a black key green or red. Pass a 2-octave semitone (0..23) for a specific on-screen key,
+   * or {@code 100 + (midi % 12)} for a hardware keyboard press to light every matching black key.
+   */
+  public void flashBlack(int semitone, boolean ok) {
+    flashNote = null; flashIndex = -1; flashBlackSemi = semitone; flashOk = ok;
+    startFlash();
+  }
+
+  private void startFlash() {
     flashLevel = 1f;
     removeCallbacks(clearFlash);
     if (flashAnim != null) { flashAnim.cancel(); flashAnim = null; }
@@ -85,7 +102,7 @@ public class PianoView extends View {
       flashAnim.addUpdateListener(v -> { flashLevel = (float) v.getAnimatedValue(); invalidate(); });
       flashAnim.addListener(new AnimatorListenerAdapter() {
         @Override public void onAnimationEnd(Animator a) {
-          if (flashAnim == a) { flashNote = null; flashLevel = 0f; invalidate(); }
+          if (flashAnim == a) { flashNote = null; flashBlackSemi = -1; flashLevel = 0f; invalidate(); }
         }
       });
       flashAnim.start();
@@ -169,9 +186,13 @@ public class PianoView extends View {
     float bInset = Ui.dp(ctx, 2.2f);
     float bLip = Ui.dp(ctx, 6);
     for (int oct = 0; oct < 2; oct++) {
-      for (int b : BLACK_AFTER) {
+      for (int bi = 0; bi < BLACK_AFTER.length; bi++) {
+        int b = BLACK_AFTER[bi];
+        int keySemi = oct * 12 + WHITE_SEMITONE[b] + 1;
         float cx = (oct * 7 + b + 1) * kw;
         boolean bDown = isHeld(BLACK + oct * 7 + b);
+        boolean bHit = flashLevel > 0.01f && flashBlackSemi >= 0
+            && (flashBlackSemi >= 100 ? (flashBlackSemi - 100) == (keySemi % 12) : flashBlackSemi == keySemi);
         rf.set(cx - kw * BLACK_W, -br, cx + kw * BLACK_W, h * BLACK_H);
         // Subtle drop shadow grounding each black key onto the ivories.
         p.setColor(0x3A000000);
@@ -186,6 +207,27 @@ public class PianoView extends View {
         // Glossy ebony specular face inset.
         p.setColor(bDown ? 0x26FFFFFF : 0x1EFFFFFF);
         c.drawRoundRect(rf.left + bInset, Ui.dp(ctx, 2), rf.right - bInset, rf.bottom - bLip, br * 0.5f, br * 0.5f, p);
+        if (bHit) {
+          int tint = flashOk ? good : bad;
+          p.setColor(Ui.withAlpha(tint, (int) (230 * flashLevel)));
+          c.drawRoundRect(rf, br, br, p);
+          p.setColor(Ui.withAlpha(ColorUtils.blendARGB(tint, 0xFFFFFFFF, 0.55f), (int) (210 * flashLevel)));
+          c.drawRoundRect(rf.left + bevel, rf.bottom - Ui.dp(ctx, 4.5f), rf.right - bevel, rf.bottom - Ui.dp(ctx, 1), bevel, bevel, p);
+        }
+        if (showLabels && showBlackLabels) {
+          String sharp = StatsStore.BLACK_DISPLAY[bi * 2];
+          String flat = StatsStore.BLACK_DISPLAY[bi * 2 + 1];
+          float maxW = kw * BLACK_W * 1.75f;
+          float ts = Ui.sp(ctx, 8.5f);
+          p.setTextSize(ts);
+          float wide = Math.max(p.measureText(sharp), p.measureText(flat));
+          if (wide > maxW && wide > 0f) p.setTextSize(ts * maxW / wide);
+          p.setColor(bHit && flashLevel > 0.45f ? 0xFF0A1412 : 0xFFE2E6EC);
+          float lineH = p.getTextSize() * 1.15f;
+          float bottomY = rf.bottom - Ui.dp(ctx, 7);
+          c.drawText(sharp, cx, bottomY - lineH, p);
+          c.drawText(flat, cx, bottomY, p);
+        }
       }
     }
   }

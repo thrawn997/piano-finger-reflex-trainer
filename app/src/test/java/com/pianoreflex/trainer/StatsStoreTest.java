@@ -171,4 +171,56 @@ public class StatsStoreTest {
     assertTrue(StatsStore.saveAll(f, back));
     assertTrue(java.nio.file.Files.readAllLines(f.toPath()).get(1).contains(",letter,,0,C,900,1"));
   }
+
+  @Test public void blackKeysRowsRoundTripThroughExportAndImportWithoutTouchingOtherModes() throws Exception {
+    List<Rep> mixed = sample();
+    for (int i = 0; i < StatsStore.BLACK_NOTES.length; i++) {
+      boolean right = i % 2 == 0;
+      mixed.add(new Rep(T0 + 2 * DAY + i * 1000L, StatsStore.BLACK, right, 0, StatsStore.BLACK_NOTES[i], 900 + i * 30, i != 3, -1, -1, -1, true));
+    }
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    StatsStore.write(out, mixed);
+    String csv = out.toString("UTF-8");
+    assertTrue(csv, csv.contains(",black,R,0,C#,900,1,,,"));
+    assertTrue(csv, csv.contains(",black,L,0,Eb,990,0,,,"));
+    assertTrue(csv, csv.contains(",black,L,0,Bb,1170,1,,,"));
+
+    List<Rep> back = StatsStore.read(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+    assertEquals(mixed.size(), back.size());
+    List<Rep> blacks = StatsStore.forMode(back, StatsStore.BLACK);
+    assertEquals(10, blacks.size());
+    assertEquals("C#", blacks.get(0).note);
+    assertTrue(blacks.get(0).rightHand && blacks.get(0).handKnown && blacks.get(0).correct);
+    assertEquals(0, blacks.get(0).finger);
+    assertEquals("Eb", blacks.get(3).note);
+    assertFalse(blacks.get(3).rightHand);
+    assertFalse(blacks.get(3).correct);
+    assertEquals("Bb", blacks.get(9).note);
+    // Existing four modes are untouched by black-key rows.
+    assertEquals(2, StatsStore.forMode(back, StatsStore.LETTERS).size());
+    assertEquals(2, StatsStore.forMode(back, StatsStore.FINGER).size());
+    assertEquals(0, StatsStore.forMode(back, StatsStore.BOTH).size());
+    assertEquals(0, StatsStore.forMode(back, StatsStore.RUNS).size());
+    assertEquals(1, StatsStore.forHand(back, true).size());
+    assertEquals(2, StatsStore.lettersForHand(back, true).size());
+    // Re-importing the exported file adds nothing.
+    assertEquals(0, StatsStore.merge(mixed, back));
+
+    // Unicode accidentals normalize cleanly, while invalid or mismatched rows are skipped.
+    String extra = StatsStore.HEADER + "\n"
+        + "2026-12-02 12:00:00," + (T0 + 3 * DAY) + ",black,R,0,F\u266F,850,1,,,\n"
+        + "2026-12-02 12:00:01," + (T0 + 3 * DAY + 1000) + ",black,L,0,b\u266D,920,1,,,\n"
+        + "2026-12-02 12:00:02," + (T0 + 3 * DAY + 2000) + ",black,R,0,E#,800,1,,,\n"
+        + "2026-12-02 12:00:03," + (T0 + 3 * DAY + 3000) + ",black,R,0,C,800,1,,,\n"
+        + "2026-12-02 12:00:04," + (T0 + 3 * DAY + 4000) + ",letter,R,0,F#,800,1,,,\n";
+    List<Rep> parsed = StatsStore.read(new ByteArrayInputStream(extra.getBytes(StandardCharsets.UTF_8)));
+    assertEquals(2, parsed.size());
+    assertEquals("F#", parsed.get(0).note);
+    assertEquals("Bb", parsed.get(1).note);
+    assertEquals(StatsStore.BLACK, parsed.get(0).mode());
+
+    String shared = StatsStore.shareText(back, 100);
+    assertTrue(shared, shared.contains("Black Keys mode - by day"));
+    assertTrue(shared, shared.contains(",black,R,0,C#,900,1"));
+  }
 }

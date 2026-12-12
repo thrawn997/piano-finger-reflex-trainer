@@ -375,7 +375,27 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
     badge(c, accent) {
-      text(this, cue.note, BADGE_X, BADGE_Y, 60f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+      if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
+        val letter = cue.note.substring(0, 1)
+        val acc = cue.note.substring(1)
+        ink.typeface = bold
+        ink.textSize = 50f
+        val lw = ink.measureText(letter)
+        ink.textSize = 36f
+        val aw = ink.measureText(acc)
+        val total = lw + aw - 3f
+        val left = BADGE_X - total / 2f
+        text(this, letter, left + lw / 2f, BADGE_Y + 1f, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        text(this, acc, left + lw + aw / 2f - 3f, BADGE_Y - 6f, 36f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+      } else {
+        val base = if (cue.note.length > 1) 40f else 60f
+        ink.typeface = bold
+        ink.textSize = base
+        val wide = ink.measureText(cue.note)
+        val maxW = BADGE_R * 1.40f
+        val size = if (wide > maxW && wide > 0f) base * maxW / wide else base
+        text(this, cue.note, BADGE_X, BADGE_Y, size, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+      }
     }
     val hands = if (cue.side == KeyboardPrompt.BOTH && cue.finger > 0) 2 else if (cue.finger > 0) 1 else 0
     val room = if (hands == 0) 176f else if (hands == 1) 94f else 84f

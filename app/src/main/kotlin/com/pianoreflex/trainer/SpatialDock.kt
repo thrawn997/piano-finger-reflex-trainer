@@ -163,7 +163,7 @@ internal class SpatialDock(
   private val nowhere = RectF()
 
   private val modeControls = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
-    R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs)
+    R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs, R.id.modeBlack to R.string.mode_black)
     .map { (id, label) -> DockControl(activity.getString(label), button(id), nowhere, DockControl.Look.MODE, { activity.getString(label) }) }
   private val startControl = DockControl("Start", button(R.id.btnStart), nowhere, DockControl.Look.GO)
   private val songsControl = DockControl("Songs", button(R.id.studioSongs), nowhere, DockControl.Look.BRIGHT)
@@ -827,15 +827,16 @@ internal fun ModeWingBar(face: DockFace, choose: (String) -> Unit) {
     shape = RoundedCornerShape(20.dp)
   ) {
     Box(Modifier.fillMaxSize().background(DARK, RoundedCornerShape(20.dp))) {
-      Row(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (button in face.modes) {
           if (!button.shown) continue
           FilterChip(
             selected = button.checked,
             onClick = { choose(button.name) },
             label = {
-              Text(button.text, Modifier.fillMaxWidth(), fontSize = 15.sp, maxLines = 1, softWrap = false,
-                textAlign = TextAlign.Center, fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
+              Text(button.text, Modifier.fillMaxWidth(), fontSize = 14.sp, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                fontWeight = if (button.checked) FontWeight.Bold else FontWeight.Medium)
             },
             modifier = Modifier.weight(1f).height(62.dp),
             enabled = button.usable,

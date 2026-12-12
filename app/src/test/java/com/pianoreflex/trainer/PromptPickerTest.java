@@ -364,4 +364,40 @@ public class PromptPickerTest {
     assertTrue("weak cells (" + (weakCount / 12.0) + "/cell) should out-draw strong cells (" + (strongCount / 18.0) + "/cell)",
         weakCount / 12.0 > strongCount / 18.0 * 1.25);
   }
+
+  @Test public void blackKeysPickerCoversAllTenSpellingsPrioritizesWeakOnesAndAvoidsSamePhysicalKey() {
+    List<Rep> saved = new ArrayList<>();
+    long t = 5_000_000L;
+    for (int round = 0; round < 3; round++) {
+      for (String note : StatsStore.BLACK_NOTES) {
+        saved.add(new Rep(t += 1500, StatsStore.BLACK, true, 0, note, 1100, true, -1, -1, -1, true));
+        saved.add(new Rep(t += 1500, StatsStore.BLACK, false, 0, note, 1100, true, -1, -1, -1, true));
+      }
+    }
+    // Left hand on Gb (index 5) is slow and frequently missed.
+    for (int i = 0; i < 6; i++) {
+      saved.add(new Rep(t += 1500, StatsStore.BLACK, false, 0, "Gb", 3200, i % 2 == 0, -1, -1, -1, true));
+    }
+    PromptPicker p = PromptPicker.from(saved, StatsStore.BLACK);
+    assertEquals(PromptPicker.BLACK_NOTES, p.noteCount);
+    double weak = p.share(false, 0, 5, true, true, 0, 0);
+    double strong = p.share(true, 0, 0, true, true, 0, 0);
+    assertTrue("weak Gb (" + weak + ") should out-draw quick C# (" + strong + ")", weak > strong * 2.0);
+
+    Random rng = new Random(31);
+    boolean[] seen = new boolean[PromptPicker.BLACK_NOTES];
+    PromptPicker.Pick was = null;
+    for (int i = 0; i < 200; i++) {
+      PromptPicker.Pick next = p.pick(true, true, 0, 0, was, rng);
+      assertEquals(0, next.finger);
+      assertTrue(next.note >= 0 && next.note < PromptPicker.BLACK_NOTES);
+      if (was != null && was.right == next.right) {
+        assertFalse("same hand should not repeat the same physical black key back to back", was.note / 2 == next.note / 2);
+      }
+      seen[next.note] = true;
+      p.answered(next.right, 0, next.note, true, 1200, rng);
+      was = next;
+    }
+    for (int i = 0; i < seen.length; i++) assertTrue("spelling " + StatsStore.BLACK_NOTES[i] + " should appear", seen[i]);
+  }
 }

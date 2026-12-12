@@ -13,6 +13,8 @@
   <string name="mode_finger_short">Finger</string>
   <string name="mode_both_short">Both</string>
   <string name="mode_runs">Runs</string>
+  <string name="mode_black">Black keys</string>
+  <string name="mode_black_short">Black</string>
   <string name="mode_label">Practice mode</string>
 
   <string name="start">Start</string>
@@ -20,10 +22,12 @@
   <string name="skip">Skip this prompt</string>
   <string name="mark_played">I played it</string>
   <string name="hint_idle_letters">Tap Start, then play the key you see with the hand shown.</string>
+  <string name="hint_idle_black">Tap Start, then play the sharp or flat you see with the hand shown.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
   <string name="hint_idle_runs">Tap Start. Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
   <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
+  <string name="hint_round_start_black">Play each sharp or flat as it appears.</string>
   <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
   <string name="hint_next_finger">Every key is instant with each hand. Try Finger + key next.</string>
   <string name="hint_next_both">Each hand is instant on its own. Try Both hands next.</string>
@@ -46,7 +50,7 @@
   <string name="feedback_run_even">Even run · %1$d%%</string>
   <string name="feedback_run_uneven">%1$d%% even. Longest gap was between fingers %2$d and %3$d.</string>
   <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
-  <string name="feedback_black_key">Black keys play, but prompts only use the white keys A to G.</string>
+  <string name="feedback_black_key">Black keys play, but this mode only uses the white keys A to G.</string>
   <string name="tier_fast">Instant</string>
   <string name="tier_ok">Getting quick</string>
   <string name="tier_slow">Still hunting</string>
@@ -211,6 +215,7 @@
   <string name="next_practice_hands_gap">Your keys are quick — focus on landing both hands together (about %1$d ms apart lately).</string>
   <string name="next_practice_advance">%1$s is mastered — try %2$s next.</string>
   <string name="next_practice_keep_sharp">All five lesson levels are mastered — play a quick round to keep your reflexes sharp.</string>
+  <string name="next_practice_black_keep_sharp">All sharps and flats are mastered — play a quick round to keep your reflexes sharp.</string>
   <string name="weekly_title">Weekly trend</string>
   <string name="weekly_empty">Your weekly median appears here after your first session</string>
   <string name="weekly_none">No weekly history in this mode yet.</string>
@@ -302,6 +307,7 @@
   <string name="hands_stop">Stop</string>
   <string name="hands_share">Share recording</string>
   <string name="hands_need_fingers">Finger check is on. Letters rounds don\'t ask for a finger, so only the hand is checked. Switch to Finger + key to have your fingers checked too.</string>
+  <string name="hands_need_fingers_black">Finger check is on. Black keys rounds don\'t ask for a finger, so only the hand is checked. Switch to Finger + key to have your fingers checked too.</string>
   <string name="hands_idle">Not running.</string>
   <string name="hands_starting">Starting hand tracking…</string>
   <string name="hands_stopped">Stopped. Presses saved this time: %1$d.</string>
@@ -333,7 +339,7 @@
   <string name="pref_weak">Practise what needs it</string>
   <string name="pref_weak_summary">Asks more often for the hand, finger and key you are slow on or miss, and brings one you missed back a few prompts later. Off, everything is asked for equally often.</string>
   <string name="pref_labels">Show letters on keys</string>
-  <string name="pref_labels_summary">Names each white key on the on-screen keyboard.</string>
+  <string name="pref_labels_summary">Names each key on the on-screen keyboard.</string>
   <string name="pref_metronome">Song metronome</string>
   <string name="pref_metronome_summary">With key sounds on, hear the count-in alone or keep the beat through the song.</string>
   <string-array name="metronome_options">

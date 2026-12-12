@@ -222,7 +222,7 @@ class SpatialPanelRenderTest {
     todayFraction: Float = 0f,
     goalMet: Boolean = false,
   ): DockFace {
-    val modes = listOf("Letters", "Finger + key", "Both hands", "Runs").map { label ->
+    val modes = listOf("Letters", "Finger + key", "Both hands", "Runs", "Black keys").map { label ->
       DockButton(
         name = label,
         text = label,
@@ -342,6 +342,15 @@ class SpatialPanelRenderTest {
         momentum(8, 8)
       }
       captures += Capture("prompt-runs-left", renderView(runsPrompt, promptW, promptH))
+
+      val blackKeyPrompt = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("F\u266F", "Right hand", "", KeyboardPrompt.RIGHT, 0, ""))
+        offerHint(true)
+        progress(14, 20)
+        result("0.74 s", quick = true)
+        momentum(6, 8)
+      }
+      captures += Capture("prompt-black-key", renderView(blackKeyPrompt, promptW, promptH))
 
       val cautionPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("C", "Left hand", "2 · Index", KeyboardPrompt.LEFT, 2, "Index"))

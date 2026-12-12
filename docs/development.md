@@ -68,7 +68,7 @@ GitHub Actions restores the release signing key from its configured secret, veri
 
 ## Stats file format
 
-The practice export is a CSV of scored answers. Here are four example rows, one for each drill.
+The practice export is a CSV of scored answers. Here are five example rows, one for each drill.
 
 ```csv
 time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct
@@ -76,9 +76,10 @@ time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,even
 2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,
 2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45,,
 2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91
+2026-12-06 09:30:12,1796549412000,black,R,0,F#,1040,1,,,
 ```
 
-- `mode` is `letter`, `finger`, `both` or `run`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty.
+- `mode` is `letter`, `finger`, `both`, `run` or `black`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty. `note` is `A` to `G` for white-key drills, or a sharp or flat (`C#`, `Db`, `D#`, `Eb`, `F#`, `Gb`, `G#`, `Ab`, `A#`, `Bb`) for `black`.
 - `reaction_ms` measures time from the prompt to the answer. Both hands measures to the second press. Runs measures to the first note of the run.
 - `correct` is 1 or 0. A missed prompt gets one wrong row, followed by a correct row when answered. The correct row’s reaction time still starts at the original prompt. Before v2.19.0 each wrong press produced a separate row.
 - `hands_gap_ms` measures the time between presses in Both hands. In Runs, `run_ms` is the time from the first note to the last, and `evenness_pct` measures how evenly the nine notes were spaced.

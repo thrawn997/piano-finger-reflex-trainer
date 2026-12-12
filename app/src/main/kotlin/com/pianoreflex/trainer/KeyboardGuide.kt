@@ -52,6 +52,14 @@ internal class KeyboardSpan private constructor(
     return markerAbove(keyAt(white.toFloat()))
   }
 
+  /** Where a hint or audition pointer stands above any key (white or black) between the two Cs. */
+  fun markerAtMidi(midi: Int): Vector3 {
+    val white = StudioKeys.whiteIndex(midi)
+    if (white >= 0) return markerAt(white)
+    require(midi in low.midi..high.midi)
+    return onLine(midi) + back * (BLACK_FRONT_DEPTH * keyScale) + surfaceUp * (BLACK_STEP_UP * keyScale + MARKER_UP)
+  }
+
   /** The white key the card floats above: half-way between the two Cs unless the playing is centred somewhere else. */
   val cardAt = cardAt ?: ((first + last) / 2f)
 
@@ -330,15 +338,27 @@ internal sealed class GuideCue {
   object Endpoints : GuideCue()
   object Clear : GuideCue()
   data class Single(val white: Int) : GuideCue()
+  data class SingleMidi(val midi: Int) : GuideCue()
   data class Note(val degree: Int, val roomForRun: Int, val alreadyPlayed: Int) : GuideCue()
+  /** A black-key pitch class (semitone 1, 3, 6, 8 or 10 within an octave) to point out on a hint. */
+  data class Black(val semitone: Int) : GuideCue()
 
   fun keys(span: KeyboardSpan): List<Int> = when (this) {
     Endpoints -> listOf(span.first, span.last)
-    Clear -> emptyList()
+    Clear, is SingleMidi, is Black -> emptyList()
     is Single -> listOf(white).filter { it in span.first..span.last }
     is Note -> (span.first..span.last).filter {
       it % 7 == degree && it != alreadyPlayed && it + roomForRun in span.first..span.last
     }
+  }
+
+  /** MIDI note numbers between the two aligned Cs to mark with pointers, covering both white and black keys. */
+  fun midis(span: KeyboardSpan): List<Int> = when (this) {
+    is Black -> (span.ends.first.midi..span.ends.second.midi).filter {
+      KeyShape.isBlack(it) && Math.floorMod(it, 12) == semitone
+    }
+    is SingleMidi -> listOf(midi).filter { it in span.ends.first.midi..span.ends.second.midi }
+    else -> keys(span).map { StudioKeys.semitoneOfWhite(it) }
   }
 }
 

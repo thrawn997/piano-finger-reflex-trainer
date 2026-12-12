@@ -7,14 +7,14 @@ import java.util.List;
 public class TrainerAudioStore {
   public static class Rep {
     public final long ts;
-    /** StatsStore.LETTERS, FINGER, BOTH or RUNS. */
+    /** StatsStore.LETTERS, FINGER, BOTH, RUNS or BLACK. */
     public final int mode;
     public final boolean rightHand, correct;
     /** False for a Letters only rep saved before that mode named a hand. */
     public final boolean handKnown;
     /** True for a Both hands rep, where both hands play the key with the same finger. */
     public final boolean both;
-    /** 1-5, or 0 for a Letters Only rep where no finger was prompted. A run starts on finger 1. */
+    /** 1-5, or 0 for a Letters Only or Black Keys rep where no finger was prompted. A run starts on finger 1. */
     public final int finger;
     /** Prompt shown to key pressed: to the second hand landing in Both hands, to the first note of a run in Runs. */
     public final int ms;
@@ -31,11 +31,14 @@ public class TrainerAudioStore {
       this(ts, both ? StatsStore.BOTH : StatsStore.FINGER, rh, f, n, ms, ok, gapMs, -1, -1, f != 0);
     }
     public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok, int gapMs, int runMs, int evenness, boolean handKnown) {
-      // No finger means Letters only, whatever the row claims.
-      this.mode = f == 0 ? StatsStore.LETTERS : mode == StatsStore.LETTERS ? StatsStore.FINGER : mode;
-      this.ts = ts; rightHand = rh; finger = f; note = n; this.ms = ms; correct = ok;
+      // No finger means Letters only, except in Black keys mode which also names no finger.
+      this.mode = mode == StatsStore.BLACK ? StatsStore.BLACK
+          : f == 0 ? StatsStore.LETTERS
+          : mode == StatsStore.LETTERS ? StatsStore.FINGER
+          : mode;
+      this.ts = ts; rightHand = rh; finger = this.mode == StatsStore.BLACK ? 0 : f; note = n; this.ms = ms; correct = ok;
       both = this.mode == StatsStore.BOTH;
-      this.handKnown = handKnown || f != 0;
+      this.handKnown = handKnown || this.finger != 0;
       this.gapMs = both ? gapMs : -1;
       boolean run = this.mode == StatsStore.RUNS;
       this.runMs = run ? runMs : -1;

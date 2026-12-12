@@ -105,6 +105,7 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:ellipsize="end"
           android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
@@ -116,6 +117,7 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:ellipsize="end"
           android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
@@ -127,6 +129,7 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:ellipsize="end"
           android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
@@ -138,10 +141,23 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
+          android:ellipsize="end"
           android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_runs" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/modeBlack"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/mode_black" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <com.google.android.material.card.MaterialCardView

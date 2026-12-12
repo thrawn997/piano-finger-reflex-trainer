@@ -87,7 +87,11 @@ public class RingView extends View {
     }
     p.setStyle(Paint.Style.FILL);
     p.setColor(ink);
-    p.setTextSize(size * 0.36f);
+    float base = size * (label.length() > 1 ? 0.28f : 0.36f);
+    p.setTextSize(base);
+    float wide = p.measureText(label);
+    float maxW = r * 1.40f;
+    if (wide > maxW && wide > 0f) p.setTextSize(base * maxW / wide);
     Paint.FontMetrics fm = p.getFontMetrics();
     c.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, p);
   }
