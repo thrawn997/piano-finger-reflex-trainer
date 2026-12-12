@@ -1,0 +1,1 @@
+**Gold stars at the keys.** When notes come straight down the virtual keys, two little gold stars appear beside your check every ten correct notes in a row. With motion turned off, the stars stay still.

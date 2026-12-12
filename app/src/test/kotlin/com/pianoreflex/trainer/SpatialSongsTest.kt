@@ -1754,6 +1754,58 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun goldStarsOpenBesideTheCheckOnlyAtTenAndTwentyOnVirtualLanes() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.NONE, SongPace.FULL)
+    val game = s.run
+    val stars = getField<Array<GltfModelEntity>>(s.view, "streakStars")
+    val check = getField<GltfModelEntity>(s.view, "success")
+    assertEquals(2, stars.size)
+    for (i in 0 until 20) {
+      s.advanceTo(game.due[i])
+      val midi = game.baseMidi + game.chart.notes[i].semitone
+      s.songs.press(midi, game.due[i])
+      if (i == 9 || i == 19) {
+        assertTrue(check.isEnabled())
+        assertTrue(stars.all { it.isEnabled() })
+        val x = s.where.contact(midi)!!.translation.x
+        val left = stars.first().getPose().translation.x
+        assertTrue(left < x && stars.last().getPose().translation.x > x)
+        s.advanceTo(game.due[i] + 100)
+        assertTrue(stars.first().getPose().translation.x < left)
+        s.advanceTo(game.due[i] + 450)
+      }
+      assertTrue(stars.none { it.isEnabled() })
+    }
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun aSlipRestartsTheCountAndStillStarsClearEvenWhileWaiting() = withReducedMotion {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.NONE, SongPace.STEP)
+    val game = s.run
+    val stars = getField<Array<GltfModelEntity>>(s.view, "streakStars")
+    s.advanceTo(game.firstBeat)
+    for (i in 0 until 21) {
+      if (i == 1) s.songs.press(game.baseMidi + 6, SystemClock.elapsedRealtime())
+      s.songs.press(game.baseMidi + game.chart.notes[i].semitone, SystemClock.elapsedRealtime())
+      if (i == 10) {
+        assertTrue(stars.all { it.isEnabled() })
+        val poses = stars.map { it.getPose() }
+        s.advanceTo(SystemClock.elapsedRealtime() + 100)
+        assertEquals(poses, stars.map { it.getPose() })
+        s.advanceTo(SystemClock.elapsedRealtime() + 400)
+      }
+      assertEquals(if (i == 20) 2 else 0, stars.count { it.isEnabled() })
+      s.advanceTo(SystemClock.elapsedRealtime() + 90)
+    }
+    s.songs.stop()
+    assertTrue(stars.none { it.isEnabled() })
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun aRunOfRightKeysIsCountedAtTheKeysAndTheHubLeapsAtEveryTenth() {
     val s = Studio()
     s.start("Mary Had a Little Lamb", SongHand.NONE, SongPace.FULL)

@@ -305,7 +305,13 @@ internal class SpatialSongs(
       try {
         if (runway == null) {
           for (asset in ASSETS) {
-            if (asset !in models) models[asset] = GltfModel.create(session, Paths.get("studio/$asset.glb"))
+            if (asset in models) continue
+            try {
+              models[asset] = GltfModel.create(session, Paths.get("studio/$asset.glb"))
+            } catch (e: Exception) {
+              if (e is CancellationException || asset != STREAK_STAR) throw e
+              DiagLog.log("song", "playing without the gold stars: $e")
+            }
           }
           // What these are tapped on is over the keys, where the hands are.
           val board = SongRunway(activity, session, models, {
@@ -687,7 +693,7 @@ internal class SpatialSongs(
       runway?.feedback(midi, mark.rightKey, now)
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
       if (cheered) {
-        runway?.cheer(now)
+        runway?.cheer(now, midi, playing.timeFor(playing.chart.meter.eighthsPerBeat))
         activity.studioUiTick(5)
       }
       onMark?.invoke(midi, mark, cheered)
@@ -1000,8 +1006,9 @@ internal class SpatialSongs(
     /** How long the wheel rests on a song before its tune is heard, and how much of the tune. */
     const val TUNE_WAIT_MS = 450L
     private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+    val STREAK_STAR = Strike.MILESTONE.asset + "_still"
     val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black") } +
-      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets", "song_brackets_black", "song_barline", "song_beatline") +
+      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets", "song_brackets_black", "song_barline", "song_beatline", STREAK_STAR) +
       listOf("song_key", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
   }
 }
