@@ -11,6 +11,7 @@ import androidx.core.graphics.ColorUtils;
 
 /** Two hands with numbered fingers; the finger to use is filled in the hand's colour with an active ring. */
 public class HandsView extends View {
+  private static final String[] NUMBERS = {"1", "2", "3", "4", "5"};
   private static final float[] FINGER_H = {34, 52, 60, 52, 40};
   private static final float[] RIGHT_DX = {-52, -25, 0, 25, 50};
 
@@ -18,6 +19,7 @@ public class HandsView extends View {
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
   private final int palm, idle, palmStroke, idleStroke, idleText, right, left, onRight, onLeft, ink;
+  private final String rightLabel, leftLabel;
   private boolean curRight = true, both = false;
   private int curFinger = 2;
 
@@ -28,8 +30,8 @@ public class HandsView extends View {
     // Tints of the card colour, so the hands stay visible in both light and dark themes.
     int card = Ui.attr(c, com.google.android.material.R.attr.colorSurfaceBright);
     ink = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
-    palm = ColorUtils.blendARGB(card, ink, 0.08f);
-    idle = ColorUtils.blendARGB(card, ink, 0.14f);
+    palm = ColorUtils.blendARGB(card, ink, 0.04f);
+    idle = ColorUtils.blendARGB(card, ink, 0.08f);
     palmStroke = Ui.withAlpha(ink, 0x33);
     idleStroke = Ui.withAlpha(ink, 0x45);
     idleText = Ui.attr(c, com.google.android.material.R.attr.colorOnSurfaceVariant);
@@ -37,8 +39,11 @@ public class HandsView extends View {
     left = Ui.attr(c, com.google.android.material.R.attr.colorTertiary);
     onRight = Ui.attr(c, com.google.android.material.R.attr.colorOnPrimary);
     onLeft = Ui.attr(c, com.google.android.material.R.attr.colorOnTertiary);
+    rightLabel = c.getString(R.string.hand_right_title);
+    leftLabel = c.getString(R.string.hand_left_title);
     p.setTextAlign(Paint.Align.CENTER);
     ring.setStyle(Paint.Style.STROKE);
+    ring.setStrokeCap(Paint.Cap.ROUND);
   }
 
   /** @param bothHands highlights the finger on both hands, for Hands together prompts. */
@@ -59,17 +64,23 @@ public class HandsView extends View {
     boolean activeHand = both || isRight == curRight;
     int accent = isRight ? right : left;
     int onAccent = isRight ? onRight : onLeft;
-    float palmTop = h - 34 * s;
-    p.setColor(palm);
-    rf.set(cx - 62 * s, palmTop, cx + 62 * s, h);
+    float palmTop = h - 36 * s;
+    p.setColor(activeHand ? ColorUtils.blendARGB(palm, accent, .13f) : palm);
+    rf.set(cx - 62 * s, palmTop, cx + 62 * s, h - s);
     c.drawRoundRect(rf, 16 * s, 16 * s, p);
     ring.setStrokeWidth(Math.max(1f, 1.2f * s));
-    ring.setColor(palmStroke);
+    ring.setColor(activeHand ? Ui.withAlpha(accent, 165) : palmStroke);
     c.drawRoundRect(rf, 16 * s, 16 * s, ring);
     for (int f = 1; f <= 5; f++) {
       boolean active = activeHand && f == curFinger;
       float fx = cx + (isRight ? RIGHT_DX[f - 1] : -RIGHT_DX[f - 1]) * s;
       float top = palmTop - FINGER_H[f - 1] * s + 10 * s;
+      if (active) {
+        // A slight lift and a chevron identify the finger even with the colour turned down.
+        top -= 4 * s;
+        p.setColor(Ui.withAlpha(accent, 50));
+        c.drawRoundRect(fx - 14 * s, top - 4 * s, fx + 14 * s, palmTop + 12 * s, 14 * s, 14 * s, p);
+      }
       p.setColor(active ? accent : idle);
       rf.set(fx - 10 * s, top, fx + 10 * s, palmTop + 8 * s);
       c.drawRoundRect(rf, 10 * s, 10 * s, p);
@@ -78,19 +89,25 @@ public class HandsView extends View {
       c.drawRoundRect(rf, 10 * s, 10 * s, ring);
       p.setColor(active ? onAccent : idleText);
       p.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-      p.setTextSize(12 * s);
-      c.drawText(String.valueOf(f), fx, top + 16 * s, p);
+      p.setTextSize((active ? 15 : 13) * s);
+      c.drawText(NUMBERS[f - 1], fx, top + 16 * s, p);
+      if (active) {
+        ring.setColor(onAccent);
+        ring.setStrokeWidth(2 * s);
+        c.drawLine(fx - 4 * s, top + 26 * s, fx, top + 22 * s, ring);
+        c.drawLine(fx, top + 22 * s, fx + 4 * s, top + 26 * s, ring);
+      }
     }
-    String handLabel = getResources().getString(isRight ? R.string.hand_right_title : R.string.hand_left_title);
-    p.setColor(activeHand ? accent : idleText);
+    String handLabel = isRight ? rightLabel : leftLabel;
+    p.setColor(activeHand ? ink : idleText);
     p.setTypeface(activeHand ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-    p.setTextSize(12 * s);
-    float textY = h - 9 * s;
-    c.drawText(handLabel, cx, textY, p);
+    p.setTextSize(13 * s);
+    c.drawText(handLabel, cx, h - 9.5f * s, p);
     if (activeHand) {
-      float halfW = p.measureText(handLabel) * 0.55f;
+      float span = p.measureText(handLabel) / 2f + 9 * s;
       p.setColor(accent);
-      c.drawRect(cx - halfW, h - 4.5f * s, cx + halfW, h - 2.5f * s, p);
+      c.drawCircle(cx - span, h - 14 * s, 2 * s, p);
+      c.drawCircle(cx + span, h - 14 * s, 2 * s, p);
     }
   }
 }

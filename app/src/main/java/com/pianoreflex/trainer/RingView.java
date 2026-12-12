@@ -3,8 +3,10 @@ package com.pianoreflex.trainer;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
@@ -15,7 +17,8 @@ import androidx.core.graphics.ColorUtils;
 public class RingView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF arc = new RectF();
-  private final int track, accent, ink, tipGlow;
+  private final int track, accent, ink, tipGlow, mint;
+  private LinearGradient sweepInk;
   private float progress = 0f, shown = 0f;
   private String label = "";
   private ValueAnimator anim;
@@ -28,7 +31,8 @@ public class RingView extends View {
     ink = Ui.attr(c, com.google.android.material.R.attr.colorOnSurface);
     track = ColorUtils.blendARGB(card, ink, 0.22f);
     accent = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
-    tipGlow = ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.55f);
+    mint = ColorUtils.calculateLuminance(card) < .45 ? 0xFF61E4CE : 0xFF00746A;
+    tipGlow = card;
     p.setStrokeCap(Paint.Cap.ROUND);
     p.setTextAlign(Paint.Align.CENTER);
     p.setTypeface(Typeface.DEFAULT_BOLD);
@@ -58,11 +62,19 @@ public class RingView extends View {
     super.onDetachedFromWindow();
   }
 
+  @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+    super.onSizeChanged(w, h, oldW, oldH);
+    sweepInk = new LinearGradient(0, h * .85f, Math.max(1, w), h * .15f, accent, mint, Shader.TileMode.CLAMP);
+  }
+
   @Override protected void onDraw(Canvas c) {
     float stroke = Ui.dp(getContext(), 5);
     float size = Math.min(getWidth(), getHeight());
     float cx = getWidth() / 2f, cy = getHeight() / 2f, r = size / 2f - stroke * 0.85f;
     arc.set(cx - r, cy - r, cx + r, cy + r);
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(Ui.withAlpha(accent, 18));
+    c.drawCircle(cx, cy, r, p);
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(stroke);
     p.setColor(track);
@@ -70,14 +82,16 @@ public class RingView extends View {
     if (shown > 0.002f) {
       float sweep = Math.max(4f, 360f * shown);
       // Soft ambient halo beneath the active sweep.
-      p.setStrokeWidth(stroke * 1.9f);
+      p.setStrokeWidth(stroke * 1.65f);
       p.setColor(Ui.withAlpha(accent, 52));
       c.drawArc(arc, -90f, sweep, false, p);
       // Crisp primary sweep.
       p.setStrokeWidth(stroke);
       p.setColor(accent);
+      p.setShader(sweepInk);
       c.drawArc(arc, -90f, sweep, false, p);
-      // Bright leading-edge specular bead.
+      p.setShader(null);
+      // A contrasting bead marks the end of the sweep.
       double rad = Math.toRadians(-90.0 + sweep);
       float tx = cx + (float) (Math.cos(rad) * r);
       float ty = cy + (float) (Math.sin(rad) * r);

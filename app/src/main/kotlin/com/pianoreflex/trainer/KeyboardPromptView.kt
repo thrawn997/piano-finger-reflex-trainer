@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -65,10 +66,25 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private val box = RectF()
   private val shape = Path()
   private val glints = Path().apply {
-    glint(18f, 22f, 4f)
-    glint(85f, 17f, 3.6f)
-    glint(89f, 76f, 4.5f)
-    glint(15f, 72f, 2.4f)
+    glint(18f, 22f, 4.8f)
+    glint(85f, 17f, 2.8f)
+    glint(88f, 73f, 4.5f)
+    addCircle(24f, 15f, 1.1f, Path.Direction.CW)
+    addCircle(80f, 79f, 1f, Path.Direction.CW)
+    addCircle(13f, 33f, .9f, Path.Direction.CW)
+  }
+  // A tilted band behind the note. Its faint edge and two moons stay clear of the letter.
+  private val orbit = Path().apply {
+    addOval(-47f, -14f, 47f, 14f, Path.Direction.CW)
+    addOval(-45.5f, -12.6f, 45.5f, 12.6f, Path.Direction.CCW)
+  }
+  private val facet = Path().apply {
+    moveTo(19f, 45f)
+    cubicTo(20f, 19f, 48f, 3f, 73f, 21f)
+    lineTo(53f, 26f); lineTo(32f, 45f); lineTo(23f, 59f); close()
+    moveTo(81f, 30f)
+    cubicTo(96f, 59f, 65f, 89f, 38f, 77f)
+    lineTo(65f, 71f); lineTo(76f, 55f); close()
   }
   private val palm = Path().apply {
     moveTo(-36f, -37f)
@@ -78,8 +94,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     quadTo(-16f, 0f, -41f, -27f)
     close()
   }
-  private val glow = RadialGradient(BADGE_X, BADGE_Y + 24f, 48f,
-    Color.argb(45, 128, 154, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+  private val glow = RadialGradient(BADGE_X, BADGE_Y + 24f, 43f,
+    Color.argb(57, 125, 96, 255), 0x007d60ff, Shader.TileMode.CLAMP)
+  private val edgeLight = LinearGradient(12f, 0f, 127f, 0f,
+    0x381c4eb8, 0x001c4eb8, Shader.TileMode.CLAMP)
   private val bold = Ui.displayTypeface()
   private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
@@ -357,6 +375,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     // Keep the centre dark on additive displays. Feedback travels around the bright rim.
     ink.color = CARD
     c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
+    ink.shader = edgeLight
+    c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
+    ink.shader = null
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 3.2f + 2.6f * flash + if (pointedAt) 2f else 0f
     ink.color = edge
@@ -368,13 +389,24 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private fun badge(c: Canvas, accent: Int, inside: Canvas.() -> Unit) {
     ink.color = accent
     c.drawPath(glints, ink)
+    c.withSave {
+      translate(BADGE_X, BADGE_Y)
+      rotate(-22f)
+      ink.color = ColorUtils.setAlphaComponent(accent, 190)
+      drawPath(orbit, ink)
+      ink.color = Color.WHITE
+      drawCircle(-42f, 6f, 2.1f, ink)
+      drawCircle(43f, -5f, 1.8f, ink)
+    }
     c.withScale(landed, landed, BADGE_X, BADGE_Y) {
       ink.style = Paint.Style.FILL
-      ink.color = ColorUtils.blendARGB(CARD, accent, .16f)
+      ink.color = ColorUtils.blendARGB(CARD, accent, .095f)
       drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
       ink.shader = glow
       drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
       ink.shader = null
+      ink.color = ColorUtils.setAlphaComponent(accent, 36)
+      drawPath(facet, ink)
       // A broken inner arc leaves breathing room around accidentals.
       ink.style = Paint.Style.STROKE
       ink.strokeWidth = 1.4f
@@ -510,10 +542,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     if (word == null) return false
     ink.style = Paint.Style.FILL
     ink.color = accent
-    c.drawRoundRect(14f, 86f, 19f, 101f, 2.5f, 2.5f, ink)
-    c.drawRoundRect(W - 19f, 86f, W - 14f, 101f, 2.5f, 2.5f, ink)
+    if (accent == GOLD) {
+      // The shape also distinguishes praise from a caution in bright rooms.
+      shape.rewind()
+      shape.glint(19f, 93.5f, 6f)
+      shape.glint(W - 19f, 93.5f, 6f)
+      c.drawPath(shape, ink)
+    } else {
+      c.drawRoundRect(14f, 86f, 19f, 101f, 2.5f, 2.5f, ink)
+      c.drawRoundRect(W - 19f, 86f, W - 14f, 101f, 2.5f, 2.5f, ink)
+    }
     ink.letterSpacing = .05f
-    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, accent, bold, W - 44f, Paint.Align.CENTER)
+    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, accent, bold, W - 54f, Paint.Align.CENTER)
     ink.letterSpacing = 0f
     return true
   }
@@ -601,14 +641,20 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       ink.color = dim
       drawPath(palm, ink)
       // The thumb angles out, making the two hands distinguishable by shape as well as colour.
-      for (f in 1..5) withSave {
+      // Paint the target last so the index finger never covers the tilted thumb.
+      fun drawDigit(f: Int) = withSave {
         val active = f == finger
         val x = FINGER_DX[f - 1]
         val top = -30f - FINGER_UP[f - 1]
         if (f == 1) rotate(-41f, x, -25f)
         if (active) {
-          ink.color = ColorUtils.setAlphaComponent(accent, 85)
-          drawCircle(x, top + 10f, 17f, ink)
+          ink.color = ColorUtils.setAlphaComponent(accent, 78)
+          drawCircle(x, top + 10f, 18f, ink)
+          ink.style = Paint.Style.STROKE
+          ink.strokeWidth = 2.8f
+          ink.color = accent
+          drawArc(x - 16f, top - 6f, x + 16f, top + 26f, 205f, 130f, false, ink)
+          ink.style = Paint.Style.FILL
         }
         box.set(x - 10f, top, x + 10f, if (f == 1) -15f else -25f)
         ink.color = if (active) accent else dim
@@ -620,6 +666,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
           drawCircle(x, top + 10f, 3.6f, ink)
         }
       }
+      for (f in 1..5) if (f != finger) drawDigit(f)
+      if (finger in 1..5) drawDigit(finger)
     }
   }
 
@@ -680,7 +728,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     private val FINGER_UP = floatArrayOf(33f, 50f, 60f, 53f, 36f)
     private val FINGER_DX = floatArrayOf(-32f, -26f, -2f, 22f, 47f)
 
-    val CARD = Color.rgb(9, 15, 21)
+    val CARD = SongLandscape.INK
     val TEXT = Color.rgb(205, 218, 228)
     val SKY = Color.rgb(120, 200, 255)
     val ROSE = Color.rgb(255, 150, 200)

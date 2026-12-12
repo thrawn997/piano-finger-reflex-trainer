@@ -17,14 +17,18 @@
       android:paddingTop="@dimen/space_md"
       android:paddingBottom="@dimen/space_lg">
 
-    <TextView
+    <com.pianoreflex.trainer.StudioHeading
+        android:id="@+id/progressTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:accessibilityHeading="true"
-        android:paddingHorizontal="@dimen/space_sm"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="14dp"
+        android:minHeight="98dp"
+        android:gravity="center_vertical|start"
         android:text="@string/progress_title"
         android:textAppearance="?attr/textAppearanceHeadlineLargeEmphasized"
-        android:textColor="?attr/colorOnSurface" />
+        android:textColor="@android:color/white" />
 
     <com.google.android.material.card.MaterialCardView
         style="@style/Widget.App.Card"
