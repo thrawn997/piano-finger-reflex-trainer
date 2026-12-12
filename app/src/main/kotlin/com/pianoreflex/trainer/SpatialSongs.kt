@@ -935,6 +935,7 @@ internal class SpatialSongs(
       (if (earned >= 0) ", $earned stars" else "") + (if (beaten) ", the best yet" else "") +
       (playing.bias?.let { ", typically ${abs(it)} ms ${if (it < 0) "early" else "late"} (half within ${playing.spread} ms of that)" } ?: ""))
     activity.updateLogCopy()
+    activity.syncStatsCopy()
   }
 
   /** A verdict belongs to the previous strike. The large line always tells the player what comes next. */

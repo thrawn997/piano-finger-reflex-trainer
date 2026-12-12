@@ -25,6 +25,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** The practice history on its way in and out of the app: saved, shared, copied, read back, or kept up to date in a file of the player's choosing. */
 final class StatsBackup {
@@ -36,6 +37,7 @@ final class StatsBackup {
   private final SharedPreferences prefs;
   private final ExecutorService io, copies;
   private final Handler ui;
+  private final AtomicInteger inFlight = new AtomicInteger();
   private MaterialButton button, now;
   private TextView line;
 
@@ -101,19 +103,21 @@ final class StatsBackup {
           .apply();
     }
     show();
-    writeTo(uri, lasting, REPORT_LINKED);
+    writeTo(uri, lasting, true, REPORT_LINKED);
   }
 
   private long latestRepTs() {
     return host.history().isEmpty() ? 0L : host.history().get(host.history().size() - 1).ts;
   }
 
-  private boolean needsStatsSync() {
+  private boolean snapshotAlreadySynced(int count, long lastTs) {
     long updated = prefs.getLong(PREF_UPDATED, 0L);
-    if (updated <= 0L) return true;
-    int syncedCount = prefs.getInt(PREF_COUNT, -1);
-    long syncedTs = prefs.getLong(PREF_TS, -1L);
-    return host.history().size() != syncedCount || latestRepTs() != syncedTs;
+    if (updated <= 0L) return false;
+    return prefs.getInt(PREF_COUNT, -1) == count && prefs.getLong(PREF_TS, -1L) == lastTs;
+  }
+
+  private boolean needsStatsSync() {
+    return !snapshotAlreadySynced(host.history().size(), latestRepTs());
   }
 
   /** Updates the live Drive/Files stats CSV if linked and dirty (or forced). */
@@ -121,17 +125,27 @@ final class StatsBackup {
     String kept = prefs.getString(PREF_COPY, null);
     if (kept == null) return;
     if (!force && !needsStatsSync()) return;
-    writeTo(Uri.parse(kept), true, reportKind);
+    writeTo(Uri.parse(kept), true, force, reportKind);
   }
 
-  private void writeTo(Uri uri, boolean keep, int reportKind) {
+  private void writeTo(Uri uri, boolean keep, boolean force, int reportKind) {
     final List<Rep> snapshot = new ArrayList<>(host.history());
     final long lastTs = latestRepTs();
+    inFlight.incrementAndGet();
+    show();
     copies.execute(() -> {
-      if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) return;
+      boolean skipped = false;
       boolean ok = true;
       try {
-        if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) return;
+        if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) {
+          skipped = true;
+          return;
+        }
+        // If an earlier queued sync already succeeded for this exact snapshot, skip the redundant overwrite.
+        if (!force && keep && snapshotAlreadySynced(snapshot.size(), lastTs)) {
+          skipped = true;
+          return;
+        }
         try (OutputStream out = activity.getContentResolver().openOutputStream(uri, "wt")) {
           if (out == null) throw new java.io.IOException("document provider unavailable");
           StatsStore.write(out, snapshot);
@@ -139,27 +153,33 @@ final class StatsBackup {
       } catch (Exception e) {
         ok = false;
         DiagLog.log("app", "could not update the auto-synced stats CSV (" + e.getClass().getSimpleName() + ")");
-      }
-      if (keep && uri.toString().equals(prefs.getString(PREF_COPY, null))) {
-        SharedPreferences.Editor ed = prefs.edit().putLong(PREF_UPDATED, ok ? System.currentTimeMillis() : -1L);
-        if (ok) ed.putInt(PREF_COUNT, snapshot.size()).putLong(PREF_TS, lastTs);
-        ed.apply();
-      }
-      final boolean written = ok;
-      ui.post(() -> {
-        if (activity.isFinishing() || activity.isDestroyed()) return;
-        show();
-        if (reportKind == REPORT_NONE) return;
-        if (!written) {
-          host.snack(activity.getString(R.string.data_sync_failed));
-        } else if (!keep) {
-          host.snack(activity.getString(R.string.data_sync_saved_once));
-        } else if (reportKind == REPORT_SYNCED) {
-          host.snack(activity.getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size()));
-        } else {
-          host.snack(activity.getString(R.string.data_sync_saved));
+      } finally {
+        if (!skipped) {
+          if (ok) DiagLog.log("app", "auto-synced stats CSV (" + snapshot.size() + " presses)");
+          if (keep && uri.toString().equals(prefs.getString(PREF_COPY, null))) {
+            SharedPreferences.Editor ed = prefs.edit().putLong(PREF_UPDATED, ok ? System.currentTimeMillis() : -1L);
+            if (ok) ed.putInt(PREF_COUNT, snapshot.size()).putLong(PREF_TS, lastTs);
+            ed.apply();
+          }
         }
-      });
+        inFlight.decrementAndGet();
+        final boolean written = ok;
+        final boolean wasSkipped = skipped;
+        ui.post(() -> {
+          if (activity.isFinishing() || activity.isDestroyed()) return;
+          show();
+          if (wasSkipped || reportKind == REPORT_NONE) return;
+          if (!written) {
+            host.snack(activity.getString(R.string.data_sync_failed));
+          } else if (!keep) {
+            host.snack(activity.getString(R.string.data_sync_saved_once));
+          } else if (reportKind == REPORT_SYNCED) {
+            host.snack(activity.getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size()));
+          } else {
+            host.snack(activity.getString(R.string.data_sync_saved));
+          }
+        });
+      }
     });
   }
 
@@ -180,6 +200,7 @@ final class StatsBackup {
       java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
       status += "\n" + activity.getResources().getQuantityString(R.plurals.data_sync_updated, count, format.format(new Date(updated)), count);
     }
+    if (inFlight.get() > 0) status += "\n" + activity.getString(R.string.data_sync_in_progress);
     line.setText(status);
   }
 
