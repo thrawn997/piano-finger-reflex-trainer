@@ -1,0 +1,256 @@
+package com.pianoreflex.trainer;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.view.View;
+import android.widget.TextView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.core.app.ShareCompat;
+import androidx.core.content.FileProvider;
+import com.google.android.material.button.MaterialButton;
+import java.io.File;
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+
+/** The practice history on its way in and out of the app: saved, shared, copied, read back, or kept up to date in a file of the player's choosing. */
+final class StatsBackup {
+  private static final String PREF_COPY = "statsCopy", PREF_NAME = "statsCopyName", PREF_UPDATED = "statsCopyUpdated";
+  private static final String PREF_COUNT = "statsCopyCount", PREF_TS = "statsCopyTs";
+
+  private final Activity activity;
+  private final BackupHost host;
+  private final SharedPreferences prefs;
+  private final ExecutorService io, copies;
+  private final Handler ui;
+  private MaterialButton button, now;
+  private TextView line;
+
+  StatsBackup(Activity activity, BackupHost host, SharedPreferences prefs, ExecutorService io, ExecutorService copies, Handler ui) {
+    this.activity = activity;
+    this.host = host;
+    this.prefs = prefs;
+    this.io = io;
+    this.copies = copies;
+    this.ui = ui;
+  }
+
+  /** The Progress buttons that start, stop and force the saved copy, and the line that says how it is going. */
+  void bind(MaterialButton button, MaterialButton now, TextView line) {
+    this.button = button;
+    this.now = now;
+    this.line = line;
+  }
+
+  private static String exportName() {
+    return "piano-reflex-stats-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".csv";
+  }
+
+  static final int REPORT_NONE = 0, REPORT_LINKED = 1, REPORT_SYNCED = 2;
+
+  /** The first tap chooses a CSV file in Google Drive or Files; after that the app keeps it up to date automatically. */
+  void toggle(ActivityResultLauncher<String> launcher) {
+    String kept = prefs.getString(PREF_COPY, null);
+    if (kept != null) {
+      try { activity.getContentResolver().releasePersistableUriPermission(Uri.parse(kept), MainActivity.COPY_FLAGS); } catch (RuntimeException ignored) {}
+      prefs.edit()
+          .remove(PREF_COPY)
+          .remove(PREF_NAME)
+          .remove(PREF_UPDATED)
+          .remove(PREF_COUNT)
+          .remove(PREF_TS)
+          .apply();
+      DiagLog.log("app", "stopped auto-syncing stats CSV");
+      show();
+      host.snack(activity.getString(R.string.data_sync_stopped));
+      return;
+    }
+    try { launcher.launch("piano-reflex-stats.csv"); } catch (ActivityNotFoundException e) { host.snack(activity.getString(R.string.data_no_app)); }
+  }
+
+  void keepIn(Uri uri) {
+    if (uri == null) return;
+    boolean lasting = true;
+    try { activity.getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
+    catch (RuntimeException e) { lasting = false; }
+    String name = null;
+    try (android.database.Cursor c = activity.getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) name = c.getString(0);
+    } catch (RuntimeException ignored) {}
+    DiagLog.log("app", "stats CSV saved to chosen file" + (lasting ? " with auto-sync" : " once; provider did not grant persistable access"));
+    if (lasting) {
+      prefs.edit()
+          .putString(PREF_COPY, uri.toString())
+          .putString(PREF_NAME, name)
+          .remove(PREF_UPDATED)
+          .remove(PREF_COUNT)
+          .remove(PREF_TS)
+          .apply();
+    }
+    show();
+    writeTo(uri, lasting, REPORT_LINKED);
+  }
+
+  private long latestRepTs() {
+    return host.history().isEmpty() ? 0L : host.history().get(host.history().size() - 1).ts;
+  }
+
+  private boolean needsStatsSync() {
+    long updated = prefs.getLong(PREF_UPDATED, 0L);
+    if (updated <= 0L) return true;
+    int syncedCount = prefs.getInt(PREF_COUNT, -1);
+    long syncedTs = prefs.getLong(PREF_TS, -1L);
+    return host.history().size() != syncedCount || latestRepTs() != syncedTs;
+  }
+
+  /** Updates the live Drive/Files stats CSV if linked and dirty (or forced). */
+  void update(boolean force, int reportKind) {
+    String kept = prefs.getString(PREF_COPY, null);
+    if (kept == null) return;
+    if (!force && !needsStatsSync()) return;
+    writeTo(Uri.parse(kept), true, reportKind);
+  }
+
+  private void writeTo(Uri uri, boolean keep, int reportKind) {
+    final List<Rep> snapshot = new ArrayList<>(host.history());
+    final long lastTs = latestRepTs();
+    copies.execute(() -> {
+      if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) return;
+      boolean ok = true;
+      try {
+        if (keep && !uri.toString().equals(prefs.getString(PREF_COPY, null))) return;
+        try (OutputStream out = activity.getContentResolver().openOutputStream(uri, "wt")) {
+          if (out == null) throw new java.io.IOException("document provider unavailable");
+          StatsStore.write(out, snapshot);
+        }
+      } catch (Exception e) {
+        ok = false;
+        DiagLog.log("app", "could not update the auto-synced stats CSV (" + e.getClass().getSimpleName() + ")");
+      }
+      if (keep && uri.toString().equals(prefs.getString(PREF_COPY, null))) {
+        SharedPreferences.Editor ed = prefs.edit().putLong(PREF_UPDATED, ok ? System.currentTimeMillis() : -1L);
+        if (ok) ed.putInt(PREF_COUNT, snapshot.size()).putLong(PREF_TS, lastTs);
+        ed.apply();
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        show();
+        if (reportKind == REPORT_NONE) return;
+        if (!written) {
+          host.snack(activity.getString(R.string.data_sync_failed));
+        } else if (!keep) {
+          host.snack(activity.getString(R.string.data_sync_saved_once));
+        } else if (reportKind == REPORT_SYNCED) {
+          host.snack(activity.getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size()));
+        } else {
+          host.snack(activity.getString(R.string.data_sync_saved));
+        }
+      });
+    });
+  }
+
+  void show() {
+    if (button == null || line == null) return;
+    boolean kept = prefs.getString(PREF_COPY, null) != null;
+    button.setText(kept ? R.string.data_sync_stop : R.string.data_sync_start);
+    if (now != null) now.setVisibility(kept ? View.VISIBLE : View.GONE);
+    line.setVisibility(kept ? View.VISIBLE : View.GONE);
+    if (!kept) return;
+    String name = prefs.getString(PREF_NAME, null);
+    String status = activity.getString(R.string.data_sync_active,
+        name != null && !name.isEmpty() ? name : activity.getString(R.string.data_sync_file));
+    long updated = prefs.getLong(PREF_UPDATED, 0L);
+    if (updated < 0L) status += "\n" + activity.getString(R.string.data_sync_retry);
+    if (updated > 0L) {
+      int count = prefs.getInt(PREF_COUNT, host.history().size());
+      java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+      status += "\n" + activity.getResources().getQuantityString(R.plurals.data_sync_updated, count, format.format(new Date(updated)), count);
+    }
+    line.setText(status);
+  }
+
+  void saveCopy(ActivityResultLauncher<String> launcher) {
+    if (host.history().isEmpty()) { host.snack(activity.getString(R.string.data_nothing)); return; }
+    try { launcher.launch(exportName()); } catch (ActivityNotFoundException e) { host.snack(activity.getString(R.string.data_no_app)); }
+  }
+
+  void writeCopyTo(Uri uri) {
+    if (uri == null) return;
+    final List<Rep> snapshot = new ArrayList<>(host.history());
+    io.execute(() -> {
+      String msg;
+      try (OutputStream out = activity.getContentResolver().openOutputStream(uri, "wt")) {
+        StatsStore.write(out, snapshot);
+        msg = activity.getResources().getQuantityString(R.plurals.data_saved, snapshot.size(), snapshot.size());
+      } catch (Exception e) {
+        msg = activity.getString(R.string.data_save_failed);
+      }
+      final String m = msg;
+      ui.post(() -> host.snack(m));
+    });
+  }
+
+  void importFrom(Uri uri) {
+    if (uri == null) return;
+    io.execute(() -> {
+      List<Rep> read = null;
+      try (InputStream in = activity.getContentResolver().openInputStream(uri)) { read = StatsStore.read(in); } catch (Exception ignored) {}
+      final List<Rep> got = read;
+      ui.post(() -> {
+        if (got == null) { host.snack(activity.getString(R.string.data_read_failed)); return; }
+        if (got.isEmpty()) { host.snack(activity.getString(R.string.data_import_empty)); return; }
+        int added = StatsStore.merge(host.history(), got);
+        host.imported(added);
+        host.snack(activity.getResources().getQuantityString(R.plurals.data_imported, added, added, got.size() - added));
+      });
+    });
+  }
+
+  /** Shares the full history as a CSV attachment, so Drive, email and AI apps all receive a real file. */
+  void shareFile() {
+    if (host.history().isEmpty()) { host.snack(activity.getString(R.string.data_nothing)); return; }
+    final List<Rep> snapshot = new ArrayList<>(host.history());
+    io.execute(() -> {
+      File dir = new File(activity.getCacheDir(), "shared");
+      File f = new File(dir, exportName());
+      boolean ok = dir.isDirectory() || dir.mkdirs();
+      if (ok) {
+        try (OutputStream out = new FileOutputStream(f)) { StatsStore.write(out, snapshot); } catch (Exception e) { ok = false; }
+      }
+      final boolean written = ok;
+      ui.post(() -> {
+        if (!written || activity.isFinishing() || activity.isDestroyed()) { if (!written) host.snack(activity.getString(R.string.data_save_failed)); return; }
+        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".files", f);
+        new ShareCompat.IntentBuilder(activity)
+            .setType("text/csv")
+            .setStream(uri)
+            .setSubject(activity.getString(R.string.share_subject))
+            .setChooserTitle(R.string.data_share)
+            .startChooser();
+      });
+    });
+  }
+
+  void copySummary() {
+    if (host.history().isEmpty()) { host.snack(activity.getString(R.string.data_nothing)); return; }
+    ClipboardManager cm = activity.getSystemService(ClipboardManager.class);
+    if (cm == null) return;
+    cm.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.share_subject), StatsStore.shareText(host.history(), 500)));
+    // Android 13 and later show their own confirmation when something is copied.
+    if (Build.VERSION.SDK_INT < 33) host.snack(activity.getString(R.string.data_copied));
+  }
+}
