@@ -36,9 +36,9 @@ class SongLaneTest {
         val expected = mutableListOf<Pair<Long, Boolean>>()
         for (e in 0..chart.eighths) {
           val offset = e - chart.pickup
-          if (offset % chart.meter.eighthsPerBeat != 0) continue
-          val remaining = run.firstBeat + run.timeFor(e) - at
-          if (remaining in 0..run.approachMs) expected.add(remaining to (offset % chart.meter.eighths == 0))
+          if (offset % chart.beatUnits != 0) continue
+          val remaining = run.firstBeat + run.straightTimeFor(e) - at
+          if (remaining in 0..run.approachMs) expected.add(remaining to (offset % chart.barUnits == 0))
         }
         val actual = mutableListOf<Pair<Long, Boolean>>()
         run.visibleBeats(at) { ms, bar -> actual.add(ms to bar) }

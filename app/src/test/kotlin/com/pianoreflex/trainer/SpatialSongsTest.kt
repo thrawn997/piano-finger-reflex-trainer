@@ -227,8 +227,8 @@ class SpatialSongsTest {
     for (chart in SongChart.library) {
       val run = SongRun(chart, 60, chart.bpm, 0)
       for (e in 0 until chart.eighths) {
-        val at = run.firstBeat + run.timeFor(e)
-        val onBeat = (e - chart.pickup) % chart.meter.eighthsPerBeat == 0
+        val at = run.firstBeat + run.straightTimeFor(e)
+        val onBeat = (e - chart.pickup) % chart.beatUnits == 0
         assertEquals(if (onBeat) e else -1, run.metronomeBeat(at))
         assertEquals(-1, run.metronomeBeat(at + 100))
       }
@@ -2378,5 +2378,45 @@ class SpatialSongsTest {
     assertEquals(1, reopened.wheel.index.grid.count)
     assertEquals("ode-to-joy-two-hands", (reopened.wheel.index.grid.getItemAtPosition(0) as SongChart).id)
     reopened.controller.pause().stop().destroy()
+  }
+
+  @Test fun chordedTwoHandAndTwoOctaveSingleLineLightKeysAndPlaceAcrossBothOctaves() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    s.midi.onDevicesChanged(listOf("MIDI piano"))
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)),
+      GuidePoint(72, Vector3(14 * pitch, .80f, -.50f)))!!
+    setField(guide, "span", span)
+
+    // 1) Two-octave single-line melody (16th-note Rondo alla turca) opens on the full 24-key span with 10 black outlines.
+    s.choose("Rondo alla turca (Two Octaves)", SongHand.RIGHT)
+    val upperOutlines = getField<Array<GltfModelEntity>>(s.view, "upperOutlines")
+    assertEquals(48, s.where.base)
+    assertEquals(5, shown(s.outlines))
+    assertEquals(5, shown(upperOutlines))
+    s.play(SongPace.STEP)
+    assertTrue(s.run.chart.twoOctaves && !s.run.chart.twoHands)
+    val firstMidi = s.run.baseMidi + s.run.chart.notes[0].semitone
+    s.advanceTo(s.run.firstBeat + 20)
+    s.midi.onNoteOn(firstMidi, 90, "MIDI piano")
+    assertEquals(1, s.run.matched)
+
+    // 2) Chorded two-hand song (Gymnopédie No. 1) lights all three left-hand chord keys simultaneously on beat 2.
+    s.click(R.id.studioSongs)
+    s.choose("Gymnopédie No. 1 (Two Hands)", SongHand.RIGHT)
+    s.play(SongPace.STEP)
+    s.advanceTo(s.run.firstBeat + 20)
+    // Hit opening A3 bass note (semitone 9).
+    s.midi.onNoteOn(s.run.baseMidi + 9, 90, "MIDI piano")
+    assertEquals(1, s.run.matched)
+    val leftPrimary = getField<Array<GltfModelEntity>>(s.view, "leftNextKeys")
+    val leftExtraW = getField<Array<GltfModelEntity>>(s.view, "extraLeftNextWhite")
+    val leftExtraB = getField<Array<GltfModelEntity>>(s.view, "extraLeftNextBlack")
+    // Chord (C#3, E3, G#3) uses 1 white light (E3) + 2 black lights (C#3 primary + G#3 extra).
+    val litLeft = (leftPrimary + leftExtraW + leftExtraB).count { it.isEnabled() }
+    assertEquals("all 3 keys of the left-hand chord (C#, E, G#) must glow at once", 3, litLeft)
+    s.controller.pause().stop().destroy()
   }
 }

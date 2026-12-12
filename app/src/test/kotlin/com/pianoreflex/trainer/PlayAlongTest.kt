@@ -18,10 +18,11 @@ class PlayAlongTest {
         assertEquals(score.id, line.id)
         val game = SongRun(line, 48, 72, 0)
         assertNull(game.partnerMidi(game.firstBeat - 1))
-        for (n in score.notes.filter { it.hand != hand }) {
-          val at = game.firstBeat + game.timeFor(n.eighth)
-          assertEquals(48 + n.semitone, game.partnerMidi(at))
-          assertNull(game.partnerMidi(at))
+        assertTrue(game.partnerMidis(game.firstBeat - 1).isEmpty())
+        for ((onset, chord) in score.notes.filter { it.hand != hand }.groupBy { it.eighth }) {
+          val at = game.firstBeat + game.timeFor(onset)
+          assertEquals("${score.title} onset $onset", chord.map { 48 + it.semitone }, game.partnerMidis(at))
+          assertTrue(game.partnerMidis(at).isEmpty())
         }
         assertEquals(0, game.matched)
         assertNull(game.partnerMidi(game.end))

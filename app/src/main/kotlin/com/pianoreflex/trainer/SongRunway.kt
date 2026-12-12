@@ -158,15 +158,15 @@ internal enum class SongHand { NONE, RIGHT, LEFT }
 internal inline fun SongRun.visibleBeats(now: Long, draw: (remaining: Long, isBar: Boolean) -> Unit) {
   // Step moves the end by exactly the same amount as every unplayed note, even after an early
   // press. The first note stops moving once it has been played.
-  val origin = end - timeFor(chart.eighths)
-  val spacing = chart.meter.eighthsPerBeat
+  val origin = end - straightTimeFor(chart.eighths)
+  val spacing = chart.beatUnits
   val position = ((now - origin).coerceAtLeast(0L) * bpm * spacing / 60_000).toInt()
   val first = position - (position - chart.pickup).mod(spacing)
   for (e in first..chart.eighths step spacing) {
     if (e < 0) continue
-    val remaining = origin + timeFor(e) - now
+    val remaining = origin + straightTimeFor(e) - now
     if (remaining > approachMs) break
-    if (remaining >= 0) draw(remaining, (e - chart.pickup).mod(chart.meter.eighths) == 0)
+    if (remaining >= 0) draw(remaining, (e - chart.pickup).mod(chart.barUnits) == 0)
   }
 }
 
@@ -739,8 +739,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     var used = 0
   }
   private val marks = arrayOf(
-    Marks(false, NoteHand.NONE, "song_pad", "song_ray", WHITE_LANES),
-    Marks(true, NoteHand.NONE, "song_pad_black", "song_ray_black", BLACK_LANES))
+    Marks(false, NoteHand.NONE, "song_pad", "song_ray", TWO_HAND_WHITE_LANES),
+    Marks(true, NoteHand.NONE, "song_pad_black", "song_ray_black", TWO_HAND_BLACK_LANES))
   private val twoHandMarks = arrayOf(
     Marks(false, NoteHand.LEFT, "song_pad_left", "song_ray_left", 7),
     Marks(true, NoteHand.LEFT, "song_pad_left_black", "song_ray_left_black", BLACK_LANES),
@@ -748,7 +748,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     Marks(true, NoteHand.RIGHT, "song_pad_black", "song_ray_black", BLACK_LANES))
   /**
    * Every black key of the octave on measured keys, outlined whether the song uses it or not: the twos and
-   * threes say which key is which, and show at once whether what is drawn lies on the keys. Two-hand songs
+   * threes say which key is which, and show at once whether what is drawn lies on the keys. Two-octave songs
    * add the upper octave's five black keys as well.
    */
   private val outlines = Array(BLACKS.size) { mesh("song_black") }
@@ -757,8 +757,8 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var shown: SongChart? = null
   private var activeTwoHands = false
   private var strung = false
-  // Up to two simultaneous onsets per eighth (left + right), five eighths lookahead plus grace: 16 slots.
-  private val chips = Array(16) { mesh("song_note") }
+  // Up to multi-note chords and 16th-note runs across five eighths lookahead plus grace: 32 slots.
+  private val chips = Array(32) { mesh("song_note") }
   private val blackChips = Array(chips.size) { mesh("song_note_black") }
   private val leftChips = Array(chips.size) { mesh("song_note_left") }
   private val leftBlackChips = Array(chips.size) { mesh("song_note_left_black") }
@@ -816,15 +816,18 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /**
    * The key to play next, lit as a whole key: the front of a white key, or the top of a black one.
    * In two-hand songs, [leftNextKeys] lights the left hand's next key in warm amber/rose simultaneously.
+   * Extra pooled key lights allow within-hand chords (dyads/triads) to glow on every key at once.
    */
   private val nextKeys = arrayOf(mesh("song_key"), mesh("song_key_black"))
   private val leftNextKeys = arrayOf(
     mesh("song_key_left").apply { setEnabled(false) },
     mesh("song_key_left_black").apply { setEnabled(false) })
-  private var nextKey: GltfModelEntity? = null
-  private var nextKeyMidi = -1
-  private var leftNextKey: GltfModelEntity? = null
-  private var leftNextKeyMidi = -1
+  private val extraNextWhite = Array(3) { mesh("song_key").apply { setEnabled(false) } }
+  private val extraNextBlack = Array(3) { mesh("song_key_black").apply { setEnabled(false) } }
+  private val extraLeftNextWhite = Array(3) { mesh("song_key_left").apply { setEnabled(false) } }
+  private val extraLeftNextBlack = Array(3) { mesh("song_key_left_black").apply { setEnabled(false) } }
+  private var litRightMidis = emptyList<Int>()
+  private var litLeftMidis = emptyList<Int>()
   /** What was just played, on the key it was played on: green for the key wanted, red for another. White keys first, then black. */
   private val playedKeys = arrayOf(mesh("song_key_ok"), mesh("song_key_ok_black"), mesh("song_key_bad"), mesh("song_key_bad_black"))
   private val leftPlayedKeys = arrayOf(
@@ -1060,26 +1063,18 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         upperOutlines[index].setPose(Pose(where.landing(where.base + semitone + 12)))
       }
       outlines[index].setEnabled(where.adjustable)
-      upperOutlines[index].setEnabled(where.adjustable && shown?.twoHands == true)
+      upperOutlines[index].setEnabled(where.adjustable && shown?.spanTwoOctaves == true)
     }
     val activeChart = shown ?: return
     shown = null
     lanes(activeChart)
-    if (nextKeyMidi >= 0) {
-      val midi = nextKeyMidi
-      nextKeyMidi = -1
-      placement.key(midi)?.let { at ->
-        nextKey?.setPose(at)
-        nextKeyMidi = midi
-      }
-    }
-    if (leftNextKeyMidi >= 0) {
-      val midi = leftNextKeyMidi
-      leftNextKeyMidi = -1
-      placement.key(midi)?.let { at ->
-        leftNextKey?.setPose(at)
-        leftNextKeyMidi = midi
-      }
+    val prevRight = litRightMidis
+    val prevLeft = litLeftMidis
+    if (prevRight.isNotEmpty() || prevLeft.isNotEmpty()) {
+      litRightMidis = emptyList()
+      litLeftMidis = emptyList()
+      applyNextLights(prevRight, left = false)
+      applyNextLights(prevLeft, left = true)
     }
     val markedBadge = badgeNote
     val markedLeftBadge = leftBadgeNote
@@ -1136,63 +1131,57 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     leftPadPulsed = null
     nextKeys.forEach { it.setEnabled(false) }
     leftNextKeys.forEach { it.setEnabled(false) }
-    nextKey = null
-    nextKeyMidi = -1
-    leftNextKey = null
-    leftNextKeyMidi = -1
+    extraNextWhite.forEach { it.setEnabled(false) }
+    extraNextBlack.forEach { it.setEnabled(false) }
+    extraLeftNextWhite.forEach { it.setEnabled(false) }
+    extraLeftNextBlack.forEach { it.setEnabled(false) }
+    litRightMidis = emptyList()
+    litLeftMidis = emptyList()
     playedKeys.forEach { it.setEnabled(false) }
     leftPlayedKeys.forEach { it.setEnabled(false) }
   }
 
-  /** Lights the next key (or both keys of a two-hand chord) as whole keys, or puts those lights away. */
+  private fun applyNextLights(midis: List<Int>, left: Boolean) {
+    if (left) {
+      if (midis == litLeftMidis) return
+      litLeftMidis = midis
+    } else {
+      if (midis == litRightMidis) return
+      litRightMidis = midis
+    }
+    val primary = if (left) leftNextKeys else nextKeys
+    val extrasW = if (left) extraLeftNextWhite else extraNextWhite
+    val extrasB = if (left) extraLeftNextBlack else extraNextBlack
+    var wUsed = 0
+    var bUsed = 0
+    for (midi in midis) {
+      val at = placement.key(midi) ?: continue
+      val black = KeyShape.isBlack(midi - placement.base)
+      val light = if (black) {
+        if (bUsed == 0) primary[1] else extrasB.getOrNull(bUsed - 1)
+      } else {
+        if (wUsed == 0) primary[0] else extrasW.getOrNull(wUsed - 1)
+      } ?: continue
+      light.setPose(at)
+      light.setEnabled(true)
+      if (black) bUsed++ else wUsed++
+    }
+    if (wUsed == 0) primary[0].setEnabled(false)
+    if (bUsed == 0) primary[1].setEnabled(false)
+    for (i in (wUsed - 1).coerceAtLeast(0) until extrasW.size) extrasW[i].setEnabled(false)
+    for (i in (bUsed - 1).coerceAtLeast(0) until extrasB.size) extrasB[i].setEnabled(false)
+  }
+
+  /** Lights the next key(s) — including all keys of a two-hand or within-hand chord — or puts them away. */
   private fun lightNextGroup(notes: List<SongNote>) {
     val twoHands = shown?.twoHands == true
     if (!twoHands) {
-      if (leftNextKey != null) {
-        leftNextKey?.setEnabled(false)
-        leftNextKey = null
-        leftNextKeyMidi = -1
-      }
-      val note = notes.firstOrNull()
-      val midi = if (note == null) -1 else placement.base + note.semitone
-      if (midi == nextKeyMidi) return
-      nextKeyMidi = midi
-      val at = if (midi < 0) null else placement.key(midi)
-      val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(midi - placement.base)) 1 else 0]
-      if (light !== nextKey) nextKey?.setEnabled(false)
-      nextKey = light
-      if (light != null && at != null) {
-        light.setPose(at)
-        light.setEnabled(true)
-      }
+      applyNextLights(emptyList(), left = true)
+      applyNextLights(notes.map { placement.base + it.semitone }.distinct(), left = false)
       return
     }
-    val leftNote = notes.firstOrNull { it.hand == NoteHand.LEFT }
-    val rightNote = notes.firstOrNull { it.hand == NoteHand.RIGHT }
-    val lMidi = if (leftNote == null) -1 else placement.base + leftNote.semitone
-    if (lMidi != leftNextKeyMidi) {
-      leftNextKeyMidi = lMidi
-      val at = if (lMidi < 0) null else placement.key(lMidi)
-      val light = if (at == null) null else leftNextKeys[if (KeyShape.isBlack(lMidi - placement.base)) 1 else 0]
-      if (light !== leftNextKey) leftNextKey?.setEnabled(false)
-      leftNextKey = light
-      if (light != null && at != null) {
-        light.setPose(at)
-        light.setEnabled(true)
-      }
-    }
-    val rMidi = if (rightNote == null) -1 else placement.base + rightNote.semitone
-    if (rMidi != nextKeyMidi) {
-      nextKeyMidi = rMidi
-      val at = if (rMidi < 0) null else placement.key(rMidi)
-      val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(rMidi - placement.base)) 1 else 0]
-      if (light !== nextKey) nextKey?.setEnabled(false)
-      nextKey = light
-      if (light != null && at != null) {
-        light.setPose(at)
-        light.setEnabled(true)
-      }
-    }
+    applyNextLights(notes.filter { it.hand == NoteHand.LEFT }.map { placement.base + it.semitone }.distinct(), left = true)
+    applyNextLights(notes.filter { it.hand == NoteHand.RIGHT }.map { placement.base + it.semitone }.distinct(), left = false)
   }
 
   /** Lays out the keys a song uses: where each of its notes lands, and the string it comes down. */
@@ -1231,7 +1220,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       }
       kind.used = mine.size
     }
-    for (outline in upperOutlines) outline.setEnabled(placement.adjustable && chart.twoHands)
+    for (outline in upperOutlines) outline.setEnabled(placement.adjustable && chart.spanTwoOctaves)
     string()
   }
 
@@ -1252,7 +1241,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     releases = arrayOf(
       Pool("song_release", chips.size), Pool("song_release_black", chips.size),
       Pool("song_release_left", chips.size), Pool("song_release_left_black", chips.size))
-    if ("song_hold" in models) holds = Pool("song_hold", 12)
+    if ("song_hold" in models) holds = Pool("song_hold", 20)
     barlines = Pool("song_barline", 3)
     beatlines = Pool("song_beatline", 6)
     twoBarlines = Pool("song_barline_two", 3)
@@ -1266,7 +1255,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun begin(chart: SongChart, hand: SongHand, parallel: Boolean, showMap: Boolean = false) {
     if (parallel) prepareParallel()
     this.parallel = parallel
-    activeTwoHands = chart.twoHands
+    activeTwoHands = chart.spanTwoOctaves
     positionStagePanels(placement)
     hub.setEnabled(!parallel)
     strung = !parallel
@@ -1432,7 +1421,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /** Fill the visible interval with at most five eighths of reusable geometry plus partial end tiles. */
   private fun drawRibbons(run: SongRun, now: Long) {
     val window = run.approachMs.toFloat()
-    val startIndex = if (run.chart.twoHands) 0 else (run.nextExpired - 1).coerceAtLeast(0)
+    val startIndex = if (run.chart.twoHands || run.chart.hasWithinHandChords) 0 else (run.nextExpired - 1).coerceAtLeast(0)
     for (i in startIndex until run.due.size) {
       val start = (run.ribbonStart(i) - now) / window
       if (start >= 1f) break
@@ -1441,7 +1430,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       val end = (release - now) / window
       val note = run.chart.notes[i]
       var nextSame = i + 1
-      while (nextSame < run.due.size && run.chart.notes[nextSame].hand != note.hand) nextSame++
+      while (nextSame < run.due.size && (run.chart.notes[nextSame].hand != note.hand || run.chart.notes[nextSame].eighth == note.eighth)) nextSame++
       val joinsRepeat = nextSame < run.due.size && run.chart.notes[nextSame].semitone == note.semitone &&
         release >= run.ribbonStart(nextSame) - 1L
       // Cut a notch in the body where two strikes on the same lane meet. Keep the cap exactly on time.
@@ -1457,7 +1446,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         tile.setScale(span / TILE)
         ribbons[kind].show(tile)
         // Keep the hand-coloured rails visible. Only the struck length drains in mint.
-        if (run.hit(i) && note.length >= run.chart.meter.eighthsPerBeat) {
+        if (run.hit(i) && note.length >= run.chart.beatUnits) {
           val pool = holds
           pool?.take()?.let { core ->
             val edge = lane.parallelAt(near)
@@ -1482,9 +1471,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   /** Bar and beat dividers sliding down the parallel runway across all white keys beneath notes and ribbons. */
   private fun drawBeats(run: SongRun, now: Long) {
-    val barPool = (if (run.chart.twoHands) twoBarlines else barlines) ?: return
-    val beatPool = (if (run.chart.twoHands) twoBeatlines else beatlines) ?: return
-    if (run.chart.twoHands) {
+    val wide = run.chart.spanTwoOctaves
+    val barPool = (if (wide) twoBarlines else barlines) ?: return
+    val beatPool = (if (wide) twoBeatlines else beatlines) ?: return
+    if (wide) {
       barlines?.clear()
       beatlines?.clear()
     } else {
@@ -1562,7 +1552,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     var next = -1
     var nextLeft = -1
     var nextRight = -1
-    val finalBeat = run.timeFor(run.chart.meter.eighthsPerBeat)
+    val finalBeat = run.straightTimeFor(run.chart.beatUnits)
     for (i in run.nextExpired until run.due.size) {
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
@@ -1821,8 +1811,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     const val WHITE_LANES = 8 // C through the next C
     const val BLACK_LANES = 5
     const val LANES = WHITE_LANES + BLACK_LANES
-    /** Two-hand arrangements span two full octaves: fourteen white keys and ten black keys. */
-    const val TWO_HAND_LANES = 24
+    /** Two-hand and two-octave arrangements span two full octaves: fourteen white keys and ten black keys. */
+    const val TWO_HAND_WHITE_LANES = 14
+    const val TWO_HAND_BLACK_LANES = 10
+    const val TWO_HAND_LANES = TWO_HAND_WHITE_LANES + TWO_HAND_BLACK_LANES
     /** Halfway across the fourteen white keys (C through B an octave above) for two-hand songs. */
     const val TWO_HAND_CENTER_WHITE = 6.5f
     /** The black keys of an octave, in semitones from its C. */
