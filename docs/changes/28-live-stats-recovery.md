@@ -1,0 +1,1 @@
+**Clearer live stats sync recovery.** If automatic CSV backup fails because file permission was revoked, the target file was removed, you are offline, or a write was interrupted when closing the app, the Progress page now explains what happened and how to recover while keeping your local practice history intact.

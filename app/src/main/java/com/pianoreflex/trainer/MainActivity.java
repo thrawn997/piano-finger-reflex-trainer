@@ -2518,7 +2518,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     flushStats();
     log("app out of view");
     updateLogCopy();
-    statsBackup.update(false, StatsBackup.REPORT_NONE);
+    statsBackup.onStop();
     if (userSongsUi != null) userSongsUi.stopPreview();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
