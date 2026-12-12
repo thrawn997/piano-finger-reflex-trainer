@@ -180,4 +180,32 @@ class PressTimingTest {
     assertEquals(asked, saved[1].played)
     assertEquals(3, saved[1].attempt)
   }
+
+  @Test fun anAwardIsWrittenToTheLogAndAnAnswerWithoutOneIsNot() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    fun awards() = DiagLog.shared().text().lines().filter { " award " in it }
+    val before = awards().size
+    // A daily goal of one right answer: the first answer of the round reaches it, the second does not.
+    setField(activity, "dailyGoal", 1)
+    activity.findViewById<Button>(R.id.btnStart).performClick()
+    clock.idle()
+    val asked = getField<String>(activity, "curNote")
+    ShadowSystemClock.advanceBy(Duration.ofMillis(400))
+    val took = (SystemClock.elapsedRealtime() - shownAt(activity)).toInt()
+    midi.onNoteOn(target(activity), 90, "Test piano")
+    clock.idleFor(Duration.ofMillis(600))
+    val written = awards().drop(before)
+    assertEquals(written.toString(), 1, written.size)
+    assertTrue(written[0], written[0].endsWith("award daily goal after prompt 1 of the round: $asked in $took ms, chime played"))
+
+    ShadowSystemClock.advanceBy(Duration.ofMillis(400))
+    midi.onNoteOn(target(activity), 90, "Test piano")
+    clock.idleFor(Duration.ofMillis(600))
+    assertEquals(2, activity.studioRoundDone())
+    assertEquals(1, awards().drop(before).size)
+    controller.pause().stop()
+  }
 }

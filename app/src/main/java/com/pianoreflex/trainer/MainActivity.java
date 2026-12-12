@@ -935,6 +935,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ui.postAtTime(action, round, SystemClock.uptimeMillis() + delayMs);
   }
 
+  /** The awards by their number, as they are named in the diagnostic log. */
+  static final String[] AWARD_NAMES = {"momentum full", "personal best", "key level-up", "daily goal"};
+
   /** Distinct celesta arpeggio per milestone: 0 momentum, 1 personal best, 2 key level-up, 3 daily goal. */
   void studioMilestoneChime(int kind) {
     if (!soundOn) return;
@@ -1693,6 +1696,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (cheer == null && round.momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) {
       cheer = getString(R.string.card_momentum);
       milestoneKind = 0;
+    }
+    if (milestoneKind >= 0) {
+      // Written down so what an award does to the answer after it can be measured against the practice file.
+      log(String.format(Locale.US, "award %s after prompt %d of the round: %s in %d ms, %s", AWARD_NAMES[milestoneKind], round.done,
+          StatsStore.normalizeNote(curNote), el, soundOn ? "chime played" : "sound off"));
     }
     if (studio != null) studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, cheer);
     pop(celebrate ? 1.3f : 1.14f);
