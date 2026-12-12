@@ -62,6 +62,16 @@ public final class FingerJudge {
    * along it.
    */
   static final float DEPTH_SHARE = .5f;
+  /**
+   * A finger that plays drags its neighbours down with it, the ring finger's most of all: they share
+   * tendons and the muscles that move them. So where no finger went down plainly ahead of the others,
+   * the guess goes, of those that went down together (SHARE as far as the furthest), to the one whose
+   * own fall and this share of its neighbours' falls add up to most. Of two neighbours going down
+   * alone together the one that fell further still wins. It is when a finger's neighbours on both
+   * sides went down with it that the middle one is named, though one of them fell a little further.
+   * The guess is only ever a guess: it is never told to the player as the finger, only written down.
+   */
+  static final float NEIGHBOUR_SHARE = .5f;
 
   /** One hand at one moment: when it was, relative to the note, and how high each fingertip was. */
   public static final class Sample {
@@ -263,6 +273,8 @@ public final class FingerJudge {
     } else {
       sure = false;
     }
+    // Left a guess, and no finger fell plainly ahead: the one its neighbours went down with.
+    if (!sure && !ahead(mm, nextMm, SURE_MM, SURE_RATIO)) finger = dragging(fall, could);
     // Named though another finger of the hand fell further: by its place, then.
     if (sure && finger != top[1]) byPlace = true;
     mm = fall[finger] * 1000f;
@@ -303,6 +315,28 @@ public final class FingerJudge {
     float most = 0f;
     for (int f = 0; f < 5; f++) if (f != but) most = Math.max(most, falls[f] * 1000f);
     return most;
+  }
+
+  /**
+   * Of the fingers of a hand that went down together, and could have played where that is known, the
+   * one whose fall with NEIGHBOUR_SHARE of the falls of its neighbours that went down too is the
+   * most: the one that dragged the others down with it.
+   */
+  static int dragging(float[] falls, boolean[] could) {
+    float most = 0f;
+    for (int f = 0; f < 5; f++) if (could == null || could[f]) most = Math.max(most, falls[f]);
+    boolean[] together = new boolean[5];
+    for (int f = 0; f < 5; f++) together[f] = falls[f] >= most * SHARE;
+    int best = -1;
+    float bestScore = 0f;
+    for (int f = 0; f < 5; f++) {
+      if (!together[f] || (could != null && !could[f])) continue;
+      float score = falls[f];
+      if (f > 0 && together[f - 1]) score += NEIGHBOUR_SHARE * falls[f - 1];
+      if (f < 4 && together[f + 1]) score += NEIGHBOUR_SHARE * falls[f + 1];
+      if (best < 0 || score > bestScore) { best = f; bestScore = score; }
+    }
+    return best;
   }
 
   /** The hand and finger that fell furthest, in one hand or (with -1) in either; null if no hand was followed. */

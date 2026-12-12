@@ -20,6 +20,19 @@ internal class RecordedPress(val askedRight: Boolean, val askedFinger: Int, val 
       line?.let { keys -> FloatArray(5) { keys.keysFrom(midi, m.xyz[it * 3], m.xyz[it * 3 + 2]) } })
   })
 
+  /**
+   * As the app judges it with keys found from the playing: the way along the keys, and for a white key
+   * the height and depth of each fingertip against where it is played as well, as HandTracker does.
+   */
+  fun judgeAsApp(found: KeyboardLearner.Line): FingerJudge.Verdict? {
+    val white = StudioKeys.whiteIndex(midi)
+    return FingerJudge.judge(moments.map { m ->
+      val aside = if (white < 0) null else Array(5) { found.from(white.toFloat(), m.tip(it)).let { off -> floatArrayOf(off[1] / found.pitch, off[2] / found.pitch) } }
+      FingerJudge.Sample(m.dt, m.right, FloatArray(5) { m.xyz[it * 3 + 1] }, FloatArray(5) { found.keysFrom(midi, m.xyz[it * 3], m.xyz[it * 3 + 2]) },
+        aside?.let { a -> FloatArray(5) { a[it][0] } }, aside?.let { a -> FloatArray(5) { a[it][1] } })
+    })
+  }
+
   /** Where a fingertip was as the key went down: its mean place over the same moments the hand check looks at. */
   fun tipAtPress(right: Boolean, finger: Int): Vector3? {
     val during = moments.filter { it.right == right && it.dt in FingerJudge.AT_FROM_MS..FingerJudge.AT_TO_MS }

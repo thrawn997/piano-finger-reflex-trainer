@@ -74,6 +74,42 @@ public class FingerJudgeTest {
     assertFalse(v.sure);
   }
 
+  @Test public void ofThreeNeighboursGoingDownTogetherTheMiddleOneIsTheGuess() {
+    List<Sample> all = still();
+    // Against the other four fingertips these come to falls of 4.2, 3.1 and 3.6 mm: the middle finger
+    // fell furthest, but the ring finger is the one both its neighbours went down with. So it was in a
+    // recorded round, where the ring finger had been asked for.
+    press(all, false, 3, 7.72f, 60);
+    press(all, false, 4, 6.84f, 60);
+    press(all, false, 5, 7.24f, 60);
+    Verdict v = FingerJudge.judge(all);
+    assertFalse(v.right);
+    assertEquals(4, v.finger);
+    assertEquals(3.1f, v.fellMm, .2f);
+    assertEquals(4.2f, v.nextMm, .2f);
+    // Still a guess, and never told to the player as the finger.
+    assertFalse(v.sure);
+    assertFalse(v.plain);
+    // What the fall alone says, which the keys are found from, is left as it was.
+    assertEquals(3, v.fallFinger);
+  }
+
+  @Test public void theGuessGoesToTheFingerItsNeighboursWentDownWith() {
+    // Fingers counted from 0 for the thumb here. Two neighbours alone: the one that fell further.
+    assertEquals(2, FingerJudge.dragging(new float[]{0f, 0f, 8f, 7f, 0f}, null));
+    assertEquals(3, FingerJudge.dragging(new float[]{0f, 0f, .1f, 8f, 7.1f}, null));
+    assertEquals(3, FingerJudge.dragging(new float[]{1.7f, .3f, 1f, 7.6f, 5.2f}, null));
+    // Both neighbours went down with it, one of them a little further.
+    assertEquals(3, FingerJudge.dragging(new float[]{.4f, .9f, 4.2f, 3.1f, 3.6f}, null));
+    // A neighbour that went down well short of the rest drags nothing: the little finger fell furthest.
+    assertEquals(4, FingerJudge.dragging(new float[]{0f, 0f, 4f, 6f, 8f}, null));
+    // A finger that could not have played, being too far from the key, is not named, though it still
+    // went down with its neighbour.
+    assertEquals(4, FingerJudge.dragging(new float[]{.4f, .9f, 4.2f, 3.1f, 3.6f}, new boolean[]{false, false, false, false, true}));
+    // A finger between two that went down, but hardly moving itself, is not named either.
+    assertEquals(1, FingerJudge.dragging(new float[]{0f, 5f, 1f, 4.5f, 0f}, null));
+  }
+
   @Test public void movementLongBeforeOrAfterThePressIsIgnored() {
     List<Sample> all = still();
     press(all, true, 3, 15f, -290);
@@ -419,7 +455,9 @@ public class FingerJudgeTest {
     System.out.println("FINGER judged " + judged + ", right " + right + ", sure " + sure + ", sure and right " + sureAndRight + "," + misses);
     // Nineteen presses had the hands in view (one did not, and is left out of the file).
     assertEquals(19, judged);
-    assertTrue("right " + right, right >= 18);
+    // Every one is named right, guesses included. Press 18, the ring finger with both its neighbours
+    // going down too, was named the middle finger before guesses went by the neighbours.
+    assertEquals(misses.toString(), 19, right);
     // Whenever it claims to be sure it has to be right; being unsure now and then is the price.
     assertEquals(sure, sureAndRight);
     assertTrue("sure " + sure, sure >= 15);

@@ -18,13 +18,19 @@ class FingerAtKeyTest {
       (if (verdict.sure) "" else "?") + (if (verdict.byPlace) " by place" else "") + (if (linedUp) " @%.1f".format(verdict.offKeys) else " not lined up")
   }
 
-  /** The round as the app meets it: each press judged with the keys as far as they are known by then, then learnt from. */
-  private fun played(learn: Boolean): List<Seen> {
+  /**
+   * The round as the app meets it: each press judged with the keys as far as they are known by then,
+   * then learnt from. With [asApp], the height and depth of the fingertips against the keys found are
+   * used too, as HandTracker does; otherwise only the way along them.
+   */
+  private fun played(learn: Boolean, asApp: Boolean = false): List<Seen> {
     val learner = KeyboardLearner()
     val seen = mutableListOf<Seen>()
     for ((number, press) in presses.withIndex()) {
-      val line = learner.line
-      press.judge(line?.let { found -> HandTracker.KeyLine { midi, x, z -> found.keysFrom(midi, x, z) } })?.let { seen.add(Seen(number, press, it, line != null)) }
+      val line = learner.line?.takeIf { !asApp || it.reaches(press.midi) }
+      val verdict = if (asApp && line != null) press.judgeAsApp(line)
+        else press.judge(line?.let { found -> HandTracker.KeyLine { midi, x, z -> found.keysFrom(midi, x, z) } })
+      verdict?.let { seen.add(Seen(number, press, it, line != null)) }
       if (learn) press.mark()?.let { (white, tip) -> learner.saw(white, tip) }
     }
     return seen
@@ -43,11 +49,10 @@ class FingerAtKeyTest {
   @Test fun whereTheFingertipsWereSettlesFingersTheirFallLeftInDoubt() {
     val byFall = played(learn = false)
     val withKeys = played(learn = true)
-    // By the fall alone, three presses of the ring finger were guesses, and one of the guesses was wrong.
+    // By the fall alone, three presses of the ring finger were guesses.
     val doubtful = byFall.filterNot { it.verdict.sure }
     assertEquals(listOf(2, 7, 17), doubtful.map { it.number })
     assertTrue(doubtful.all { it.press.askedFinger == 4 })
-    assertEquals(listOf(17), byFall.filterNot { it.asIsAsked }.map { it.number })
     // The first came before the keys were found. Of the other two, one is settled by the finger that
     // was over the key. At the last, three fingers went down together and the one nearest the key was
     // not near enough ahead of the next, so it stays a guess, and is said to be one.
@@ -55,7 +60,31 @@ class FingerAtKeyTest {
     assertEquals(withKeys.joinToString("\n"), listOf(7), settled.map { it.number })
     assertTrue(settled.all { it.asIsAsked && it.verdict.sure })
     assertEquals(listOf(2, 17), withKeys.filterNot { it.verdict.sure }.map { it.number })
-    assertEquals(listOf(17), withKeys.filterNot { it.asIsAsked }.map { it.number })
+  }
+
+  /**
+   * How often the finger named, guesses included, is not the one asked for, three ways: by the fall
+   * alone, with the keys found along the keyboard, and as the app does it, with their height and depth
+   * too. Before guesses went by which finger the others went down with, press 17 was named the middle
+   * finger by the first two: 1 in 19 each. The ring finger was asked for, and fell 3.1 mm against the
+   * middle finger's 4.2 and the little finger's 3.6. As the app does it, the height and depth of the
+   * keys had already settled it by place: 0 in 19.
+   */
+  @Test fun theFingerNamedAtEveryPressIsTheOneAskedFor() {
+    val ways = mapOf("by the fall alone" to played(learn = false), "with the keys along" to played(learn = true),
+      "as the app does it" to played(learn = true, asApp = true))
+    for ((way, seen) in ways) {
+      val wrong = seen.filterNot { it.asIsAsked }
+      println("FINGER CHECK $way: ${wrong.size} of ${seen.size} named wrong, guesses ${seen.count { !it.verdict.sure }}" +
+        wrong.joinToString("") { "\n  $it" })
+      assertEquals(19, seen.size)
+      assertTrue("$way:\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+    // Press 17 by the fall alone: still a guess, now the right one.
+    val press17 = ways.getValue("by the fall alone").single { it.number == 17 }
+    assertFalse(press17.verdict.sure)
+    assertEquals(4, press17.verdict.finger)
+    assertEquals(3, press17.verdict.fallFinger)
   }
 
   @Test fun noPressOfTheRoundWouldHaveBeenCalledTheWrongFinger() {
