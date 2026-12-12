@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers.getField
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -28,6 +30,21 @@ class PracticeRenderTest {
 
   @Test @Config(qualifiers = "w390dp-h844dp-night-xhdpi")
   fun night() = capture("night")
+
+  @Test fun quickPressOvertakesThePreviousFlash() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    try {
+      val piano = controller.get().findViewById<PianoView>(R.id.piano)
+      piano.flash("C", 0, true)
+      piano.flashBlack(3, false)
+      assertEquals(3, getField<Int>(piano, "flashBlackSemi"))
+      piano.flash("E", 2, true)
+      assertEquals("E", getField<String>(piano, "flashNote"))
+      assertTrue(getField<Float>(piano, "flashLevel") > 0f)
+    } finally {
+      controller.pause().stop().destroy()
+    }
+  }
 
   private fun capture(theme: String) = withReducedMotion {
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -61,6 +78,13 @@ class PracticeRenderTest {
       activity.findViewById<View>(R.id.modeFinger).performClick()
       activity.findViewById<View>(R.id.btnStart).performClick()
       render("finger")
+      val piano = activity.findViewById<PianoView>(R.id.piano)
+      piano.setShowLabels(true)
+      piano.setShowBlackLabels(true)
+      piano.flash("E", 2, true)
+      render("hit")
+      piano.flashBlack(15, false)
+      render("slip")
     } finally {
       controller.pause().stop().destroy()
     }

@@ -2,6 +2,7 @@ package com.pianoreflex.trainer
 
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -11,7 +12,18 @@ import kotlin.random.Random
 
 /** A miniature lake at dusk. The same piece keeps its colours and skyline as the wheel recycles views.
  * Local coordinates cover the rightmost 120 × 132 units of a song card. */
-internal class SongLandscape(seed: Int) {
+internal class SongLandscape(id: String) {
+  private enum class Scene { PINES, HARBOR, CITY, TEMPLE, PLANET }
+  private val seed = id.hashCode()
+  private val scene = when (id.removeSuffix("-two-hands")) {
+    "night-ferry", "gymnopedie-no-1" -> Scene.HARBOR
+    "blue-line-boogie", "midnight-twelve-bar", "rain-on-glass" -> Scene.CITY
+    "sakura-sakura", "lantern-waltz" -> Scene.TEMPLE
+    "moonlight-sonata-adagio", "moonlight-sonata", "clair-de-lune", "fur-elise" -> Scene.PLANET
+    "ode-to-joy" -> Scene.PINES
+    else -> Scene.entries[Math.floorMod(seed, Scene.entries.size)]
+  }
+
   private class Sky(val night: Int, val ridge: Int, val dusk: Int, val light: Int)
   companion object {
     private val skies = listOf(
@@ -27,12 +39,12 @@ internal class SongLandscape(seed: Int) {
   private val random = Random(seed)
   private val sky = skies.random(random)
   val accent = ColorUtils.blendARGB(sky.dusk, sky.light, .48f)
-  private val x = 54f + random.nextInt(17)
+  private val x = (if (scene == Scene.PINES || scene == Scene.PLANET) 54f else 46f) + random.nextInt(13)
   private val y = 35f + random.nextInt(12)
   private val radius = 13f + random.nextInt(8)
   private val moon = Path().apply {
     addCircle(x, y, radius, Path.Direction.CW)
-    if (seed % 3 == 0) {
+    if (seed % 3 == 0 && scene != Scene.PLANET) {
       val shadow = Path().apply { addCircle(x + radius * .45f, y - radius * .34f, radius * .9f, Path.Direction.CW) }
       op(shadow, Path.Op.DIFFERENCE)
     }
@@ -59,6 +71,7 @@ internal class SongLandscape(seed: Int) {
   private val far = ridge(69f, 18)
   private val near = ridge(79f, 15)
   private val shore = Path().apply {
+    if (scene != Scene.PINES) return@apply
     // Two headlands framing an opening for the reflection.
     for (side in listOf(0f, 120f)) {
       val reach = .78f + random.nextFloat() * .15f
@@ -101,6 +114,119 @@ internal class SongLandscape(seed: Int) {
     }
   }
 
+  // Scenery is built once per visible cover. Positions in the sky leave room for the
+  // favourite mark, and the bottom 26 units belong to the live score trace.
+  private val silhouette = Path()
+  private val lights = Path()
+  private val detail = Path()
+  private val highLight = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sky.light }
+
+  init {
+    when (scene) {
+      Scene.HARBOR -> lighthouse()
+      Scene.TEMPLE -> pagoda()
+      Scene.CITY -> city()
+      Scene.PLANET -> planet()
+      Scene.PINES -> Unit
+    }
+  }
+
+  private fun Path.block(l: Float, t: Float, r: Float, b: Float) = addRect(l, t, r, b, Path.Direction.CW)
+
+  private fun lighthouse() {
+    with(silhouette) {
+      moveTo(65f, 88f)
+      lineTo(81f, 77f); lineTo(97f, 74f); lineTo(111f, 66f); lineTo(120f, 68f)
+      lineTo(120f, 94f); close()
+      moveTo(83f, 79f); lineTo(87f, 43f); lineTo(95f, 43f); lineTo(99f, 79f); close()
+      block(84f, 43f, 98f, 46f)
+      block(86f, 36f, 96f, 44f)
+      moveTo(84f, 37f); lineTo(91f, 30f); lineTo(98f, 37f); close()
+      block(90.4f, 27f, 91.6f, 34f)
+      // A little boat in front of the further shore.
+      moveTo(29f, 83f); lineTo(49f, 83f); lineTo(45f, 87f); lineTo(33f, 87f); close()
+    }
+    with(lights) {
+      block(88f, 38f, 94f, 42f)
+      block(90f, 53f, 92f, 56f)
+      block(90f, 65f, 92f, 68f)
+      moveTo(39f, 66f); lineTo(39f, 81f); lineTo(31f, 81f); close()
+      moveTo(41f, 68f); lineTo(48f, 81f); lineTo(41f, 81f); close()
+    }
+    detail.moveTo(91f, 40f); detail.lineTo(18f, 23f); detail.lineTo(18f, 50f); detail.close()
+  }
+
+  private fun city() {
+    var u = 14f
+    while (u < 120f) {
+      val roof = if (u in 35f..67f) 68f + random.nextInt(12) else 43f + random.nextInt(31)
+      val w = 6f + random.nextInt(6)
+      silhouette.block(u, roof, u + w, 85f)
+      silhouette.block(u + 1f, roof - 3f, u + w - 1f, roof)
+      for (floor in 1..((84f - roof) / 4f).toInt()) {
+        val v = 82f - floor * 4
+        if (random.nextBoolean()) lights.block(u + 1, v, u + 2.5f, v + 2)
+        if (random.nextBoolean()) lights.block(u + w - 3, v, u + w - 1.5f, v + 2)
+      }
+      if (random.nextBoolean()) detail.block(u + 2, 87f, u + 3, 90f + random.nextInt(8))
+      u += w + 1
+    }
+    silhouette.block(81f, 35f, 93f, 69f)
+    silhouette.block(83f, 30f, 91f, 35f)
+    silhouette.block(85f, 26f, 89f, 30f)
+    silhouette.block(86.4f, 17f, 87.6f, 26f)
+    lights.glint(87f, 17f, 3f)
+    for (i in 0..2) lights.block(83f + i * 3, 37f, 84.3f + i * 3, 51f)
+  }
+
+  private fun pagoda() {
+    silhouette.moveTo(64f, 87f)
+    silhouette.quadTo(82f, 72f, 120f, 66f)
+    silhouette.lineTo(120f, 92f); silhouette.close()
+    silhouette.block(88f, 25f, 89.5f, 43f)
+    for (tier in 0..2) {
+      val v = 32f + tier * 13
+      val w = 14f + tier * 3
+      with(silhouette) {
+        block(81f, v + 9, 96f, v + 21)
+        moveTo(88.5f, v)
+        quadTo(88.5f + w * .55f, v + 10, 88.5f + w, v + 7)
+        quadTo(88.5f + w, v + 12, 88.5f, v + 12)
+        quadTo(88.5f - w, v + 12, 88.5f - w, v + 7)
+        quadTo(88.5f - w * .55f, v + 10, 88.5f, v)
+      }
+      for (j in 0..3) lights.block(83f + j * 3, v + 12, 85f + j * 3, v + 16)
+    }
+    repeat(18) {
+      val u = 25f + random.nextInt(47)
+      val v = 20f + random.nextInt(59)
+      detail.addOval(u, v, u + 2.6f, v + 1.4f, Path.Direction.CW)
+    }
+  }
+
+  private fun planet() {
+    val orbit = Matrix().apply { setRotate(-23f, x, y) }
+    val ring = Path().apply {
+      addOval(x - 2 * radius, y - .47f * radius, x + 2 * radius, y + .47f * radius, Path.Direction.CW)
+      addOval(x - 1.65f * radius, y - .33f * radius, x + 1.65f * radius, y + .33f * radius, Path.Direction.CCW)
+      transform(orbit)
+    }
+    lights.op(ring, moon, Path.Op.DIFFERENCE)
+    detail.op(ring, moon, Path.Op.INTERSECT)
+    // Only the near arc crosses the planet.
+    val front = Path().apply { block(0f, y, 120f, 100f); transform(orbit) }
+    detail.op(front, Path.Op.INTERSECT)
+    lights.addCircle(101f, 44f, 3f, Path.Direction.CW)
+    lights.addCircle(93f, 50f, 1.4f, Path.Direction.CW)
+  }
+
+  private val detailColor = when (scene) {
+    Scene.PLANET -> sky.ridge
+    Scene.TEMPLE -> 0xffffb5dc.toInt()
+    Scene.HARBOR -> ColorUtils.setAlphaComponent(sky.light, 85)
+    else -> ColorUtils.setAlphaComponent(accent, 155)
+  }
+
   fun draw(canvas: Canvas) = with(canvas) {
     paint.shader = sunset
     drawRect(0f, 0f, 120f, 84f, paint)
@@ -119,6 +245,10 @@ internal class SongLandscape(seed: Int) {
     paint.shader = null
     paint.color = INK
     drawPath(shore, paint)
+    drawPath(silhouette, paint)
+    paint.color = detailColor
+    drawPath(detail, paint)
+    drawPath(lights, highLight)
     paint.color = accent
     drawPath(ripples, paint)
     paint.shader = shade

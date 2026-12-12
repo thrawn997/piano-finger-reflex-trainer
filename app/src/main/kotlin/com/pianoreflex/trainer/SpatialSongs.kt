@@ -552,15 +552,9 @@ internal class SpatialSongs(
       board.ready(chart)
       val readyTitle = activity.getString(R.string.song_ready_title, song.title, bpm)
       val readyDetail = activity.getString(R.string.song_ready)
-      if (chart.twoHands) {
-        val firstEighth = chart.notes[0].eighth
-        val opening = chart.notes.takeWhile { it.eighth == firstEighth }
-        board.labelTwoHands(readyTitle, readyDetail,
-          opening.firstOrNull { it.hand == NoteHand.LEFT }?.semitone ?: -1,
-          opening.firstOrNull { it.hand == NoteHand.RIGHT }?.semitone ?: -1)
-      } else {
-        board.label(readyTitle, readyDetail, chart.notes[0].semitone)
-      }
+      val firstEighth = chart.notes[0].eighth
+      val opening = chart.notes.indices.takeWhile { chart.notes[it].eighth == firstEighth }
+      board.label(readyTitle, readyDetail, chart, opening)
     } else {
       // The count-in is on the readout from the first, and not what was last there.
       run?.let { step(it, board, now, ValueAnimator.areAnimatorsEnabled()) }
@@ -1124,10 +1118,7 @@ internal class SpatialSongs(
         }
         else -> activity.getString(R.string.song_phrase_end)
       }
-      runway?.labelTwoHands(status, cue,
-        leftIdx?.let { playing.chart.notes[it].semitone } ?: -1,
-        rightIdx?.let { playing.chart.notes[it].semitone } ?: -1,
-        mark.takeIf { !listening }, progress)
+      runway?.label(status, cue, playing.chart, group, mark.takeIf { !listening }, progress)
       return
     }
     val note = playing.chart.notes.getOrNull(next)
@@ -1141,7 +1132,7 @@ internal class SpatialSongs(
       }
       activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
     }
-    runway?.label(status, cue, note?.semitone ?: -1, mark.takeIf { !listening }, progress)
+    runway?.label(status, cue, playing.chart, group, mark.takeIf { !listening }, progress)
   }
 
   private fun noteName(midi: Int): String {

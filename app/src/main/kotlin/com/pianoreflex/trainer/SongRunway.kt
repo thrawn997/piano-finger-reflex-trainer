@@ -4,15 +4,23 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
+import android.os.Build
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withSave
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -242,19 +250,20 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
 
 /**
  * What is said while a song is played: how it goes on top, and under it, large, the key that comes next.
- * At its left that key is shown on a small keyboard, gold for a white key and violet for a black one, as
- * its bar on the keys is: which key it is can be told there whatever the eye makes of the keys themselves.
+ * The optional miniature keyboard marks every outstanding pitch in the chord. Each target uses the
+ * colour of its runway bar, plus a raised dot for bright rooms where hues are hard to distinguish.
  * Its right-hand end is a place to tap to stop the song. Drawn at panel resolution; the two lines are also
  * exposed to accessibility as ordinary text.
  */
-private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(context) {
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+internal class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(context) {
+  private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG)
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  private val check = Path().apply { moveTo(-5.5f, 0f); lineTo(-1.5f, 4f); lineTo(6f, -4f) }
   private var top = ""
   private var bottom = ""
-  private var key = NO_KEY
-  private var twoOctaves = false
-  private var leftKey = NO_KEY
-  private var rightKey = NO_KEY
+  private var wide = false
+  private var duet = false
+  private var keys = 0
   private var progress = -1f
   /** The colour of the upper line: how the last note went, or [CALM] when it says something else. */
   var tone = CALM
@@ -298,31 +307,16 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     return true
   }
 
-  /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
-  fun show(top: String, bottom: String, key: Int = NO_KEY, tone: Int = CALM, progress: Float = -1f) {
-    val p = if (progress >= 0f) progress.coerceIn(0f, 1f) else -1f
-    if (!twoOctaves && this.top == top && this.bottom == bottom && this.key == key && this.tone == tone && this.progress == p) return
-    this.twoOctaves = false
-    this.leftKey = NO_KEY
-    this.rightKey = NO_KEY
-    this.tone = tone
-    this.top = top
-    this.bottom = bottom
-    this.key = key
-    this.progress = p
-    contentDescription = "$top. $bottom"
-    invalidate()
-  }
-
-  /** Two-hand variant: highlights up to one left-hand key (0–11) and one right-hand key (12–23) on a two-octave miniature map. */
-  fun showChord(top: String, bottom: String, leftKey: Int = NO_KEY, rightKey: Int = NO_KEY, tone: Int = CALM, progress: Float = -1f) {
-    val p = if (progress >= 0f) progress.coerceIn(0f, 1f) else -1f
-    if (twoOctaves && this.top == top && this.bottom == bottom && this.leftKey == leftKey && this.rightKey == rightKey &&
-      this.tone == tone && this.progress == p) return
-    this.twoOctaves = true
-    this.leftKey = leftKey
-    this.rightKey = rightKey
-    this.key = NO_KEY
+  /** One bit per semitone. A chord may light several keys of the same hand at once. */
+  fun show(top: String, bottom: String, chart: SongChart, group: List<Int>, tone: Int, progress: Float) {
+    val p = if (progress >= 0f) progress.coerceAtMost(1f) else -1f
+    var mask = 0
+    for (index in group) mask = mask or (1 shl chart.notes[index].semitone)
+    if (this.top == top && this.bottom == bottom && keys == mask && this.tone == tone &&
+      this.progress == p && wide == chart.spanTwoOctaves && duet == chart.twoHands) return
+    wide = chart.spanTwoOctaves
+    duet = chart.twoHands
+    keys = mask
     this.tone = tone
     this.top = top
     this.bottom = bottom
@@ -333,84 +327,98 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
 
   private fun fit(text: String, size: Float, room: Float) {
     ink.textSize = size
-    while (ink.measureText(text) > room && ink.textSize > 15f) ink.textSize -= 1f
+    ink.textSize = (size * room / ink.measureText(text).coerceAtLeast(1f)).coerceIn(15f, size)
   }
 
-  /** One octave plus upper C for single-line songs, or two octaves coloured by hand for two-hand songs. */
+  private fun noteColor(semitone: Int, black: Boolean): Int = when {
+    keys and (1 shl semitone) == 0 -> 0
+    !duet -> if (black) VIOLET else GOLD
+    semitone < 12 -> if (black) LEFT_ROSE else LEFT_AMBER
+    else -> if (black) VIOLET else RIGHT_CYAN
+  }
+
+  // A dot with a dark rim marks the target even on lenses where different bright hues wash to white.
+  private fun marker(canvas: Canvas, x: Float, y: Float, r: Float) {
+    ink.color = SongLandscape.INK
+    canvas.drawCircle(x, y, r, ink)
+    ink.color = Color.WHITE
+    canvas.drawCircle(x, y, r * .48f, ink)
+  }
+
   private fun drawKeys(canvas: Canvas) {
-    val left = 16f
-    val top = 14f
-    val bottom = 84f
-    if (twoOctaves) {
-      val width = 8.7f
-      ink.style = Paint.Style.FILL
-      for (white in 0..13) {
-        val semitone = StudioKeys.semitoneOfWhite(white)
-        val x0 = left + white * width + .6f
-        val x1 = left + (white + 1) * width - .6f
-        val lit = when (semitone) {
-          leftKey -> LEFT_AMBER
-          rightKey -> RIGHT_CYAN
-          else -> 0
-        }
-        ink.color = if (lit != 0) lit else Color.rgb(92, 114, 124)
-        canvas.drawRoundRect(x0, top, x1, bottom, 2f, 2f, ink)
-      }
-      val black = KeyShape.PIANO.blackWidth * width
-      for (semitone in 0..23) {
-        if (!KeyShape.isBlack(semitone)) continue
-        val x = left + (KeyShape.PIANO.tail(semitone) + .5f) * width
-        val lit = when (semitone) {
-          leftKey -> LEFT_ROSE
-          rightKey -> VIOLET
-          else -> 0
-        }
-        ink.style = Paint.Style.FILL
-        ink.color = if (lit != 0) lit else Color.rgb(10, 22, 28)
-        canvas.drawRect(x - black / 2 - .8f, top - 1f, x + black / 2 + .8f, top + 43f, ink)
-        if (lit != 0) continue
-        ink.style = Paint.Style.STROKE
-        ink.strokeWidth = 1f
-        ink.color = if (semitone < 12) Color.rgb(172, 92, 118) else Color.rgb(108, 72, 168)
-        canvas.drawRect(x - black / 2, top, x + black / 2, top + 42f, ink)
-      }
-      // Crisp divider between the left-hand and right-hand octaves.
-      val splitX = left + 7 * width
-      ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 1.6f
-      ink.color = Color.WHITE
-      canvas.drawLine(splitX, top - 2f, splitX, bottom + 2f, ink)
-      ink.style = Paint.Style.FILL
-      return
-    }
-    val width = 15.2f
-    ink.style = Paint.Style.FILL
-    for (white in 0..7) {
-      val semitone = StudioKeys.semitoneOfWhite(white)
-      val x0 = left + white * width + 1f
-      val x1 = left + (white + 1) * width - 1f
-      ink.color = if (semitone == key) GOLD else Color.rgb(162, 188, 198)
-      canvas.drawRoundRect(x0, top, x1, bottom, 2.5f, 2.5f, ink)
-      if (semitone == key) {
-        ink.color = Color.argb(120, 255, 255, 255)
-        canvas.drawRoundRect(x0 + 1.5f, top + 2f, x1 - 1.5f, bottom - 4f, 1.5f, 1.5f, ink)
+    val left = 17f
+    val top = 16f
+    val bottom = 87f
+    val count = if (wide) 14 else 8
+    val width = 122f / count
+    for (white in 0 until count) {
+      val x = left + white * width
+      val gap = if (wide) .6f else 1f
+      val lit = noteColor(StudioKeys.semitoneOfWhite(white), false)
+      if (lit == 0) {
+        // On optical displays the room adds light to all keys. Leave headroom for the targets.
+        ink.color = 0xff283958.toInt()
+        canvas.drawRoundRect(x + gap, top, x + width - gap, bottom, 2f, 2f, ink)
+        ink.color = 0xff475b7c.toInt()
+        canvas.drawRoundRect(x + gap, top, x + width - gap, bottom - 4f, 2f, 2f, ink)
+      } else {
+        ink.color = lit
+        canvas.drawRoundRect(x + gap, top, x + width - gap, bottom + 5f, 2f, 2f, ink)
+        marker(canvas, x + width / 2, bottom - 9f, width * .36f)
       }
     }
-    val black = KeyShape.PIANO.blackWidth * width
-    for (semitone in 0..11) {
+    val half = KeyShape.PIANO.blackWidth * width * .5f
+    for (semitone in 0 until if (wide) 24 else 12) {
       if (!KeyShape.isBlack(semitone)) continue
       val x = left + (KeyShape.PIANO.tail(semitone) + .5f) * width
-      // Dark is not there on see-through glasses: a black key is the gap it leaves in the white ones, and its edge.
-      ink.style = Paint.Style.FILL
-      ink.color = if (semitone == key) VIOLET else Color.rgb(10, 22, 28)
-      canvas.drawRect(x - black / 2 - 1f, top - 1f, x + black / 2 + 1f, top + 43f, ink)
-      if (semitone == key) continue
-      ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 1.2f
-      ink.color = Color.rgb(108, 72, 168)
-      canvas.drawRect(x - black / 2, top, x + black / 2, top + 42f, ink)
+      val lit = noteColor(semitone, true)
+      ink.color = SongLandscape.INK
+      canvas.drawRoundRect(x - half - 1, top - 2, x + half + 1, top + 45, 1.5f, 1.5f, ink)
+      if (lit == 0) {
+        ink.color = 0xff293953.toInt()
+        canvas.drawRoundRect(x - half, top + 38, x + half, top + 43, 1f, 1f, ink)
+      } else {
+        ink.color = lit
+        canvas.drawRoundRect(x - half, top, x + half, top + 43, 1.5f, 1.5f, ink)
+        marker(canvas, x, top + 32, half * .88f)
+      }
     }
-    ink.style = Paint.Style.FILL
+    if (wide) {
+      val center = left + width * 7
+      ink.color = Color.WHITE
+      canvas.drawRoundRect(center - 1f, top - 5, center + 1f, top + 3f, 1f, 1f, ink)
+    }
+  }
+
+  private fun verdict(canvas: Canvas, x: Float) {
+    canvas.withSave {
+      translate(x + 12f, 26f)
+      ink.color = ColorUtils.setAlphaComponent(tone, 45)
+      drawCircle(0f, 0f, 12f, ink)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 2.2f
+      ink.color = tone
+      ink.strokeCap = Paint.Cap.ROUND
+      ink.strokeJoin = Paint.Join.ROUND
+      drawCircle(0f, 0f, 11f, ink)
+      when (tone) {
+        KeyboardPromptView.MINT -> drawPath(check, ink)
+        KeyboardPromptView.AMBER -> {
+          drawLine(0f, -6f, 0f, 0f, ink)
+          drawLine(0f, 0f, 4f, 3f, ink)
+        }
+        KeyboardPromptView.CORAL -> {
+          drawLine(-4f, -4f, 4f, 4f, ink)
+          drawLine(-4f, 4f, 4f, -4f, ink)
+        }
+        else -> {
+          drawLine(-5f, -2f, -5f, 3f, ink)
+          drawLine(0f, -6f, 0f, 6f, ink)
+          drawLine(5f, -4f, 5f, 2f, ink)
+        }
+      }
+      ink.style = Paint.Style.FILL
+    }
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -419,7 +427,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     canvas.scale(width / units, height / H)
     ink.textAlign = Paint.Align.LEFT
     ink.style = Paint.Style.FILL
-    ink.color = KeyboardPromptView.CARD
+    ink.color = SongLandscape.INK
     canvas.drawRoundRect(0f, 0f, units, H, ROUND, ROUND, ink)
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 2.5f
@@ -432,18 +440,21 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     ink.color = tone
     canvas.drawRoundRect(5.5f, 14f, 10f, H - 16f, 2.5f, 2.5f, ink)
     if (showMap) drawKeys(canvas)
-    ink.color = tone
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val from = if (showMap) 152f else 18f
+    val from = if (showMap) 152f else 19f
     val room = stopLeft - 14f - from
-    fit(top, 26f, room)
-    canvas.drawText(top, from, 35f, ink)
+    verdict(canvas, from)
+    ink.typeface = medium
+    fit(top, 24f, room - 32f)
+    val status = TextUtils.ellipsize(top, ink, room - 32f, TextUtils.TruncateAt.MIDDLE)
+    canvas.drawText(status, 0, status.length, from + 32f, 34f, ink)
     ink.typeface = bold
     fit(bottom, 39f, room)
-    ink.style = Paint.Style.FILL
     ink.color = Color.WHITE
-    canvas.drawText(bottom, from, 80f, ink)
-    // Sleek bottom song-progress micro-bar.
+    // Preserve every pitch in long chords even when the miniature map is visible.
+    ink.textScaleX = minOf(1f, room / ink.measureText(bottom).coerceAtLeast(1f))
+    canvas.drawText(bottom, from, 77f, ink)
+    ink.textScaleX = 1f
+    // Reserve the full bottom edge under the text for song progress.
     if (progress >= 0f) {
       val barRight = stopLeft - 14f
       val barY = H - 9.5f
@@ -453,19 +464,21 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
       if (fillRight > from + 2f) {
         ink.color = if (progress >= .99f) KeyboardPromptView.MINT else CALM
         canvas.drawRoundRect(from, barY, fillRight, barY + 3.8f, 2f, 2f, ink)
+        ink.color = ColorUtils.setAlphaComponent(tone, 85)
+        canvas.drawCircle(fillRight, barY + 1.9f, 5.2f, ink)
         ink.color = Color.WHITE
-        canvas.drawCircle(fillRight, barY + 1.9f, 2.4f, ink)
+        canvas.drawCircle(fillRight, barY + 1.9f, 2.8f, ink)
       }
     }
     // Stop: an outlined square at the right-hand end with shape-matched hover/press highlight.
     val stopHovered = stop.isHovered
     val stopPressed = stop.isPressed
-    val quiet = Color.rgb(160, 186, 196)
+    val quiet = Color.rgb(189, 196, 241)
     ink.style = Paint.Style.FILL
     ink.color = when {
       stopPressed -> ColorUtils.blendARGB(Color.rgb(30, 46, 54), Color.WHITE, .28f)
       stopHovered -> Color.rgb(34, 58, 68)
-      else -> Color.rgb(20, 36, 44)
+      else -> Color.rgb(25, 30, 57)
     }
     canvas.drawRoundRect(stopLeft, 10f, units - 10f, 94f, 12f, 12f, ink)
     ink.style = Paint.Style.STROKE
@@ -481,7 +494,7 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     val middle = (stopLeft + units - 10f) / 2
     canvas.drawRoundRect(middle - 10f, 28f, middle + 10f, 48f, 3f, 3f, ink)
     ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    ink.typeface = medium
     fit(stopLabel, 20f, 52f)
     canvas.drawText(stopLabel, middle, 78f, ink)
     canvas.restore()
@@ -490,7 +503,6 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   companion object {
     const val W = 520f
     const val H = 104f
-    const val NO_KEY = -1
     const val COMPACT_W = 382f
     private const val STOP_WIDTH = 68f
     /**
@@ -525,24 +537,36 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
  * the hit line, where the eyes are when the last note has landed, and not at the player's edge of the keys,
  * which is out of sight from there on glasses that show only what is straight ahead.
  */
-private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, done: () -> Unit,
+internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit, done: () -> Unit,
   practicePart: () -> Unit = {}) : ViewGroup(context) {
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val shape = Path()
+  private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val bold = Ui.displayTypeface()
-  private var headline = ""
-  private var result = ""
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  private val awards = SongAwards()
+  private val clip = Path().apply { addRoundRect(2f, 2f, W - 2f, H - 2f, ROUND - 1f, ROUND - 1f, Path.Direction.CW) }
+  private val mist = LinearGradient(0f, 71f, 0f, 101f, SongLandscape.INK and 0xffffff, SongLandscape.INK, Shader.TileMode.CLAMP)
+  private var artwork: SongLandscape? = null
+  private val titleInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; color = Color.WHITE }
+  private var title: StaticLayout? = null
+  private var score: StaticLayout? = null
+  private val scoreInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; color = 0xffc6edff.toInt() }
   private var stars = -1
   private var starProgress = 1f
   private var starReveal: ValueAnimator? = null
   private val againLabel = context.getString(R.string.song_again)
-  private var practiceLabel: String? = null
-  private var nextLabel = context.getString(R.string.song_next_song)
   private val doneLabel = context.getString(R.string.song_done)
   val again = target(0, againLabel, again)
-  val next = target(1, nextLabel, next)
+  val next = target(1, context.getString(R.string.song_next_song), next)
   val done = target(2, doneLabel, done)
   val practice = target(3, "", practicePart).apply { visibility = GONE }
+  private var buttons = resultButtons(this.next.contentDescription.toString())
+
+  private fun resultButtons(nextLabel: String, partLabel: String? = null): List<Pair<View, String>> = buildList {
+    add(again to againLabel)
+    partLabel?.let { add(practice to it) }
+    add(next to nextLabel)
+    add(done to doneLabel)
+  }
 
   init { setWillNotDraw(false) }
 
@@ -566,13 +590,24 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
    * @param next what the middle/next place to tap goes on to.
    * @param practicePart non-null when a specific weak phrase can be practised directly from the result card.
    */
-  fun ask(headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
-    this.headline = headline
-    this.result = result
+  fun ask(songId: String, headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
+    artwork = SongLandscape(songId)
+    DiagLog.log("song", "result artwork ready, stars=$stars")
+    // Keep the full spoken text, even for a long imported title. The score gets both lines
+    // and the entire panel width when it includes timing, wrong notes and a streak.
+    fun lines(text: String, paint: TextPaint, room: Int, size: Float, min: Float, count: Int): StaticLayout {
+      paint.textSize = size
+      paint.textSize = (size * room / paint.measureText(text).coerceAtLeast(1f)).coerceIn(min, size)
+      val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, room)
+        .setIncludePad(false).setMaxLines(count).setEllipsize(TextUtils.TruncateAt.END)
+      if (Build.VERSION.SDK_INT >= 29) builder.setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
+      return builder.build()
+    }
+    title = lines(headline, titleInk, 300, 29f, 16f, 2)
+    score = lines(result, scoreInk, 402, 20f, 15f, 2)
     this.stars = stars
-    nextLabel = next
+    buttons = resultButtons(next, practicePart)
     this.next.contentDescription = next
-    practiceLabel = practicePart
     practice.contentDescription = practicePart?.replace("\n", ", ") ?: ""
     practice.visibility = if (practicePart != null) VISIBLE else GONE
     val earned = if (stars < 0) null else resources.getQuantityString(R.plurals.song_stars, stars, stars)
@@ -598,20 +633,13 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     super.onDetachedFromWindow()
   }
 
-  private fun activeButtons(): List<Pair<View, String>> = buildList {
-    add(again to againLabel)
-    practiceLabel?.let { add(practice to it) }
-    add(next to nextLabel)
-    add(done to doneLabel)
-  }
-
   override fun onMeasure(widthSpec: Int, heightSpec: Int) =
     setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     val sx = (r - l) / W
     val sy = (b - t) / H
-    val active = activeButtons()
+    val active = buttons
     val gap = 6f
     val step = (W - 2 * BUTTON_LEFT + gap) / active.size
     val btnW = step - gap
@@ -631,27 +659,37 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
     canvas.save()
     canvas.scale(width / W, height / H)
     ink.style = Paint.Style.FILL
-    ink.color = KeyboardPromptView.CARD
+    ink.color = SongLandscape.INK
     canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    canvas.withSave {
+      clipPath(clip)
+      translate(W - 130f, 0f)
+      scale(130f / 120f, 1f)
+      artwork?.draw(this)
+      ink.shader = mist
+      drawRect(0f, 71f, 120f, 106f, ink)
+      ink.shader = null
+    }
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = if (stars >= 3) 3f else 2.5f
-    ink.color = if (stars >= 3) STAR_GOLD else Color.rgb(95, 211, 230)
+    ink.color = if (stars >= 3) STAR_GOLD else Color.rgb(126, 222, 255)
     canvas.drawRoundRect(2f, 2f, W - 2f, H - 2f, 16f, 16f, ink)
-    ink.style = Paint.Style.FILL
-    // The stars, large and in the middle; without them, the words have their room.
-    val starred = stars >= 0
-    if (starred) drawStars(canvas, ink, shape, W / 2 - 3.5f * 17f, 31f, 17f, stars, starProgress)
+    if (stars >= 0) awards.draw(canvas, stars, starProgress)
+    title?.let {
+      canvas.withSave {
+        translate(18f, (if (stars >= 0) 65f else 48f) - it.height * .5f)
+        it.draw(this)
+      }
+    }
+    score?.let {
+      canvas.withSave {
+        translate(18f, 103f - it.height * .5f)
+        it.draw(this)
+      }
+    }
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = bold
-    ink.color = Color.WHITE
-    fit(headline, if (starred) 26f else 30f, W - 32f)
-    canvas.drawText(headline, W / 2, if (starred) 78f else 52f, ink)
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    ink.color = Color.rgb(122, 234, 242)
-    fit(result, 21f, W - 32f)
-    canvas.drawText(result, W / 2, if (starred) 106f else 92f, ink)
-    ink.typeface = bold
-    val active = activeButtons()
+    val active = buttons
     val gap = 6f
     val step = (W - 2 * BUTTON_LEFT + gap) / active.size
     val btnW = step - gap
@@ -659,15 +697,15 @@ private class SongResult(context: Context, again: () -> Unit, next: () -> Unit, 
       val (view, label) = pair
       val left = BUTTON_LEFT + i * step
       val baseFill = when {
-        view === again -> Color.rgb(8, 42, 34)
+        view === again -> Color.rgb(7, 64, 52)
         view === practice -> Color.rgb(36, 27, 12)
-        else -> Color.rgb(13, 30, 38)
+        else -> Color.rgb(25, 30, 57)
       }
       val baseEdge = when {
         view === again -> Color.rgb(96, 232, 176)
         view === practice -> Color.rgb(255, 176, 48)
-        view === next -> Color.rgb(104, 229, 238)
-        else -> Color.rgb(160, 186, 196)
+        view === next -> Color.rgb(126, 222, 255)
+        else -> Color.rgb(189, 196, 241)
       }
       val hovered = view.isHovered
       val pressed = view.isPressed
@@ -1295,13 +1333,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     card.setEnabled(false)
   }
 
-  /** @param key the key that comes next, in semitones from the C the song starts on, or -1 when there is none to show. */
-  fun label(title: String, detail: String, key: Int = -1, mark: SongRun.Mark? = null, progress: Float = -1f) =
-    readout.show(title, detail, key, SongReadout.toneOf(mark), progress)
+  fun label(title: String, detail: String, chart: SongChart, group: List<Int>, mark: SongRun.Mark? = null, progress: Float = -1f) =
+    readout.show(title, detail, chart, group, SongReadout.toneOf(mark), progress)
 
-  /** Two-hand readout update, lighting up to one left-hand key (0–11) and one right-hand key (12–23) on the key map. */
-  fun labelTwoHands(title: String, detail: String, leftKey: Int = -1, rightKey: Int = -1, mark: SongRun.Mark? = null, progress: Float = -1f) =
-    readout.showChord(title, detail, leftKey, rightKey, SongReadout.toneOf(mark), progress)
   /** The colour the upper line of the cue is in. */
   val labelTone get() = readout.tone
 
@@ -1316,7 +1350,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     strung = false
     string()
     panel.setEnabled(false)
-    this.result.ask(headline, result, stars, next, practicePart)
+    this.result.ask(shown?.id.orEmpty(), headline, result, stars, next, practicePart)
     card.setEnabled(true)
   }
 
