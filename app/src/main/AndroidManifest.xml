@@ -19,6 +19,9 @@
   <uses-permission android:name="android.permission.HEAD_TRACKING" />
   <!-- To know the room again, so that the note guide comes back where the keys were last time. Asked for in the spatial studio only. -->
   <uses-permission android:name="android.permission.SCENE_UNDERSTANDING_COARSE" />
+  <!-- For a spoken note on something that looked wrong. Declared only: the app does not ask for it or record anything yet. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
@@ -27,6 +30,10 @@
   <queries>
     <intent>
       <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+    <!-- Without this the system always answers that no speech recognition is installed. -->
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
     </intent>
   </queries>
 

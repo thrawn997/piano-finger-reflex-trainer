@@ -1055,6 +1055,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   void setStudioLayout(boolean active) {
     if (studioActive == active) return;
     studioActive = active;
+    // Read from the glasses' log before a spoken memo is built: what the device has to record and transcribe with.
+    if (active) log(VoiceMemoProbe.describe(this));
     pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
     arranged = false;
     adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom());
