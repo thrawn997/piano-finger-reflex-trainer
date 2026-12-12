@@ -1,1 +1,0 @@
-**Hold & play drill.** A sixth drill on Practice and the XR mini dock asks you to keep one finger holding a named anchor key down while answering prompts with the other fingers of the same hand; on a MIDI keyboard, lifting the held key counts as a miss without needing hand tracking.

@@ -1,15 +1,15 @@
 {
-  "release": "2.32.0",
+  "release": "2.33.0",
   "questions": [
     {
-      "pr": 119,
+      "pr": 124,
       "important": false,
-      "question": "Are the song titles and the next note easy to read against your piano?"
+      "question": "Can you read the note and finger at a glance against the new background?"
     },
     {
-      "pr": 122,
+      "pr": 125,
       "important": false,
-      "question": "Is the next note easy to pick out while playing?"
+      "question": "In Hold & play, does the prompt card clearly show which key to keep down throughout the round?"
     }
   ]
 }

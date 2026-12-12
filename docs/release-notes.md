@@ -1,8 +1,6 @@
-<!-- v2.32.0 -->
-Illustrated song scenes, custom MIDI import, chords & swing, and 14 more melodies:
+<!-- v2.33.0 -->
+A new look for the studio and phone, Hold & play finger-independence drill, and clearer live stats sync recovery.
 
-- **Expanded single-line repertoire.** Fourteen public-domain classical, world and folk melodies join the catalog, including Debussy’s *Clair de Lune*, Chopin’s *Nocturne, Op. 9 No. 2*, Tchaikovsky’s *Swan Lake Theme*, *The Kesh Jig*, *Danny Boy*, *Cielito Lindo* and *El Cóndor Pasa*.
-- **Custom MIDI songs.** Import your own `.mid` files from Settings as single-melody or two-hand arrangements, preview their opening notes, delete them anytime, and practise them in XR Songs under **My MIDI**.
-- **Richer piano arrangements with chords, swing, sixteenth notes and two-octave melodies.** Songs now support simultaneous chords within one hand, sixteenth-note and swung rhythms, and two-octave single-line melodies—starting with chorded *Gymnopédie No. 1 (Two Hands)*, swung *Swingtime Blues (Two Hands)*, and two-octave 16th-note *Rondo alla turca (Two Octaves)*.
-- **A new view from the piano.** Each song on the wheel has its own illustrated skyline with the opening notes traced below. Look for the matching mountain view on the phone and studio dock, and a clearer hand shape above the keys.
-- **A scene for each song.** Look for lighthouses, city lights and ringed planets as you browse, then see the same artwork behind your stars. The little keyboard now shows every note in a chord, and quick taps on the phone keep their glow.
+- **A new look from the first tap.** Look for the star above the piano keys on your home screen, then follow the new hand and finger cues in the studio. On your phone, illustrated page headings and clearer charts make it easier to find your way and see how far you’ve come.
+- **Hold & play drill.** A sixth drill on Practice and the XR mini dock asks you to keep one finger holding a named anchor key down while answering prompts with the other fingers of the same hand; on a MIDI keyboard, lifting the held key counts as a miss without needing hand tracking.
+- **Clearer live stats sync recovery.** If automatic CSV backup fails because file permission was revoked, the target file was removed, you are offline, or a write was interrupted when closing the app, the Progress page now explains what happened and how to recover while keeping your local practice history intact.
