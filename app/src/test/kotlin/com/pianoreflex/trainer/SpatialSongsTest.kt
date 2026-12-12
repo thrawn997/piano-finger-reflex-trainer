@@ -899,7 +899,7 @@ class SpatialSongsTest {
     assertEquals(SongChart.library.size, index.grid.count)
     val elise = SongChart.library.indexOf(s.song("Für Elise"))
     index.search.setText("fur elise")
-    assertEquals(1, index.grid.count)
+    assertEquals(SongChart.library.count { it.title.startsWith("Für Elise") }, index.grid.count)
     // Opening the library and tapping through to the row in the same gesture leaves it open.
     s.select(index, elise)
     assertTrue(s.wheel.listing)
