@@ -144,6 +144,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private PromptPicker.Pick lastPick;
   /** The prompt that is up has already been missed once: it was not played right at the first try. */
   private boolean promptMissed;
+  /** How many wrong keys have been played for the prompt that is up. */
+  private int promptTries;
   private long lastPressAt;
   /** A wrong key this soon after another key is a neighbour brushed in passing, and no answer to anything. */
   private static final long BRUSHED_MS = 200L;
@@ -1330,6 +1332,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int finger = runs ? 1 : 1 + rng.nextInt(5);
     String note;
     promptMissed = false;
+    promptTries = 0;
     if (weakSpots) {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
       int only = noFinger() ? 0 : 1;
@@ -1593,9 +1596,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
     PromptPicker learnt = picker();
     int key = curKeyIndex(curNote);
-    if (ok || !promptMissed) record(ok, el, gap, runMs, even);
+    if (ok || !promptMissed) record(ok, el, gap, runMs, even, StatsStore.normalizeNote(note), promptTries + 1);
     if (ok) learnt.answered(curRight, noFinger() ? 0 : curFinger, key, !promptMissed, el, rng);
-    else promptMissed = true;
+    else { promptMissed = true; promptTries++; }
     Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, mode()), curNote);
     int momentumBefore = round.momentum;
     round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, mode()));
@@ -1856,8 +1859,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFeedback.setText(sb);
   }
 
-  private void record(boolean ok, int el, int gap, int runMs, int even) {
-    Rep r = new Rep(System.currentTimeMillis(), mode(), curRight, noFinger() ? 0 : curFinger, curNote, el, ok, gap, runMs, even, true);
+  private void record(boolean ok, int el, int gap, int runMs, int even, String played, int attempt) {
+    Rep r = new Rep(System.currentTimeMillis(), mode(), curRight, noFinger() ? 0 : curFinger, curNote, el, ok, gap, runMs, even, true, played, attempt);
     history.add(r);
     // Saved off the main thread: a slow moment on the storage must not hold up the next note or the next frame.
     final File file = historyFile;

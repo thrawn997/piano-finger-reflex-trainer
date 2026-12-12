@@ -150,4 +150,34 @@ class PressTimingTest {
     assertEquals(getField<List<TrainerAudioStore.Rep>>(activity, "history").map { it.ts }, StatsStore.load(file).map { it.ts })
     controller.pause().stop().destroy()
   }
+
+  @Test fun aWrongKeyIsSavedAsTheKeyPlayedAndTheRightOneAsTheSecondTry() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    activity.findViewById<Button>(R.id.btnStart).performClick()
+    clock.idle()
+    val asked = getField<String>(activity, "curNote")
+    val right = target(activity)
+    // Two wrong keys, then the right one: only the first miss is kept, and the right key is the third try.
+    val wrong = if (asked == "D") "E" else "D"
+    val wrongKey = 60 + StudioKeys.semitoneOfWhite("CDEFGAB".indexOf(wrong))
+    ShadowSystemClock.advanceBy(Duration.ofMillis(400))
+    midi.onNoteOn(wrongKey, 90, "Test piano")
+    clock.idleFor(Duration.ofMillis(200))
+    midi.onNoteOn(wrongKey, 90, "Test piano")
+    clock.idleFor(Duration.ofMillis(200))
+    midi.onNoteOn(right, 90, "Test piano")
+    controller.pause().stop()
+    val saved = StatsStore.load(File(activity.filesDir, "history.csv"))
+    assertEquals(2, saved.size)
+    assertFalse(saved[0].correct)
+    assertEquals(asked, saved[0].note)
+    assertEquals(wrong, saved[0].played)
+    assertEquals(1, saved[0].attempt)
+    assertTrue(saved[1].correct)
+    assertEquals(asked, saved[1].played)
+    assertEquals(3, saved[1].attempt)
+  }
 }

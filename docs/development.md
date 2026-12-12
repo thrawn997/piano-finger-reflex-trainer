@@ -71,16 +71,17 @@ GitHub Actions restores the release signing key from its configured secret, veri
 The practice export is a CSV of scored answers. Here are five example rows, one for each drill.
 
 ```csv
-time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct
-2026-12-05 09:14:02,1796462042000,letter,R,0,F,840,1,,,
-2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,
-2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45,,
-2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91
-2026-12-06 09:30:12,1796549412000,black,R,0,F#,1040,1,,,
+time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt
+2026-12-05 09:14:02,1796462042000,letter,R,0,F,840,1,,,,F,1
+2026-12-05 09:14:05,1796462045000,finger,R,2,C,1310,0,,,,D,1
+2026-12-06 09:20:11,1796548811000,both,B,3,G,1420,1,45,,,G,1
+2026-12-06 09:25:40,1796549140000,run,L,1,A,980,1,,2310,91,A,2
+2026-12-06 09:30:12,1796549412000,black,R,0,F#,1040,1,,,,F#,1
 ```
 
 - `mode` is `letter`, `finger`, `both`, `run` or `black`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty. `note` is `A` to `G` for white-key drills, or a sharp or flat (`C#`, `Db`, `D#`, `Eb`, `F#`, `Gb`, `G#`, `Ab`, `A#`, `Bb`) for `black`.
 - `reaction_ms` measures time from the prompt to the answer. Both hands measures to the second press. Runs measures to the first note of the run.
 - `correct` is 1 or 0. A missed prompt gets one wrong row, followed by a correct row when answered. The correct row’s reaction time still starts at the original prompt. Before v2.19.0 each wrong press produced a separate row.
 - `hands_gap_ms` measures the time between presses in Both hands. In Runs, `run_ms` is the time from the first note to the last, and `evenness_pct` measures how evenly the nine notes were spaced.
-- The last three columns are empty when they do not apply. The importer also accepts older files without them. [CSV storage and import code](../app/src/main/java/com/pianoreflex/trainer/StatsStore.java)
+- `played` is the key that was pressed, so a wrong row shows which key was hit in place of `note`. On a correct row it equals `note`, and that includes a right key marked wrong for the hand or finger. `attempt` counts the presses for that prompt: 1 is the first try, and a correct row with 2 or more was reached after that many minus one wrong keys. Both are empty on rows saved before they were added.
+- The three columns before `played` are empty when they do not apply. The importer also accepts older files without any of the last five. [CSV storage and import code](../app/src/main/java/com/pianoreflex/trainer/StatsStore.java)

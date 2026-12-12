@@ -23,6 +23,10 @@ public class TrainerAudioStore {
     /** Runs only: first note to last note, and how evenly spaced the notes were (0-100); -1 when not measured. */
     public final int runMs, evenness;
     public final String note;
+    /** The key that was pressed, named as {@link #note} is, or empty where that was not saved. It is the note itself for a right key, also one played with the wrong hand or finger. */
+    public final String played;
+    /** Which try at the prompt this was, 1 for the first, or 0 where that was not saved. A prompt's wrong row is try 1; its right row counts every wrong key before it. */
+    public final int attempt;
 
     public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
       this(ts, StatsStore.FINGER, rh, f, n, ms, ok, -1, -1, -1, f != 0);
@@ -31,6 +35,11 @@ public class TrainerAudioStore {
       this(ts, both ? StatsStore.BOTH : StatsStore.FINGER, rh, f, n, ms, ok, gapMs, -1, -1, f != 0);
     }
     public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok, int gapMs, int runMs, int evenness, boolean handKnown) {
+      this(ts, mode, rh, f, n, ms, ok, gapMs, runMs, evenness, handKnown, "", 0);
+    }
+    public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok, int gapMs, int runMs, int evenness, boolean handKnown, String played, int attempt) {
+      this.played = played == null ? "" : played;
+      this.attempt = Math.max(0, attempt);
       // No finger means Letters only, except in Black keys mode which also names no finger.
       this.mode = mode == StatsStore.BLACK ? StatsStore.BLACK
           : f == 0 ? StatsStore.LETTERS

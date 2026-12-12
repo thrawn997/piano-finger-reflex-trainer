@@ -23,7 +23,7 @@ import java.util.Set;
 
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
-  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct";
+  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt";
   /** The practice modes, in the order they appear in the mode switcher. */
   public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4;
   public static final int MODES = 5;
@@ -128,7 +128,8 @@ public class StatsStore {
   static String toLine(Rep r, SimpleDateFormat fmt) {
     return fmt.format(new Date(r.ts)) + "," + r.ts + "," + MODE_WORD[r.mode()] + ","
         + (!r.handKnown ? "" : r.both ? "B" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
-        + (r.correct ? 1 : 0) + "," + optional(r.gapMs) + "," + optional(r.runMs) + "," + optional(r.evenness);
+        + (r.correct ? 1 : 0) + "," + optional(r.gapMs) + "," + optional(r.runMs) + "," + optional(r.evenness)
+        + "," + r.played + "," + (r.attempt > 0 ? String.valueOf(r.attempt) : "");
   }
 
   private static String optional(int v) { return v >= 0 ? String.valueOf(v) : ""; }
@@ -157,7 +158,8 @@ public class StatsStore {
       if ((mode == BLACK) != blackNote) return null;
       if (mode == BLACK) finger = 0;
       return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
-          column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty());
+          column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty(),
+          p.length > 11 ? normalizeNote(p[11]) : null, column(p, 12, 9999));
     } catch (NumberFormatException e) {
       return null;
     }
