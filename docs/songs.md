@@ -26,6 +26,12 @@ The library includes short studies and longer single-note melodies. Some phrases
 
 The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening. In **All songs**, you can also jump to a letter with **A–Z** or find the last eight pieces under **Recent**. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
+## Read the timing at your keys
+
+Play when the bright tip reaches the bar. A mint ring around the check means you landed on the beat. An arrow pointing up the lane means early, and one pointing towards you means late. In Step by step, a note that waited for you gets a plain check. A clean phrase earns a gold sparkle.
+
+On straight lanes, the mint strip drains over the written length of longer notes. It shows when to release the key. The score checks the strike only.
+
 ## Play one hand at a time
 
 Choose a two-hand arrangement and open **Options → You play**. Tap to cycle through **Both hands**, **Right hand** and **Left hand**. With **Key sounds** on, the studio plays the other hand. Only your notes come down the lanes and count towards your score. Each hand keeps its own best. **Listen** always plays both parts.
