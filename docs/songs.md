@@ -18,7 +18,8 @@ Try the first few notes of *Ode to Joy*. In **Step by step**, each note travels 
 | A quiet few minutes | Satie’s *Gymnopédie No. 1*, Brahms’s *Wiegenlied (Lullaby)*, Tchaikovsky’s *Old French Song*, Pachelbel’s *Canon in D* |
 | A tune you might hum afterwards | *Greensleeves*, *When the Saints Go Marching In*, *Amazing Grace*, *Jingle Bells* |
 | A piano favourite | Beethoven’s *Für Elise*, Joplin’s *The Entertainer*, Petzold’s *Minuet in G*, Mozart’s *Rondo alla turca* |
-| Something written for the trainer | *Glasswater* opens with a rippling arpeggio. *Night Ferry* returns to a low D. *Lantern Waltz* reaches up to high C, and *Switchback* puts the accents between the beats. |
+| Something written for the trainer | *Glasswater* opens with a rippling arpeggio. *Night Ferry* returns to a low D. *Lantern Waltz* reaches up to high C, and *Switchback* puts the accents between the beats. For two hands, try *Midnight Twelve-Bar*, *Blue Line Boogie*, *Velvet Bossa*, *Rain on Glass*, or *Dusk Engine*. |
+| Two hands and play-along | Bach’s *Prelude in C major, BWV 846* and *Invention No. 1*, *Canon in D (Two Hands)*, *Für Elise (Two Hands)*, *Moonlight Sonata (Two Hands)*, *Korobeiniki*, *House of the Rising Sun*, *Sakura Sakura*, and *Scarborough Fair* |
 
 The v2.25.0 catalog includes 50 pieces, including Chopin’s *Prelude in E minor* for a slow melody, Joplin’s *Maple Leaf Rag* for syncopation, and *1 Ghosts I*, *2 Ghosts I* and *13 Ghosts II* by Nine Inch Nails — placed on the initial left arc of the carousel so you can reach them right away. The three *Ghosts* arrangements are shared under CC BY-NC-SA 3.0. [Music credits and licences](../app/src/main/assets/song-credits.txt)
 

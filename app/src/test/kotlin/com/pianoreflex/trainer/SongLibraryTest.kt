@@ -13,7 +13,7 @@ class SongLibraryTest {
 
   @Test fun everyArrangementParsesStaysInItsOctaveAndHasNoNoteWithoutLength() {
     assertEquals(25, expandedSongs().size)
-    assertTrue("at least three two-hand songs must ship", twoHandSongs().size >= 3)
+    assertTrue("at least twenty two-hand songs must ship", twoHandSongs().size >= 20)
     for (chart in SongChart.library) {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
       assertTrue(chart.title, chart.notes.isNotEmpty())
