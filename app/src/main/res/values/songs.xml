@@ -24,6 +24,9 @@
     <string name="song_play">Play</string>
     <string name="song_play_as">%1$s: play %2$s</string>
     <string name="song_card_detail">%1$s · %2$d of %3$d</string>
+    <string name="song_card_detail_two_hands">%1$s · Two hands · %2$d of %3$d</string>
+    <string name="song_two_hands">Two hands</string>
+    <string name="song_two_hands_short">2H</string>
     <string name="song_pace_step">Step by step</string>
     <string name="song_pace_step_detail">waits for each note</string>
     <string name="song_pace_practice">Practice</string>
@@ -72,6 +75,7 @@
     <string name="song_hands">Songs need hand tracking to find your piano\'s keys, and it is not running. Choose Align note guide to start it again, or play songs on the virtual piano.</string>
     <string name="song_loading">Opening the songs…</string>
     <string name="song_instructions">Play each key as the front of its note reaches its bar: gold for a white key, violet and further up for a black key.</string>
+    <string name="song_instructions_two_hands">Play both hands together as notes reach their bars: warm amber for the left hand, cool cyan for the right.</string>
     <string name="song_instructions_ready">Put your hands on the keys. The song counts in from the first key you play.</string>
     <string name="song_instructions_listen">The song plays itself: listen, and watch where its notes land. Tap Stop to end it.</string>
     <string name="song_instructions_listen_silent">The song plays itself: watch where its notes land. To hear it too, turn on Key sounds in Settings. Tap Stop to end it.</string>
@@ -79,6 +83,7 @@
     <string name="song_ready_title">%1$s · %2$d BPM</string>
     <string name="song_listening">Listening · %1$s</string>
     <string name="song_instructions_step">Play each key as its note lands on its bar: gold for a white key, violet and further up for a black key. The song waits for you.</string>
+    <string name="song_instructions_two_hands_step">Play both hands as their notes land: warm amber for the left hand, cool cyan for the right. The song waits for you.</string>
     <string name="song_over">Tap Again, the next one or Songs on the card over the keys.</string>
     <string name="song_unavailable">Songs could not open. Tap Songs to try again, or press and hold it for the plain list.</string>
     <string name="song_count">Count in · %1$d</string>
@@ -88,6 +93,8 @@
     <string name="song_left_hand">%1$s · left hand</string>
     <string name="song_note_right">%1$s · right %2$d</string>
     <string name="song_note_left">%1$s · left %2$d</string>
+    <string name="song_both_hands">L %1$s + R %2$s</string>
+    <string name="song_both_hands_fingers">L %1$s (%2$d) + R %3$s (%4$d)</string>
     <string name="song_progress">%1$s · %2$d/%3$d</string>
     <string name="song_phrase_end">Phrase complete</string>
     <string name="song_perfect">On time · %1$d/%2$d</string>

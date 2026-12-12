@@ -744,11 +744,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         guide?.onKeys = { memory.keep(it); maybeStartHeadLean() }
         guide?.onRemoved = { songs?.resetAdjustment(); memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
-        songs = SpatialSongs(activity, current, { hand, song ->
+        songs = SpatialSongs(activity, current, { hand, song, twoHands ->
           when {
             !realPiano -> SongPlacement.virtual(board)
             !activity.studioMidiConnected() -> { say(R.string.song_connect); null }
-            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, hand) }
+            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, hand, twoHands) }
               ?: run {
                 // Asked for before the keys were lined up. Songs open by themselves once they are.
                 songWaiting = SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS)

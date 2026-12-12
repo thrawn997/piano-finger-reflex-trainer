@@ -13,18 +13,47 @@ class SongLibraryTest {
 
   @Test fun everyArrangementParsesStaysInItsOctaveAndHasNoNoteWithoutLength() {
     assertEquals(25, expandedSongs().size)
+    assertTrue("at least three two-hand songs must ship", twoHandSongs().size >= 3)
     for (chart in SongChart.library) {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
       assertTrue(chart.title, chart.notes.isNotEmpty())
       assertEquals(chart.title, 0, chart.eighths % chart.meter.eighths)
-      var free = 0
-      for (note in chart.notes) {
-        assertTrue("${chart.title}: key ${note.semitone}", note.semitone in 0..12)
-        assertTrue("${chart.title}: a note of no length at eighth ${note.eighth}", note.length >= 1)
-        assertTrue("${chart.title}: two notes at once at eighth ${note.eighth}", note.eighth >= free)
-        free = note.eighth + note.length
+      if (chart.twoHands) {
+        var leftFree = 0
+        var rightFree = 0
+        var hasLeft = false
+        var hasRight = false
+        for (note in chart.notes) {
+          assertTrue("${chart.title}: a note of no length at eighth ${note.eighth}", note.length >= 1)
+          when (note.hand) {
+            NoteHand.LEFT -> {
+              hasLeft = true
+              assertTrue("${chart.title}: left-hand key ${note.semitone}", note.semitone in 0..11)
+              assertTrue("${chart.title}: overlapping left-hand notes at eighth ${note.eighth}", note.eighth >= leftFree)
+              leftFree = note.eighth + note.length
+            }
+            NoteHand.RIGHT -> {
+              hasRight = true
+              assertTrue("${chart.title}: right-hand key ${note.semitone}", note.semitone in 12..23)
+              assertTrue("${chart.title}: overlapping right-hand notes at eighth ${note.eighth}", note.eighth >= rightFree)
+              rightFree = note.eighth + note.length
+            }
+            NoteHand.NONE -> fail("${chart.title}: two-hand note missing hand at eighth ${note.eighth}")
+          }
+        }
+        assertTrue("${chart.title}: needs both hands", hasLeft && hasRight)
+        assertTrue(chart.title, leftFree <= chart.eighths && rightFree <= chart.eighths)
+      } else {
+        var free = 0
+        for (note in chart.notes) {
+          assertEquals(chart.title, NoteHand.NONE, note.hand)
+          assertTrue("${chart.title}: key ${note.semitone}", note.semitone in 0..12)
+          assertTrue("${chart.title}: a note of no length at eighth ${note.eighth}", note.length >= 1)
+          assertTrue("${chart.title}: two notes at once at eighth ${note.eighth}", note.eighth >= free)
+          free = note.eighth + note.length
+        }
+        assertTrue(chart.title, free <= chart.eighths)
       }
-      assertTrue(chart.title, free <= chart.eighths)
       // Every part is a song of its own: it has notes, and they are the whole song's.
       assertEquals(chart.title, if (chart.parts.isEmpty()) 0 else chart.notes.size, chart.parts.sumOf { it.notes.size })
     }
@@ -35,6 +64,9 @@ class SongLibraryTest {
     for (chart in expandedSongs()) {
       val name = chart.composer.substringAfterLast(' ')
       assertTrue("${chart.title} has no credit", credits.contains(chart.title) || credits.contains(name))
+    }
+    for (chart in twoHandSongs()) {
+      assertTrue("${chart.title} has no two-hand credit", credits.contains(chart.title))
     }
     assertTrue(credits.contains("creativecommons.org/licenses/by-nc-sa/3.0"))
   }

@@ -34,7 +34,9 @@ internal class SongCatalog(val songs: List<SongChart>) {
   private val accents = Regex("\\p{M}+")
   private fun fold(s: String) = accents.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
   private val titles = songs.map { fold(it.title) }
-  private val searchable = songs.indices.map { titles[it] + " " + fold(songs[it].composer) }
+  private val searchable = songs.indices.map {
+    titles[it] + " " + fold(songs[it].composer) + if (songs[it].twoHands) " two hands" else ""
+  }
   private val alphabetical = songs.indices.sortedWith(compareBy({ titles[it] }, { searchable[it] }, { songs[it].id }))
   private val byId = songs.indices.associateBy { songs[it].id }
 
@@ -305,11 +307,14 @@ internal class SongBrowser(
       isActivated = index == selected
       title.text = song.title
       detail.visibility = View.VISIBLE
-      detail.text = if (count > 0) android.text.SpannableString("${song.composer}   ${"★".repeat(count)}").apply {
+      val subtitle = if (song.twoHands) "${song.composer} · ${context.getString(R.string.song_two_hands)}" else song.composer
+      detail.text = if (count > 0) android.text.SpannableString("$subtitle   ${"★".repeat(count)}").apply {
         setSpan(android.text.style.ForegroundColorSpan(GOLD), length - count, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      } else song.composer
+      } else subtitle
       val earned = resources.getQuantityString(R.plurals.song_stars, count, count)
-      contentDescription = listOfNotNull(song.title, song.composer, earned, context.getString(R.string.song_selected).takeIf { isActivated }).joinToString(", ")
+      contentDescription = listOfNotNull(song.title, song.composer,
+        context.getString(R.string.song_two_hands).takeIf { song.twoHands },
+        earned, context.getString(R.string.song_selected).takeIf { isActivated }).joinToString(", ")
     }
   }
 

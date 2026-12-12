@@ -31,10 +31,11 @@ internal class SpatialSongs(
   private val activity: MainActivity,
   private val session: Session,
   /**
-   * Where the keys are for this hand, or null with the reason said when songs cannot be put anywhere
-   * yet. It is told which song was asked for, if one was, so that it can be started when they can.
+   * Where the keys are for this hand (or both octaves for a two-hand song), or null with the reason
+   * said when songs cannot be put anywhere yet. It is told which song was asked for, if one was, so
+   * that it can be started when they can.
    */
-  private val placement: (SongHand, Pair<SongChart, SongPace>?) -> SongPlacement?,
+  private val placement: (SongHand, Pair<SongChart, SongPace>?, Boolean) -> SongPlacement?,
   private val onActive: (Boolean) -> Unit,
   private val status: (Int) -> Unit,
 ) : Choreographer.FrameCallback {
@@ -52,6 +53,7 @@ internal class SpatialSongs(
   /** The keys as they were found, and as the player has since moved the hit line on them. */
   private var found: SongPlacement? = null
   private var where: SongPlacement? = null
+  private var placedTwoHands = false
   private var preparing: Job? = null
   private var dialog: Dialog? = null
   private var run: SongRun? = null
@@ -94,6 +96,7 @@ internal class SpatialSongs(
   private val stray = IntArray(3)
   private var markUntil = 0L
   private var displayedNext = -1
+  private var displayedMatched = -1
   private var displayedWaiting = false
   private var displayedMark: SongRun.Mark? = null
   private var displayedCount = -1
@@ -286,7 +289,9 @@ internal class SpatialSongs(
 
   private fun enter(song: Pair<SongChart, SongPace>?) {
     if (!available) return
-    found = placement(hand(), song) ?: return
+    val twoHands = song?.first?.twoHands ?: library[front].twoHands
+    found = placement(hand(), song, twoHands) ?: return
+    placedTwoHands = twoHands
     clock.removeFrameCallback(this)
     preparing?.cancel()
     run = null
@@ -394,8 +399,15 @@ internal class SpatialSongs(
 
   private fun play(chart: SongChart, pace: SongPace, listen: Boolean = false, cycle: SongLoop? = null) {
     val board = runway ?: return
-    val at = where ?: return
     val hand = hand()
+    if (placedTwoHands != chart.twoHands) {
+      placement(hand, null, chart.twoHands)?.let {
+        found = it
+        placedTwoHands = chart.twoHands
+        lay()
+      }
+    }
+    val at = where ?: return
     loop = cycle
     val repeated = cycle != null && cycle.pass > 1
     val bpm = pace.bpm(chart, cycle?.speed ?: speed)
@@ -421,6 +433,7 @@ internal class SpatialSongs(
     lastTick = -1
     lastMark = null
     displayedNext = -1
+    displayedMatched = -1
     displayedMark = null
     displayedCount = -1
     displayedWaiting = false
@@ -434,16 +447,26 @@ internal class SpatialSongs(
       listen && !activity.studioSoundOn() -> R.string.song_instructions_listen_silent
       listen -> R.string.song_instructions_listen
       armed -> R.string.song_instructions_ready
-      pace.waits -> R.string.song_instructions_step
-      else -> R.string.song_instructions
+      pace.waits -> if (chart.twoHands) R.string.song_instructions_two_hands_step else R.string.song_instructions_step
+      else -> if (chart.twoHands) R.string.song_instructions_two_hands else R.string.song_instructions
     })
     DiagLog.log("song", "${named(chart)}, ${if (listen) "listening at $bpm BPM" else if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
       "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else "hub path"}" +
       if (at.adjustable && slide != 0) ", moved $slide mm along them" else "")
     if (armed) {
-      // Laid out, its first key marked, and nothing moving until the player is there.
+      // Laid out, its first key(s) marked, and nothing moving until the player is there.
       board.ready(chart)
-      board.label(activity.getString(R.string.song_ready_title, song.title, bpm), activity.getString(R.string.song_ready), chart.notes[0].semitone)
+      val readyTitle = activity.getString(R.string.song_ready_title, song.title, bpm)
+      val readyDetail = activity.getString(R.string.song_ready)
+      if (chart.twoHands) {
+        val firstEighth = chart.notes[0].eighth
+        val opening = chart.notes.takeWhile { it.eighth == firstEighth }
+        board.labelTwoHands(readyTitle, readyDetail,
+          opening.firstOrNull { it.hand == NoteHand.LEFT }?.semitone ?: -1,
+          opening.firstOrNull { it.hand == NoteHand.RIGHT }?.semitone ?: -1)
+      } else {
+        board.label(readyTitle, readyDetail, chart.notes[0].semitone)
+      }
     } else {
       // The count-in is on the readout from the first, and not what was last there.
       run?.let { step(it, board, now, ValueAnimator.areAnimatorsEnabled()) }
@@ -488,6 +511,13 @@ internal class SpatialSongs(
     front = ring.chosen
     val song = library[front]
     val chart = chosenChart()
+    if (where?.adjustable == true && placedTwoHands != song.twoHands) {
+      placement(hand(), null, song.twoHands)?.let {
+        found = it
+        placedTwoHands = song.twoHands
+        lay()
+      }
+    }
     if (parallel) board.prepareParallel()
     board.lanes(chart)
     val paces = SongPace.values().map { pace ->
@@ -501,8 +531,11 @@ internal class SpatialSongs(
           else activity.getString(R.string.song_pace_bpm_best, pace.bpm(chart, speed), record.first, chart.notes.size)
       }
     }
-    val detail = if (chart.whole == null) activity.getString(R.string.song_card_detail, song.composer, front + 1, library.size)
-      else activity.getString(R.string.song_part_detail, chart.part + 1, song.parts.size, chart.bars.first, chart.bars.last)
+    val detail = when {
+      chart.whole != null -> activity.getString(R.string.song_part_detail, chart.part + 1, song.parts.size, chart.bars.first, chart.bars.last)
+      song.twoHands -> activity.getString(R.string.song_card_detail_two_hands, song.composer, front + 1, library.size)
+      else -> activity.getString(R.string.song_card_detail, song.composer, front + 1, library.size)
+    }
     val partLine = when {
       song.parts.isEmpty() -> null
       chart.whole == null -> activity.getString(R.string.song_whole)
@@ -613,9 +646,11 @@ internal class SpatialSongs(
     if (!browsing) return
     val next = SongHand.values().let { it[(hand().ordinal + 1) % it.size] }
     settings.edit().putString("fingers", next.name).apply()
+    val twoHands = chosenChart().twoHands
     // With two octaves lined up each hand has its own: the runway goes where that hand plays.
-    placement(next, null)?.let {
+    placement(next, null, twoHands)?.let {
       found = it
+      placedTwoHands = twoHands
       lay()
     }
     chosen(false)
@@ -631,8 +666,10 @@ internal class SpatialSongs(
   fun keysMoved() {
     val board = runway ?: return
     if (!active) return
-    placement(hand(), null)?.let {
+    val twoHands = run?.chart?.twoHands ?: chosenChart().twoHands
+    placement(hand(), null, twoHands)?.let {
       found = it
+      placedTwoHands = twoHands
       val at = it.nudged(gate / 1000f, slide / 1000f)
       where = at
       if (run != null) {
@@ -680,7 +717,7 @@ internal class SpatialSongs(
       armed = false
       val counted = SongRun(playing.chart, playing.baseMidi, playing.bpm, now, false)
       run = counted
-      status(R.string.song_instructions)
+      status(if (playing.chart.twoHands) R.string.song_instructions_two_hands else R.string.song_instructions)
       DiagLog.log("song", "${named(playing.chart)} counted in at a key played")
       try { runway?.let { step(counted, it, now, ValueAnimator.areAnimatorsEnabled()) } } catch (e: RuntimeException) { failed(e) }
       return true
@@ -714,10 +751,9 @@ internal class SpatialSongs(
       strayFor = playing
       stray.fill(0)
     }
-    var next = playing.nextExpired
-    while (next < playing.due.size && playing.hit(next)) next++
-    if (next >= playing.due.size) return
-    val from = midi - (playing.baseMidi + playing.chart.notes[next].semitone)
+    val group = playing.upcomingGroup()
+    if (group.isEmpty()) return
+    val from = group.map { midi - (playing.baseMidi + playing.chart.notes[it].semitone) }.minBy { abs(it) }
     stray[if (from in -2..-1) 0 else if (from in 1..2) 1 else 2]++
   }
 
@@ -762,7 +798,7 @@ internal class SpatialSongs(
     clock.postFrameCallback(this)
   }
 
-  /** The opening two bars of the song at the front of the wheel, a note at a time, the hub swelling with each. */
+  /** The opening two bars of the song at the front of the wheel, a beat at a time, the hub swelling with each. */
   private fun tune(now: Long) {
     if (tuneAt == 0L || now < tuneAt) return
     val ring = wheel
@@ -772,11 +808,16 @@ internal class SpatialSongs(
     val previewEnd = chart.pickup + chart.meter.eighths * 2
     val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
     if (note == null) { tuneAt = 0; return }
-    activity.studioSongTone((where?.base ?: 60) + note.semitone)
+    val eighth = note.eighth
+    val base = where?.base ?: 60
+    while (true) {
+      val current = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth == eighth } ?: break
+      activity.studioSongTone(base + current.semitone)
+      tuneNote++
+    }
     runway?.swell(now)
-    tuneNote++
     val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
-    tuneAt = if (after == null) 0 else now + chart.timeFor(after.eighth - note.eighth)
+    tuneAt = if (after == null) 0 else now + chart.timeFor(after.eighth - eighth)
   }
 
   /** Listening: each note is sounded for the player as it lands, and its key marked. */
@@ -901,10 +942,12 @@ internal class SpatialSongs(
     if (now >= markUntil) lastMark = null
     val mark = lastMark
     val count = playing.countdown(now)
-    var next = playing.nextExpired
-    while (next < playing.due.size && playing.hit(next)) next++
-    if (!force && next == displayedNext && playing.waiting == displayedWaiting && count == displayedCount && mark == displayedMark) return
+    val group = playing.upcomingGroup()
+    val next = group.firstOrNull() ?: playing.due.size
+    if (!force && next == displayedNext && playing.matched == displayedMatched && playing.waiting == displayedWaiting &&
+      count == displayedCount && mark == displayedMark) return
     displayedNext = next
+    displayedMatched = playing.matched
     displayedWaiting = playing.waiting
     displayedCount = count
     displayedMark = mark
@@ -917,6 +960,45 @@ internal class SpatialSongs(
       count > 0 -> activity.getString(R.string.song_count, count)
       else -> activity.getString(R.string.song_progress, playing.chart.title, playing.matched, playing.due.size)
     }
+    val progress = playing.matched.toFloat() / playing.due.size.coerceAtLeast(1)
+    if (playing.chart.twoHands) {
+      val leftIdx = group.firstOrNull { playing.chart.notes[it].hand == NoteHand.LEFT }
+      val rightIdx = group.firstOrNull { playing.chart.notes[it].hand == NoteHand.RIGHT }
+      val cue = when {
+        leftIdx != null && rightIdx != null -> {
+          val lName = noteName(playing.baseMidi + playing.chart.notes[leftIdx].semitone)
+          val rName = noteName(playing.baseMidi + playing.chart.notes[rightIdx].semitone)
+          val lFinger = if (shownHand == SongHand.NONE) null else playing.chart.finger(leftIdx, false)
+          val rFinger = if (shownHand == SongHand.NONE) null else playing.chart.finger(rightIdx, true)
+          val what = if (lFinger != null && rFinger != null) {
+            activity.getString(R.string.song_both_hands_fingers, lName, lFinger, rName, rFinger)
+          } else {
+            activity.getString(R.string.song_both_hands, lName, rName)
+          }
+          activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
+        }
+        leftIdx != null -> {
+          val name = noteName(playing.baseMidi + playing.chart.notes[leftIdx].semitone)
+          val finger = if (shownHand == SongHand.NONE) null else playing.chart.finger(leftIdx, false)
+          val what = if (finger == null) activity.getString(R.string.song_left_hand, name)
+            else activity.getString(R.string.song_note_left, name, finger)
+          activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
+        }
+        rightIdx != null -> {
+          val name = noteName(playing.baseMidi + playing.chart.notes[rightIdx].semitone)
+          val finger = if (shownHand == SongHand.NONE) null else playing.chart.finger(rightIdx, true)
+          val what = if (finger == null) activity.getString(R.string.song_right_hand, name)
+            else activity.getString(R.string.song_note_right, name, finger)
+          activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
+        }
+        else -> activity.getString(R.string.song_phrase_end)
+      }
+      runway?.labelTwoHands(status, cue,
+        leftIdx?.let { playing.chart.notes[it].semitone } ?: -1,
+        rightIdx?.let { playing.chart.notes[it].semitone } ?: -1,
+        mark.takeIf { !listening }, progress)
+      return
+    }
     val note = playing.chart.notes.getOrNull(next)
     val cue = if (note == null) activity.getString(R.string.song_phrase_end) else {
       val name = noteName(playing.baseMidi + note.semitone)
@@ -928,7 +1010,6 @@ internal class SpatialSongs(
       }
       activity.getString(if (playing.waiting) R.string.song_waiting else R.string.song_next, what)
     }
-    val progress = playing.matched.toFloat() / playing.due.size.coerceAtLeast(1)
     runway?.label(status, cue, note?.semitone ?: -1, mark.takeIf { !listening }, progress)
   }
 
@@ -1007,9 +1088,11 @@ internal class SpatialSongs(
     const val TUNE_WAIT_MS = 450L
     private val PITCH_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
     val STREAK_STAR = Strike.MILESTONE.asset + "_still"
-    val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black") } +
-      listOf("song_black", "song_hub", "song_hit", "song_retry", "song_brackets", "song_brackets_black", "song_barline", "song_beatline", STREAK_STAR) +
-      listOf("song_key", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
+    val ASSETS = listOf("song_pad", "song_ray", "song_ribbon", "song_release", "song_note").flatMap { listOf(it, it + "_black", it + "_left", it + "_left_black") } +
+      listOf("song_pad_right", "song_black", "song_hub", "song_hit", "song_retry",
+        "song_brackets", "song_brackets_black", "song_brackets_right", "song_brackets_left_black",
+        "song_barline", "song_beatline", "song_barline_two", "song_beatline_two", STREAK_STAR) +
+      listOf("song_key", "song_key_left", "song_key_ok", "song_key_bad").flatMap { listOf(it, it + "_black") } + (1..5).map { "song_finger_$it" }
   }
 }
 

@@ -472,14 +472,32 @@ class SpatialPanelRenderTest {
         "song-cue-keymap",
         renderView(mapCue, (520f * scale).toInt(), (104f * scale).toInt()),
       )
+
+      val showChordMethod = readoutCls.getDeclaredMethod(
+        "showChord",
+        String::class.java,
+        String::class.java,
+        Int::class.javaPrimitiveType,
+        Int::class.javaPrimitiveType,
+        Int::class.javaPrimitiveType,
+        Float::class.javaPrimitiveType,
+      ).apply { isAccessible = true }
+      val twoHandCue = newSongReadout(activity)
+      keyMapMethod.invoke(twoHandCue, true)
+      showChordMethod.invoke(twoHandCue, "On time · 8/46", "Play L C3 (5) + R E4 (3)", 0, 16, KeyboardPromptView.MINT, 0.35f)
+      captures += Capture(
+        "song-cue-two-hands-keymap",
+        renderView(twoHandCue, (520f * scale).toInt(), (104f * scale).toInt()),
+      )
     }
 
-    // 4. Song card states (SongCard — chosen front card & idle side card)
+    // 4. Song card states (SongCard — chosen front card, idle side card & two-hand card)
     run {
       val cardW = (SongCard.W * scale).toInt()
       val cardH = (SongCard.H * scale).toInt()
       val chosenChart = SongChart.library.firstOrNull { it.title.contains("Elise") } ?: SongChart.library.first()
       val waltzChart = SongChart.library.firstOrNull { it.meter == SongMeter.WALTZ } ?: SongChart.library.last()
+      val twoHandChart = SongChart.library.first { it.twoHands }
 
       val chosenCard = SongCard(activity, chosenChart).apply {
         chosen = true
@@ -492,6 +510,12 @@ class SpatialPanelRenderTest {
         stars = 1
       }
       captures += Capture("song-card-idle", renderView(idleCard, cardW, cardH))
+
+      val twoHandCard = SongCard(activity, twoHandChart).apply {
+        chosen = true
+        stars = 2
+      }
+      captures += Capture("song-card-two-hands", renderView(twoHandCard, cardW, cardH))
     }
 
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)

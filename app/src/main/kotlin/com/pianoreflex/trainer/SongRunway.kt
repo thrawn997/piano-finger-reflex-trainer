@@ -77,6 +77,7 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
 
   companion object {
     private const val REACH = 7
+    private const val TWO_HAND_REACH = 14
     /** The light for a key lies this far above it, clear of the key it is drawn on. */
     const val KEY_LIFT = .0015f
     /**
@@ -98,21 +99,40 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     /**
      * @param hand whose fingers are shown. With more than one octave lined up, the left hand is
      * given the lowest C that fits and the right hand the highest; otherwise the C nearest the card.
+     * @param twoHands when true, places two adjacent octaves (left hand lower, right hand upper).
      */
-    fun physical(session: Session, span: KeyboardSpan, hand: SongHand = SongHand.NONE): SongPlacement {
+    fun physical(session: Session, span: KeyboardSpan, hand: SongHand = SongHand.NONE, twoHands: Boolean = false): SongPlacement {
       val (low, high) = span.ends
       val scale = span.keyScale
-      val starts = span.first..span.last - REACH step 7
-      val startWhite = when (hand) {
-        SongHand.LEFT -> starts.first
-        SongHand.RIGHT -> starts.last
-        SongHand.NONE -> starts.minBy { abs(it + SongLane.HUB_WHITE - span.cardAt) }
+      val startWhite = if (twoHands) {
+        val spanWhites = span.last - span.first
+        if (spanWhites >= TWO_HAND_REACH) {
+          val starts = span.first..span.last - TWO_HAND_REACH step 7
+          starts.minBy { abs(it + SongRunway.TWO_HAND_CENTER_WHITE - span.cardAt) }
+        } else if (low.midi >= 60 && span.reaches(low.midi - 12)) {
+          span.first - 7
+        } else {
+          span.first
+        }
+      } else {
+        val starts = span.first..span.last - REACH step 7
+        when (hand) {
+          SongHand.LEFT -> starts.first
+          SongHand.RIGHT -> starts.last
+          SongHand.NONE -> starts.minBy { abs(it + SongLane.HUB_WHITE - span.cardAt) }
+        }
+      }
+      val base = StudioKeys.semitoneOfWhite(startWhite)
+      val range = if (twoHands) {
+        minOf(low.midi, base).coerceAtLeast(0)..maxOf(high.midi, base + 23).coerceAtMost(127)
+      } else {
+        low.midi..high.midi
       }
       val at = span.at(startWhite) + span.surfaceUp * (.006f * scale)
       val scene = session.scene
       val pose = Pose(at, span.plane)
-      return SongPlacement(scene.activitySpace, pose, scale, StudioKeys.semitoneOfWhite(startWhite),
-        (high.tip.y - low.tip.y) / (span.last - span.first) / scale, low.midi..high.midi, GATE, .012f / scale, true)
+      return SongPlacement(scene.activitySpace, pose, scale, base,
+        (high.tip.y - low.tip.y) / (span.last - span.first) / scale, range, GATE, .012f / scale, true)
     }
 
     fun virtual(board: Entity): SongPlacement {
@@ -157,12 +177,13 @@ internal inline fun SongRun.visibleBeats(now: Long, draw: (remaining: Long, isBa
  * @param gate how far up the keys the hit line is, which the hub is placed by.
  * @param black whether this is the way of a black key's notes, which have a look of their own.
  */
-internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val black: Boolean = false) {
+internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val black: Boolean = false,
+  val hand: NoteHand = NoteHand.NONE, hubCenter: Float = HUB_WHITE) {
   /** The way of the notes of the white key [white] keys along, landing on the hit line [lift] above it. */
   constructor(white: Float, rise: Float, gate: Float, lift: Float) :
     this(Vector3(white * KeyboardSpan.FULL_SIZE_PITCH, white * rise + lift, -gate), rise, gate)
 
-  private val travel = landing - hub(rise, gate)
+  private val travel = landing - hub(rise, gate, hubCenter)
   val length = travel.length
   /** How much larger than the drawn string this one is. */
   val scale = length / CHORD
@@ -204,8 +225,8 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
     /** The part of its way over which a note comes round from the line of its flight to the line of its key. */
     const val SETTLE = .15f
 
-    fun hub(rise: Float, gate: Float) =
-      Vector3(HUB_WHITE * KeyboardSpan.FULL_SIZE_PITCH, HUB_WHITE * rise + HUB_UP, -(gate + HUB_BACK))
+    fun hub(rise: Float, gate: Float, center: Float = HUB_WHITE) =
+      Vector3(center * KeyboardSpan.FULL_SIZE_PITCH, center * rise + HUB_UP, -(gate + HUB_BACK))
 
     /** Turned [yaw] to the right about the vertical and then nose down by [dive], both in radians: +Z goes where a note is headed. */
     fun turned(yaw: Float, dive: Float): Quaternion =
@@ -226,6 +247,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   private var top = ""
   private var bottom = ""
   private var key = NO_KEY
+  private var twoOctaves = false
+  private var leftKey = NO_KEY
+  private var rightKey = NO_KEY
   private var progress = -1f
   /** The colour of the upper line: how the last note went, or [CALM] when it says something else. */
   var tone = CALM
@@ -272,11 +296,31 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
   /** @param key the key that comes next, in semitones from the C the song starts on, or [NO_KEY]. */
   fun show(top: String, bottom: String, key: Int = NO_KEY, tone: Int = CALM, progress: Float = -1f) {
     val p = if (progress >= 0f) progress.coerceIn(0f, 1f) else -1f
-    if (this.top == top && this.bottom == bottom && this.key == key && this.tone == tone && this.progress == p) return
+    if (!twoOctaves && this.top == top && this.bottom == bottom && this.key == key && this.tone == tone && this.progress == p) return
+    this.twoOctaves = false
+    this.leftKey = NO_KEY
+    this.rightKey = NO_KEY
     this.tone = tone
     this.top = top
     this.bottom = bottom
     this.key = key
+    this.progress = p
+    contentDescription = "$top. $bottom"
+    invalidate()
+  }
+
+  /** Two-hand variant: highlights up to one left-hand key (0–11) and one right-hand key (12–23) on a two-octave miniature map. */
+  fun showChord(top: String, bottom: String, leftKey: Int = NO_KEY, rightKey: Int = NO_KEY, tone: Int = CALM, progress: Float = -1f) {
+    val p = if (progress >= 0f) progress.coerceIn(0f, 1f) else -1f
+    if (twoOctaves && this.top == top && this.bottom == bottom && this.leftKey == leftKey && this.rightKey == rightKey &&
+      this.tone == tone && this.progress == p) return
+    this.twoOctaves = true
+    this.leftKey = leftKey
+    this.rightKey = rightKey
+    this.key = NO_KEY
+    this.tone = tone
+    this.top = top
+    this.bottom = bottom
     this.progress = p
     contentDescription = "$top. $bottom"
     invalidate()
@@ -287,12 +331,54 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     while (ink.measureText(text) > room && ink.textSize > 15f) ink.textSize -= 1f
   }
 
-  /** An octave and the C above it, which is as far as any melody goes, with the next key lit. */
+  /** One octave plus upper C for single-line songs, or two octaves coloured by hand for two-hand songs. */
   private fun drawKeys(canvas: Canvas) {
     val left = 16f
-    val width = 15.2f
     val top = 14f
     val bottom = 84f
+    if (twoOctaves) {
+      val width = 8.7f
+      ink.style = Paint.Style.FILL
+      for (white in 0..13) {
+        val semitone = StudioKeys.semitoneOfWhite(white)
+        val x0 = left + white * width + .6f
+        val x1 = left + (white + 1) * width - .6f
+        val lit = when (semitone) {
+          leftKey -> LEFT_AMBER
+          rightKey -> RIGHT_CYAN
+          else -> 0
+        }
+        ink.color = if (lit != 0) lit else Color.rgb(92, 114, 124)
+        canvas.drawRoundRect(x0, top, x1, bottom, 2f, 2f, ink)
+      }
+      val black = KeyShape.PIANO.blackWidth * width
+      for (semitone in 0..23) {
+        if (!KeyShape.isBlack(semitone)) continue
+        val x = left + (KeyShape.PIANO.tail(semitone) + .5f) * width
+        val lit = when (semitone) {
+          leftKey -> LEFT_ROSE
+          rightKey -> VIOLET
+          else -> 0
+        }
+        ink.style = Paint.Style.FILL
+        ink.color = if (lit != 0) lit else Color.rgb(10, 22, 28)
+        canvas.drawRect(x - black / 2 - .8f, top - 1f, x + black / 2 + .8f, top + 43f, ink)
+        if (lit != 0) continue
+        ink.style = Paint.Style.STROKE
+        ink.strokeWidth = 1f
+        ink.color = if (semitone < 12) Color.rgb(172, 92, 118) else Color.rgb(108, 72, 168)
+        canvas.drawRect(x - black / 2, top, x + black / 2, top + 42f, ink)
+      }
+      // Crisp divider between the left-hand and right-hand octaves.
+      val splitX = left + 7 * width
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 1.6f
+      ink.color = Color.WHITE
+      canvas.drawLine(splitX, top - 2f, splitX, bottom + 2f, ink)
+      ink.style = Paint.Style.FILL
+      return
+    }
+    val width = 15.2f
     ink.style = Paint.Style.FILL
     for (white in 0..7) {
       val semitone = StudioKeys.semitoneOfWhite(white)
@@ -412,6 +498,9 @@ private class SongReadout(context: Context, stop: () -> Unit) : FrameLayout(cont
     /** The colours of the bars on the keys, as tools/make_song_lanes.py has them. */
     val GOLD = Color.rgb(255, 161, 31)
     val VIOLET = Color.rgb(255, 102, 235)
+    val LEFT_AMBER = Color.rgb(255, 148, 0)
+    val LEFT_ROSE = Color.rgb(255, 56, 122)
+    val RIGHT_CYAN = Color.rgb(0, 212, 255)
     val CALM = Color.rgb(104, 229, 238)
 
     /** In time is green, the right key off its beat amber, a wrong or missed one coral: the colours the keys answer in. */
@@ -635,29 +724,40 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private fun mesh(name: String) = GltfModelEntity.create(session, models.getValue(name), parent = root)
 
   /**
-   * What marks the keys of a melody that are of one kind: the bar the notes of each land on, and the
-   * string they come down. Gold and cyan for white keys; violet for black keys, whose bars lie in a row
-   * of their own further up, so that a sharp is told from the key beside it at a glance.
+   * What marks the keys of a song that are of one kind: the bar the notes of each land on, and the
+   * string they come down. Gold and cyan for white keys in single-line songs; warm amber/rose for
+   * left-hand keys and cool cyan/violet for right-hand keys in two-hand songs.
    */
-  private inner class Marks(val black: Boolean, pad: String, ray: String, count: Int) {
+  private inner class Marks(val black: Boolean, val hand: NoteHand, pad: String, ray: String, count: Int) {
     val pads = Array(count) { mesh(pad) }
     val rays = Array(count) { mesh(ray) }
     var used = 0
   }
-  private val marks = arrayOf(Marks(false, "song_pad", "song_ray", WHITE_LANES), Marks(true, "song_pad_black", "song_ray_black", BLACK_LANES))
+  private val marks = arrayOf(
+    Marks(false, NoteHand.NONE, "song_pad", "song_ray", WHITE_LANES),
+    Marks(true, NoteHand.NONE, "song_pad_black", "song_ray_black", BLACK_LANES))
+  private val twoHandMarks = arrayOf(
+    Marks(false, NoteHand.LEFT, "song_pad_left", "song_ray_left", 7),
+    Marks(true, NoteHand.LEFT, "song_pad_left_black", "song_ray_left_black", BLACK_LANES),
+    Marks(false, NoteHand.RIGHT, "song_pad_right", "song_ray", 7),
+    Marks(true, NoteHand.RIGHT, "song_pad_black", "song_ray_black", BLACK_LANES))
   /**
    * Every black key of the octave on measured keys, outlined whether the song uses it or not: the twos and
-   * threes say which key is which, and show at once whether what is drawn lies on the keys.
+   * threes say which key is which, and show at once whether what is drawn lies on the keys. Two-hand songs
+   * add the upper octave's five black keys as well.
    */
   private val outlines = Array(BLACKS.size) { mesh("song_black") }
+  private val upperOutlines = Array(BLACKS.size) { mesh("song_black").apply { setEnabled(false) } }
   private var lanes = emptyMap<Int, SongLane>()
   private var shown: SongChart? = null
+  private var activeTwoHands = false
   private var strung = false
-  // At most one onset per eighth, with five eighths of lookahead and up to one eighth of grace after: seven
-  // at once, and one to spare. A slot holds the note of a white key or of a black one, each with its own shape.
-  private val chips = Array(8) { mesh("song_note") }
+  // Up to two simultaneous onsets per eighth (left + right), five eighths lookahead plus grace: 16 slots.
+  private val chips = Array(16) { mesh("song_note") }
   private val blackChips = Array(chips.size) { mesh("song_note_black") }
-  private val drawnBlack = BooleanArray(chips.size)
+  private val leftChips = Array(chips.size) { mesh("song_note_left") }
+  private val leftBlackChips = Array(chips.size) { mesh("song_note_left_black") }
+  private val drawnKind = IntArray(chips.size)
   private var parallel = false
 
   /** Shapes of one kind that each drawing takes as many of as it needs: the rest are put away. */
@@ -678,40 +778,62 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       drawn()
     }
   }
-  // Five eighths fit in the window. Allow an extra partial tile for every visible note. White keys first, then black.
+  // Five eighths fit in the window. Allow extra tiles for held notes across both hands.
+  // Indices: 0 = white/right-white, 1 = black/right-black, 2 = left-white, 3 = left-black.
   private var ribbons = emptyArray<Pool>()
   private var releases = emptyArray<Pool>()
   private var barlines: Pool? = null
   private var beatlines: Pool? = null
+  private var twoBarlines: Pool? = null
+  private var twoBeatlines: Pool? = null
   private val drawn = IntArray(chips.size) { -1 }
   private val brackets = mesh("song_brackets")
   private val blackBrackets = mesh("song_brackets_black")
+  private val rightBrackets = mesh("song_brackets_right").apply { setEnabled(false) }
+  private val leftBlackBrackets = mesh("song_brackets_left_black").apply { setEnabled(false) }
   private var bracketBlack = false
   private var bracketNote = -1
+  private var leftBracketNote = -1
+  private var rightBracketNote = -1
   private var parkedNote = -1
+  private var parkedMatched = -1
   private var parkedMotion = false
   private val fingerBadges = (1..5).associateWith { mesh("song_finger_$it") }
-  /** The finger for each note, where the melody and the player's choice of hand give one. */
+  private val leftFingerBadges = (1..5).associateWith { mesh("song_finger_$it").apply { setEnabled(false) } }
+  /** The finger for each note, where the arrangement and the player's choice of hand give one. */
   private var fingers: List<Int?> = emptyList()
   private var badge: GltfModelEntity? = null
+  private var leftBadge: GltfModelEntity? = null
   private var badgeNote = -1
+  private var leftBadgeNote = -1
   private lateinit var placement: SongPlacement
   /**
-   * The key to play next, lit as a whole key: the front of a white key, or the top of a black one. Which
-   * key that is can be read from it wherever the bars at the hit line seem to lie.
+   * The key to play next, lit as a whole key: the front of a white key, or the top of a black one.
+   * In two-hand songs, [leftNextKeys] lights the left hand's next key in warm amber/rose simultaneously.
    */
   private val nextKeys = arrayOf(mesh("song_key"), mesh("song_key_black"))
+  private val leftNextKeys = arrayOf(
+    mesh("song_key_left").apply { setEnabled(false) },
+    mesh("song_key_left_black").apply { setEnabled(false) })
   private var nextKey: GltfModelEntity? = null
   private var nextKeyMidi = -1
+  private var leftNextKey: GltfModelEntity? = null
+  private var leftNextKeyMidi = -1
   /** What was just played, on the key it was played on: green for the key wanted, red for another. White keys first, then black. */
   private val playedKeys = arrayOf(mesh("song_key_ok"), mesh("song_key_ok_black"), mesh("song_key_bad"), mesh("song_key_bad_black"))
+  private val leftPlayedKeys = arrayOf(
+    mesh("song_key_ok").apply { setEnabled(false) },
+    mesh("song_key_ok_black").apply { setEnabled(false) })
   private val success = mesh("song_hit")
+  private val leftSuccess = mesh("song_hit").apply { setEnabled(false) }
   private val retry = mesh("song_retry")
-  private val hitPulse = KeyPulse(success, true)
-  private val slipPulse = KeyPulse(retry, false)
+  private val hitPulse = KeyPulse(success, true, playedKeys, 0)
+  private val leftHitPulse = KeyPulse(leftSuccess, true, leftPlayedKeys, 0)
+  private val slipPulse = KeyPulse(retry, false, playedKeys, 2)
 
-  /** One check and one cross can overlap, even if both events arrive on the same frame. */
-  private inner class KeyPulse(private val mark: GltfModelEntity, private val good: Boolean) {
+  /** Checks (one per hand in two-hand play) and a cross can overlap, even on the same frame. */
+  private inner class KeyPulse(private val mark: GltfModelEntity, private val good: Boolean,
+    private val lights: Array<GltfModelEntity>, private val offset: Int) {
     var midi = -1
       private set
     private var start = 0L
@@ -739,7 +861,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       mark.setEnabled(true)
       light?.setEnabled(false)
       val black = KeyShape.isBlack(key - placement.base)
-      light = playedKeys[(if (good) 0 else 2) + (if (black) 1 else 0)]
+      light = lights[offset + (if (black) 1 else 0)]
       litUntil = now + if (good) PLAYED_OK_MS else PLAYED_BAD_MS
       val at = placement.key(key) ?: return
       light?.setPose(Pose(at.translation + Vector3(0f, .0008f, 0f)))
@@ -769,9 +891,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         val scale = if (u < .28f) 1f + .28f * sin(PI.toFloat() * (u / .28f) * .5f)
           else 1.28f - .56f * ((u - .28f) / .72f)
         mark.setScale(if (good) scale else 1f - .22f * u)
-        val offset = if (good) Vector3(0f, .009f * (1f - (1f - u) * (1f - u)), 0f)
+        val delta = if (good) Vector3(0f, .009f * (1f - (1f - u) * (1f - u)), 0f)
           else Vector3(.002f * sin(2f * PI.toFloat() * 3f * u) * (1f - u), 0f, 0f)
-        mark.setPose(Pose(origin.translation + offset, origin.rotation))
+        mark.setPose(Pose(origin.translation + delta, origin.rotation))
       }
     }
   }
@@ -780,6 +902,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private var padPulsed: GltfModelEntity? = null
   private var padPulseStart = 0L
   private var padPulseUntil = 0L
+  private var leftPadPulsed: GltfModelEntity? = null
+  private var leftPadPulseStart = 0L
+  private var leftPadPulseUntil = 0L
   private val hub = mesh("song_hub")
   private var hubAt = Vector3.Zero
   private var hubSwell = 1f
@@ -810,6 +935,23 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /** Where the hub is on the [stage], in metres: the song cards go round this. */
   val hubOnStage get() = hubAt * placement.scale
 
+  private fun hubCenter() = if (activeTwoHands) TWO_HAND_CENTER_WHITE else SongLane.HUB_WHITE
+  private fun cueCenter() = if (activeTwoHands) TWO_HAND_CENTER_WHITE else CUE_WHITE
+
+  private fun positionStagePanels(where: SongPlacement) {
+    hubAt = SongLane.hub(rise, where.gate, hubCenter())
+    hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
+    val scale = where.scale
+    val level = where.blackUp * scale
+    val line = where.gate * scale
+    val cueWhite = cueCenter()
+    panel.setPose(Pose(Vector3(cueWhite * KeyboardSpan.FULL_SIZE_PITCH * scale,
+      (cueWhite * rise + where.blackUp) * scale + CUE_UP,
+      -(line + SongLane.HUB_BACK * scale + CUE_BACK)), facing(where.adjustable)))
+    // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
+    card.setPose(Pose(Vector3(hubAt.x * scale, hubCenter() * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
+  }
+
   /** Puts the runway on the keys, with nothing of any song on it yet. */
   fun place(where: SongPlacement) {
     root.setEnabled(false)
@@ -817,10 +959,11 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     panel.setEnabled(false)
     card.setEnabled(false)
     shown = null
+    activeTwoHands = false
     lanes = emptyMap()
     strung = false
     clear()
-    for (kind in marks) {
+    for (kind in marks + twoHandMarks) {
       kind.pads.forEach { it.setEnabled(false) }
       kind.rays.forEach { it.setEnabled(false) }
       kind.used = 0
@@ -844,20 +987,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     }
     root.setScale(where.scale)
     rise = where.risePerKey
-    hubAt = SongLane.hub(rise, where.gate)
-    hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
-    val scale = where.scale
-    val level = where.blackUp * scale
-    val line = where.gate * scale
-    panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
-      (CUE_WHITE * rise + where.blackUp) * scale + CUE_UP,
-      -(line + SongLane.HUB_BACK * scale + CUE_BACK)), facing(where.adjustable)))
-    // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
-    card.setPose(Pose(Vector3(hubAt.x * scale, SongLane.HUB_WHITE * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
+    positionStagePanels(where)
     for ((index, semitone) in BLACKS.withIndex()) {
       // The studio's own keys are drawn, and what is drawn on them is on them.
-      if (where.adjustable) outlines[index].setPose(Pose(where.landing(where.base + semitone)))
+      if (where.adjustable) {
+        outlines[index].setPose(Pose(where.landing(where.base + semitone)))
+        upperOutlines[index].setPose(Pose(where.landing(where.base + semitone + 12)))
+      }
       outlines[index].setEnabled(where.adjustable)
+      upperOutlines[index].setEnabled(where.adjustable && shown?.twoHands == true)
     }
     val activeChart = shown ?: return
     shown = null
@@ -870,70 +1008,149 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         nextKeyMidi = midi
       }
     }
+    if (leftNextKeyMidi >= 0) {
+      val midi = leftNextKeyMidi
+      leftNextKeyMidi = -1
+      placement.key(midi)?.let { at ->
+        leftNextKey?.setPose(at)
+        leftNextKeyMidi = midi
+      }
+    }
     val markedBadge = badgeNote
-    if (markedBadge >= 0) {
+    val markedLeftBadge = leftBadgeNote
+    if (markedBadge >= 0 || markedLeftBadge >= 0) {
       badgeNote = -1
-      showFinger(activeChart, markedBadge)
+      leftBadgeNote = -1
+      showFingers(activeChart, listOfNotNull(markedLeftBadge.takeIf { it >= 0 }, markedBadge.takeIf { it >= 0 }))
     }
     parkedNote = -1
+    parkedMatched = -1
     bracketNote = -1
+    leftBracketNote = -1
+    rightBracketNote = -1
   }
 
   private fun clear() {
     chips.forEach { it.setEnabled(false) }
     blackChips.forEach { it.setEnabled(false) }
+    leftChips.forEach { it.setEnabled(false) }
+    leftBlackChips.forEach { it.setEnabled(false) }
     parkedNote = -1
+    parkedMatched = -1
     drawn.fill(-1)
+    drawnKind.fill(0)
     ribbons.forEach { it.clear() }
     releases.forEach { it.clear() }
     barlines?.clear()
     beatlines?.clear()
+    twoBarlines?.clear()
+    twoBeatlines?.clear()
     brackets.setEnabled(false)
     blackBrackets.setEnabled(false)
+    rightBrackets.setEnabled(false)
+    leftBlackBrackets.setEnabled(false)
     bracketNote = -1
     bracketBlack = false
+    leftBracketNote = -1
+    rightBracketNote = -1
     fingerBadges.values.forEach { it.setEnabled(false) }
+    leftFingerBadges.values.forEach { it.setEnabled(false) }
     fingers = emptyList()
     badge = null
+    leftBadge = null
     badgeNote = -1
+    leftBadgeNote = -1
     hitPulse.clear()
+    leftHitPulse.clear()
     slipPulse.clear()
     clearStars()
     padPulsed?.setScale(1f)
     padPulsed = null
+    leftPadPulsed?.setScale(1f)
+    leftPadPulsed = null
     nextKeys.forEach { it.setEnabled(false) }
+    leftNextKeys.forEach { it.setEnabled(false) }
     nextKey = null
     nextKeyMidi = -1
+    leftNextKey = null
+    leftNextKeyMidi = -1
     playedKeys.forEach { it.setEnabled(false) }
+    leftPlayedKeys.forEach { it.setEnabled(false) }
   }
 
-  /** Lights the key to play next as a key, or puts that light away when there is none. */
-  private fun lightNext(note: SongNote?) {
-    val midi = if (note == null) -1 else placement.base + note.semitone
-    if (midi == nextKeyMidi) return
-    nextKeyMidi = midi
-    val at = if (midi < 0) null else placement.key(midi)
-    val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(midi - placement.base)) 1 else 0]
-    if (light !== nextKey) nextKey?.setEnabled(false)
-    nextKey = light
-    if (light != null && at != null) {
-      light.setPose(at)
-      light.setEnabled(true)
+  /** Lights the next key (or both keys of a two-hand chord) as whole keys, or puts those lights away. */
+  private fun lightNextGroup(notes: List<SongNote>) {
+    val twoHands = shown?.twoHands == true
+    if (!twoHands) {
+      if (leftNextKey != null) {
+        leftNextKey?.setEnabled(false)
+        leftNextKey = null
+        leftNextKeyMidi = -1
+      }
+      val note = notes.firstOrNull()
+      val midi = if (note == null) -1 else placement.base + note.semitone
+      if (midi == nextKeyMidi) return
+      nextKeyMidi = midi
+      val at = if (midi < 0) null else placement.key(midi)
+      val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(midi - placement.base)) 1 else 0]
+      if (light !== nextKey) nextKey?.setEnabled(false)
+      nextKey = light
+      if (light != null && at != null) {
+        light.setPose(at)
+        light.setEnabled(true)
+      }
+      return
+    }
+    val leftNote = notes.firstOrNull { it.hand == NoteHand.LEFT }
+    val rightNote = notes.firstOrNull { it.hand == NoteHand.RIGHT }
+    val lMidi = if (leftNote == null) -1 else placement.base + leftNote.semitone
+    if (lMidi != leftNextKeyMidi) {
+      leftNextKeyMidi = lMidi
+      val at = if (lMidi < 0) null else placement.key(lMidi)
+      val light = if (at == null) null else leftNextKeys[if (KeyShape.isBlack(lMidi - placement.base)) 1 else 0]
+      if (light !== leftNextKey) leftNextKey?.setEnabled(false)
+      leftNextKey = light
+      if (light != null && at != null) {
+        light.setPose(at)
+        light.setEnabled(true)
+      }
+    }
+    val rMidi = if (rightNote == null) -1 else placement.base + rightNote.semitone
+    if (rMidi != nextKeyMidi) {
+      nextKeyMidi = rMidi
+      val at = if (rMidi < 0) null else placement.key(rMidi)
+      val light = if (at == null) null else nextKeys[if (KeyShape.isBlack(rMidi - placement.base)) 1 else 0]
+      if (light !== nextKey) nextKey?.setEnabled(false)
+      nextKey = light
+      if (light != null && at != null) {
+        light.setPose(at)
+        light.setEnabled(true)
+      }
     }
   }
 
-  /** Lays out the keys a melody uses: where each of its notes lands, and the string it comes down. */
+  /** Lays out the keys a song uses: where each of its notes lands, and the string it comes down. */
   fun lanes(chart: SongChart) {
     if (chart === shown) return
     shown = chart
+    val center = hubCenter()
     lanes = chart.lanes.associateWith {
-      SongLane(placement.landing(placement.base + it), rise, placement.gate, KeyShape.isBlack(it))
+      SongLane(placement.landing(placement.base + it), rise, placement.gate, KeyShape.isBlack(it), chart.laneHand(it), center)
     }
     padPulsed?.setScale(1f)
     padPulsed = null
+    leftPadPulsed?.setScale(1f)
+    leftPadPulsed = null
     padBySemitone.clear()
-    for (kind in marks) {
-      val mine = lanes.entries.filter { it.value.black == kind.black }
+    val active = if (chart.twoHands) twoHandMarks else marks
+    val inactive = if (chart.twoHands) marks else twoHandMarks
+    for (kind in inactive) {
+      kind.pads.forEach { it.setEnabled(false) }
+      kind.rays.forEach { it.setEnabled(false) }
+      kind.used = 0
+    }
+    for (kind in active) {
+      val mine = lanes.entries.filter { it.value.black == kind.black && it.value.hand == kind.hand }
       for (index in kind.pads.indices) {
         val entry = mine.getOrNull(index)
         val lane = entry?.value
@@ -948,6 +1165,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       }
       kind.used = mine.size
     }
+    for (outline in upperOutlines) outline.setEnabled(placement.adjustable && chart.twoHands)
     string()
   }
 
@@ -956,16 +1174,22 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
    * run through the card at the front, and the keys of the song chosen are marked without them.
    */
   private fun string() {
-    for (kind in marks) for (index in kind.rays.indices) kind.rays[index].setEnabled(strung && index < kind.used)
+    for (kind in marks + twoHandMarks) for (index in kind.rays.indices) kind.rays[index].setEnabled(strung && index < kind.used)
   }
 
   /** Allocate the optional path once, while the player is choosing a pace. */
   fun prepareParallel() {
     if (ribbons.isNotEmpty()) return
-    ribbons = arrayOf(Pool("song_ribbon", 5 + chips.size), Pool("song_ribbon_black", 5 + chips.size))
-    releases = arrayOf(Pool("song_release", chips.size), Pool("song_release_black", chips.size))
+    ribbons = arrayOf(
+      Pool("song_ribbon", 5 + chips.size), Pool("song_ribbon_black", 5 + chips.size),
+      Pool("song_ribbon_left", 5 + chips.size), Pool("song_ribbon_left_black", 5 + chips.size))
+    releases = arrayOf(
+      Pool("song_release", chips.size), Pool("song_release_black", chips.size),
+      Pool("song_release_left", chips.size), Pool("song_release_left_black", chips.size))
     barlines = Pool("song_barline", 3)
     beatlines = Pool("song_beatline", 6)
+    twoBarlines = Pool("song_barline_two", 3)
+    twoBeatlines = Pool("song_beatline_two", 6)
     if (SpatialSongs.STREAK_STAR in models) {
       streakStars = Array(2) { mesh(SpatialSongs.STREAK_STAR).apply { setEnabled(false) } }
     }
@@ -975,31 +1199,38 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   fun begin(chart: SongChart, hand: SongHand, parallel: Boolean, showMap: Boolean = false) {
     if (parallel) prepareParallel()
     this.parallel = parallel
+    activeTwoHands = chart.twoHands
+    positionStagePanels(placement)
     hub.setEnabled(!parallel)
     strung = !parallel
+    shown = null
     lanes(chart)
     string()
     clear()
     fingers = chart.notes.indices.map { if (hand == SongHand.NONE) null else chart.finger(it, hand == SongHand.RIGHT) }
-    // The finger to start on is there through the count-in.
-    showFinger(chart, 0)
+    // The opening finger(s) are there through the count-in.
+    val openingGroup = openingIndices(chart)
+    showFingers(chart, openingGroup)
     card.setEnabled(false)
     if (readout.keyMap(showMap)) {
       val width = if (showMap) READOUT_WIDTH else COMPACT_WIDTH
       panel.size = FloatSize2d(width, READOUT_WIDTH * SongReadout.H / SongReadout.W)
     }
-    val scale = placement.scale
-    // The back of the runway clears both launch paths. Keep the cue low when switching paths so
-    // the player looking down at the landing keys can read the same spot throughout a session.
-    panel.setPose(Pose(Vector3(CUE_WHITE * KeyboardSpan.FULL_SIZE_PITCH * scale,
-      (CUE_WHITE * rise + placement.blackUp) * scale + CUE_UP,
-      -(placement.gate + SongLane.HUB_BACK) * scale - CUE_BACK), facing(placement.adjustable)))
     panel.setEnabled(true)
   }
 
   /** Back to choosing: the keys of the chosen melody stay laid out, and everything of the song that was played goes. */
   fun browse() {
     parallel = false
+    if (activeTwoHands) {
+      activeTwoHands = false
+      positionStagePanels(placement)
+      val current = shown
+      if (current != null) {
+        shown = null
+        lanes(current)
+      }
+    }
     hub.setEnabled(true)
     strung = false
     string()
@@ -1011,6 +1242,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /** @param key the key that comes next, in semitones from the C the song starts on, or -1 when there is none to show. */
   fun label(title: String, detail: String, key: Int = -1, mark: SongRun.Mark? = null, progress: Float = -1f) =
     readout.show(title, detail, key, SongReadout.toneOf(mark), progress)
+
+  /** Two-hand readout update, lighting up to one left-hand key (0–11) and one right-hand key (12–23) on the key map. */
+  fun labelTwoHands(title: String, detail: String, leftKey: Int = -1, rightKey: Int = -1, mark: SongRun.Mark? = null, progress: Float = -1f) =
+    readout.showChord(title, detail, leftKey, rightKey, SongReadout.toneOf(mark), progress)
   /** The colour the upper line of the cue is in. */
   val labelTone get() = readout.tone
 
@@ -1031,57 +1266,123 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   private fun activeBracket(black: Boolean): GltfModelEntity = if (black) blackBrackets else brackets
 
-  /** The song waits for the player to be ready: the key it starts on is marked, and nothing moves yet. */
+  private fun twoHandBracket(lane: SongLane): GltfModelEntity = when {
+    lane.hand == NoteHand.LEFT && lane.black -> leftBlackBrackets
+    lane.hand == NoteHand.LEFT -> brackets
+    lane.black -> blackBrackets
+    else -> rightBrackets
+  }
+
+  private fun openingIndices(chart: SongChart): List<Int> {
+    if (chart.notes.isEmpty()) return emptyList()
+    val eighth = chart.notes[0].eighth
+    return chart.notes.indices.takeWhile { chart.notes[it].eighth == eighth }
+  }
+
+  /** The song waits for the player to be ready: the opening key(s) are marked, and nothing moves yet. */
   fun ready(chart: SongChart) {
-    val first = lane(chart.notes[0])
     brackets.setEnabled(false)
     blackBrackets.setEnabled(false)
-    bracketBlack = first.black
-    activeBracket(first.black).apply {
-      setPose(Pose(first.landing + Vector3(0f, .001f, 0f)))
-      setScale(bracketSize(first))
-      setEnabled(true)
+    rightBrackets.setEnabled(false)
+    leftBlackBrackets.setEnabled(false)
+    val opening = openingIndices(chart)
+    if (!chart.twoHands) {
+      val first = lane(chart.notes[0])
+      bracketBlack = first.black
+      activeBracket(first.black).apply {
+        setPose(Pose(first.landing + Vector3(0f, .001f, 0f)))
+        setScale(bracketSize(first))
+        setEnabled(true)
+      }
+      bracketNote = READY
+    } else {
+      leftBracketNote = -1
+      rightBracketNote = -1
+      for (idx in opening) {
+        val lane = lane(chart.notes[idx])
+        twoHandBracket(lane).apply {
+          setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
+          setScale(bracketSize(lane))
+          setEnabled(true)
+        }
+        if (lane.hand == NoteHand.LEFT) leftBracketNote = READY else rightBracketNote = READY
+      }
     }
-    // Neither a note nor none: the first drawing of the song takes the mark over, or puts it away.
-    bracketNote = READY
-    lightNext(chart.notes[0])
+    lightNextGroup(opening.map { chart.notes[it] })
   }
 
   private fun lane(note: SongNote) = lanes.getValue(note.semitone)
 
+  private fun laneKind(lane: SongLane) = (if (lane.hand == NoteHand.LEFT) 2 else 0) + (if (lane.black) 1 else 0)
+
   /** The brackets close on the bar of a white key; that of a black key is narrower. */
   private fun bracketSize(lane: SongLane) = if (lane.black) BLACK_BRACKETS else 1f
 
-  /** Lays the number of the finger for a note on its key, just this side of where the note lands, or puts the number away. */
-  private fun showFinger(chart: SongChart, note: Int) {
-    if (note == badgeNote) return
-    badgeNote = note
-    val next = fingers.getOrNull(note)?.let { fingerBadges.getValue(it) }
-    if (next !== badge) badge?.setEnabled(false)
-    badge = next
-    next?.apply {
-      setPose(Pose(lane(chart.notes[note]).landing + Vector3(0f, .003f, BADGE)))
-      setEnabled(true)
+  /** Lays finger number(s) on their key(s), just this side of where each note lands, or puts them away. */
+  private fun showFingers(chart: SongChart, indices: List<Int>) {
+    if (!chart.twoHands) {
+      if (leftBadge != null) {
+        leftBadge?.setEnabled(false)
+        leftBadge = null
+        leftBadgeNote = -1
+      }
+      val note = indices.firstOrNull() ?: -1
+      if (note == badgeNote) return
+      badgeNote = note
+      val next = fingers.getOrNull(note)?.let { fingerBadges.getValue(it) }
+      if (next !== badge) badge?.setEnabled(false)
+      badge = next
+      next?.apply {
+        setPose(Pose(lane(chart.notes[note]).landing + Vector3(0f, .003f, BADGE)))
+        setEnabled(true)
+      }
+      return
+    }
+    val lIdx = indices.firstOrNull { chart.notes[it].hand == NoteHand.LEFT } ?: -1
+    if (lIdx != leftBadgeNote) {
+      leftBadgeNote = lIdx
+      val next = fingers.getOrNull(lIdx)?.let { leftFingerBadges.getValue(it) }
+      if (next !== leftBadge) leftBadge?.setEnabled(false)
+      leftBadge = next
+      next?.apply {
+        setPose(Pose(lane(chart.notes[lIdx]).landing + Vector3(0f, .003f, BADGE)))
+        setEnabled(true)
+      }
+    }
+    val rIdx = indices.firstOrNull { chart.notes[it].hand == NoteHand.RIGHT } ?: -1
+    if (rIdx != badgeNote) {
+      badgeNote = rIdx
+      val next = fingers.getOrNull(rIdx)?.let { fingerBadges.getValue(it) }
+      if (next !== badge) badge?.setEnabled(false)
+      badge = next
+      next?.apply {
+        setPose(Pose(lane(chart.notes[rIdx]).landing + Vector3(0f, .003f, BADGE)))
+        setEnabled(true)
+      }
     }
   }
 
   /** Fill the visible interval with at most five eighths of reusable geometry plus partial end tiles. */
   private fun drawRibbons(run: SongRun, now: Long) {
     val window = run.approachMs.toFloat()
-    for (i in (run.nextExpired - 1).coerceAtLeast(0) until run.due.size) {
+    val startIndex = if (run.chart.twoHands) 0 else (run.nextExpired - 1).coerceAtLeast(0)
+    for (i in startIndex until run.due.size) {
       val start = (run.ribbonStart(i) - now) / window
       if (start >= 1f) break
       if (i < run.nextExpired && !run.hit(i)) continue
       val release = run.ribbonEnd(i)
       val end = (release - now) / window
       val note = run.chart.notes[i]
-      val joinsRepeat = run.chart.notes.getOrNull(i + 1)?.semitone == note.semitone && release >= run.ribbonStart(i + 1) - 1L
+      var nextSame = i + 1
+      while (nextSame < run.due.size && run.chart.notes[nextSame].hand != note.hand) nextSame++
+      val joinsRepeat = nextSame < run.due.size && run.chart.notes[nextSame].semitone == note.semitone &&
+        release >= run.ribbonStart(nextSame) - 1L
       // Cut a notch in the body where two strikes on the same lane meet. Keep the cap exactly on time.
       val far = (if (joinsRepeat) end - TILE / 6f else end).coerceAtMost(1f)
       var near = if (run.hit(i)) 0f else start.coerceAtLeast(0f)
       if (end <= near) continue
       val lane = lane(note)
-      val kind = if (lane.black) 1 else 0
+      val kind = laneKind(lane)
       while (far - near > .0001f) {
         val span = minOf(TILE, far - near)
         val tile = ribbons[kind].take() ?: break
@@ -1103,8 +1404,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   /** Bar and beat dividers sliding down the parallel runway across all white keys beneath notes and ribbons. */
   private fun drawBeats(run: SongRun, now: Long) {
-    val barPool = barlines ?: return
-    val beatPool = beatlines ?: return
+    val barPool = (if (run.chart.twoHands) twoBarlines else barlines) ?: return
+    val beatPool = (if (run.chart.twoHands) twoBeatlines else beatlines) ?: return
+    if (run.chart.twoHands) {
+      barlines?.clear()
+      beatlines?.clear()
+    } else {
+      twoBarlines?.clear()
+      twoBeatlines?.clear()
+    }
     val baseAt = Vector3(0f, placement.blackUp - .0006f, -placement.gate)
     val beatTurn = if (rise == 0f) SongLane.PARALLEL_TILT else SongLane.PARALLEL_TILT *
       Quaternion.fromEulerAngles(0f, 0f, Math.toDegrees(atan2(rise.toDouble(), KeyboardSpan.FULL_SIZE_PITCH.toDouble())).toFloat())
@@ -1120,13 +1428,15 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     beatPool.drawn()
   }
 
-  /** The shape in a slot: the note of a white key or of a black one, whichever the slot holds. */
-  private fun chip(slot: Int) = if (drawnBlack[slot]) blackChips[slot] else chips[slot]
+  /** The shape in a slot: right/single white, right/single black, left white, or left black. */
+  private fun chip(slot: Int) = when (drawnKind[slot]) {
+    1 -> blackChips[slot]
+    2 -> leftChips[slot]
+    3 -> leftBlackChips[slot]
+    else -> chips[slot]
+  }
 
-  fun draw(run: SongRun, now: Long, animate: Boolean) {
-    hitPulse.draw(now, animate)
-    slipPulse.draw(now, animate)
-    drawStars(now, animate)
+  private fun drawPadPulse(now: Long, animate: Boolean) {
     val activePad = padPulsed
     if (activePad != null) {
       if (now >= padPulseUntil || !animate) {
@@ -1137,9 +1447,28 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         activePad.setScale(1f + .22f * (1f - u) * (1f - u))
       }
     }
+    val activeLeftPad = leftPadPulsed
+    if (activeLeftPad != null) {
+      if (now >= leftPadPulseUntil || !animate) {
+        activeLeftPad.setScale(1f)
+        leftPadPulsed = null
+      } else if (now > leftPadPulseStart) {
+        val u = ((now - leftPadPulseStart).toFloat() / (leftPadPulseUntil - leftPadPulseStart).coerceAtLeast(1L)).coerceIn(0f, 1f)
+        activeLeftPad.setScale(1f + .22f * (1f - u) * (1f - u))
+      }
+    }
+  }
+
+  fun draw(run: SongRun, now: Long, animate: Boolean) {
+    hitPulse.draw(now, animate)
+    leftHitPulse.draw(now, animate)
+    slipPulse.draw(now, animate)
+    drawStars(now, animate)
+    drawPadPulse(now, animate)
     // The clock keeps time and accepts input while Step waits. The notes stay put on the compositor.
-    if (run.waiting && parkedNote == run.nextExpired && parkedMotion == animate) return
+    if (run.waiting && parkedNote == run.nextExpired && parkedMatched == run.matched && parkedMotion == animate) return
     parkedNote = if (run.waiting) run.nextExpired else -1
+    parkedMatched = if (run.waiting) run.matched else -1
     parkedMotion = animate
     if (parallel) {
       drawRibbons(run, now)
@@ -1153,19 +1482,29 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       }
     }
     var next = -1
+    var nextLeft = -1
+    var nextRight = -1
     val finalBeat = run.timeFor(run.chart.meter.eighthsPerBeat)
     for (i in run.nextExpired until run.due.size) {
       val remaining = run.due[i] - now
       if (remaining > run.approachMs) break
       if (run.hit(i)) continue
-      // Whichever way the notes come, the brackets close on the next one over its last beat: the beat can be seen coming.
-      if (next < 0 && remaining <= finalBeat) next = i
+      val note = run.chart.notes[i]
+      // Whichever way the notes come, the brackets close on the next note(s) over their last beat.
+      if (remaining <= finalBeat) {
+        if (next < 0) next = i
+        if (run.chart.twoHands) {
+          if (note.hand == NoteHand.LEFT && nextLeft < 0) nextLeft = i
+          if (note.hand == NoteHand.RIGHT && nextRight < 0) nextRight = i
+        }
+      }
       val slot = i % chips.size
       val progress = remaining.toFloat() / run.approachMs
-      val lane = lane(run.chart.notes[i])
+      val lane = lane(note)
+      val kind = laneKind(lane)
       if (drawn[slot] != i) {
         if (drawn[slot] >= 0) chip(slot).setEnabled(false)
-        drawnBlack[slot] = lane.black
+        drawnKind[slot] = kind
       }
       val chip = chip(slot)
       chip.setPose(if (parallel) lane.parallelAt(progress) else lane.at(progress))
@@ -1183,39 +1522,95 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       }
     }
     val countBeats = run.countdown(now)
-    if (next >= 0 || (countBeats > 0 && run.due.isNotEmpty())) {
-      val target = if (next >= 0) next else READY
-      val noteIdx = if (next >= 0) next else 0
-      val lane = lane(run.chart.notes[noteIdx])
-      if (target != bracketNote || lane.black != bracketBlack) {
+    if (!run.chart.twoHands) {
+      rightBrackets.setEnabled(false)
+      leftBlackBrackets.setEnabled(false)
+      if (next >= 0 || (countBeats > 0 && run.due.isNotEmpty())) {
+        val target = if (next >= 0) next else READY
+        val noteIdx = if (next >= 0) next else 0
+        val lane = lane(run.chart.notes[noteIdx])
+        if (target != bracketNote || lane.black != bracketBlack) {
+          brackets.setEnabled(false)
+          blackBrackets.setEnabled(false)
+          bracketBlack = lane.black
+          activeBracket(lane.black).apply {
+            setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
+            setEnabled(true)
+          }
+          bracketNote = target
+        }
+        val scale = if (next >= 0) {
+          val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
+          if (animate) .86f + .50f * remaining else 1f
+        } else {
+          val phase = ((run.firstBeat - now).coerceAtLeast(0L) % finalBeat).toFloat() / finalBeat
+          if (animate) 1f + .32f * phase else 1f
+        }
+        activeBracket(lane.black).setScale(bracketSize(lane) * scale)
+      } else if (bracketNote != -1) {
         brackets.setEnabled(false)
         blackBrackets.setEnabled(false)
-        bracketBlack = lane.black
-        activeBracket(lane.black).apply {
-          setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
-          setEnabled(true)
+        bracketNote = -1
+      }
+    } else {
+      val opening = if (countBeats > 0) openingIndices(run.chart) else emptyList()
+      val lIdx = if (nextLeft >= 0) nextLeft else opening.firstOrNull { run.chart.notes[it].hand == NoteHand.LEFT } ?: -1
+      val rIdx = if (nextRight >= 0) nextRight else opening.firstOrNull { run.chart.notes[it].hand == NoteHand.RIGHT } ?: -1
+      val lTarget = if (nextLeft >= 0) nextLeft else if (lIdx >= 0) READY else -1
+      val rTarget = if (nextRight >= 0) nextRight else if (rIdx >= 0) READY else -1
+      if (lTarget >= 0) {
+        val lane = lane(run.chart.notes[lIdx])
+        if (lTarget != leftBracketNote) {
+          brackets.setEnabled(false)
+          leftBlackBrackets.setEnabled(false)
+          twoHandBracket(lane).apply {
+            setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
+            setEnabled(true)
+          }
+          leftBracketNote = lTarget
         }
-        bracketNote = target
+        val scale = if (nextLeft >= 0) {
+          val remaining = ((run.due[nextLeft] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
+          if (animate) .86f + .50f * remaining else 1f
+        } else {
+          val phase = ((run.firstBeat - now).coerceAtLeast(0L) % finalBeat).toFloat() / finalBeat
+          if (animate) 1f + .32f * phase else 1f
+        }
+        twoHandBracket(lane).setScale(bracketSize(lane) * scale)
+      } else if (leftBracketNote != -1) {
+        brackets.setEnabled(false)
+        leftBlackBrackets.setEnabled(false)
+        leftBracketNote = -1
       }
-      val scale = if (next >= 0) {
-        val remaining = ((run.due[next] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
-        if (animate) .86f + .50f * remaining else 1f
-      } else {
-        val phase = ((run.firstBeat - now).coerceAtLeast(0L) % finalBeat).toFloat() / finalBeat
-        if (animate) 1f + .32f * phase else 1f
+      if (rTarget >= 0) {
+        val lane = lane(run.chart.notes[rIdx])
+        if (rTarget != rightBracketNote) {
+          rightBrackets.setEnabled(false)
+          blackBrackets.setEnabled(false)
+          twoHandBracket(lane).apply {
+            setPose(Pose(lane.landing + Vector3(0f, .001f, 0f)))
+            setEnabled(true)
+          }
+          rightBracketNote = rTarget
+        }
+        val scale = if (nextRight >= 0) {
+          val remaining = ((run.due[nextRight] - now).toFloat() / finalBeat).coerceIn(0f, 1f)
+          if (animate) .86f + .50f * remaining else 1f
+        } else {
+          val phase = ((run.firstBeat - now).coerceAtLeast(0L) % finalBeat).toFloat() / finalBeat
+          if (animate) 1f + .32f * phase else 1f
+        }
+        twoHandBracket(lane).setScale(bracketSize(lane) * scale)
+      } else if (rightBracketNote != -1) {
+        rightBrackets.setEnabled(false)
+        blackBrackets.setEnabled(false)
+        rightBracketNote = -1
       }
-      activeBracket(lane.black).setScale(bracketSize(lane) * scale)
-    } else if (bracketNote != -1) {
-      brackets.setEnabled(false)
-      blackBrackets.setEnabled(false)
-      bracketNote = -1
     }
-    // The finger number moves on as soon as its note has been played or has gone by.
-    var upcoming = run.nextExpired
-    while (upcoming < run.due.size && run.hit(upcoming)) upcoming++
-    showFinger(run.chart, upcoming)
-    lightNext(run.chart.notes.getOrNull(upcoming))
-
+    // The finger number(s) and key light(s) move on as soon as each note has been played or has gone by.
+    val upcoming = run.upcomingGroup()
+    showFingers(run.chart, upcoming)
+    lightNextGroup(upcoming.map { run.chart.notes[it] })
   }
 
   /** The hub turns all the while, faster when [hurry] is called or on a [hot] streak, and swells as a note leaves it. */
@@ -1292,15 +1687,33 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   fun feedback(midi: Int, good: Boolean, now: Long) {
     val contact = placement.contact(midi) ?: return
-    val other = if (good) slipPulse else hitPulse
-    if (other.midi == midi) other.clear() else if (good) slipPulse.corrected(now)
-    (if (good) hitPulse else slipPulse).show(midi, contact, now)
+    val leftHand = good && shown?.twoHands == true && midi - placement.base < 12
+    val targetPulse = when {
+      !good -> slipPulse
+      leftHand -> leftHitPulse
+      else -> hitPulse
+    }
+    if (good) {
+      if (slipPulse.midi == midi) slipPulse.clear() else slipPulse.corrected(now)
+    } else {
+      if (hitPulse.midi == midi) hitPulse.clear()
+      if (leftHitPulse.midi == midi) leftHitPulse.clear()
+    }
+    targetPulse.show(midi, contact, now)
     val pad = padBySemitone[midi - placement.base]
-    if (good || pad === padPulsed) {
+    if (leftHand) {
+      leftPadPulsed?.setScale(1f)
+      leftPadPulsed = pad
+      leftPadPulseStart = now
+      leftPadPulseUntil = now + 180
+    } else if (good || pad === padPulsed) {
       padPulsed?.setScale(1f)
       padPulsed = if (good) pad else null
       padPulseStart = now
       padPulseUntil = now + 180
+    } else if (!good && pad === leftPadPulsed) {
+      leftPadPulsed?.setScale(1f)
+      leftPadPulsed = null
     }
   }
 
@@ -1317,6 +1730,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
   fun hide() {
     hitPulse.clear()
+    leftHitPulse.clear()
     slipPulse.clear()
     clearStars()
     root.parent = null
@@ -1324,10 +1738,14 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   companion object {
-    /** No melody uses more keys than this, nor more white keys or black keys than these. */
+    /** No single-line melody uses more keys than this, nor more white keys or black keys than these. */
     const val WHITE_LANES = 8 // C through the next C
     const val BLACK_LANES = 5
     const val LANES = WHITE_LANES + BLACK_LANES
+    /** Two-hand arrangements span two full octaves: fourteen white keys and ten black keys. */
+    const val TWO_HAND_LANES = 24
+    /** Halfway across the fourteen white keys (C through B an octave above) for two-hand songs. */
+    const val TWO_HAND_CENTER_WHITE = 6.5f
     /** The black keys of an octave, in semitones from its C. */
     private val BLACKS = intArrayOf(1, 3, 6, 8, 10)
     private const val BLACK_BRACKETS = .8f
