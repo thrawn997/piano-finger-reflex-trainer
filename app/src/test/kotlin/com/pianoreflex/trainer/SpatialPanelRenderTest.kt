@@ -450,7 +450,7 @@ class SpatialPanelRenderTest {
         .apply { isAccessible = true }
 
       val compactCue = newSongReadout(activity)
-      showMethod.invoke(compactCue, "In time · 12 streak", "Next: F# · 3", 6, KeyboardPromptView.MINT, 0.45f)
+      showMethod.invoke(compactCue, "In time · 12 streak", "Next F♯4 · right 3", 6, KeyboardPromptView.MINT, 0.45f)
       captures += Capture(
         "song-cue-play",
         renderView(compactCue, (382f * scale).toInt(), (104f * scale).toInt()),
@@ -458,7 +458,7 @@ class SpatialPanelRenderTest {
 
       val mapCue = newSongReadout(activity)
       keyMapMethod.invoke(mapCue, true)
-      showMethod.invoke(mapCue, "A little early", "Next: F# · 3", 6, KeyboardPromptView.AMBER, 0.72f)
+      showMethod.invoke(mapCue, "A little early", "Next F♯4 · right 3", 6, KeyboardPromptView.AMBER, 0.72f)
       captures += Capture(
         "song-cue-keymap",
         renderView(mapCue, (520f * scale).toInt(), (104f * scale).toInt()),

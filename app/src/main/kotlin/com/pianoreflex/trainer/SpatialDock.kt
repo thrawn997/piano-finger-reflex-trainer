@@ -53,7 +53,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -608,31 +607,27 @@ internal class SpatialDock(
 }
 
 private val BRIGHT = Color(104, 229, 238)
-private val QUIET = Color(160, 186, 196)
+private val QUIET = Color(178, 210, 220)
 private val GO = Color(96, 232, 176)
 private val GOLD = Color(255, 201, 71)
 private val DARK = Color(10, 22, 29)
-private val GLASS_BG = Brush.verticalGradient(listOf(Color(20, 44, 56), Color(8, 19, 25)))
-private val GLASS_RIM = Brush.horizontalGradient(listOf(Color.Transparent, Color(175, 245, 255, 130), Color.Transparent))
-private val GLASS_BORDER = Brush.verticalGradient(listOf(Color(82, 184, 206), Color(36, 98, 120)))
 
-/** See-through glasses render dark as transparent, so cards keep obsidian glass fills with crisp luminous edges. */
+/** On optical displays the edge has to outline the entire surface on its own. */
 private val DockPalette = darkColorScheme(
-  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(22, 92, 76), onPrimaryContainer = Color.White,
+  primary = GO, onPrimary = Color(0, 40, 30), primaryContainer = Color(8, 42, 34), onPrimaryContainer = Color.White,
   secondary = BRIGHT, onSecondary = Color(0, 40, 46), secondaryContainer = Color(56, 46, 20), onSecondaryContainer = Color.White,
-  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(24, 44, 54), onSurfaceVariant = QUIET,
-  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(18, 54, 68), outline = QUIET, outlineVariant = Color(48, 122, 146))
+  tertiary = GOLD, surface = DARK, onSurface = Color.White, surfaceVariant = Color(13, 30, 38), onSurfaceVariant = QUIET,
+  surfaceContainer = DARK, surfaceContainerLow = DARK, surfaceContainerHigh = Color(10, 31, 40), outline = QUIET, outlineVariant = Color(90, 194, 212))
 
 @Composable
 internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () -> Unit, dockHome: () -> Unit) {
   Surface(
     Modifier.fillMaxSize().semantics { contentDescription = face.status },
     color = Color.Transparent,
-    border = BorderStroke(2.dp, GLASS_BORDER),
+    border = BorderStroke(2.dp, BRIGHT),
     shape = RoundedCornerShape(22.dp)
   ) {
-    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(22.dp))) {
-      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.82f).height(1.8.dp).background(GLASS_RIM))
+    Box(Modifier.fillMaxSize().background(DARK, RoundedCornerShape(22.dp))) {
       Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.fillMaxWidth().height(38.dp)) {
           Surface(
@@ -766,11 +761,10 @@ internal fun UnderPillBar(face: DockFace, tap: (String) -> Unit, cycleLength: ()
   Surface(
     Modifier.fillMaxSize(),
     color = Color.Transparent,
-    border = BorderStroke(2.dp, GLASS_BORDER),
+    border = BorderStroke(2.dp, BRIGHT),
     shape = RoundedCornerShape(44.dp)
   ) {
-    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(44.dp))) {
-      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.72f).height(1.5.dp).background(GLASS_RIM))
+    Box(Modifier.fillMaxSize().background(DARK, RoundedCornerShape(44.dp))) {
       Row(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(
           onClick = { tap("Menu") },
@@ -832,8 +826,7 @@ internal fun ModeWingBar(face: DockFace, choose: (String) -> Unit) {
     border = BorderStroke(2.dp, BRIGHT),
     shape = RoundedCornerShape(20.dp)
   ) {
-    Box(Modifier.fillMaxSize().background(GLASS_BG, RoundedCornerShape(20.dp))) {
-      Box(Modifier.align(Alignment.TopCenter).fillMaxWidth(.78f).height(1.5.dp).background(GLASS_RIM))
+    Box(Modifier.fillMaxSize().background(DARK, RoundedCornerShape(20.dp))) {
       Row(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (button in face.modes) {
           if (!button.shown) continue
