@@ -32,6 +32,11 @@
     <string name="song_pace_bpm_best">%1$d BPM · best %2$d/%3$d</string>
     <string name="song_listen">Listen</string>
     <string name="song_listen_to">Listen to %1$s</string>
+    <string name="song_once">Play once</string>
+    <string name="song_loop">Loop</string>
+    <string name="song_ramp">Tempo ramp</string>
+    <string name="song_ramp_start">From %1$d BPM</string>
+    <string name="song_pass_count">Pass %1$d · %2$d BPM · %3$d</string>
     <string name="song_options">Options</string>
     <string name="song_whole">Whole song</string>
     <string name="song_part_of">Part %1$d of %2$d</string>

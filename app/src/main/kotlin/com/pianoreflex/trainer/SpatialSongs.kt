@@ -56,6 +56,8 @@ internal class SpatialSongs(
   private var dialog: Dialog? = null
   private var run: SongRun? = null
   private var pace = SongPace.PRACTICE
+  private var repeatMode = SongRepeat.ONCE
+  private var loop: SongLoop? = null
   private var shownHand = SongHand.NONE
   private var finished = false
   /** Whether Songs has the keys: at the wheel, or playing. */
@@ -288,6 +290,8 @@ internal class SpatialSongs(
     clock.removeFrameCallback(this)
     preparing?.cancel()
     run = null
+    loop = null
+    repeatMode = SongRepeat.ONCE
     weakPart = null
     finished = false
     armed = false
@@ -382,11 +386,13 @@ internal class SpatialSongs(
     return song.parts.getOrNull(chart.part + 1) ?: song
   }
 
-  private fun play(chart: SongChart, pace: SongPace, listen: Boolean = false) {
+  private fun play(chart: SongChart, pace: SongPace, listen: Boolean = false, cycle: SongLoop? = null) {
     val board = runway ?: return
     val at = where ?: return
     val hand = hand()
-    val bpm = pace.bpm(chart, speed)
+    loop = cycle
+    val repeated = cycle != null && cycle.pass > 1
+    val bpm = pace.bpm(chart, cycle?.speed ?: speed)
     val song = chart.whole ?: chart
     this.pace = pace
     listening = listen
@@ -396,13 +402,15 @@ internal class SpatialSongs(
     tuneAt = 0
     front = library.indexOf(song).coerceAtLeast(0)
     part = if (chart.whole != null) chart.part else -1
-    history.remember(song.id)
-    wheel?.fold()
+    if (!repeated) {
+      history.remember(song.id)
+      wheel?.fold()
+    }
     board.begin(chart, hand, parallel, showMap)
     val now = SystemClock.elapsedRealtime()
     run = SongRun(chart, at.base, bpm, now, pace.waits)
     // A song that waits waits at its first note anyway, and one that plays itself needs no hands.
-    armed = !pace.waits && !listen
+    armed = !pace.waits && !listen && !repeated
     shownBeat = -1
     lastTick = -1
     lastMark = null
@@ -410,10 +418,11 @@ internal class SpatialSongs(
     displayedMark = null
     displayedCount = -1
     displayedWaiting = false
-    lastPress = now
+    if (!repeated) lastPress = now
     ignoredTaps = 0
-    quietUntil = now + LAID_OUT_GUARD_MS
-    button.keepScreenOn = true
+    // Stop stays available during the next count-in. The usual playing-hand guard still applies.
+    quietUntil = if (repeated) now else now + LAID_OUT_GUARD_MS
+    button.keepScreenOn = now - lastPress < IDLE_MS
     button.setText(R.string.song_stop)
     status(when {
       listen && !activity.studioSoundOn() -> R.string.song_instructions_listen_silent
@@ -442,6 +451,8 @@ internal class SpatialSongs(
     val ring = wheel ?: return stop()
     if (!finished) run?.let { left(it) }
     run = null
+    loop = null
+    repeatMode = SongRepeat.ONCE
     weakPart = null
     finished = false
     armed = false
@@ -476,6 +487,8 @@ internal class SpatialSongs(
     val paces = SongPace.values().map { pace ->
       val record = if (chart.whole == null) best(chart, pace) else null
       when {
+        repeatMode == SongRepeat.RAMP && pace == SongPace.PRACTICE ->
+          activity.getString(R.string.song_ramp) to activity.getString(R.string.song_ramp_start, pace.bpm(chart, speed))
         pace.waits -> activity.getString(R.string.song_pace_step) to activity.getString(R.string.song_pace_step_detail)
         else -> activity.getString(if (pace.full) R.string.song_pace_full else R.string.song_pace_practice) to
           if (record == null) activity.getString(R.string.song_pace_bpm, pace.bpm(chart, speed))
@@ -496,7 +509,7 @@ internal class SpatialSongs(
     })
     ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
       activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed), showMap,
-      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) })
+      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode)
     if (tune) {
       // Its opening bars, once the wheel has come to rest on it.
       tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
@@ -510,7 +523,18 @@ internal class SpatialSongs(
   private val sign = object : SongDeck.Listener {
     override fun turn(by: Int) = this@SpatialSongs.turn(by)
     override fun play(pace: SongPace) {
-      if (browsing) play(chosenChart(), pace)
+      if (!browsing) return
+      val cycle = when (repeatMode) {
+        SongRepeat.ONCE -> null
+        SongRepeat.LOOP -> SongLoop(speed, ramp = false)
+        SongRepeat.RAMP -> if (pace == SongPace.PRACTICE) SongLoop(speed, ramp = true) else null
+      }
+      play(chosenChart(), pace, cycle = cycle)
+    }
+    override fun cycleRepeat() {
+      if (!browsing) return
+      repeatMode = SongRepeat.entries[(repeatMode.ordinal + 1) % SongRepeat.entries.size]
+      chosen(false)
     }
     override fun listen() {
       if (browsing) play(chosenChart(), SongPace.PRACTICE, listen = true)
@@ -796,13 +820,18 @@ internal class SpatialSongs(
     updateCue(playing, now)
   }
 
+  private fun repeatSong(playing: SongRun, cycle: SongLoop) {
+    val nextPace = cycle.advance(playing, pace)
+    play(playing.chart, nextPace, cycle = cycle)
+  }
+
   /** The song is over: what it was played for is kept where it is the best yet, and said at the keys. */
   private fun finish(playing: SongRun, board: SongRunway) {
-    finished = true
-    button.keepScreenOn = false
-    button.setText(R.string.song_close)
     val chart = playing.chart
     val song = chart.whole
+    val cycle = loop
+    // Only a whole piece at full tempo passes through the ordinary record bookkeeping.
+    if (cycle != null && (song != null || !pace.full)) return repeatSong(playing, cycle)
     // In time is on time or slightly early or late: what the stars go by.
     var result = if (playing.extra == 0) activity.getString(R.string.song_result, playing.matched, playing.due.size, playing.close)
       else activity.getString(R.string.song_result_wrong, playing.matched, playing.due.size, playing.close, playing.extra)
@@ -824,6 +853,10 @@ internal class SpatialSongs(
       if (more || !starred) putInt(starsKey, earned)
     }.apply()
     most.remove(chart)
+    if (cycle != null) return repeatSong(playing, cycle)
+    finished = true
+    button.keepScreenOn = false
+    button.setText(R.string.song_close)
     // Stars were not kept before there were any: the first earned for a song played before then are not more than it had.
     val beaten = playedBefore && (better || (more && starred))
     // Told only for a song against the clock: one that waits is late by its nature.
@@ -874,6 +907,7 @@ internal class SpatialSongs(
       mark != null -> activity.getString(markText(mark), playing.matched, playing.due.size).let {
         if (mark.rightKey && playing.streak >= STREAK_SHOWN) activity.getString(R.string.song_streak, it, playing.streak) else it
       }
+      count > 0 && loop != null -> activity.getString(R.string.song_pass_count, loop!!.pass, playing.bpm, count)
       count > 0 -> activity.getString(R.string.song_count, count)
       else -> activity.getString(R.string.song_progress, playing.chart.title, playing.matched, playing.due.size)
     }
@@ -913,6 +947,8 @@ internal class SpatialSongs(
     preparing?.cancel()
     if (!finished) run?.let { left(it) }
     run = null
+    loop = null
+    repeatMode = SongRepeat.ONCE
     weakPart = null
     finished = false
     armed = false
@@ -980,4 +1016,26 @@ internal fun SongRun.metronomeBeat(now: Long): Int {
   val position = ((elapsed * rate + (rate - 1) / 2) / 60_000L).toInt()
   val beat = position - (position - chart.pickup).mod(spacing)
   return if (beat >= 0 && elapsed - timeFor(beat) in 0..90) beat else -1
+}
+
+internal enum class SongRepeat(val label: Int) {
+  ONCE(R.string.song_once), LOOP(R.string.song_loop), RAMP(R.string.song_ramp)
+}
+
+/** The tempo belongs to this loop. It never changes the player's preferred practice speed. */
+internal class SongLoop(startSpeed: Int, private val ramp: Boolean) {
+  var speed = startSpeed
+    private set
+  var pass = 1
+    private set
+
+  fun advance(run: SongRun, pace: SongPace): SongPace {
+    pass++
+    if (!ramp || pace != SongPace.PRACTICE) return pace
+    // A clean pass has every note in the timing window and no extra key.
+    if (run.close == run.due.size && run.extra == 0) {
+      speed = SongPace.PRACTICE_SPEEDS.firstOrNull { it > speed } ?: 100
+    }
+    return if (speed == 100) SongPace.FULL else pace
+  }
 }

@@ -276,6 +276,73 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun aPartLoopsWithTheCountInUntilStopped() {
+    val s = Studio()
+    s.choose("Ode to Joy", SongHand.LEFT)
+    s.deck.part.performClick()
+    s.turnPage(s.deck.options)
+    assertEquals("Play once", s.deck.repeatMode.contentDescription)
+    s.deck.repeatMode.performClick()
+    assertEquals("Loop", s.deck.repeatMode.contentDescription)
+    s.turnPage(s.deck.done)
+    s.play(SongPace.FULL)
+    val part = s.run.chart
+    assertNotNull(part.whole)
+    repeat(3) { index ->
+      s.playThrough()
+      assertSame(part, s.run.chart)
+      assertFalse(s.armed)
+      assertTrue(s.readout.contentDescription.toString(), s.readout.contentDescription.contains("Pass ${index + 2}"))
+      assertEquals(0, s.songs.stars(part.whole!!, SongPace.FULL))
+    }
+    assertTrue(s.stop.performClick())
+    assertTrue(s.wheel.open)
+    assertEquals("Play once", s.deck.repeatMode.contentDescription)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun stepLoopWaitsForThePlayerEvenOnTheSecondPass() {
+    val s = Studio()
+    s.choose("Hot Cross Buns", SongHand.NONE)
+    s.turnPage(s.deck.options)
+    s.deck.repeatMode.performClick()
+    s.turnPage(s.deck.done)
+    s.play(SongPace.STEP)
+    s.playThrough()
+    assertTrue(s.run.waits)
+    s.advanceTo(s.run.firstBeat + 5000)
+    assertTrue(s.run.waiting)
+    assertEquals(0, s.run.matched)
+    assertEquals(0, s.songs.stars(s.run.chart, SongPace.STEP))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun onlyACleanPassRaisesTheTempoAndOnlyAFullPassSetsABest() {
+    val s = Studio()
+    s.choose("Hot Cross Buns", SongHand.NONE)
+    s.turnPage(s.deck.options)
+    repeat(2) { s.deck.repeatMode.performClick() }
+    s.turnPage(s.deck.done)
+    assertEquals("Tempo ramp" to "From 75 BPM", s.paceLines[1])
+    s.play(SongPace.PRACTICE)
+    val chart = s.run.chart
+    s.playThrough(setOf(2))
+    assertEquals(75, s.run.bpm)
+    s.playThrough()
+    assertEquals(90, s.run.bpm)
+    s.playThrough()
+    assertEquals(100, s.run.bpm)
+    assertEquals(0, s.songs.stars(chart, SongPace.PRACTICE))
+    assertEquals(0, s.songs.stars(chart, SongPace.FULL))
+    s.playThrough()
+    assertEquals(100, s.run.bpm)
+    assertEquals(3, s.songs.stars(chart, SongPace.FULL))
+    assertTrue(s.stop.performClick())
+    assertTrue(s.wheel.open)
+    assertEquals("Practice" to "75 BPM", s.paceLines[1])
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun unfinishedSecondPartOffersWeakPartPracticeOnSongResult() {
     val s = Studio()
     s.start("Ode to Joy", SongHand.RIGHT, SongPace.PRACTICE)
@@ -598,7 +665,7 @@ class SpatialSongsTest {
     assertTrue(s.deck.setting)
     assertFalse(s.where.adjustable)
     val setting = places.filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.keyMap, s.deck.done), setting.keys)
+    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.keyMap, s.deck.repeatMode, s.deck.done), setting.keys)
     apart(setting)
     // No finger numbers, then the right hand's, then the left's, and round again. It is remembered.
     assertEquals(SongHand.NONE, s.hand)
