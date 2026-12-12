@@ -244,6 +244,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun fingers()
     /** The next choice of how fast practice goes. */
     fun speed()
+    fun cycleRepeat()
     fun close()
     /** The hit line [line] steps further from the player, and the whole runway [slide] steps to the right. */
     fun nudge(line: Int, slide: Int)
@@ -287,9 +288,10 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val fingers = target(R.string.song_fingers, 6f, 6f, 186f, 78f) { listener.fingers() }
   val path = target(R.string.song_parallel, 190f, 6f, 370f, 78f) { listener.path() }
   val speed = target(R.string.song_speed, 374f, 6f, 554f, 78f) { listener.speed() }
-  val adjust = target(R.string.song_adjust, 6f, 86f, 150f, 126f) { page(Page.ADJUST) }
-  val keyMap = target(R.string.song_key_map, 156f, 86f, 404f, 126f) { listener.keyMap() }
-  val done = target(R.string.song_adjust_done, 410f, 86f, 554f, 126f) { page(Page.MAIN) }
+  val adjust = target(R.string.song_adjust, 6f, 86f, 116f, 126f) { page(Page.ADJUST) }
+  val keyMap = target(R.string.song_key_map, 122f, 86f, 272f, 126f) { listener.keyMap() }
+  val repeatMode = target(R.string.song_once, 278f, 86f, 434f, 126f) { listener.cycleRepeat() }
+  val done = target(R.string.song_adjust_done, 440f, 86f, 554f, 126f) { page(Page.MAIN) }
   val further = target(R.string.song_line_further, 6f, 6f, 140f, 78f) { listener.nudge(1, 0) }
   val nearer = target(R.string.song_line_nearer, 144f, 6f, 278f, 78f) { listener.nudge(-1, 0) }
   val left = target(R.string.song_slide_left, 282f, 6f, 416f, 78f) { listener.nudge(0, -1) }
@@ -298,7 +300,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val adjusted = target(R.string.song_adjust_done, 454f, 86f, 554f, 126f) { page(Page.MAIN) }
   private val pages = mapOf(
     Page.MAIN to paces + listOf(previous, next, all, part, listen, options, close),
-    Page.OPTIONS to listOf(fingers, path, speed, adjust, keyMap, done),
+    Page.OPTIONS to listOf(fingers, path, speed, adjust, keyMap, repeatMode, done),
     Page.ADJUST to listOf(further, nearer, left, right, reset, adjusted))
 
   init {
@@ -341,7 +343,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
    * @param adjustLine where the hit line is, for the page that moves it, or null on keys that were not measured.
    */
   fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, paceStars: List<Int>, partLine: String?,
-    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?) {
+    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?, repeat: SongRepeat) {
     this.title = title
     this.detail = detail
     this.paceLines = paceLines
@@ -351,6 +353,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     this.pathLine = pathLine
     keyMap.contentDescription = context.getString(if (showMap) R.string.song_key_map_on else R.string.song_key_map_off)
     this.speedLine = speedLine
+    repeatMode.contentDescription = context.getString(repeat.label)
+    options.contentDescription = context.getString(if (repeat == SongRepeat.ONCE) R.string.song_options else repeat.label)
     this.adjustLine = adjustLine ?: ""
     adjustable = adjustLine != null
     contentDescription = "$title. $detail"
@@ -485,6 +489,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         choice(canvas, path, R.string.song_path, pathLine)
         choice(canvas, speed, R.string.song_speed, speedLine.substringAfter(": "))
         button(canvas, keyMap, keyMap.contentDescription.toString())
+        button(canvas, repeatMode, repeatMode.contentDescription.toString(), BRIGHT)
         if (adjustable) button(canvas, adjust, context.getString(R.string.song_adjust))
         button(canvas, done, context.getString(R.string.song_adjust_done), GO, Color.rgb(24, 92, 78))
       }
@@ -520,7 +525,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         }
         partLine?.let { button(canvas, part, it.substringBefore(",")) }
         button(canvas, listen, context.getString(R.string.song_listen))
-        button(canvas, options, context.getString(R.string.song_options))
+        button(canvas, options, options.contentDescription.toString())
         button(canvas, close, context.getString(R.string.song_close_short))
       }
     }
