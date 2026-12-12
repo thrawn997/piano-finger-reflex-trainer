@@ -1,1 +1,0 @@
-**Balanced adaptive drills.** Practice keeps every hand-finger-key combination rotating back in so weak or stale ones never fall off the radar, softens short-session streaks on one finger or note, spaces missed/slow retries at least 5 prompts out, and waits for a cold hit before cooling down a weak combo.

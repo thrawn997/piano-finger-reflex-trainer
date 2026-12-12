@@ -1,1 +1,0 @@
-**Crash and studio start-up diagnostics.** Diagnostic reports now highlight an unexpected exit from the previous session (with the last 20 log lines before it) once on the next launch, and record how long the spatial studio took to open from full-space request to first model shown.
