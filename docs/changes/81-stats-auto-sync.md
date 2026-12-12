@@ -1,0 +1,1 @@
+**More thorough stats auto-sync.** The live CSV in Drive or Files now also catches up automatically when you reopen the app after an offline or interrupted sync, checkpoints every 20 presses during Endless rounds, flushes pending retries after a song finishes, and shows when a sync is in progress.

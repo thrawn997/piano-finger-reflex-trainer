@@ -131,7 +131,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Keep provider writes ordered across activity recreation, away from the executor that saves practice history.
   private static final ExecutorService logCopies = Executors.newSingleThreadExecutor();
   private static final ExecutorService statsCopies = Executors.newSingleThreadExecutor();
+  static final int ENDLESS_SYNC_EVERY = 20;
   static final int COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+  private int endlessUnsynced = 0;
   private TextView tvDiag, tvFingerCheck, tvStatsSync;
   private boolean handsResumed;
   private MaterialButton btnDiagSave, btnStatsSync, btnStatsSyncNow;
@@ -1140,6 +1142,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void start() {
     running = true;
+    endlessUnsynced = 0;
     roundLine = null;
     sprintNewBest = false;
     sprintShownSec = sprintTotalSec();
@@ -1178,6 +1181,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     // Scoring the held key above can itself schedule a new prompt or an end-of-round callback.
     ui.removeCallbacksAndMessages(round);
     running = false; awaiting = false;
+    endlessUnsynced = 0;
     firstKey = NO_KEY; runStep = 0;
     ui.removeCallbacks(otherHandHint);
     ui.removeCallbacks(tick);
@@ -1867,6 +1871,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     statsWriter.execute(() -> {
       if (!StatsStore.append(file, r)) ui.post(this::saveAllStats);
     });
+    if (roundLength == 0 && ++endlessUnsynced >= ENDLESS_SYNC_EVERY) {
+      endlessUnsynced = 0;
+      statsBackup.update(false, StatsBackup.REPORT_NONE);
+    }
     updateStats();
   }
 
@@ -2211,6 +2219,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** Brings the saved copy of the diagnostic record up to date, if the player asked for one. */
   void updateLogCopy() { logBackup.update(); }
+
+  /** Brings the live copy of the practice history up to date if anything changed or a previous sync failed. */
+  void syncStatsCopy() { statsBackup.update(false, StatsBackup.REPORT_NONE); }
 
   @Override public List<Rep> history() { return history; }
 
@@ -2604,6 +2615,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   @Override protected void onStart() {
     super.onStart();
     log("app in view");
+    // Catch up any unsynced presses or a prior offline failure without waiting for the player to tap Sync now.
+    statsBackup.update(false, StatsBackup.REPORT_NONE);
     if (!handsResumed) {
       handsResumed = true;
       if (prefs.getBoolean("handsOn", false) && ContextCompat.checkSelfPermission(this, HandTracker.PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {

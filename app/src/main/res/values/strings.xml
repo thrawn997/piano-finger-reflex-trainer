@@ -246,8 +246,9 @@
   <string name="data_sync_start">Keep live copy in Drive or Files</string>
   <string name="data_sync_stop">Stop auto-sync</string>
   <string name="data_sync_now">Sync now</string>
-  <string name="data_sync_active">Auto-syncing your stats CSV to %1$s after every round and when you leave.</string>
-  <string name="data_sync_retry">The last sync failed. Your stats are still on this device and will retry after a round or when you leave.</string>
+  <string name="data_sync_active">Auto-syncing your stats CSV to %1$s after every round, every 20 presses in Endless mode, and when you open or leave the app.</string>
+  <string name="data_sync_retry">The last sync failed. Your stats are still on this device and will retry automatically after a round or when you open or leave the app.</string>
+  <string name="data_sync_in_progress">Syncing…</string>
   <plurals name="data_sync_updated">
     <item quantity="one">Last synced: %1$s · %2$,d press</item>
     <item quantity="other">Last synced: %1$s · %2$,d presses</item>
