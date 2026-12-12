@@ -1,1 +1,0 @@
-**Tighter song key overlays.** Song landing bars and key highlights now sit closer to physical white keys to reduce parallax when pressing keys, and single-octave songs no longer stretch a two-octave calibration mid-song.

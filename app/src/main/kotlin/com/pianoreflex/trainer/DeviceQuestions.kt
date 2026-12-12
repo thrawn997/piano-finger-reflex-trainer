@@ -113,8 +113,8 @@ internal class DeviceQuestions(
       }
     }
 
-    fun fromAssets(context: Context): DeviceQuestionBundle = try {
-      context.assets.open(ASSET_NAME).bufferedReader(Charsets.UTF_8).use { parse(it.readText()) }
+    fun fromAssets(context: Context, assetName: String = ASSET_NAME): DeviceQuestionBundle = try {
+      context.assets.open(assetName).bufferedReader(Charsets.UTF_8).use { parse(it.readText()) }
     } catch (_: Exception) {
       DeviceQuestionBundle("", emptyList())
     }
