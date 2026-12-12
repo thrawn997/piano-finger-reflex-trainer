@@ -61,6 +61,7 @@ def steps(body):
     if start is None:
         return [], []
     notes, found = [], []
+    running = False  # whether the last line was part of a step, so the next may carry it on
     for line in lines[start + 1:]:
         if NEXT_HEADING.match(line.strip()):
             break
@@ -69,10 +70,11 @@ def steps(body):
             found.append(step.group(1))
         elif ASK.match(line.strip()) or LOG.match(line.strip()):
             found.append(line.strip())  # a question or a log check written without a bullet
-        elif line.strip() and found:
+        elif line.strip() and running:
             found[-1] += " " + line.strip()  # a step that runs on to the next line
-        elif line.strip():
+        elif line.strip() and not found:
             notes.append(line.strip())
+        running = bool(line.strip()) and bool(found) and (running or bool(step) or bool(ASK.match(line.strip()) or LOG.match(line.strip())))
     return notes, found
 
 
