@@ -12,7 +12,7 @@ class SongLibraryTest {
   }
 
   @Test fun everyArrangementParsesStaysInItsOctaveAndHasNoNoteWithoutLength() {
-    assertEquals(25, expandedSongs().size)
+    assertEquals(39, expandedSongs().size)
     assertTrue("at least twenty two-hand songs must ship", twoHandSongs().size >= 20)
     for (chart in SongChart.library) {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
@@ -104,5 +104,67 @@ class SongLibraryTest {
     // The Air has one ending, and comes home to its keynote.
     assertEquals(18, song("air-on-the-g-string").bars.last)
     assertEquals(5, song("air-on-the-g-string").notes.last().semitone)
+  }
+
+  @Test fun expandedClassicalAndWorldRepertoireKeepsValidMetersRangesAndCarouselOrder() {
+    val expanded = expandedSongs()
+    assertEquals(listOf("13-ghosts-ii", "2-ghosts-i", "1-ghosts-i"), expanded.takeLast(3).map { it.id })
+
+    val clair = song("clair-de-lune")
+    assertEquals(SongMeter.JIG, clair.meter)
+    assertEquals(1..16, clair.bars)
+    assertEquals(listOf(12, 8), keys("clair-de-lune", 1))
+    assertEquals(8, clair.notes.last().semitone)
+
+    val nocturne = song("nocturne-op-9-no-2")
+    assertEquals(SongMeter.JIG, nocturne.meter)
+    assertEquals(1, nocturne.pickup)
+    assertEquals(1..16, nocturne.bars)
+    assertEquals(0..12, nocturne.lanes.first()..nocturne.lanes.last())
+    assertEquals(5, nocturne.notes.last().semitone)
+
+    val morning = song("morning-mood")
+    assertEquals(SongMeter.JIG, morning.meter)
+    assertEquals(1..16, morning.bars)
+    assertEquals(listOf(7, 4, 2, 0, 2, 4), keys("morning-mood", 1))
+
+    val swan = song("swan-lake-theme")
+    assertEquals(SongMeter.COMMON, swan.meter)
+    assertEquals(1..16, swan.bars)
+    assertEquals(listOf(11, 4, 6, 7, 9), keys("swan-lake-theme", 1))
+    assertEquals(4, swan.notes.last().semitone)
+
+    val habanera = song("habanera-carmen")
+    assertEquals(SongMeter.COMMON, habanera.meter)
+    assertEquals(1..16, habanera.bars)
+    assertEquals(listOf(12, 11, 10, 9, 8, 7), keys("habanera-carmen", 1))
+
+    val kesh = song("the-kesh-jig")
+    assertEquals(SongMeter.JIG, kesh.meter)
+    assertEquals(1..16, kesh.bars)
+    assertTrue("The Kesh Jig stays on white keys", kesh.lanes.all { !KeyShape.isBlack(it) })
+    assertEquals(0, kesh.notes.last().semitone)
+
+    val danny = song("danny-boy")
+    assertEquals(SongMeter.COMMON, danny.meter)
+    assertEquals(3, danny.pickup)
+    assertEquals(1..16, danny.bars)
+    assertEquals(0..12, danny.lanes.first()..danny.lanes.last())
+    assertEquals(3, danny.notes.last().semitone)
+
+    val cielito = song("cielito-lindo")
+    assertEquals(SongMeter.WALTZ, cielito.meter)
+    assertEquals(1..24, cielito.bars)
+    assertEquals(0, cielito.notes.last().semitone)
+
+    val folia = song("la-folia")
+    assertEquals(SongMeter.WALTZ, folia.meter)
+    assertEquals(1..16, folia.bars)
+    assertEquals(2, folia.notes.last().semitone)
+
+    val condor = song("el-condor-pasa")
+    assertEquals(SongMeter.COMMON, condor.meter)
+    assertEquals(1..16, condor.bars)
+    assertEquals(2, condor.notes.last().semitone)
   }
 }
