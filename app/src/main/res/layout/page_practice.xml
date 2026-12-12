@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/pagePractice"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    tools:targetApi="p">
 
   <LinearLayout
       android:id="@+id/practiceContent"
@@ -91,7 +93,7 @@
           android:visibility="gone" />
     </LinearLayout>
 
-    <com.google.android.material.button.MaterialButtonToggleGroup
+    <com.pianoreflex.trainer.WrappingToggleGroup
         android:id="@+id/modeGroup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -105,8 +107,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_letters" />
@@ -117,8 +117,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_finger" />
@@ -129,8 +127,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_both" />
@@ -141,8 +137,6 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_runs" />
@@ -153,12 +147,10 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_black" />
-    </com.google.android.material.button.MaterialButtonToggleGroup>
+    </com.pianoreflex.trainer.WrappingToggleGroup>
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/heroCard"
@@ -179,11 +171,13 @@
           android:paddingTop="@dimen/space_md"
           android:paddingBottom="12dp">
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:minHeight="32dp">
+            android:minHeight="32dp"
+            app:adaptiveLayout="stack"
+            app:rowSpacing="@dimen/space_xs">
 
           <TextView
               android:id="@+id/tvHand"
@@ -205,7 +199,7 @@
               android:fontFeatureSettings="tnum"
               android:textAppearance="?attr/textAppearanceLabelLarge"
               android:textColor="?attr/colorOnSurfaceVariant" />
-        </LinearLayout>
+        </com.pianoreflex.trainer.AdaptiveRowLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/roundBar"
@@ -216,14 +210,17 @@
             app:trackCornerRadius="3dp"
             app:trackThickness="6dp" />
 
-        <LinearLayout
+        <com.pianoreflex.trainer.AdaptiveRowLayout
             android:id="@+id/promptRow"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:clipChildren="false"
             android:gravity="center"
-            android:paddingVertical="@dimen/space_sm">
+            android:paddingVertical="@dimen/space_sm"
+            app:adaptiveLayout="stack"
+            app:itemSpacing="0dp"
+            app:rowSpacing="@dimen/space_sm">
 
           <LinearLayout
               android:id="@+id/fingerCol"
@@ -269,7 +266,7 @@
               android:id="@+id/badge"
               android:layout_width="176dp"
               android:layout_height="176dp" />
-        </LinearLayout>
+        </com.pianoreflex.trainer.AdaptiveRowLayout>
 
         <com.pianoreflex.trainer.HandsView
             android:id="@+id/handsView"
@@ -277,7 +274,7 @@
             android:layout_height="80dp"
             android:importantForAccessibility="no" />
 
-        <TextView
+        <com.pianoreflex.trainer.TierTextView
             android:id="@+id/tvTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -285,7 +282,7 @@
             android:textAppearance="@style/TextAppearance.App.Timer"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <TextView
+        <com.pianoreflex.trainer.ContrastTextView
             android:id="@+id/tvFeedback"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -322,21 +319,25 @@
             android:id="@+id/tvSummaryTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:gravity="center"
             android:text="@string/round_complete"
             android:textAppearance="?attr/textAppearanceLabelLarge"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <TextView
+        <com.pianoreflex.trainer.TierTextView
             android:id="@+id/tvSummaryAvg"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
+            android:gravity="center"
             android:textAppearance="?attr/textAppearanceDisplayMediumEmphasized" />
 
         <TextView
             android:id="@+id/tvSummaryCount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -360,7 +361,8 @@
       <com.pianoreflex.trainer.BurstView
           android:id="@+id/burst"
           android:layout_width="match_parent"
-          android:layout_height="match_parent" />
+          android:layout_height="match_parent"
+          android:importantForAccessibility="no" />
     </com.google.android.material.card.MaterialCardView>
 
     <com.google.android.material.card.MaterialCardView
@@ -380,8 +382,6 @@
             android:id="@+id/tvKeyboard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
             android:paddingHorizontal="@dimen/space_sm"
             android:paddingBottom="@dimen/space_sm"
             android:text="@string/keyboard_on_screen"
@@ -396,12 +396,15 @@
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <LinearLayout
+    <com.pianoreflex.trainer.AdaptiveRowLayout
         android:id="@+id/tileStrip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_sm"
-        android:baselineAligned="false">
+        android:baselineAligned="false"
+        app:adaptiveLayout="stack"
+        app:itemSpacing="@dimen/space_sm"
+        app:minColumnWidth="96sp">
 
       <include
           android:id="@+id/tileMomentum"
@@ -428,14 +431,16 @@
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_weight="1" />
-    </LinearLayout>
+    </com.pianoreflex.trainer.AdaptiveRowLayout>
 
-    <LinearLayout
+    <com.pianoreflex.trainer.AdaptiveRowLayout
         android:id="@+id/buttonRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_md"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        app:adaptiveLayout="wrap"
+        app:itemSpacing="@dimen/space_sm">
 
       <com.google.android.material.button.MaterialButton
           android:id="@+id/btnStart"
@@ -468,6 +473,6 @@
           android:tooltipText="@string/skip"
           app:icon="@drawable/ic_skip"
           app:materialSizeOverlay="@style/SizeOverlay.Material3Expressive.Button.IconButton.Medium" />
-    </LinearLayout>
+    </com.pianoreflex.trainer.AdaptiveRowLayout>
   </LinearLayout>
 </androidx.core.widget.NestedScrollView>

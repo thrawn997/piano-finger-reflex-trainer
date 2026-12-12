@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
@@ -12,36 +13,49 @@
       android:layout_height="44dp"
       android:importantForAccessibility="no" />
 
-  <LinearLayout
+  <com.pianoreflex.trainer.AdaptiveRowLayout
       android:layout_width="0dp"
       android:layout_height="wrap_content"
       android:layout_marginStart="@dimen/space_md"
       android:layout_weight="1"
-      android:orientation="vertical">
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      app:adaptiveLayout="stackTrailing"
+      app:itemSpacing="@dimen/space_sm"
+      app:minColumnWidth="130sp"
+      app:rowSpacing="4dp"
+      app:stackStartGravity="true">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+      <TextView
+          android:id="@+id/masteryLevel"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:textAppearance="?attr/textAppearanceBodyLarge"
+          android:textColor="?attr/colorOnSurface" />
+
+      <TextView
+          android:id="@+id/masteryDetail"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:fontFeatureSettings="tnum"
+          android:textAppearance="?attr/textAppearanceBodyMedium"
+          android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/masteryLevel"
-        android:layout_width="match_parent"
+        android:id="@+id/masteryNext"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textAppearance="?attr/textAppearanceBodyLarge"
-        android:textColor="?attr/colorOnSurface" />
-
-    <TextView
-        android:id="@+id/masteryDetail"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_sm"
         android:fontFeatureSettings="tnum"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:gravity="end"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
         android:textColor="?attr/colorOnSurfaceVariant" />
-  </LinearLayout>
-
-  <TextView
-      android:id="@+id/masteryNext"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginStart="@dimen/space_sm"
-      android:fontFeatureSettings="tnum"
-      android:gravity="end"
-      android:textAppearance="?attr/textAppearanceLabelMedium"
-      android:textColor="?attr/colorOnSurfaceVariant" />
+  </com.pianoreflex.trainer.AdaptiveRowLayout>
 </LinearLayout>
