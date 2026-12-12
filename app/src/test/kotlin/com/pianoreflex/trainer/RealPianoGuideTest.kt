@@ -1588,5 +1588,62 @@ class RealPianoGuideTest {
     click(R.id.btnStart)
     controller.pause().stop().destroy()
   }
+
+  @Test fun singleOctavePlayingWithAgingEdgeMarksDoesNotSettleTwoOctaveGuideMidSong() {
+    onGlasses()
+    val controller = Robolectric.buildActivity(MidiActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    val hands = getField<HandTracker>(activity, "hands")
+    fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
+    fun jointsAt(x: Float, y: Float, z: Float) = FloatArray(HandJointType.values().size * 3) { Float.NaN }.also {
+      val i = HandTracker.TIPS[1] * 3
+      it[i] = x; it[i + 1] = y; it[i + 2] = z
+    }
+
+    click(R.id.studioSpace)
+    click(R.id.studioInstrument)
+    midi.onDevicesChanged(listOf("Test piano"))
+    click(R.id.studioGuide)
+    val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
+
+    // Manually calibrate a two-octave C3..C5 span (white 28..42) at full-size pitch.
+    midi.onNoteOn(48, 90, "Test piano")
+    hands.handListener!!.onHand(false, true, jointsAt(0f, .800f, -.500f))
+    clock.idleFor(Duration.ofMillis(500))
+    midi.onNoteOn(72, 90, "Test piano")
+    hands.handListener!!.onHand(true, true, jointsAt(14 * KeyboardSpan.FULL_SIZE_PITCH, .800f, -.500f))
+    clock.idleFor(Duration.ofMillis(500))
+    val label = getField<KeyboardPromptView>(guide, "cardView")
+    label.performClick()
+    clock.idle()
+
+    val before = guide.songSpan()!!
+    // Feed 2 aging marks on white 25..26 plus 26 right-hand marks in C4..C5 shifted 8 mm along the keys.
+    // Core span trims the 2 edge marks to 35..42 so low endpoint 28 < 35 - REACH(4) refuses to settle.
+    val step = Vector3(KeyboardSpan.FULL_SIZE_PITCH, 0f, 0f)
+    val zero = Vector3(-28f * KeyboardSpan.FULL_SIZE_PITCH + .008f, .800f, -.500f)
+    hands.learner.saw(25, zero + step * 25f)
+    hands.learner.saw(26, zero + step * 26f)
+    for (i in 0 until 26) {
+      val w = 35 + (i % 8)
+      hands.learner.saw(w, zero + step * w.toFloat())
+    }
+    assertTrue("raw low includes edge mark", hands.learner.line!!.low == 25)
+    assertTrue("trimmed coreLow drops aging edge marks", hands.learner.line!!.coreLow >= 35)
+    assertFalse("single-octave play must not settle two-octave calibration", guide.keysSettled())
+    assertSame(before, guide.songSpan())
+
+    // Balanced two-hand marks spanning both octaves still settle normally.
+    val balanced = KeyboardLearner()
+    for (w in listOf(26, 27, 28, 30, 31, 35, 37, 39, 41, 42, 43, 44)) {
+      balanced.saw(w, zero + step * w.toFloat())
+    }
+    setField(hands.learner, "line", balanced.line!!)
+    assertTrue("balanced two-octave marks still settle", guide.keysSettled())
+    assertNotSame(before, guide.songSpan())
+    controller.pause().stop().destroy()
+  }
 }
 

@@ -1304,7 +1304,7 @@ class SpatialSongsTest {
     for (outline in s.outlines) assertEquals(.10f - .080f - SongPlacement.BLACK_BACK, inRoom(outline).x, .0005f)
     assertEquals(-.50f - 2.25f * pitch, inRoom(s.hub).z, .0005f)
     // The board climbs a centimetre over its seven keys, and the hub is over the third of them.
-    assertEquals(.806f + .100f + 2.25f * .01f / 7, inRoom(s.hub).y, .0005f)
+    assertEquals(.802f + .100f + 2.25f * .01f / 7, inRoom(s.hub).y, .0005f)
     // The sign and the cards are in the same place, in plain metres.
     near(s.view.hubOnStage, s.hub.getPose().translation, .0001f)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[0].getPose().translation)
@@ -1416,8 +1416,8 @@ class SpatialSongsTest {
     assertFalse(cross.isEnabled()) // Outside the measured range. Never fold it down to C3.
     s.midi.onNoteOn(60, 90, "MIDI piano", game.firstBeat)
     assertTrue(cross.isEnabled())
-    // The C above, where the strip of it is: a fifth of a key to the left of its middle.
-    near(Vector3(6.8066f * pitch, .004f + .012f + 6.8066f * s.where.risePerKey, -.080f), cross.getPose().translation, .0001f)
+    // The C above, where the strip of it is: a fifth of a key to the left of its middle, flush on the white keys.
+    near(Vector3(6.8066f * pitch, .004f + 6.8066f * s.where.risePerKey, -.080f), cross.getPose().translation, .0001f)
     assertEquals(0, game.matched)
     // What the cue says of it is in the colour the key answered in: coral for a wrong key, green for one in time.
     s.advanceTo(game.firstBeat + 260)
@@ -2155,6 +2155,50 @@ class SpatialSongsTest {
     assertEquals(twoHandSongs().size, index.grid.count)
     val rowView = index.grid.adapter.getView(0, null, index.grid)
     assertTrue(rowView.contentDescription.toString().contains("Two hands"))
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun physicalWhiteKeyOverlaysSitFlushWhileVirtualKeepsBlackUp() {
+    // Virtual studio board lifts white-key landings to blackUp so virtual black keys do not hide pads.
+    val virtual = Studio()
+    virtual.start("Mary Had a Little Lamb", SongHand.NONE, SongPace.STEP)
+    assertFalse(virtual.where.adjustable)
+    assertEquals(virtual.where.blackUp, virtual.where.whiteUp, 1e-5f)
+    assertTrue(virtual.where.whiteUp > .010f)
+    virtual.controller.pause().stop().destroy()
+
+    // Measured physical keys place origin 2 mm (scaled) above span.at and keep whiteUp = 0f.
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    s.midi.onDevicesChanged(listOf("MIDI piano"))
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val scale = .80f
+    val width = 7 * pitch * scale
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)),
+      GuidePoint(60, Vector3(.10f + width, .80f, -.50f)))!!
+    setField(guide, "span", span)
+    s.choose("Für Elise", SongHand.RIGHT)
+    s.play(SongPace.STEP)
+    s.advanceTo(s.run.firstBeat + 500)
+
+    assertTrue(s.where.adjustable)
+    assertEquals(scale, s.where.scale, 1e-4f)
+    assertEquals(.80f + SongPlacement.PHYSICAL_ORIGIN_UP * scale, s.root.getPose().translation.y, 1e-5f)
+    assertEquals(0f, s.where.whiteUp, 0f)
+    assertEquals(.012f / scale, s.where.blackUp, 1e-4f)
+    // White key (E = semitone 4) sits at Y = 0; black key (D# = semitone 3) stays elevated at blackUp.
+    assertEquals(0f, s.where.landing(s.where.base + 4).y, 1e-5f)
+    assertEquals(s.where.blackUp, s.where.landing(s.where.base + 3).y, 1e-5f)
+    assertEquals(SongPlacement.KEY_LIFT, s.where.key(s.where.base + 4)!!.translation.y, 1e-5f)
+    assertEquals(s.where.blackUp + SongPlacement.KEY_LIFT, s.where.key(s.where.base + 3)!!.translation.y, 1e-5f)
+    // Parallel beat/bar lines start beneath whiteUp (at -0.0006 m + first beat travel), not elevated to blackUp.
+    val beats = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "beatlines"), "all")
+    val bars = getField<Array<GltfModelEntity>>(getField<Any>(s.view, "barlines"), "all")
+    val shownLines = (beats + bars).filter { it.isEnabled() }
+    assertTrue(shownLines.isNotEmpty())
+    val minY = shownLines.minOf { it.getPose().translation.y }
+    assertTrue("lowest beat/bar divider should follow whiteUp (~0 mm), got $minY", minY < .002f)
     s.controller.pause().stop().destroy()
   }
 }

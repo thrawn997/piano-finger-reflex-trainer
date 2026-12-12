@@ -30,9 +30,18 @@ internal class KeyboardLearner {
 
   /**
    * The line the fingertips were on, one white key after the other. [low] and [high] are the lowest
-   * and highest white keys among the [count] marks that agree on it.
+   * and highest white keys among the [count] marks that agree on it, and [coreLow]..[coreHigh] trim
+   * isolated edge marks so a couple of aging notes from the other hand do not overstate the span.
    */
-  class Line internal constructor(private val zero: Vector3, private val step: Vector3, val low: Int, val high: Int, val count: Int) {
+  class Line internal constructor(
+    private val zero: Vector3,
+    private val step: Vector3,
+    val low: Int,
+    val high: Int,
+    val count: Int,
+    val coreLow: Int = low,
+    val coreHigh: Int = high,
+  ) {
     /** Metres from one white key to the next, measured along the floor. */
     val pitch = hypot(step.x, step.z)
 
@@ -95,7 +104,8 @@ internal class KeyboardLearner {
       return null
     }
 
-    internal fun sameAs(other: Line) = zero == other.zero && step == other.step && low == other.low && high == other.high && count == other.count
+    internal fun sameAs(other: Line) = zero == other.zero && step == other.step && low == other.low && high == other.high &&
+      count == other.count && coreLow == other.coreLow && coreHigh == other.coreHigh
 
     /** Whether another line would put either end of this one's keys visibly somewhere else. */
     fun differsFrom(other: Line): Boolean {
@@ -237,6 +247,10 @@ internal class KeyboardLearner {
     val meanWhite = points.sumOf { it.white.toDouble() } / n
     val spread = points.sumOf { (it.white - meanWhite) * (it.white - meanWhite) }
     if (spread <= 0.0) return null
+    val sortedWhites = points.map { it.white }.sorted()
+    val trim = if (sortedWhites.size >= CORE_TRIM_MIN) (sortedWhites.size / 10).coerceAtMost(CORE_TRIM_MAX) else 0
+    val coreLow = sortedWhites[trim]
+    val coreHigh = sortedWhites[sortedWhites.lastIndex - trim]
     fun slope(of: (Vector3) -> Float): Double {
       val mean = points.sumOf { of(it.tip).toDouble() } / n
       return points.sumOf { (it.white - meanWhite) * (of(it.tip) - mean) } / spread
@@ -250,9 +264,15 @@ internal class KeyboardLearner {
     if (settled) {
       // A few fingertips on keys close together say little about how wide a key is: each is some
       // millimetres out, and five of them over five keys once made the keys a twelfth too wide, which
-      // is a key and more out two octaves on. Most keyboards are full-sized, so what the marks say is
-      // weighed against that by how sure they are, unless they plainly say the keys are another size.
-      val unsure = hypot(MARK_OUT / kotlin.math.sqrt(spread), SAMPLE_OUT / points.size)
+      // is a key and more out two octaves on. Within a single octave (~7 keys), per-finger reach and
+      // posture bias does not average out with more presses either, so narrow spans carry extra width
+      // uncertainty toward full size while spans of 12+ keys keep full empirical freedom.
+      val coreSpan = max(1, coreHigh - coreLow).toDouble()
+      val narrow = ((FULL_SPAN_KEYS - coreSpan) / (FULL_SPAN_KEYS - ONE_OCTAVE_KEYS)).coerceIn(0.0, 1.0)
+      val unsure = hypot(
+        hypot(MARK_OUT / kotlin.math.sqrt(spread), SAMPLE_OUT / points.size),
+        narrow * NARROW_BIAS / coreSpan,
+      )
       if (abs(pitch - FULL_SIZE) <= max(OTHER_SIZE * unsure, FULL_SIZE_BAND)) {
         val own = 1 / (unsure * unsure)
         val usual = 1 / (FULL_SIZE_WITHIN * FULL_SIZE_WITHIN)
@@ -269,7 +289,7 @@ internal class KeyboardLearner {
     val heights = points.map { it.tip.y - it.white * stepY }.sorted()
     val height = if (heights.size % 2 == 1) heights[heights.size / 2] else (heights[heights.size / 2 - 1] + heights[heights.size / 2]) / 2
     val zero = Vector3((mean { it.x } - meanWhite * stepX).toFloat(), height.toFloat(), (mean { it.z } - meanWhite * stepZ).toFloat())
-    return Line(zero, Vector3(stepX.toFloat(), stepY.toFloat(), stepZ.toFloat()), low, high, points.size)
+    return Line(zero, Vector3(stepX.toFloat(), stepY.toFloat(), stepZ.toFloat()), low, high, points.size, coreLow, coreHigh)
   }
 
   companion object {
@@ -279,6 +299,11 @@ internal class KeyboardLearner {
     /** How far along the keys one fingertip seen playing is from the middle of its key, on the recordings. */
     private const val MARK_OUT = .006
     private const val SAMPLE_OUT = .006
+    private const val NARROW_BIAS = .009
+    private const val ONE_OCTAVE_KEYS = 7.0
+    private const val FULL_SPAN_KEYS = 12.0
+    private const val CORE_TRIM_MIN = 12
+    private const val CORE_TRIM_MAX = 2
     private const val FULL_SIZE_BAND = .0025
     /** Marks that put the key width this many times their own uncertainty from full size are believed: the keys are another size. */
     private const val OTHER_SIZE = 3.0
