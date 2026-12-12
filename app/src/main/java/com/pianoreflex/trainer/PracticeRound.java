@@ -1,0 +1,721 @@
+package com.pianoreflex.trainer;
+
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+
+/**
+ * The live state machine of a practice drill: choosing the next prompt, interpreting key presses
+ * (single keys, brushed neighbours, two-hand pairs, nine-note runs, and presses held for the glasses'
+ * finger check), and scoring each answer against the player's history. It knows nothing of views,
+ * strings, timers or audio; the activity drives it and displays what it reports.
+ */
+final class PracticeRound {
+  static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
+  /** Sentinel key id when no first hand or run start key has been pressed yet. */
+  static final int NO_KEY = Integer.MIN_VALUE;
+  /** Runs: five white keys out and back. How far each note is from the first, and the finger that plays it. */
+  static final int[] RUN_OFFSET = {0, 1, 2, 3, 4, 3, 2, 1, 0};
+  static final int[] RUN_FINGER = {1, 2, 3, 4, 5, 4, 3, 2, 1};
+  /** What the finger check can find against a right key. */
+  static final int AS_ASKED = 0, WRONG_HAND = 1, WRONG_FINGER = 2;
+  /** After this many right keys turned down on one prompt, the next is taken as played: by then it may be the glasses. */
+  static final int TURN_DOWN_MAX = 3;
+  /** How long a right key waits for the finger check before it is scored without it. */
+  static final long HELD_MS = 800L;
+  /** A wrong key this soon after another key is a neighbour brushed in passing, and no answer to anything. */
+  static final long BRUSHED_MS = 200L;
+  /** How long to wait after the first hand lands in Both hands before hinting for the other hand. */
+  static final long OTHER_HAND_HINT_MS = 900L;
+  /** Distinct milestone awards: -1 none, 0 momentum full, 1 personal best, 2 key level-up, 3 daily goal. */
+  static final int AWARD_NONE = -1, AWARD_MOMENTUM = 0, AWARD_PERSONAL_BEST = 1, AWARD_LEVEL_UP = 2, AWARD_DAILY_GOAL = 3;
+  /** The awards by their number, as they are named in the diagnostic log. */
+  static final String[] AWARD_NAMES = {"momentum full", "personal best", "key level-up", "daily goal"};
+  private static final int FAST_MS = Ui.FAST_MS;
+
+  /** Snapshot of the drill settings the activity passes into each decision. */
+  static final class Settings {
+    final int mode, handFilter, roundLength, dailyGoal;
+    final boolean weakSpots, repeatAsAsked;
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
+      this.mode = mode;
+      this.handFilter = handFilter;
+      this.roundLength = roundLength;
+      this.dailyGoal = dailyGoal;
+      this.weakSpots = weakSpots;
+      this.repeatAsAsked = repeatAsAsked;
+    }
+
+    boolean lettersOnly() { return mode == StatsStore.LETTERS; }
+    boolean bothHands() { return mode == StatsStore.BOTH; }
+    boolean runs() { return mode == StatsStore.RUNS; }
+    boolean blackKeys() { return mode == StatsStore.BLACK; }
+    boolean noFinger() { return PracticeRound.noFinger(mode); }
+  }
+
+  /** Whether a real piano's guide leaves too little room to start a run on {@code whiteKey} in {@code direction}. */
+  interface RunSpace {
+    boolean needsRoom(int whiteKey, int direction);
+  }
+
+  /** The prompt just chosen to show next. */
+  static final class PromptChosen {
+    final boolean right;
+    final int finger;
+    final String note;
+    /** Diagnostic line for adaptive prompt choice during a running round, or null. */
+    final String logLine;
+
+    PromptChosen(boolean right, int finger, String note, String logLine) {
+      this.right = right;
+      this.finger = finger;
+      this.note = note;
+      this.logLine = logLine;
+    }
+  }
+
+  /** What a MIDI press during a running round tells the hand tracker and whether scoring waits for its verdict. */
+  static final class FingerCheckPlan {
+    final String handCode, askedNote, logLine;
+    final int recordedFinger, askedFinger, number;
+    final boolean checkHand, askedRight, rightKey, checked, wait;
+
+    FingerCheckPlan(String handCode, int recordedFinger, String askedNote, boolean checkHand, boolean askedRight,
+        int askedFinger, boolean rightKey, boolean checked, boolean wait, int number, String logLine) {
+      this.handCode = handCode;
+      this.recordedFinger = recordedFinger;
+      this.askedNote = askedNote;
+      this.checkHand = checkHand;
+      this.askedRight = askedRight;
+      this.askedFinger = askedFinger;
+      this.rightKey = rightKey;
+      this.checked = checked;
+      this.wait = wait;
+      this.number = number;
+      this.logLine = logLine;
+    }
+  }
+
+  /** A key press of a round as it was when the key went down, so that it can be scored a moment later. */
+  static final class Press {
+    final String note, runExpected;
+    final int keyId, midiNote, el, gap, runMs, even, slowGap, number;
+    final boolean ok, leftLed;
+    final long at;
+
+    Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
+        boolean leftLed, String runExpected, long at, int number) {
+      this.note = note; this.keyId = keyId; this.midiNote = midiNote; this.ok = ok; this.el = el; this.gap = gap;
+      this.runMs = runMs; this.even = even; this.slowGap = slowGap; this.leftLed = leftLed; this.runExpected = runExpected;
+      this.at = at; this.number = number;
+    }
+  }
+
+  /** What a key press turned out to be. */
+  enum OutcomeKind {
+    FREE_PLAY,
+    IGNORED_AWAITING,
+    BRUSHED,
+    BOTH_FIRST_KEY,
+    RUN_NO_ROOM_GUIDE,
+    RUN_NO_ROOM_SCREEN,
+    RUN_STEP,
+    HELD,
+    SCORED
+  }
+
+  /** Everything the activity needs to sound, flash, log and update after one key press. */
+  static final class InputOutcome {
+    final OutcomeKind kind;
+    final String note;
+    final int keyIndex, keyId, midiNote, pitch, semi;
+    final boolean synth, playedBlack;
+    final long eventAt;
+    final boolean playNote, playMiss;
+    final boolean flash, flashOk, flashStep, guideStrike;
+    final boolean scheduleOtherHandHint, cancelOtherHandHint;
+    final boolean answerGuide, answerOk, answerFast;
+    final int answerMs;
+    final boolean buzz, buzzOk;
+    final String logLine;
+    final Press press;
+    final Scored scored;
+
+    private InputOutcome(OutcomeKind kind, String note, int keyIndex, int keyId, int midiNote, int pitch, int semi,
+        boolean synth, boolean playedBlack, long eventAt, boolean playNote, boolean playMiss,
+        boolean flash, boolean flashOk, boolean flashStep, boolean guideStrike,
+        boolean scheduleOtherHandHint, boolean cancelOtherHandHint,
+        boolean answerGuide, boolean answerOk, boolean answerFast, int answerMs,
+        boolean buzz, boolean buzzOk, String logLine, Press press, Scored scored) {
+      this.kind = kind; this.note = note; this.keyIndex = keyIndex; this.keyId = keyId; this.midiNote = midiNote;
+      this.pitch = pitch; this.semi = semi; this.synth = synth; this.playedBlack = playedBlack; this.eventAt = eventAt;
+      this.playNote = playNote; this.playMiss = playMiss;
+      this.flash = flash; this.flashOk = flashOk; this.flashStep = flashStep; this.guideStrike = guideStrike;
+      this.scheduleOtherHandHint = scheduleOtherHandHint; this.cancelOtherHandHint = cancelOtherHandHint;
+      this.answerGuide = answerGuide; this.answerOk = answerOk; this.answerFast = answerFast; this.answerMs = answerMs;
+      this.buzz = buzz; this.buzzOk = buzzOk; this.logLine = logLine; this.press = press; this.scored = scored;
+    }
+  }
+
+  /** Which feedback message the activity should format for a scored press. */
+  enum FeedbackKind {
+    AGAIN_HAND,
+    AGAIN_FINGER,
+    WRONG_LETTERS,
+    WRONG_BOTH,
+    WRONG_RUN,
+    WRONG_FINGER,
+    GOAL,
+    LEVEL_UP,
+    FIRST_LEVEL,
+    BEST,
+    RUN_EVEN,
+    RUN_UNEVEN,
+    HANDS_APART,
+    TOGETHER,
+    TOGETHER_DELTA,
+    TOGETHER_FIRST,
+    CORRECT_FIRST,
+    FASTER,
+    SLOWER,
+    USUAL
+  }
+
+  /** Everything decided when a press is scored, for the activity to persist, display and schedule. */
+  static final class Scored {
+    final Press press;
+    final int fault, mode, strikeMidi;
+    final boolean ok;
+    final String askedNote;
+    final boolean askedRight;
+    final int askedFinger;
+    final Rep recorded;
+    final FeedbackKind feedback;
+    final boolean positive;
+    final int newLevel;
+    final int baselineDeltaMs;
+    final int award;
+    final boolean celebrate;
+    final boolean heldConfirmedStrike;
+    final int roundDone;
+    final boolean roundOver;
+    final long nextDelayMs;
+
+    Scored(Press press, int fault, int mode, int strikeMidi, boolean ok, String askedNote, boolean askedRight,
+        int askedFinger, Rep recorded, FeedbackKind feedback, boolean positive, int newLevel, int baselineDeltaMs,
+        int award, boolean celebrate, boolean heldConfirmedStrike, int roundDone, boolean roundOver, long nextDelayMs) {
+      this.press = press; this.fault = fault; this.mode = mode; this.strikeMidi = strikeMidi; this.ok = ok;
+      this.askedNote = askedNote; this.askedRight = askedRight; this.askedFinger = askedFinger;
+      this.recorded = recorded; this.feedback = feedback; this.positive = positive; this.newLevel = newLevel;
+      this.baselineDeltaMs = baselineDeltaMs; this.award = award; this.celebrate = celebrate;
+      this.heldConfirmedStrike = heldConfirmedStrike; this.roundDone = roundDone; this.roundOver = roundOver;
+      this.nextDelayMs = nextDelayMs;
+    }
+
+    /** Diagnostic line for a milestone award, or null when no award played. */
+    String awardLogLine(boolean soundOn) {
+      if (award == AWARD_NONE) return null;
+      return String.format(Locale.US, "award %s after prompt %d of the round: %s in %d ms, %s",
+          AWARD_NAMES[award], roundDone, StatsStore.normalizeNote(askedNote), press.el,
+          soundOn ? "chime played" : "sound off");
+    }
+  }
+
+  /** Outcome of a finger-check verdict arriving from the hand tracker. */
+  static final class FingerResult {
+    /** Non-null when a held press matched this verdict and was scored now. */
+    final Scored scored;
+    final int fault;
+    /** True when the held press was turned down and the same prompt stays up to be played again. */
+    final boolean again;
+
+    FingerResult(Scored scored, int fault, boolean again) {
+      this.scored = scored;
+      this.fault = fault;
+      this.again = again;
+    }
+  }
+
+  final RoundTally round;
+  private final Random rng;
+
+  boolean running = false;
+  boolean awaiting = false;
+  boolean curRight = true;
+  int curFinger = 2;
+  String curNote = "F";
+  long startMs = 0L;
+
+  /** Hands together: the first key of the pair that is down, and when it landed. */
+  int firstKey = NO_KEY;
+  long firstAt = 0L;
+
+  /** Runs: current step (0..8), starting key id, and arrival timestamp of each played step. */
+  int runStep = 0;
+  int runFirstKey = NO_KEY;
+  final long[] runTimes = new long[RUN_OFFSET.length];
+
+  /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
+  Press held;
+  /** Set while a note that is to wait for the finger check is being handled, to its number; 0 otherwise. */
+  int holdNumber, holds;
+  /** How many right keys of the prompt showing were turned down for the hand or finger that played them. */
+  int turnedDown;
+
+  /** What the saved presses say of each hand, finger and key in the way of practising it was made for. */
+  PromptPicker picker;
+  int pickerMode = -1;
+  PromptPicker.Pick lastPick;
+  /** The prompt that is up has already been missed once: it was not played right at the first try. */
+  boolean promptMissed;
+  /** How many wrong keys have been played for the prompt that is up. */
+  int promptTries;
+  private long lastPressAt = -BRUSHED_MS;
+
+  PracticeRound(RoundTally round, Random rng) {
+    this.round = round;
+    this.rng = rng;
+  }
+
+  static boolean noFinger(int mode) { return mode == StatsStore.LETTERS || mode == StatsStore.BLACK; }
+
+  static int idxOf(String note) {
+    for (int i = 0; i < WHITE.length; i++) if (WHITE[i].equals(note)) return i;
+    return 0;
+  }
+
+  static int keyIndex(int mode, String note) {
+    return mode == StatsStore.BLACK ? Math.max(0, StatsStore.blackNoteIndex(note)) : idxOf(note);
+  }
+
+  /** What the finger check has against a right key: nothing, the hand that played it, or plainly the finger. */
+  static int fault(FingerJudge.Verdict v, boolean checkHand, boolean askedRight, int askedFinger) {
+    if (v == null || !v.handSure || !checkHand) return AS_ASKED;
+    if (v.right != askedRight) return WRONG_HAND;
+    return v.sure && v.plain && askedFinger > 0 && v.finger != askedFinger ? WRONG_FINGER : AS_ASKED;
+  }
+
+  void initForMode(int mode, int handFilter) {
+    if (mode == StatsStore.BLACK) curNote = "F#";
+    curRight = mode == StatsStore.BOTH || handFilter != 2;
+  }
+
+  void onModeChanged(int mode) {
+    if (mode == StatsStore.BOTH) curRight = true;
+    if (mode == StatsStore.RUNS) curFinger = 1;
+    if (mode == StatsStore.BLACK && !StatsStore.isBlackNote(curNote)) curNote = "F#";
+    else if (mode != StatsStore.BLACK && StatsStore.isBlackNote(curNote)) curNote = "F";
+    lastPick = null;
+  }
+
+  void invalidatePicker() { picker = null; }
+
+  boolean matchesCurNote(int midiNote) {
+    int want = StatsStore.noteSemitone(curNote);
+    return want >= 0 && Math.floorMod(midiNote, 12) == want;
+  }
+
+  String blackNameForPrompt(int semitone) {
+    return StatsStore.blackNameForSemitone(semitone, running && curNote != null && curNote.endsWith("b"));
+  }
+
+  boolean hasHeld() { return held != null; }
+
+  void start() {
+    running = true;
+    round.reset();
+  }
+
+  /**
+   * Scores a right key still waiting for the finger check when a round stops: it cannot be asked for
+   * again once the round is over, so it stands as played. Returns null if no key was waiting.
+   */
+  Scored flushHeld(Settings cfg, List<Rep> history, long nowElapsedMs, long nowWallMs) {
+    Press waiting = held;
+    held = null;
+    if (waiting == null) return null;
+    return score(cfg, history, waiting, AS_ASKED, nowElapsedMs, nowWallMs);
+  }
+
+  void stop() {
+    running = false;
+    awaiting = false;
+    firstKey = NO_KEY;
+    runStep = 0;
+  }
+
+  /** Chooses the next prompt and resets per-prompt tracking. */
+  PromptChosen nextPrompt(Settings cfg, List<Rep> history, long nowElapsedMs) {
+    awaiting = false;
+    turnedDown = 0;
+    firstKey = NO_KEY;
+    runStep = 0;
+    promptMissed = false;
+    promptTries = 0;
+
+    boolean bothHands = cfg.bothHands(), runs = cfg.runs(), blackKeys = cfg.blackKeys(), lettersOnly = cfg.lettersOnly();
+    boolean noFinger = cfg.noFinger();
+    boolean right = bothHands || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean());
+    // A run always starts on the thumb.
+    int finger = runs ? 1 : 1 + rng.nextInt(5);
+    String note;
+    String logLine = null;
+
+    if (cfg.weakSpots) {
+      // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
+      PromptPicker p = picker(cfg.mode, history);
+      int only = noFinger ? 0 : 1;
+      PromptPicker.Pick pick = p.pick(bothHands || cfg.handFilter != 2, !bothHands && cfg.handFilter != 1,
+          only, noFinger || runs ? only : 5, lastPick, rng);
+      right = pick.right;
+      if (!noFinger) finger = pick.finger;
+      note = blackKeys ? StatsStore.BLACK_NOTES[pick.note] : WHITE[pick.note];
+      if (running) {
+        logLine = "prompt chosen: " + (right ? "right" : "left") + (noFinger ? "" : " " + finger) + " on " + note + ", " + pick.why
+            + (p.waiting() > 0 ? ", " + p.waiting() + " waiting to come back" : "");
+      }
+    } else if (blackKeys) {
+      String[] pool = StatsStore.BLACK_NOTES;
+      note = pool[rng.nextInt(pool.length)];
+      if (StatsStore.noteSemitone(note) == StatsStore.noteSemitone(curNote)) {
+        // Step to one of the four other black keys (2 spellings each) so the same physical key is never repeated.
+        int curPair = Math.max(0, StatsStore.blackNoteIndex(curNote)) / 2;
+        int nextPair = (curPair + 1 + rng.nextInt(4)) % 5;
+        note = pool[nextPair * 2 + rng.nextInt(2)];
+      }
+    } else {
+      note = WHITE[rng.nextInt(WHITE.length)];
+      if ((lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
+        note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
+      }
+    }
+
+    lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+    curRight = right;
+    curFinger = finger;
+    curNote = note;
+    startMs = nowElapsedMs;
+    return new PromptChosen(right, finger, note, logLine);
+  }
+
+  /** Prepares the finger check for a MIDI note arriving while a round is actively awaiting an answer. */
+  FingerCheckPlan prepareFingerCheck(Settings cfg, int midiNote) {
+    boolean bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
+    int finger = noFinger ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
+    // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
+    boolean checkHand = !bothHands;
+    boolean askedRight = curRight;
+    int askedFinger = noFinger ? 0 : curFinger;
+    boolean rightKey = matchesCurNote(midiNote);
+    boolean checked = !runs && rightKey;
+    // The right key where one hand is asked for is not scored until the glasses have said which
+    // hand and finger played it: played with another, it is wrong, and asked for again.
+    boolean wait = checked && checkHand && cfg.repeatAsAsked;
+    String logLine = null;
+    if (wait && turnedDown >= TURN_DOWN_MAX) {
+      logLine = "this note has been turned down " + turnedDown + " times for the hand or finger, so this press is taken as played whatever the finger check makes of it";
+      wait = false;
+    }
+    int number = wait ? ++holds : 0;
+    holdNumber = number;
+    return new FingerCheckPlan(bothHands ? "B" : curRight ? "R" : "L", finger, curNote, checkHand, askedRight,
+        askedFinger, rightKey, checked, wait, number, logLine);
+  }
+
+  /**
+   * Handles one key press (from hardware MIDI, on-screen piano, spatial studio, or the "I played it" button)
+   * and returns everything the activity should show, sound, log and schedule.
+   */
+  InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
+      int midiNote, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
+    boolean playedBlack = StatsStore.isBlackNote(note);
+    int semi = StatsStore.noteSemitone(note);
+    if (semi < 0) semi = 0;
+    // The right-hand half of the on-screen keyboard sounds an octave higher, like the real thing.
+    int pitch = midiNote >= 0 ? midiNote
+        : playedBlack ? (keyIndex >= 0 ? 60 + keyIndex : 60 + semi)
+        : 60 + semi + (keyIndex >= 7 ? 12 : 0);
+    String from = keyId >= 1000 ? "keyboard" : "screen";
+
+    if (!running) {
+      return new InputOutcome(OutcomeKind.FREE_PLAY, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+          eventAt, synth, false, true, true, false, false, false, false, false, false, false, 0, false, false,
+          from + " key " + note + ", no round running", null, null);
+    }
+    if (awaiting) {
+      // The prompt is already answered; a second finger of a chord still sounds, it just isn't scored.
+      return new InputOutcome(OutcomeKind.IGNORED_AWAITING, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+          eventAt, synth, false, false, false, false, false, false, false, false, false, false, 0, false, false,
+          from + " key " + note + ", not scored, the prompt was already answered", null, null);
+    }
+
+    // The press is timed from when it reached the device, not from when the main thread got round to it.
+    long pressedAt = Math.min(eventAt, handledAt);
+    long arrivalDelay = handledAt - pressedAt;
+    boolean blackKeys = cfg.blackKeys(), bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
+    boolean ok = blackKeys ? semi == StatsStore.noteSemitone(curNote) : note.equals(curNote);
+    long sincePress = handledAt - lastPressAt;
+    lastPressAt = handledAt;
+    if (!ok && !runs && keyId >= 1000 && sincePress >= 0 && sincePress < BRUSHED_MS) {
+      // Two keys at once: the one beside the one that was meant. It is not an answer, and is not scored as one.
+      return new InputOutcome(OutcomeKind.BRUSHED, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+          eventAt, false, false, false, false, false, false, false, false, false, false, false, 0, false, false,
+          from + " key " + note + " " + sincePress + " ms after another key, taken as brushed in passing and not scored",
+          null, null);
+    }
+
+    int gap = -1;
+    boolean leftLed = false;
+    boolean cancelOtherHandHint = false;
+    if (bothHands && ok && keyId >= 0) {
+      if (firstKey == NO_KEY || keyId == firstKey) {
+        // One hand is down. The prompt is answered when the other hand plays the same letter on another key.
+        boolean isFirst = firstKey == NO_KEY;
+        if (isFirst) {
+          firstKey = keyId;
+          firstAt = pressedAt;
+        }
+        return new InputOutcome(OutcomeKind.BOTH_FIRST_KEY, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, synth, false, true, true, true, isFirst && keyId >= 1000, isFirst, false, false, false, false, 0,
+            false, false, null, null, null);
+      }
+      gap = (int) Math.min(60000L, pressedAt - firstAt);
+      leftLed = firstKey < keyId;
+      cancelOtherHandHint = true;
+    }
+
+    int runMs = -1, even = -1, slowGap = 0;
+    String runExpected = null;
+    if (runs && keyId >= 0) {
+      int dir = curRight ? 1 : -1;
+      if (runStep == 0 && ok && keyId >= 1000 && runSpace != null && runSpace.needsRoom(keyId - 1000, dir)) {
+        return new InputOutcome(OutcomeKind.RUN_NO_ROOM_GUIDE, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, false, false, false, false, false, false, false, cancelOtherHandHint, false, false, false, 0,
+            false, false, null, null, null);
+      }
+      if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
+        // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
+        return new InputOutcome(OutcomeKind.RUN_NO_ROOM_SCREEN, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, synth, false, true, true, false, false, false, cancelOtherHandHint, false, false, false, 0,
+            false, false, null, null, null);
+      }
+      if (runStep > 0) {
+        ok = keyId == runFirstKey + dir * RUN_OFFSET[runStep];
+        runExpected = WHITE[((idxOf(curNote) + dir * RUN_OFFSET[runStep]) % 7 + 7) % 7];
+      }
+      if (ok) {
+        if (runStep == 0) runFirstKey = keyId;
+        runTimes[runStep++] = pressedAt;
+        if (runStep < RUN_OFFSET.length) {
+          return new InputOutcome(OutcomeKind.RUN_STEP, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+              eventAt, synth, false, true, true, true, keyId >= 1000, false, cancelOtherHandHint, false, false, false, 0,
+              false, false, null, null, null);
+        }
+        runMs = (int) Math.min(600000L, runTimes[runStep - 1] - runTimes[0]);
+        even = Progress.evenness(runTimes);
+        slowGap = Progress.longestGap(runTimes);
+        // The reaction time of a run is how long it took to find the starting key.
+        pressedAt = runTimes[0];
+      }
+      // A wrong note ends the attempt: the run starts again from the first key.
+      runStep = 0;
+    }
+
+    int el = (int) Math.max(80L, pressedAt - startMs);
+    String logLine = from + " key " + note + ", asked for " + curNote + (noFinger ? "" : " with finger " + curFinger)
+        + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
+        + ", handled " + arrivalDelay + " ms after it arrived";
+    Press press = new Press(note, keyId, midiNote, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber);
+    boolean answerFast = ok && runMs < 0 && Progress.paced(el, cfg.mode) < FAST_MS;
+    int answerMs = runMs >= 0 ? runMs : el;
+
+    if (ok && holdNumber != 0) {
+      // The right key. Which hand and finger played it is seen a third of a second on, and it is scored
+      // then: as right if they were the ones asked for or could not be told, as wrong if they plainly were not.
+      awaiting = true;
+      held = press;
+      return new InputOutcome(OutcomeKind.HELD, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+          eventAt, synth, false, true, true, true, keyId >= 1000, false, cancelOtherHandHint,
+          true, true, answerFast, answerMs, true, true, logLine, press, null);
+    }
+
+    Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs);
+    return new InputOutcome(OutcomeKind.SCORED, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+        eventAt, ok && synth, !ok, true, ok, false, keyId >= 1000, false, cancelOtherHandHint,
+        true, ok, answerFast, answerMs, true, ok, logLine, press, scored);
+  }
+
+  /**
+   * The glasses have had their look at the hand that played a right key. A key that was waiting for
+   * that is scored now: wrong, and asked for again, if the hand or plainly the finger was not the one
+   * asked for; right otherwise, which includes every time the glasses could not tell.
+   */
+  FingerResult onFingerVerdict(Settings cfg, List<Rep> history, FingerJudge.Verdict v, boolean checkHand,
+      boolean askedRight, int askedFinger, int number, long nowElapsedMs, long nowWallMs) {
+    Press press = number != 0 && held != null && held.number == number ? held : null;
+    int f = fault(v, checkHand, askedRight, askedFinger);
+    if (press == null) return new FingerResult(null, f, false);
+    held = null;
+    Scored scored = score(cfg, history, press, f, nowElapsedMs, nowWallMs);
+    return new FingerResult(scored, f, f != AS_ASKED);
+  }
+
+  /** No word came from the finger check about a right key that was waiting for it: scored as played. */
+  Scored onHoldTimedOut(Settings cfg, List<Rep> history, long nowElapsedMs, long nowWallMs) {
+    Press press = held;
+    if (press == null) return null;
+    held = null;
+    if (!running) return null;
+    return score(cfg, history, press, AS_ASKED, nowElapsedMs, nowWallMs);
+  }
+
+  /**
+   * Scores a press into history, round figures and adaptive picker, and reports what feedback, awards
+   * and timing follow. {@code fault} is what the finger check had against a right key; such a press is
+   * wrong like a wrong note, and leaves the prompt up to be played again.
+   */
+  private Scored score(Settings cfg, List<Rep> history, Press press, int fault, long nowElapsedMs, long nowWallMs) {
+    String note = press.note;
+    int keyId = press.keyId, el = press.el, gap = press.gap, runMs = press.runMs, even = press.even;
+    int strikeMidi = press.midiNote >= 0 ? press.midiNote
+        : keyId >= 1000 && keyId < 2000 ? StudioKeys.semitoneOfWhite(keyId - 1000) : -1;
+    boolean ok = press.ok && fault == AS_ASKED;
+    boolean heldConfirmedStrike = ok && press.number != 0 && running && strikeMidi >= 0;
+
+    // Where this key stood before the press, so the feedback can say how the press compares.
+    List<Rep> before = StatsStore.forMode(history, cfg.mode);
+    int baseline = Progress.baseline(before, curNote);
+    Progress.Mastery was = Progress.mastery(before, curNote);
+    int todayBefore = Progress.correctOn(history, Progress.dayKey(nowWallMs));
+
+    // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
+    PromptPicker learnt = picker(cfg.mode, history);
+    int key = keyIndex(cfg.mode, curNote);
+    boolean noFinger = cfg.noFinger();
+    Rep recorded = null;
+    if (ok || !promptMissed) {
+      recorded = new Rep(nowWallMs, cfg.mode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
+          true, StatsStore.normalizeNote(note), promptTries + 1);
+      history.add(recorded);
+    }
+    if (ok) {
+      learnt.answered(curRight, noFinger ? 0 : curFinger, key, !promptMissed, el, rng);
+    } else {
+      promptMissed = true;
+      promptTries++;
+    }
+    Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, cfg.mode), curNote);
+    int momentumBefore = round.momentum;
+    round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, cfg.mode));
+
+    if (!ok) {
+      round.missed(key);
+      FeedbackKind feedback;
+      if (fault != AS_ASKED) {
+        // The key was right and has been answered as right; the hand or the finger was not. The prompt is open again.
+        if (fault == WRONG_HAND) round.againHand++; else round.againFinger++;
+        turnedDown++;
+        awaiting = false;
+        feedback = fault == WRONG_HAND ? FeedbackKind.AGAIN_HAND : FeedbackKind.AGAIN_FINGER;
+      } else if (noFinger) {
+        feedback = FeedbackKind.WRONG_LETTERS;
+      } else if (cfg.bothHands()) {
+        feedback = FeedbackKind.WRONG_BOTH;
+      } else if (press.runExpected != null) {
+        feedback = FeedbackKind.WRONG_RUN;
+      } else if (cfg.runs()) {
+        feedback = FeedbackKind.WRONG_LETTERS;
+      } else {
+        feedback = FeedbackKind.WRONG_FINGER;
+      }
+      return new Scored(press, fault, cfg.mode, strikeMidi, false, curNote, curRight, curFinger, recorded,
+          feedback, false, Progress.NEW, 0, AWARD_NONE, false, false, round.done, false, 0L);
+    }
+
+    awaiting = true;
+    round.answered(key, el, gap, runMs, even);
+
+    FeedbackKind feedback;
+    boolean positive;
+    int newLevel = Progress.NEW;
+    int baselineDelta = baseline - el;
+    boolean celebrate = false;
+    int award = AWARD_NONE;
+
+    if (todayBefore + 1 == cfg.dailyGoal) {
+      feedback = FeedbackKind.GOAL;
+      positive = true;
+      celebrate = true;
+      award = AWARD_DAILY_GOAL;
+    } else if (now.level > was.level && was.level != Progress.NEW) {
+      feedback = FeedbackKind.LEVEL_UP;
+      positive = true;
+      newLevel = now.level;
+      celebrate = true;
+      award = AWARD_LEVEL_UP;
+    } else if (now.level > was.level) {
+      feedback = FeedbackKind.FIRST_LEVEL;
+      positive = true;
+      newLevel = now.level;
+    } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs) {
+      feedback = FeedbackKind.BEST;
+      positive = true;
+      celebrate = true;
+      award = AWARD_PERSONAL_BEST;
+    } else if (even >= Progress.EVEN_GOOD) {
+      feedback = FeedbackKind.RUN_EVEN;
+      positive = true;
+    } else if (runMs >= 0) {
+      feedback = FeedbackKind.RUN_UNEVEN;
+      positive = false;
+    } else if (gap > Progress.TOGETHER_MS) {
+      feedback = FeedbackKind.HANDS_APART;
+      positive = false;
+    } else if (gap >= 0 && baseline > 0 && Math.abs(baseline - el) < 100) {
+      feedback = FeedbackKind.TOGETHER;
+      positive = true;
+    } else if (gap >= 0 && baseline > 0) {
+      feedback = FeedbackKind.TOGETHER_DELTA;
+      positive = baseline > el;
+    } else if (gap >= 0) {
+      feedback = FeedbackKind.TOGETHER_FIRST;
+      positive = true;
+    } else if (baseline == 0) {
+      feedback = FeedbackKind.CORRECT_FIRST;
+      positive = Progress.paced(el, cfg.mode) < FAST_MS;
+    } else if (baseline - el >= 100) {
+      feedback = FeedbackKind.FASTER;
+      positive = true;
+    } else if (el - baseline >= 100) {
+      feedback = FeedbackKind.SLOWER;
+      positive = false;
+    } else {
+      feedback = FeedbackKind.USUAL;
+      positive = true;
+    }
+
+    if (award == AWARD_NONE && round.momentum == Progress.MOMENTUM_MAX && momentumBefore < Progress.MOMENTUM_MAX) {
+      award = AWARD_MOMENTUM;
+    }
+
+    boolean roundOver = cfg.roundLength > 0 && round.done >= cfg.roundLength;
+    // Timed from the key, so that a press that waited for the finger check moves on no later than any other.
+    long since = Math.max(0L, nowElapsedMs - press.at);
+    long nextDelayMs = Math.max(0L, (roundOver ? 900L : cfg.runs() ? 800L : 460L) - since);
+
+    return new Scored(press, fault, cfg.mode, strikeMidi, true, curNote, curRight, curFinger, recorded,
+        feedback, positive, newLevel, baselineDelta, award, celebrate, heldConfirmedStrike, round.done, roundOver, nextDelayMs);
+  }
+
+  /** What is known of each hand, finger and key in the way of practising that is chosen now. */
+  private PromptPicker picker(int mode, List<Rep> history) {
+    if (picker == null || pickerMode != mode) {
+      picker = PromptPicker.from(StatsStore.forMode(history, mode), mode);
+      pickerMode = mode;
+    }
+    return picker;
+  }
+}

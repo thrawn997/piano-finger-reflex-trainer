@@ -24,10 +24,12 @@ import org.robolectric.util.ReflectionHelpers.setField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class PressTimingTest {
-  /** When the prompt now showing went up. Idling the test's clock runs the prompt's own animation, so "now" is later. */
-  private fun shownAt(activity: MainActivity) = getField<Long>(activity, "startMs")
+  private fun practice(activity: MainActivity) = getField<PracticeRound>(activity, "practice")
 
-  private fun target(activity: MainActivity) = 60 + StudioKeys.semitoneOfWhite("CDEFGAB".indexOf(getField<String>(activity, "curNote")))
+  /** When the prompt now showing went up. Idling the test's clock runs the prompt's own animation, so "now" is later. */
+  private fun shownAt(activity: MainActivity) = practice(activity).startMs
+
+  private fun target(activity: MainActivity) = 60 + StudioKeys.semitoneOfWhite("CDEFGAB".indexOf(practice(activity).curNote))
 
   @Test fun quickRestartOwnsItsPromptAndClockEvenAfterTheLastAnswer() {
     ShadowChoreographer.setPaused(true)
@@ -59,12 +61,12 @@ class PressTimingTest {
       notes.clear()
       start.performClick()
       val began = shownAt(activity)
-      val pick = getField<Any>(activity, "lastPick")
+      val pick = practice(activity).lastPick
       clock.idleFor(Duration.ofMillis(1200))
       assertTrue(unrelated)
       assertTrue(notes.isEmpty())
       assertTrue(activity.studioRoundRunning())
-      assertSame(pick, getField<Any>(activity, "lastPick"))
+      assertSame(pick, practice(activity).lastPick)
       assertEquals(began, shownAt(activity))
       assertEquals(0, activity.studioRoundDone())
       start.performClick()
@@ -158,7 +160,7 @@ class PressTimingTest {
     val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
     activity.findViewById<Button>(R.id.btnStart).performClick()
     clock.idle()
-    val asked = getField<String>(activity, "curNote")
+    val asked = practice(activity).curNote
     val right = target(activity)
     // Two wrong keys, then the right one: only the first miss is kept, and the right key is the third try.
     val wrong = if (asked == "D") "E" else "D"
@@ -192,7 +194,7 @@ class PressTimingTest {
     setField(activity, "dailyGoal", 1)
     activity.findViewById<Button>(R.id.btnStart).performClick()
     clock.idle()
-    val asked = getField<String>(activity, "curNote")
+    val asked = practice(activity).curNote
     ShadowSystemClock.advanceBy(Duration.ofMillis(400))
     val took = (SystemClock.elapsedRealtime() - shownAt(activity)).toInt()
     midi.onNoteOn(target(activity), 90, "Test piano")

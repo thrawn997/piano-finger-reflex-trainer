@@ -132,7 +132,7 @@ class RecordingExportTest {
     click(R.id.btnStart)
     frame(false, .1234f)
     ShadowSystemClock.advanceBy(Duration.ofMillis(60))
-    val target = "CDEFGAB".indexOf(getField<String>(activity, "curNote"))
+    val target = "CDEFGAB".indexOf(getField<PracticeRound>(activity, "practice").curNote)
     val wrong = 60 + StudioKeys.semitoneOfWhite((target + 1) % 7)
     val correct = 60 + StudioKeys.semitoneOfWhite(target)
     midi.onNoteOn(wrong, 90, "Test piano")

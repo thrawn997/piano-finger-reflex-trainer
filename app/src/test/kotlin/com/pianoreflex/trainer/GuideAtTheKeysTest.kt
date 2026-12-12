@@ -186,12 +186,12 @@ class GuideAtTheKeysTest {
 
     // In a round the two Cs are answers like any other notes.
     click(R.id.btnStart)
-    assertTrue(getField<Boolean>(activity, "running"))
+    assertTrue(getField<PracticeRound>(activity, "practice").running)
     together(60, 72, .1845f, .349f)
     assertSame(kept, span())
     assertTrue(getField<Int>(getField<Any>(activity, "round"), "done") + getField<Int>(getField<Any>(activity, "round"), "misses") >= 1)
     click(R.id.btnStart)
-    assertFalse(getField<Boolean>(activity, "running"))
+    assertFalse(getField<PracticeRound>(activity, "practice").running)
 
     // A guide the player removed comes back the same way: holding two Cs is asking for one.
     click(R.id.studioGuide)
@@ -526,7 +526,7 @@ class GuideAtTheKeysTest {
     clock.idle()
     assertTrue(activity.studioRoundRunning())
     // Whatever is asked for, its key an octave above the lower C is played. The gauge is there from the first answer.
-    fun right() = 60 + listOf(0, 2, 4, 5, 7, 9, 11)["CDEFGAB".indexOf(getField<String>(activity, "curNote"))]
+    fun right() = 60 + listOf(0, 2, 4, 5, 7, 9, 11)["CDEFGAB".indexOf(getField<PracticeRound>(activity, "practice").curNote)]
     val studio = getField<SpatialStudio>(activity, "studio")
     repeat(4) {
       pass(700)
@@ -545,7 +545,7 @@ class GuideAtTheKeysTest {
     assertEquals(4, built)
     pass(700)
     // (The white key next to it.)
-    midi.onNoteOn(right() + (if (getField<String>(activity, "curNote") in listOf("E", "B")) 1 else 2), 90, "Test piano")
+    midi.onNoteOn(right() + (if (getField<PracticeRound>(activity, "practice").curNote in listOf("E", "B")) 1 else 2), 90, "Test piano")
     pass(300)
     assertEquals(built - 2, card()!!.momentumShown)
 
@@ -676,7 +676,7 @@ class GuideAtTheKeysTest {
     atThePiano()
     together(48, 72, 0f, .329f)
     click(R.id.btnStart)
-    val note = getField<String>(activity, "curNote")
+    val note = getField<PracticeRound>(activity, "practice").curNote
     val semi = listOf("C", "D", "E", "F", "G", "A", "B").indexOf(note)
     pass(120)
     midi.onNoteOn(StudioKeys.semitoneOfWhite(semi), 90, "Test piano")
@@ -751,7 +751,7 @@ class GuideAtTheKeysTest {
 
     val whites = listOf("C", "D", "E", "F", "G", "A", "B")
     repeat(Progress.MIN_SAMPLES) {
-      val note = getField<String>(activity, "curNote")
+      val note = getField<PracticeRound>(activity, "practice").curNote
       val semi = StudioKeys.semitoneOfWhite(whites.indexOf(note))
       pass(150)
       midi.onNoteOn(semi, 90, "Test piano")
