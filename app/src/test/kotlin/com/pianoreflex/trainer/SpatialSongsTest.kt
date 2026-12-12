@@ -899,7 +899,7 @@ class SpatialSongsTest {
     assertEquals(SongChart.library.size, index.grid.count)
     val elise = SongChart.library.indexOf(s.song("Für Elise"))
     index.search.setText("fur elise")
-    assertEquals(1, index.grid.count)
+    assertEquals(SongChart.library.count { it.title.startsWith("Für Elise") }, index.grid.count)
     // Opening the library and tapping through to the row in the same gesture leaves it open.
     s.select(index, elise)
     assertTrue(s.wheel.listing)
@@ -2061,6 +2061,40 @@ class SpatialSongsTest {
     s.deck.listen.performClick()
     assertSame(s.song(title), s.run.chart)
     assertTrue(s.run.chart.accompaniment.isEmpty())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun twoMidiVelocitiesLiftSparksIndependentlyWithoutChangingTheVerdict() {
+    val s = Studio()
+    s.start("Ode to Joy (Two Hands)", SongHand.NONE, SongPace.FULL)
+    val game = s.run
+    val now = game.firstBeat
+    s.advanceTo(now)
+    fun sparks(name: String) = getField<Array<GltfModelEntity>>(getField<Any>(s.view, name), "sparks")
+    val left = sparks("leftHitPulse")
+    val right = sparks("hitPulse")
+    s.midi.onNoteOn(game.baseMidi, 10, "MIDI piano", now)
+    s.midi.onNoteOn(game.baseMidi + 16, 127, "MIDI piano", now)
+    assertEquals(2, game.perfect)
+    assertEquals(2, shown(left))
+    assertEquals(2, shown(right))
+    s.view.draw(game, now + 90, true)
+    val peak = right.first().getPose()
+    assertTrue(peak.translation.y > left.first().getPose().translation.y + .007f)
+    s.view.feedback(game.baseMidi + 16, true, now + 90, SongRun.Mark.PERFECT, velocity = 999)
+    s.view.draw(game, now + 180, true)
+    assertEquals(peak, right.first().getPose())
+    assertEquals(0, shown(left))
+    s.view.draw(game, now + 185, false)
+    assertEquals(0, shown(right))
+    s.view.feedback(game.baseMidi, true, now + 190, SongRun.Mark.PERFECT)
+    s.view.draw(game, now + 200, true)
+    assertEquals(0, shown(left))
+    s.view.feedback(game.baseMidi, true, now + 210, SongRun.Mark.PERFECT, velocity = 70)
+    s.view.draw(game, now + 210, false)
+    assertEquals(0, shown(left))
+    s.songs.stop()
+    assertTrue(DiagLog.shared().text().contains("MIDI velocity 10..127"))
     s.controller.pause().stop().destroy()
   }
 

@@ -7,15 +7,25 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.util.AttributeSet;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.animation.DecelerateInterpolator;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.customview.widget.ExploreByTouchHelper;
+import java.util.List;
 
 /**
  * Two-octave on-screen keyboard. Every finger that lands is its own key press, so several keys can be
@@ -34,9 +44,11 @@ public class PianoView extends View {
   /** Black keys are stored in {@link #held} as this plus their position, to tell them from white key indexes. */
   private static final int BLACK = 100;
   private static final int KEYS = 14;
+  private static final int TOTAL_SEMITONES = 24;
   private static final float BLACK_H = 0.6f, BLACK_W = 0.31f;
 
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint keyGrad = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
   private final int white, edge, black, label, good, bad, whiteDown, blackDown;
@@ -53,6 +65,7 @@ public class PianoView extends View {
   private final Runnable clearFlash = () -> { flashNote = null; flashBlackSemi = -1; flashLevel = 0f; invalidate(); };
   /** Which key each finger currently on the keyboard is holding down (pointer id to key). */
   private final android.util.SparseIntArray held = new android.util.SparseIntArray();
+  private final PianoTouchHelper touchHelper;
 
   public PianoView(Context c) { this(c, null); }
 
@@ -68,6 +81,11 @@ public class PianoView extends View {
     bad = 0xFFFF8A80;
     p.setTextAlign(Paint.Align.CENTER);
     p.setTypeface(Typeface.DEFAULT_BOLD);
+    glyphPaint.setStrokeCap(Paint.Cap.ROUND);
+    glyphPaint.setStrokeJoin(Paint.Join.ROUND);
+    touchHelper = new PianoTouchHelper(this);
+    ViewCompat.setAccessibilityDelegate(this, touchHelper);
+    setFocusable(true);
   }
 
   public void setListener(Listener l) { listener = l; }
@@ -114,6 +132,7 @@ public class PianoView extends View {
 
   @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
     super.onSizeChanged(w, h, ow, oh);
+    touchHelper.invalidateRoot();
     if (h <= 0) return;
     int ivoryTop = ColorUtils.blendARGB(white, edge, 0.14f);
     int ivoryMid = ColorUtils.blendARGB(white, 0xFFFFFFFF, 0.25f);
@@ -171,11 +190,20 @@ public class PianoView extends View {
         // Bright lip highlight at the front of the struck key.
         p.setColor(Ui.withAlpha(ColorUtils.blendARGB(tint, 0xFFFFFFFF, 0.55f), (int) (200 * flashLevel)));
         c.drawRoundRect(rf.left + bevel, rf.bottom - Ui.dp(ctx, 5), rf.right - bevel, rf.bottom - Ui.dp(ctx, 1), bevel, bevel, p);
+        if (!flashOk) {
+          glyphPaint.setStyle(Paint.Style.STROKE);
+          glyphPaint.setStrokeWidth(Ui.dp(ctx, 2));
+          glyphPaint.setColor(Ui.withAlpha(0xFF7A1212, (int) (220 * flashLevel)));
+          c.drawRoundRect(rf, r, r, glyphPaint);
+        }
+        float markY = showLabels ? h * 0.68f : h * 0.77f;
+        drawHitGlyph(c, (i + 0.5f) * kw, markY, Math.min(kw * 0.25f, Ui.dp(ctx, 6)), flashOk, flashLevel);
       }
       if (showLabels) {
         p.setColor(hit && flashLevel > 0.45f ? 0xFF0A1412 : label);
-        p.setTextSize(Ui.sp(ctx, 13));
-        c.drawText(n, (i + 0.5f) * kw, h - Ui.dp(ctx, 14), p);
+        float whiteTs = Math.min(Ui.sp(ctx, 13), Math.min(kw * 0.72f, h * (1f - BLACK_H) * 0.56f));
+        p.setTextSize(whiteTs);
+        c.drawText(n, (i + 0.5f) * kw, h - Ui.dp(ctx, 12), p);
       }
     }
     if (railShadow != null) {
@@ -213,12 +241,21 @@ public class PianoView extends View {
           c.drawRoundRect(rf, br, br, p);
           p.setColor(Ui.withAlpha(ColorUtils.blendARGB(tint, 0xFFFFFFFF, 0.55f), (int) (210 * flashLevel)));
           c.drawRoundRect(rf.left + bevel, rf.bottom - Ui.dp(ctx, 4.5f), rf.right - bevel, rf.bottom - Ui.dp(ctx, 1), bevel, bevel, p);
+          if (!flashOk) {
+            glyphPaint.setStyle(Paint.Style.STROKE);
+            glyphPaint.setStrokeWidth(Ui.dp(ctx, 1.8f));
+            glyphPaint.setColor(Ui.withAlpha(0xFF7A1212, (int) (230 * flashLevel)));
+            c.drawRoundRect(rf, br, br, glyphPaint);
+          }
+          float markY = showLabels && showBlackLabels ? rf.bottom * 0.28f : rf.bottom - Ui.dp(ctx, 12);
+          drawHitGlyph(c, cx, markY, Math.min(kw * BLACK_W * 0.52f, Ui.dp(ctx, 5)), flashOk, flashLevel);
         }
         if (showLabels && showBlackLabels) {
           String sharp = StatsStore.BLACK_DISPLAY[bi * 2];
           String flat = StatsStore.BLACK_DISPLAY[bi * 2 + 1];
           float maxW = kw * BLACK_W * 1.75f;
-          float ts = Ui.sp(ctx, 8.5f);
+          float availH = Math.max(Ui.dp(ctx, 6), rf.bottom - Ui.dp(ctx, 10));
+          float ts = Math.min(Ui.sp(ctx, 8.5f), availH / 2.4f);
           p.setTextSize(ts);
           float wide = Math.max(p.measureText(sharp), p.measureText(flat));
           if (wide > maxW && wide > 0f) p.setTextSize(ts * maxW / wide);
@@ -229,6 +266,19 @@ public class PianoView extends View {
           c.drawText(flat, cx, bottomY, p);
         }
       }
+    }
+  }
+
+  private void drawHitGlyph(Canvas c, float cx, float cy, float s, boolean ok, float level) {
+    glyphPaint.setStyle(Paint.Style.STROKE);
+    glyphPaint.setStrokeWidth(Ui.dp(getContext(), 2));
+    glyphPaint.setColor(Ui.withAlpha(0xFF0A1412, (int) (235 * level)));
+    if (ok) {
+      c.drawLine(cx - s * 0.8f, cy + s * 0.05f, cx - s * 0.2f, cy + s * 0.65f, glyphPaint);
+      c.drawLine(cx - s * 0.2f, cy + s * 0.65f, cx + s * 0.85f, cy - s * 0.55f, glyphPaint);
+    } else {
+      c.drawLine(cx - s * 0.65f, cy - s * 0.65f, cx + s * 0.65f, cy + s * 0.65f, glyphPaint);
+      c.drawLine(cx + s * 0.65f, cy - s * 0.65f, cx - s * 0.65f, cy + s * 0.65f, glyphPaint);
     }
   }
 
@@ -248,7 +298,9 @@ public class PianoView extends View {
       case MotionEvent.ACTION_POINTER_DOWN: {
         // Each extra finger arrives as its own "pointer down" while the others are still held.
         int i = e.getActionIndex();
-        press(e.getPointerId(i), e.getX(i), e.getY(i));
+        if (press(e.getPointerId(i), e.getX(i), e.getY(i))) {
+          performClick();
+        }
         break;
       }
       case MotionEvent.ACTION_POINTER_UP:
@@ -268,7 +320,7 @@ public class PianoView extends View {
     return true;
   }
 
-  private void press(int pointer, float x, float y) {
+  private boolean press(int pointer, float x, float y) {
     float kw = getWidth() / (float) KEYS;
     if (y < getHeight() * BLACK_H) {
       for (int oct = 0; oct < 2; oct++) {
@@ -278,7 +330,7 @@ public class PianoView extends View {
             held.put(pointer, BLACK + oct * 7 + b);
             invalidate();
             if (listener != null) listener.onBlackKey(oct * 12 + WHITE_SEMITONE[b] + 1);
-            return;
+            return false;
           }
         }
       }
@@ -286,7 +338,7 @@ public class PianoView extends View {
     lastTouched = Math.min(KEYS - 1, Math.max(0, (int) (x / kw)));
     held.put(pointer, lastTouched);
     invalidate();
-    performClick();
+    return true;
   }
 
   /** When the screen felt the latest touch, on the {@link android.os.SystemClock#elapsedRealtime} clock. */
@@ -304,4 +356,127 @@ public class PianoView extends View {
 
   /** Index of the key last tapped on screen, so the flash can land on that exact key. */
   public int consumeLastTouched() { int i = lastTouched; lastTouched = -1; return i; }
+
+  @Override protected boolean dispatchHoverEvent(MotionEvent event) {
+    return touchHelper.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
+  }
+
+  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    return touchHelper.dispatchKeyEvent(event) || super.dispatchKeyEvent(event);
+  }
+
+  @Override protected void onFocusChanged(boolean gainFocus, int direction, @Nullable Rect previouslyFocusedRect) {
+    super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+    touchHelper.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+  }
+
+  private final class PianoTouchHelper extends ExploreByTouchHelper {
+    PianoTouchHelper(@NonNull View host) {
+      super(host);
+    }
+
+    @Override protected int getVirtualViewAt(float x, float y) {
+      int w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return INVALID_ID;
+      float kw = w / (float) KEYS;
+      if (y < h * BLACK_H) {
+        for (int oct = 0; oct < 2; oct++) {
+          for (int b : BLACK_AFTER) {
+            float cx = (oct * 7 + b + 1) * kw;
+            if (Math.abs(x - cx) <= kw * BLACK_W) {
+              return oct * 12 + WHITE_SEMITONE[b] + 1;
+            }
+          }
+        }
+      }
+      int wi = Math.min(KEYS - 1, Math.max(0, (int) (x / kw)));
+      return (wi / 7) * 12 + WHITE_SEMITONE[wi % 7];
+    }
+
+    @Override protected void getVisibleVirtualViews(List<Integer> virtualViewIds) {
+      if (getWidth() <= 0 || getHeight() <= 0) return;
+      for (int s = 0; s < TOTAL_SEMITONES; s++) {
+        virtualViewIds.add(s);
+      }
+    }
+
+    @Override protected void onPopulateNodeForVirtualView(int virtualViewId, @NonNull AccessibilityNodeInfoCompat node) {
+      node.setContentDescription(describeKey(virtualViewId));
+      node.setClassName("android.widget.Button");
+      node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+      node.setClickable(true);
+      node.setBoundsInParent(keyBounds(virtualViewId));
+    }
+
+    @Override protected boolean onPerformActionForVirtualView(int virtualViewId, int action, @Nullable Bundle arguments) {
+      if (action != AccessibilityNodeInfoCompat.ACTION_CLICK || virtualViewId < 0 || virtualViewId >= TOTAL_SEMITONES) {
+        return false;
+      }
+      touchedAt = 0;
+      int blackIdx = blackIndexForSemitone(virtualViewId);
+      if (blackIdx >= 0) {
+        if (listener != null) listener.onBlackKey(virtualViewId);
+      } else {
+        int whiteIdx = whiteIndexForSemitone(virtualViewId);
+        if (whiteIdx >= 0) {
+          lastTouched = whiteIdx;
+          if (listener != null) listener.onWhiteKey(WHITE[whiteIdx % 7]);
+        }
+      }
+      sendEventForVirtualView(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED);
+      return true;
+    }
+
+    private String describeKey(int semitone) {
+      Context ctx = getContext();
+      int octRes = semitone < 12 ? R.string.piano_key_lower : R.string.piano_key_upper;
+      int bi = blackIndexForSemitone(semitone);
+      if (bi >= 0) {
+        String sharp = StatsStore.noteSpoken(StatsStore.BLACK_NOTES[bi * 2]);
+        String flat = StatsStore.noteSpoken(StatsStore.BLACK_NOTES[bi * 2 + 1]);
+        String pair = ctx.getString(R.string.piano_key_black_pair, sharp, flat);
+        return ctx.getString(octRes, pair);
+      }
+      int wi = whiteIndexForSemitone(semitone);
+      String note = wi >= 0 ? WHITE[wi % 7] : WHITE[0];
+      return ctx.getString(octRes, note);
+    }
+
+    private Rect keyBounds(int semitone) {
+      int w = getWidth(), h = getHeight();
+      if (w <= 0 || h <= 0) return new Rect(0, 0, 1, 1);
+      float kw = w / (float) KEYS;
+      int bi = blackIndexForSemitone(semitone);
+      if (bi >= 0) {
+        int oct = semitone / 12;
+        int after = BLACK_AFTER[bi];
+        float cx = (oct * 7 + after + 1) * kw;
+        int l = Math.max(0, Math.round(cx - kw * BLACK_W));
+        int r = Math.min(w, Math.max(l + 1, Math.round(cx + kw * BLACK_W)));
+        int b = Math.max(1, Math.round(h * BLACK_H));
+        return new Rect(l, 0, r, b);
+      }
+      int wi = Math.max(0, whiteIndexForSemitone(semitone));
+      int l = Math.max(0, Math.round(wi * kw));
+      int r = Math.min(w, Math.max(l + 1, Math.round((wi + 1) * kw)));
+      return new Rect(l, 0, r, h);
+    }
+
+    private int blackIndexForSemitone(int semitone) {
+      int inOct = Math.floorMod(semitone, 12);
+      for (int bi = 0; bi < BLACK_AFTER.length; bi++) {
+        if (WHITE_SEMITONE[BLACK_AFTER[bi]] + 1 == inOct) return bi;
+      }
+      return -1;
+    }
+
+    private int whiteIndexForSemitone(int semitone) {
+      int oct = semitone / 12;
+      int inOct = Math.floorMod(semitone, 12);
+      for (int i = 0; i < WHITE_SEMITONE.length; i++) {
+        if (WHITE_SEMITONE[i] == inOct) return oct * 7 + i;
+      }
+      return -1;
+    }
+  }
 }

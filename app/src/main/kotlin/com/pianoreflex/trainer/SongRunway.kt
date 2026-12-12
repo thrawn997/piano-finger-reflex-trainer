@@ -852,7 +852,38 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       .filter { it != "song_hold" && it in models }.associateWith { mesh(it).apply { setEnabled(false) } }
     private var accent: GltfModelEntity? = null
 
+    // Two tiny stars per hand share the milestone model. No entities are created while playing.
+    private val sparks = if (good && SpatialSongs.STREAK_STAR in models)
+      Array(2) { mesh(SpatialSongs.STREAK_STAR).apply { setEnabled(false) } } else emptyArray()
+    private var strength = 0f
+    private var sparkling = false
+
+    private fun stopSparks() {
+      if (sparkling) for (spark in sparks) spark.setEnabled(false)
+      sparkling = false
+      strength = 0f
+    }
+
+    private fun drawSparks(elapsed: Long, animate: Boolean) {
+      if (strength == 0f) return
+      if (!animate || elapsed >= 180L) return stopSparks()
+      val u = elapsed.coerceAtLeast(0) / 180f
+      val lift = (.003f + .009f * strength) * 4f * u * (1f - u)
+      val spread = .005f + (.002f + .003f * strength) * u
+      val scale = (.12f + .08f * strength) * (1f - u * u)
+      for (i in sparks.indices) {
+        val x = if (i == 0) -spread else spread
+        val spark = sparks[i]
+        // The star's centre is 30 mm along its own Y axis before scaling and turning flat.
+        spark.setPose(Pose(origin.translation + Vector3(x, lift, .008f + .004f * u + .030f * scale), STAR_TILT))
+        spark.setScale(scale)
+        if (!sparkling) spark.setEnabled(true)
+      }
+      sparkling = true
+    }
+
     private fun clearAccent() {
+      stopSparks()
       accent?.setEnabled(false)
       accent = null
     }
@@ -867,8 +898,9 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       light = null
     }
 
-    fun show(key: Int, contact: Pose, now: Long, timing: SongRun.Mark?, phrase: Boolean) {
+    fun show(key: Int, contact: Pose, now: Long, timing: SongRun.Mark?, phrase: Boolean, velocity: Int) {
       clearAccent()
+      if (!phrase && timing == SongRun.Mark.PERFECT && sparks.isNotEmpty()) strength = velocity.coerceIn(0, 127) / 127f
       val name = when {
         phrase -> "song_phrase"
         timing == SongRun.Mark.PERFECT -> "song_perfect"
@@ -903,6 +935,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
 
     fun draw(now: Long, animate: Boolean) {
       if (midi < 0) return
+      drawSparks(now - start, animate)
       if (light != null && now >= litUntil) {
         light?.setEnabled(false)
         light = null
@@ -1730,7 +1763,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     starsVisible = true
   }
 
-  fun feedback(midi: Int, good: Boolean, now: Long, timing: SongRun.Mark? = null, phrase: Boolean = false) {
+  fun feedback(midi: Int, good: Boolean, now: Long, timing: SongRun.Mark? = null, phrase: Boolean = false, velocity: Int = 0) {
     val contact = placement.contact(midi) ?: return
     val leftHand = good && shown?.twoHands == true && midi - placement.base < 12
     val targetPulse = when {
@@ -1744,7 +1777,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       if (hitPulse.midi == midi) hitPulse.clear()
       if (leftHitPulse.midi == midi) leftHitPulse.clear()
     }
-    targetPulse.show(midi, contact, now, timing, phrase)
+    targetPulse.show(midi, contact, now, timing, phrase, velocity)
     val pad = padBySemitone[midi - placement.base]
     if (leftHand) {
       leftPadPulsed?.setScale(1f)

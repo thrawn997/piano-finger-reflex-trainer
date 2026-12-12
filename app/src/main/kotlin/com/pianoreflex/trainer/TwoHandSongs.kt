@@ -72,4 +72,341 @@ internal fun twoHandSongs() = listOf(
     leftOpening = 4,
     rightOpening = 1,
   ),
+
+  // J. S. Bach — Prelude in C major, BWV 846, Well-Tempered Clavier Book I (Public Domain).
+  // Transposed to F major so the iconic stepwise bass descent and ascending broken chords fit cleanly across two octaves.
+  SongChart(
+    id = "prelude-in-c-major-two-hands",
+    title = "Prelude in C major, BWV 846 (Two Hands)",
+    composer = "J. S. Bach",
+    bpm = 84,
+    leftBars = "F1 A1 R2 F1 A1 R2 | F1 G1 R2 F1 G1 R2 | E1 G1 R2 E1 G1 R2 | F1 A1 R2 F1 A1 R2 | " +
+      "F1 A1 R2 F1 A1 R2 | F1 G1 R2 F1 G1 R2 | E1 G1 R2 E1 G1 R2 | E1 A1 R2 E1 A1 R2 | " +
+      "D1 A1 R2 D1 A1 R2 | D1 F1 R2 D1 F1 R2 | C1 G1 R2 C1 G1 R2 | C1 Bb1 R2 C1 Bb1 R2 | " +
+      "C1 A1 R2 C1 A1 R2 | C1 G1 R2 C1 G1 R2 | C1 G1 R2 C1 G1 R2 | F8",
+    rightBars = "R2 C1 F1 R2 C1 F1 | R2 D1 G1 R2 D1 G1 | R2 C1 G1 R2 C1 G1 | R2 C1 F1 R2 C1 F1 | " +
+      "R2 D1 A1 R2 D1 A1 | R2 D1 B1 R2 D1 B1 | R2 C1 G1 R2 C1 G1 | R2 C1 F1 R2 C1 F1 | " +
+      "R2 C1 F1 R2 C1 F1 | R2 G1 B1 R2 G1 B1 | R2 E1 G1 R2 E1 G1 | R2 E1 G1 R2 E1 G1 | " +
+      "R2 D1 F1 R2 D1 F1 | R2 D1 Bb1 R2 D1 Bb1 | R2 E1 Bb1 R2 E1 Bb1 | C1 F1 A1 F1 F4",
+    leftOpening = 4,
+    rightOpening = 1,
+  ),
+
+  // J. S. Bach — Two-Part Invention No. 1 in C major, BWV 772 (Public Domain).
+  // Opening two-voice imitation in C major over a tonic pedal downbeat, staying naturally within C–B in each hand.
+  SongChart(
+    id = "invention-no-1-two-hands",
+    title = "Invention No. 1, BWV 772 (Two Hands)",
+    composer = "J. S. Bach",
+    bpm = 82,
+    leftBars = "C2 R3 C1 D1 E1 | F1 D1 E1 C1 G F1 E1 | D1 C1 D1 E1 F1 D1 E1 C1 | G1 A1 B1 G1 A1 F#1 G1 D1 | " +
+      "E1 G1 F#1 A1 G1 B1 A1 F#1 | G1 D1 E1 C1 D1 B1 C1 A1 | B1 G1 A1 F1 G1 E1 F1 D1 | E1 G1 D1 G1 C4",
+    rightBars = "R1 C1 D1 E1 F1 D1 E1 C1 | G C B1 C1 D1 G1 | R1 G1 A1 B1 C1 A1 B1 G1 | D G F#1 G1 A1 D1 | " +
+      "G1 B1 A1 C1 B1 G1 A1 F#1 | G2 R1 E1 F1 D1 E1 C1 | D1 B1 C1 A1 B1 G1 A1 F1 | G1 E1 F1 D1 C4",
+    leftOpening = 5,
+    rightOpening = 1,
+  ),
+
+  // J. S. Bach — Two-Part Invention No. 4 in D minor, BWV 775 (Public Domain).
+  // Opening canonical phrases in 3/8 (notated in waltz eighths), all inside C#–Bb in both hands.
+  SongChart(
+    id = "invention-no-4-two-hands",
+    title = "Invention No. 4, BWV 775 (Two Hands)",
+    composer = "J. S. Bach",
+    bpm = 96,
+    leftBars = "R6 | R6 | D1 E1 F1 G1 A1 Bb1 | C#1 Bb1 A1 G1 F1 E1 | " +
+      "F1 R1 A1 R1 D1 R1 | E1 F1 G1 A1 Bb1 G1 | A1 G1 F1 E1 D1 C#1 | D1 F1 E1 G1 F1 D1 | " +
+      "G1 F1 E1 D1 C1 Bb1 | A1 G1 F1 E1 D1 C#1 | D1 F1 A1 G1 E1 C#1 | D6",
+    rightBars = "D1 E1 F1 G1 A1 Bb1 | C#1 Bb1 A1 G1 F1 E1 | F1 R1 A1 R1 D1 R1 | E1 G1 F1 E1 D1 C#1 | " +
+      "D1 E1 F1 G1 A1 F1 | G1 A1 Bb1 G1 E1 G1 | F1 E1 D1 C#1 D1 E1 | F1 D1 G1 E1 A1 F1 | " +
+      "Bb1 A1 G1 F1 E1 G1 | F1 E1 D1 F1 E1 G1 | F1 D1 F1 E1 G1 E1 | D6",
+    meter = SongMeter.WALTZ,
+    leftOpening = 5,
+    rightOpening = 1,
+  ),
+
+  // J. S. Bach — Musette in D, BWV Anh. 126 (Public Domain).
+  // Transposed to C major with the drone bass in the left hand and lively dance tune in the right.
+  SongChart(
+    id = "musette-in-d-two-hands",
+    title = "Musette in D (Two Hands)",
+    composer = "J. S. Bach",
+    bpm = 100,
+    leftBars = "C G C G | C G C G | C G C G | G D C G | " +
+      "C G C G | C G C G | C G C G | G D C4 | " +
+      "D A D A | D A D A | D A D A | G D A D | " +
+      "C G C G | C G C G | C G C G | G D C4",
+    rightBars = "G4 F1 E1 D1 C1 | G4 F1 E1 D1 C1 | E1 F1 G F E | D G E C | " +
+      "G4 F1 E1 D1 C1 | G4 F1 E1 D1 C1 | E1 F1 G F E | D G C4 | " +
+      "F#1 G1 A F#1 G1 A | D A A4 | D A D A | G1 F#1 E1 D1 E A | " +
+      "G4 F1 E1 D1 C1 | G4 F1 E1 D1 C1 | E1 F1 G F E | D G C4",
+    leftOpening = 5,
+    rightOpening = 5,
+  ),
+
+  // Johann Pachelbel — Canon in D (Public Domain, melody over the famous ground bass).
+  // Transposed to F major so both the descending bass and flowing upper melody stay cleanly inside C–Bb.
+  SongChart(
+    id = "canon-in-d-two-hands",
+    title = "Canon in D (Two Hands)",
+    composer = "Johann Pachelbel",
+    bpm = 80,
+    leftBars = "F4 C4 | D4 A4 | Bb4 F4 | Bb4 C4 | " +
+      "F4 C4 | D4 A4 | Bb4 F4 | Bb4 C4 | " +
+      "F2 A2 C2 G2 | D2 F2 A2 E2 | Bb2 D2 F2 A2 | Bb2 D2 C2 G2 | " +
+      "F4 C4 | D4 A4 | Bb4 C4 | F8",
+    rightBars = "A4 G4 | F4 E4 | D4 C4 | D4 E4 | " +
+      "F C D A | Bb F Bb C | A G F E | D C D E | " +
+      "F1 A1 G1 F1 E1 G1 F1 E1 | D1 F1 E1 D1 C1 E1 D1 C1 | D1 F1 E1 D1 C1 A1 Bb1 C1 | D1 F1 G1 F1 E1 G1 F1 E1 | " +
+      "F4 E4 | D4 C4 | D4 E4 | F8",
+    leftOpening = 3,
+    rightOpening = 4,
+  ),
+
+  // Ludwig van Beethoven — Für Elise, WoO 59 (Public Domain).
+  // Transposed to C minor so both the famous A section and Eb-major B section fit cleanly across two octaves.
+  SongChart(
+    id = "fur-elise-two-hands",
+    title = "Für Elise (Two Hands)",
+    composer = "Beethoven",
+    bpm = 108,
+    leftBars = "R2 | R6 | C1 G1 R1 Eb1 G1 R1 | G1 B1 R1 G1 B1 R1 | C1 G1 R4 | " +
+      "R6 | C1 G1 R1 Eb1 G1 R1 | G1 B1 R4 | C1 G1 C4 | " +
+      "Eb1 Bb1 R4 | Bb1 F1 R4 | C1 G1 R4 | G1 D1 G2 R2 | " +
+      "R6 | C1 G1 R1 Eb1 G1 R1 | G1 B1 R4 | C4",
+    rightBars = "G1 F#1 | G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R3 D1 | Eb2 R2 G1 F#1 | " +
+      "G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R1 Eb1 D1 R1 | C4 D1 Eb1 | " +
+      "F2 G1 Ab1 G1 F1 | Eb2 F1 G1 F1 Eb1 | D2 Eb1 F1 Eb1 D1 | G2 R2 G1 F#1 | " +
+      "G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R1 Eb1 D1 R1 | C4",
+    meter = SongMeter.WALTZ,
+    pickup = 2,
+    leftOpening = 5,
+    rightOpening = 4,
+  ),
+
+  // Ludwig van Beethoven — Moonlight Sonata, Op. 27 No. 2, 1st mvt (Public Domain).
+  // Transposed to C minor in 6/8 jig pulse so the left hand plays rolling triplets beneath the singing melody.
+  SongChart(
+    id = "moonlight-sonata-two-hands",
+    title = "Moonlight Sonata, 1st mvt (Two Hands)",
+    composer = "Beethoven",
+    bpm = 58,
+    leftBars = "C1 Eb1 G1 C1 Eb1 G1 | Bb1 Eb1 G1 Bb1 Eb1 G1 | Ab1 C1 Eb1 F1 Ab1 D1 | G1 C1 Eb1 G1 B1 F1 | " +
+      "C1 Eb1 G1 C1 Eb1 G1 | C1 Gb1 A1 C1 Gb1 A1 | D1 Gb1 A1 D1 Gb1 A1 | G1 Bb1 D1 G1 Bb1 D1 | " +
+      "Eb1 G1 Bb1 Eb1 G1 Bb1 | F1 Ab1 C1 F1 Ab1 C1 | G1 B1 D1 G1 B1 D1 | C1 Eb1 G1 C1 Eb1 G1 | " +
+      "Ab1 C1 Eb1 Ab1 C1 Eb1 | F1 Ab1 D1 F1 Ab1 D1 | G1 C1 Eb1 G1 B1 D1 | C6",
+    rightBars = "R4 G1 G1 | G4 G1 G1 | G3 Ab3 | G3 F2 G1 | " +
+      "Eb6 | R4 Gb1 Gb1 | Gb4 Gb1 Gb1 | Gb3 G3 | " +
+      "Bb4 Bb2 | B4 A2 | Bb4 Bb2 | G6 | " +
+      "Ab4 G2 | F4 Eb2 | D4 D2 | C6",
+    meter = SongMeter.JIG,
+    leftOpening = 5,
+    rightOpening = 3,
+  ),
+
+  // Frédéric Chopin — Prelude in E minor, Op. 28 No. 4 (Public Domain).
+  // Transposed to C minor with Chopin's pulsing descending bass in the left hand and lyrical melody in the right.
+  SongChart(
+    id = "prelude-in-e-minor-two-hands",
+    title = "Prelude in E minor, Op. 28 No. 4 (Two Hands)",
+    composer = "Frédéric Chopin",
+    bpm = 64,
+    leftBars = "R2 | C1 G1 C1 G1 C1 G1 C1 G1 | B1 G1 B1 G1 B1 G1 B1 G1 | Bb1 G1 Bb1 G1 Bb1 G1 Bb1 G1 | A1 G1 A1 G1 A1 Gb1 A1 Gb1 | " +
+      "Ab1 F1 Ab1 F1 Ab1 F1 Ab1 F1 | G1 F1 G1 F1 G1 F1 G1 F1 | G1 E1 G1 E1 G1 E1 G1 E1 | F1 D1 F1 D1 F1 D1 F1 D1 | " +
+      "C1 G1 C1 G1 C1 G1 C1 G1 | B1 G1 B1 G1 B1 G1 B1 G1 | Bb1 G1 Bb1 G1 Bb1 G1 Bb1 G1 | A1 F1 A1 F1 Ab1 F1 Ab1 F1 | " +
+      "G1 Eb1 G1 Eb1 G1 D1 G1 D1 | G1 C1 G1 C1 G1 B1 G1 B1 | C4 G4 | C6",
+    rightBars = "G2 | G6 Ab2 | G6 Ab2 | G6 Ab2 | G6 Gb2 | " +
+      "F6 G2 | F6 G2 | F6 E2 | D6 F2 | " +
+      "G6 Ab2 | G6 Ab2 | G6 Ab2 | G2 Gb2 F2 D2 | " +
+      "Eb6 F2 | Eb4 D4 | C4 B4 | C6",
+    pickup = 2,
+    leftOpening = 5,
+    rightOpening = 3,
+  ),
+
+  // Pyotr Ilyich Tchaikovsky — Old French Song, Op. 39 No. 16 (Public Domain).
+  // Transposed to D minor with a steady fifth-drone accompaniment in the left hand.
+  SongChart(
+    id = "old-french-song-two-hands",
+    title = "Old French Song (Two Hands)",
+    composer = "Pyotr Ilyich Tchaikovsky",
+    bpm = 96,
+    leftBars = "R2 | D2 A2 D2 A2 | D2 A2 D2 A2 | G2 D2 G2 D2 | D2 A2 D2 A2 | " +
+      "G2 D2 G2 D2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D2 A2 D2 R2 | " +
+      "F2 C2 F2 C2 | G2 D2 G2 D2 | A2 E2 A2 E2 | D2 A2 D2 A2 | " +
+      "G2 D2 G2 D2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D6",
+    rightBars = "D2 | F2 G2 A2 Bb2 | A6 A2 | G2 A2 Bb2 G2 | A6 A2 | " +
+      "G2 A2 Bb2 G2 | A2 Bb1 A1 G2 F2 | E6 D2 | D4 R2 F2 | " +
+      "A2 A2 G2 F2 | G6 G2 | A2 G2 F2 E2 | F6 D2 | " +
+      "G2 A2 Bb2 G2 | A2 Bb1 A1 G2 F2 | E6 C#2 | D6",
+    pickup = 2,
+    leftOpening = 5,
+    rightOpening = 1,
+  ),
+
+  // Traditional — House of the Rising Sun (Public Domain).
+  // Classic 6/8 folk ballad in D minor with a rolling arpeggio accompaniment in the left hand.
+  SongChart(
+    id = "house-of-the-rising-sun-two-hands",
+    title = "House of the Rising Sun (Two Hands)",
+    composer = "Traditional",
+    bpm = 64,
+    leftBars = "R1 | D1 F1 A1 D1 F1 A1 | F1 A1 C1 F1 A1 C1 | G1 B1 D1 G1 B1 D1 | Bb1 D1 F1 Bb1 D1 F1 | " +
+      "D1 F1 A1 D1 F1 A1 | F1 A1 C1 F1 A1 C1 | A1 C#1 E1 A1 C#1 E1 | A1 C#1 E1 A1 C#1 E1 | " +
+      "D1 F1 A1 D1 F1 A1 | F1 A1 C1 F1 A1 C1 | G1 B1 D1 G1 B1 D1 | Bb1 D1 F1 Bb1 D1 F1 | " +
+      "D1 F1 A1 D1 F1 A1 | A1 C#1 E1 A1 C#1 E1 | D1 F1 A1 D1 F1 A1 | D5",
+    rightBars = "D1 | D3 F1 G1 A1 | A4 G1 F1 | G4 G1 F1 | D4 R1 F1 | " +
+      "A4 A1 Bb1 | A4 G1 F1 | E6 | E4 R1 A1 | " +
+      "Bb4 A1 G1 | A4 G1 F1 | G4 F1 E1 | D4 R1 D1 | " +
+      "F4 E1 D1 | E4 C#1 E1 | D6 | D5",
+    meter = SongMeter.JIG,
+    pickup = 1,
+    leftOpening = 5,
+    rightOpening = 1,
+  ),
+
+  // Traditional (Russian Folk, 1861) — Korobeiniki (Public Domain).
+  // Energetic D-minor dance over a driving oom-pah bass line, fitting D–Bb without octave folding.
+  SongChart(
+    id = "korobeiniki-two-hands",
+    title = "Korobeiniki (Two Hands)",
+    composer = "Traditional · Russian",
+    bpm = 124,
+    leftBars = "D2 A2 D2 A2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D2 A2 D2 A2 | " +
+      "G2 D2 G2 D2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D2 A2 D4 | " +
+      "D2 A2 D2 A2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D2 A2 D2 A2 | " +
+      "G2 D2 G2 D2 | D2 A2 D2 A2 | A2 E2 A2 E2 | D2 A2 D4",
+    rightBars = "A2 E1 F1 G2 F1 E1 | D2 D1 F1 A2 G1 F1 | E3 F1 G2 A2 | F2 D2 D4 | " +
+      "R2 G3 Bb1 A2 | G1 F1 E3 F1 G2 | A2 F2 D2 D2 | R4 A2 G2 | " +
+      "A2 E1 F1 G2 F1 E1 | D2 D1 F1 A2 G1 F1 | E3 F1 G2 A2 | F2 D2 D4 | " +
+      "R2 G3 Bb1 A2 | G1 F1 E3 F1 G2 | A2 F2 D2 C#2 | D8",
+    leftOpening = 5,
+    rightOpening = 4,
+  ),
+
+  // Traditional (Japanese Folk) — Sakura Sakura (Public Domain).
+  // Pentatonic In-sen scale in D (D, Eb, G, A, Bb) with gentle koto resonance in the left hand.
+  SongChart(
+    id = "sakura-sakura-two-hands",
+    title = "Sakura Sakura (Two Hands)",
+    composer = "Traditional · Japanese",
+    bpm = 72,
+    leftBars = "D4 A4 | D4 A4 | D4 Eb4 | D4 A4 | " +
+      "D4 Bb4 | D4 A4 | D4 A4 | D4 A4 | " +
+      "D4 Eb4 | D4 A4 | D4 Bb4 | D4 A4 | " +
+      "G4 Eb4 | D8",
+    rightBars = "G2 G2 A4 | G2 G2 A4 | G2 A2 Bb2 A2 | G2 A1 G1 Eb4 | " +
+      "D2 Eb2 D2 Eb2 | D2 G2 A4 | G2 G2 A4 | G2 G2 A4 | " +
+      "G2 A2 Bb2 A2 | G2 A1 G1 Eb4 | D2 Eb2 G2 Eb2 | D2 Eb1 D1 A4 | " +
+      "G2 A2 Bb1 A1 Eb2 | D8",
+    leftOpening = 5,
+    rightOpening = 3,
+  ),
+
+  // Traditional (English Folk) — Scarborough Fair (Public Domain).
+  // Dorian waltz transposed to C Dorian (C, D, Eb, F, G, A, Bb) over a flowing three-beat bass.
+  SongChart(
+    id = "scarborough-fair-two-hands",
+    title = "Scarborough Fair (Two Hands)",
+    composer = "Traditional · English",
+    bpm = 96,
+    leftBars = "C2 G2 C2 | C2 G2 C2 | Bb2 F2 Bb2 | C2 G2 C2 | " +
+      "C2 G2 C2 | Eb2 Bb2 Eb2 | F2 C2 F2 | G2 D2 G2 | " +
+      "Eb2 Bb2 Eb2 | Eb2 Bb2 Eb2 | Bb2 F2 Bb2 | C2 G2 C2 | " +
+      "F2 C2 F2 | C2 G2 C2 | Bb2 F2 G2 | C6",
+    rightBars = "C4 C2 | G4 G2 | D3 Eb1 D2 | C6 | " +
+      "R4 G2 | Bb4 Bb2 | A2 G2 F2 | G6 | " +
+      "R4 Bb2 | Bb4 Bb2 | Bb2 A2 G2 | F2 D2 C2 | " +
+      "C6 | C4 G2 | F3 Eb1 D2 | C6",
+    meter = SongMeter.WALTZ,
+    leftOpening = 5,
+    rightOpening = 1,
+  ),
+
+  // Piano Reflex original — Midnight Twelve-Bar (12-bar blues in C with walking bass and blues riffs).
+  SongChart(
+    id = "midnight-twelve-bar",
+    title = "Midnight Twelve-Bar (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 96,
+    leftBars = "C2 E2 G2 A2 | Bb2 A2 G2 E2 | C2 E2 G2 A2 | Bb2 A2 G2 E2 | " +
+      "F2 A2 C2 A2 | F2 A2 Bb2 A2 | C2 E2 G2 A2 | Bb2 A2 G2 E2 | " +
+      "G2 B2 D2 F2 | F2 A2 C2 Eb2 | C2 E2 G2 A2 | G2 F2 D2 G2",
+    rightBars = "R2 Eb1 E1 G2 E2 | C2 Eb1 E1 G4 | R2 G2 Bb2 G2 | F#1 F1 Eb2 C4 | " +
+      "R2 F2 Ab2 F2 | C2 Eb2 F4 | R2 Eb1 E1 G2 Bb2 | G2 F1 Eb1 C4 | " +
+      "R2 G2 B2 G2 | F2 Ab2 F2 Eb2 | C2 Eb1 E1 G2 E2 | G2 F2 D2 C2",
+    leftOpening = 5,
+    rightOpening = 2,
+  ),
+
+  // Piano Reflex original — Blue Line Boogie (driving eight-to-the-bar boogie-woogie in C).
+  SongChart(
+    id = "blue-line-boogie",
+    title = "Blue Line Boogie (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 114,
+    leftBars = "C1 G1 E1 G1 A1 G1 Bb1 A1 | C1 G1 E1 G1 A1 G1 E1 G1 | C1 G1 E1 G1 A1 G1 Bb1 A1 | C1 G1 E1 G1 A1 G1 E1 G1 | " +
+      "F1 A1 F1 A1 Bb1 A1 G1 F1 | F1 A1 F1 A1 Bb1 A1 G1 F1 | C1 G1 E1 G1 A1 G1 Bb1 A1 | C1 G1 E1 G1 A1 G1 E1 G1 | " +
+      "G1 B1 G1 B1 A1 G1 F1 D1 | F1 A1 F1 A1 G1 F1 Eb1 C1 | C1 G1 E1 G1 A1 G1 Bb1 A1 | G1 B1 D1 F1 G2 C2",
+    rightBars = "Eb1 E1 G2 Eb1 E1 G2 | Bb2 G2 E2 C2 | R2 G1 F#1 F1 Eb1 C2 | G2 F1 Eb1 C4 | " +
+      "Ab1 A1 F2 Ab1 A1 F2 | C2 Eb2 F2 Ab2 | Eb1 E1 G2 Bb2 G2 | F#1 F1 Eb2 C4 | " +
+      "B2 G2 F2 D2 | A2 F2 Eb2 C2 | Eb1 E1 G2 Bb1 A1 G2 | G2 F1 Eb1 C4",
+    leftOpening = 5,
+    rightOpening = 2,
+  ),
+
+  // Piano Reflex original — Velvet Bossa (syncopated bossa-nova bassline with cool major-7th melody).
+  SongChart(
+    id = "velvet-bossa",
+    title = "Velvet Bossa (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 104,
+    leftBars = "C3 G1 G3 C1 | A3 E1 E3 A1 | D3 A1 A3 D1 | G3 D1 D3 G1 | " +
+      "C3 G1 G3 C1 | A3 E1 E3 A1 | D3 A1 A3 D1 | G3 D1 G4 | " +
+      "F3 C1 C3 F1 | E3 B1 B3 E1 | D3 A1 A3 D1 | G3 D1 D3 G1 | " +
+      "C3 G1 G3 C1 | A3 E1 E3 A1 | D3 A1 G3 D1 | C8",
+    rightBars = "R2 E3 G1 B2 | A2 G1 E1 E4 | R2 F3 A1 G2 | F2 E1 D1 D4 | " +
+      "R2 E3 G1 B2 | A2 G1 F1 E4 | R2 F3 A1 B2 | A2 G1 F1 G4 | " +
+      "R2 A3 G1 F2 | G2 F1 E1 E4 | R2 F3 E1 D2 | G2 A1 B1 G4 | " +
+      "R2 E3 G1 B2 | A2 G1 E1 C4 | R2 F3 E1 D2 | E8",
+    leftOpening = 5,
+    rightOpening = 2,
+  ),
+
+  // Piano Reflex original — Rain on Glass (16-bar modern minimalist arpeggio study in A minor / C major).
+  SongChart(
+    id = "rain-on-glass",
+    title = "Rain on Glass (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 84,
+    leftBars = "A1 E1 A1 E1 A1 E1 A1 E1 | F1 C1 F1 C1 F1 C1 F1 C1 | C1 G1 C1 G1 C1 G1 C1 G1 | G1 D1 G1 D1 G1 D1 G1 D1 | " +
+      "A1 E1 A1 E1 A1 E1 A1 E1 | F1 C1 F1 C1 F1 C1 F1 C1 | D1 A1 D1 A1 D1 A1 D1 A1 | E1 B1 E1 B1 E1 B1 E1 B1 | " +
+      "A1 E1 A1 E1 A1 E1 A1 E1 | F1 C1 F1 C1 F1 C1 F1 C1 | C1 G1 C1 G1 C1 G1 C1 G1 | G1 D1 G1 D1 G1 D1 G1 D1 | " +
+      "D1 A1 D1 A1 D1 A1 D1 A1 | F1 C1 F1 C1 F1 C1 F1 C1 | E1 B1 E1 B1 E1 G#1 B1 E1 | A8",
+    rightBars = "E4 C4 | A4 F4 | G4 E4 | D4 B4 | " +
+      "E2 A2 C2 B2 | A2 F2 C2 A2 | F2 A2 D2 F2 | E2 G#2 B4 | " +
+      "E1 A1 C1 B1 A1 E1 C1 E1 | F1 A1 C1 A1 F1 C1 A1 F1 | G1 E1 C1 E1 G1 E1 C1 G1 | B1 G1 D1 G1 B1 G1 D1 G1 | " +
+      "A1 F1 D1 F1 A1 F1 D1 A1 | A1 F1 C1 F1 A1 F1 C1 A1 | B1 G#1 E1 G#1 B1 G#1 E1 B1 | A8",
+    leftOpening = 1,
+    rightOpening = 3,
+  ),
+
+  // Piano Reflex original — Dusk Engine (16-bar atmospheric minor-key waltz ostinato).
+  SongChart(
+    id = "dusk-engine",
+    title = "Dusk Engine (Two Hands)",
+    composer = "Piano Reflex original",
+    bpm = 68,
+    leftBars = "C2 G2 C2 | Ab2 Eb2 Ab2 | F2 C2 F2 | G2 D2 G2 | " +
+      "C2 G2 C2 | Ab2 Eb2 Ab2 | Eb2 Bb2 Eb2 | G2 D2 G2 | " +
+      "F2 C2 F2 | Ab2 Eb2 Ab2 | Bb2 F2 Bb2 | G2 D2 G2 | " +
+      "C2 G2 C2 | Ab2 Eb2 Ab2 | F2 C2 G2 | C6",
+    rightBars = "G4 Eb2 | Ab4 Eb2 | F4 C2 | D6 | " +
+      "G4 Eb2 | Ab4 G2 | Bb4 G2 | D6 | " +
+      "A4 F2 | Ab4 Eb2 | Bb4 F2 | G4 D2 | " +
+      "G2 F2 Eb2 | Ab2 G2 F2 | Eb4 D2 | C6",
+    meter = SongMeter.WALTZ,
+    leftOpening = 5,
+    rightOpening = 4,
+  ),
 )

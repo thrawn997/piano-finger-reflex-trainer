@@ -21,7 +21,7 @@
       android:textAppearance="?attr/textAppearanceBodyMedium"
       android:textColor="?attr/colorOnSurfaceVariant" />
 
-  <com.google.android.material.button.MaterialButtonToggleGroup
+  <com.pianoreflex.trainer.WrappingToggleGroup
       android:id="@+id/rowChoices"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"

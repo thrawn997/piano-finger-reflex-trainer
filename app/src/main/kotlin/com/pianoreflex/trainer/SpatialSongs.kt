@@ -771,7 +771,7 @@ internal class SpatialSongs(
     DiagLog.log("song", "adjusted by hand: hit line $gate mm up the keys, moved ${this.slide} mm along them")
   }
 
-  fun press(midi: Int, eventAt: Long): Boolean {
+  fun press(midi: Int, eventAt: Long, velocity: Int = 0): Boolean {
     if (!active) return false
     val playing = run ?: return true
     val now = SystemClock.elapsedRealtime()
@@ -800,7 +800,8 @@ internal class SpatialSongs(
     try {
       if (playing.waits && mark.rightKey) playing.partnerMidi(now)?.let { activity.studioSongTone(it) }
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
-      runway?.feedback(midi, mark.rightKey, now, mark, playing.cleanPhrase && !cheered)
+      val touch = velocity.coerceIn(0, 127)
+      runway?.feedback(midi, mark.rightKey, now, mark, playing.cleanPhrase && !cheered, if (cheered) 0 else touch)
       if (cheered) {
         runway?.cheer(now, midi, playing.timeFor(playing.chart.meter.eighthsPerBeat))
         activity.studioUiTick(5)
@@ -809,7 +810,7 @@ internal class SpatialSongs(
       showMark(mark, now)
       updateCue(playing, now, force = true)
       runway?.draw(playing, now, ValueAnimator.areAnimatorsEnabled())
-      strikeTimes.record(SystemClock.elapsedRealtime() - eventAt)
+      strikeTimes.record(SystemClock.elapsedRealtime() - eventAt, touch)
     } catch (e: RuntimeException) { failed(e) }
     return true
   }

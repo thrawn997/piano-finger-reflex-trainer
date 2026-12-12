@@ -941,7 +941,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   /** A key played while a song has the keys. Returns whether the song took it. */
-  fun songPress(midi: Int, at: Long): Boolean {
+  @JvmOverloads fun songPress(midi: Int, at: Long, velocity: Int = 0): Boolean {
     val playing = songs?.takeIf { it.active } ?: return false
     if (realPiano && twoCs(midi)) {
       // Two Cs held at once mean in Songs what they mean between rounds: what is drawn is not on the
@@ -968,7 +968,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         log("two Cs during $what taken as playing: the index fingers are not both seen on two such keys")
       }
     }
-    return playing.press(midi, at)
+    return playing.press(midi, at, velocity)
   }
 
   /** Whether this note and the one before it are two Cs an octave or two apart, played together. */

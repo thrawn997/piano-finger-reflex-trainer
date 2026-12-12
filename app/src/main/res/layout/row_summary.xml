@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.pianoreflex.trainer.AdaptiveRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingVertical="3dp">
+    android:paddingVertical="3dp"
+    android:screenReaderFocusable="true"
+    app:adaptiveLayout="stack"
+    app:itemSpacing="@dimen/space_md"
+    app:rowSpacing="2dp"
+    app:stackStartGravity="true"
+    tools:targetApi="p">
 
   <TextView
       android:id="@+id/summaryLabel"
@@ -21,4 +29,4 @@
       android:gravity="end"
       android:textAppearance="?attr/textAppearanceBodyMediumEmphasized"
       android:textColor="?attr/colorOnSurface" />
-</LinearLayout>
+</com.pianoreflex.trainer.AdaptiveRowLayout>

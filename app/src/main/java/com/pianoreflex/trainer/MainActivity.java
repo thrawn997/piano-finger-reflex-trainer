@@ -335,7 +335,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
-          if (studio.songPress(note, at)) {
+          if (studio.songPress(note, at, vel)) {
             if (note >= 60 && note < 60 + StudioKeys.KEY_COUNT) studio.mirror(note);
             if (hands.getRunning()) hands.heard(note);
             return;

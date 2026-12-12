@@ -1,0 +1,1 @@
+**Phone accessibility.** Every on-screen piano key can now be explored and played with TalkBack, speed tiers and key flashes add shapes alongside colour, muted text keeps clear contrast, and all three phone screens adapt cleanly at the largest text size without clipping.

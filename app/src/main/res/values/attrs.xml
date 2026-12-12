@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <declare-styleable name="AdaptiveRowLayout">
+    <attr name="adaptiveLayout" format="enum">
+      <enum name="stack" value="0" />
+      <enum name="wrap" value="1" />
+      <enum name="stackTrailing" value="2" />
+    </attr>
+    <attr name="minColumnWidth" format="dimension" />
+    <attr name="rowSpacing" format="dimension" />
+    <attr name="itemSpacing" format="dimension" />
+    <attr name="stackStartGravity" format="boolean" />
+  </declare-styleable>
+</resources>

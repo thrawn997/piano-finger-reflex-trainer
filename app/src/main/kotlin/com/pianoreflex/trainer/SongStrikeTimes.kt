@@ -6,13 +6,22 @@ internal class SongStrikeTimes {
   private var count = 0
   private var slowest = 0L
 
+  private var softest = 128
+  private var strongest = 0
+
   fun reset() {
+    softest = 128
+    strongest = 0
     bins.fill(0)
     count = 0
     slowest = 0
   }
 
-  fun record(ms: Long) {
+  fun record(ms: Long, velocity: Int = 0) {
+    if (velocity in 1..127) {
+      softest = minOf(softest, velocity)
+      strongest = maxOf(strongest, velocity)
+    }
     if (ms < 0) return
     bins[minOf(ms, bins.lastIndex.toLong()).toInt()]++
     slowest = maxOf(slowest, ms)
@@ -29,5 +38,6 @@ internal class SongStrikeTimes {
   }
 
   override fun toString() = if (count == 0) "no timed strikes" else
-    "input to scene ($count strikes) median ${percentile(50)} ms, p95 ${percentile(95)} ms, max $slowest ms"
+    "input to scene ($count strikes) median ${percentile(50)} ms, p95 ${percentile(95)} ms, max $slowest ms" +
+      if (strongest > 0) ", MIDI velocity $softest..$strongest" else ""
 }

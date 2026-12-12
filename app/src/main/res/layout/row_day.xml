@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.pianoreflex.trainer.AdaptiveRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:minHeight="56dp"
     android:paddingHorizontal="20dp"
-    android:paddingVertical="@dimen/space_sm">
+    android:paddingVertical="@dimen/space_sm"
+    android:screenReaderFocusable="true"
+    app:adaptiveLayout="stackTrailing"
+    app:itemSpacing="@dimen/space_sm"
+    app:minColumnWidth="140sp"
+    app:rowSpacing="4dp"
+    app:stackStartGravity="true"
+    tools:targetApi="p">
 
   <LinearLayout
       android:layout_width="0dp"
@@ -28,10 +37,10 @@
         android:textColor="?attr/colorOnSurfaceVariant" />
   </LinearLayout>
 
-  <TextView
+  <com.pianoreflex.trainer.TierTextView
       android:id="@+id/dayAvg"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:fontFeatureSettings="tnum"
       android:textAppearance="?attr/textAppearanceTitleMediumEmphasized" />
-</LinearLayout>
+</com.pianoreflex.trainer.AdaptiveRowLayout>

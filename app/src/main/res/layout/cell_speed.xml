@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.pianoreflex.trainer.SpeedCellView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:layout_weight="1"
     android:gravity="center_horizontal"
+    android:importantForAccessibility="yes"
     android:orientation="vertical"
+    android:paddingHorizontal="2dp"
     android:paddingVertical="@dimen/space_sm">
 
   <TextView
       android:id="@+id/cellName"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
+      android:importantForAccessibility="no"
       android:textAppearance="?attr/textAppearanceTitleMediumEmphasized"
       android:textColor="?attr/colorOnSurface" />
 
@@ -19,8 +22,8 @@
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:fontFeatureSettings="tnum"
-      android:maxLines="1"
+      android:importantForAccessibility="no"
       android:text="@string/dash"
       android:textAppearance="?attr/textAppearanceLabelMedium"
       android:textColor="?attr/colorOnSurfaceVariant" />
-</LinearLayout>
+</com.pianoreflex.trainer.SpeedCellView>
