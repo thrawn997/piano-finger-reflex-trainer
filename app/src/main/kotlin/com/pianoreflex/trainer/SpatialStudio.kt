@@ -21,7 +21,6 @@ import androidx.xr.runtime.XrDevice
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.FloatSize3d
 import androidx.xr.runtime.math.Pose
-import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModel
@@ -34,11 +33,8 @@ import androidx.xr.scenecore.Space
 import androidx.xr.scenecore.SpatialCapability
 import androidx.xr.scenecore.SpatialEnvironment
 import androidx.xr.scenecore.scene
-import java.nio.file.Paths
 import java.util.Locale
 import java.util.function.Consumer
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -655,40 +651,15 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       try {
         decideGlow(current)
         val began = SystemClock.uptimeMillis()
-        suspend fun load(name: String): GltfModel {
-          step = "loading $name"
-          val at = SystemClock.uptimeMillis()
-          val model = GltfModel.create(current, Paths.get("studio/$name.glb"))
-          assets.add(model)
-          log("loaded $name in " + (SystemClock.uptimeMillis() - at) + " ms")
-          return model
-        }
-        suspend fun extra(name: String): GltfModel? = try {
-          load(name)
-        } catch (e: CancellationException) {
-          throw e
-        } catch (t: Throwable) {
-          log("left out $name: $t")
-          null
-        }
-        val suffix = if (glow) "_glow" else ""
-        val case = load("case$suffix")
-        val ivory = load("ivory$suffix")
-        val ebony = load("ebony$suffix")
-        val lettering = (if (glow) extra("letters_glow") else null) ?: extra("letters")
-        val marker = extra("guide")
-        // A device that refuses an animated effect is offered the symbol standing still, which the app then moves itself.
-        val strikes = Strike.values().mapNotNull { kind ->
-          (extra(kind.asset) ?: extra(kind.asset + "_still"))?.let { kind to it }
-        }.toMap()
-        val lights = KeyLight.values().mapNotNull { kind -> extra(kind.asset)?.let { kind to it } }.toMap()
-        val quick = extra("key_white_quick")
-        val reflex = extra("key_white_reflex")
-        effectsLoaded = "${strikes.size} of ${Strike.values().size} symbols and ${lights.size} of ${KeyLight.values().size} key lights loaded"
-        flashModels = listOf("flash_white_ok", "flash_white_bad", "flash_black_ok", "flash_black_bad")
-          .mapNotNull { name -> extra(name)?.let { name to it } }.toMap()
-        // The baffles are dark felt and walnut: nothing but a few stray slats on see-through lenses.
-        val room = if (glow) null else extra("alcove")
+        val models = StudioModels.load(current, glow, assets, { log(it) }, { step = it }) { effectsLoaded = it }
+        flashModels = models.flash
+        val lettering = models.lettering
+        val marker = models.marker
+        val strikes = models.strikes
+        val lights = models.lights
+        val quick = models.quick
+        val reflex = models.reflex
+        val room = models.room
         modelsLoadMs = (SystemClock.uptimeMillis() - began).coerceAtLeast(0L)
         log("models ready in $modelsLoadMs ms")
         if (closed) return@launch
@@ -704,18 +675,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           log("prompt panel " + describe(stand.getPose(Space.ACTIVITY)) + String.format(Locale.US, ", %.2f by %.2f m, scale %.2f",
             stand.size.width, stand.size.height, stand.getScale(Space.ACTIVITY)))
         }
-        standPose = Pose(Vector3(0f, -stand.size.height / 2f - .04f, .48f), Quaternion.fromEulerAngles(14f, 0f, 0f))
-        val board = GltfModelEntity.create(current, case, standPose)
+        standPose = StudioPlacement.standPose(stand.size.height)
+        val board = GltfModelEntity.create(current, models.case, standPose)
         // Keep the instrument detached until all keys are ready for input.
         piano = board
-        for (index in 0 until StudioKeys.WHITE_COUNT) {
-          val semitone = StudioKeys.semitoneOfWhite(index)
-          val x = StudioKeys.whiteX(index)
-          addKey(current, ivory, board, Vector3(x, 0f, 0f), semitone)
-          if (StudioKeys.hasBlack(index)) {
-            addKey(current, ebony, board,
-              Vector3(x + StudioKeys.BLACK_DX, StudioKeys.BLACK_DY, StudioKeys.BLACK_DZ), semitone + 1)
-          }
+        for (slot in StudioPlacement.keySlots()) {
+          addKey(current, if (slot.white) models.ivory else models.ebony, board, slot.at, slot.semitone)
         }
         if (lettering != null) attempt("adding the key labels") {
           letters = GltfModelEntity.create(current, lettering, parent = board)
@@ -728,7 +693,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         }
         if (room != null) attempt("adding the room") { alcove = GltfModelEntity.create(current, room, parent = stand) }
         attempt("adding the numbers panel") {
-          val sidePose = Pose(Vector3(stand.size.width / 2f + .16f, 0f, .08f), Quaternion.fromEulerAngles(0f, -18f, 0f))
+          val sidePose = StudioPlacement.statsPose(stand.size.width)
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
@@ -1243,14 +1208,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           say(R.string.studio_no_hands)
           return@launch
         }
-        // Worked out in the tracker's space, where up is known to be up, then handed to the scene.
-        val wanted = Pose(Vector3(at[0], at[1], at[2]), Quaternion(0f, sin(at[3] / 2f), 0f, cos(at[3] / 2f)))
         val scene = current.scene
-        val inActivity = scene.perceptionSpace.transformPoseTo(wanted, scene.activitySpace)
+        val inActivity = StudioPlacement.handsPoseInActivity(scene, at)
         releaseVirtualKeys()
-        board.parent = scene.activitySpace
-        board.setScale(TOUCH_SCALE)
-        board.setPose(inActivity)
+        StudioPlacement.toHands(board, scene, inActivity)
         placed = true
         mapAt = 0L
         heightNotes = 0
@@ -1275,9 +1236,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     placing?.cancel()
     try {
       releaseVirtualKeys()
-      board.parent = current.scene.mainPanelEntity
-      board.setScale(1f)
-      board.setPose(standPose)
+      StudioPlacement.toStand(board, current.scene.mainPanelEntity, standPose)
       placed = false
       mapAt = 0L
       log("keys back by the prompt")
@@ -1289,11 +1248,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   // ---- Housekeeping ----
 
-  private fun describe(pose: Pose): String {
-    val at = pose.translation
-    val turn = pose.rotation.eulerAngles
-    return String.format(Locale.US, "at %.2f %.2f %.2f m turned %.0f %.0f %.0f", at.x, at.y, at.z, turn.x, turn.y, turn.z)
-  }
+  private fun describe(pose: Pose) = StudioPlacement.describe(pose)
 
   private fun trace(t: Throwable) =
     android.util.Log.getStackTraceString(t).lineSequence().take(8).joinToString(" | ") { it.trim() }
@@ -1462,8 +1417,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     const val REPEAT_MS = 120L
     /** How long a song chosen before the keys were lined up stays ready to start once they are. */
     const val SONG_WAITS_MS = 120_000L
-    /** Drawn, the white keys are 46 mm apart, twice a real piano's. Under the hands they are shown at 30 mm. */
-    const val TOUCH_SCALE = .66f
+    const val TOUCH_SCALE = StudioPlacement.TOUCH_SCALE
     val NOTE_NAMES = arrayOf("C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B")
 
     fun name(semitone: Int) = NOTE_NAMES[semitone % 12] + (4 + semitone / 12)
