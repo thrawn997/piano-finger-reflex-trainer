@@ -634,10 +634,10 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
     val visible = places.filterKeys { it.visibility == View.VISIBLE }
-    // An arrow at each end, the three ways to play the song between them, and under those All songs, Listen,
-    // Options and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
-    assertEquals(9, visible.size)
-    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.all, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
+    // An arrow at each end, the three ways to play the song between them, and under those All songs, Favorite,
+    // Listen, Options and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
+    assertEquals(10, visible.size)
+    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.all, s.deck.favorite, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
     // The arrows are the outermost things on the console, one under each card at the side of the wheel.
     assertTrue(visible.all { (view, at) -> view === s.deck.previous || at.left > places.getValue(s.deck.previous).right - 1f || at.top > places.getValue(s.deck.previous).bottom })
     assertTrue(places.getValue(s.deck.next).right > SongDeck.W - 10f && places.getValue(s.deck.previous).left < 10f)
@@ -2273,5 +2273,76 @@ class SpatialSongsTest {
     val minY = shownLines.minOf { it.getPose().translation.y }
     assertTrue("lowest beat/bar divider should follow whiteUp (~0 mm), got $minY", minY < .002f)
     s.controller.pause().stop().destroy()
+  }
+
+  @Test fun carouselFavoriteToggleAndBrowserFiltersStayInSyncAndPersist() {
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    assertEquals("Add Hot Cross Buns to favorites", s.deck.favorite.contentDescription.toString())
+    assertFalse(s.cards.single { it.chosen }.favorite)
+
+    // Pinning from the carousel deck lights the star on the deck and front card and logs cleanly.
+    s.deck.favorite.performClick()
+    assertEquals("Remove Hot Cross Buns from favorites", s.deck.favorite.contentDescription.toString())
+    assertTrue(s.cards.single { it.chosen }.favorite)
+    assertTrue(DiagLog.shared().text().contains("Hot Cross Buns added to favorites"))
+
+    // Verify custom canvas drawing for both favorited SongCard and SongDeck execute without error.
+    val bmp = android.graphics.Bitmap.createBitmap(640, 200, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    val exact = View.MeasureSpec.EXACTLY
+    s.deck.measure(View.MeasureSpec.makeMeasureSpec(560, exact), View.MeasureSpec.makeMeasureSpec(132, exact))
+    s.deck.layout(0, 0, 560, 132)
+    s.deck.draw(canvas)
+    val frontCard = s.cards.single { it.chosen }
+    frontCard.measure(View.MeasureSpec.makeMeasureSpec(300, exact), View.MeasureSpec.makeMeasureSpec(132, exact))
+    frontCard.layout(0, 0, 300, 132)
+    frontCard.draw(canvas)
+    bmp.recycle()
+
+    // Open All songs: Favorites chip lists the pinned piece, Two hands filters cleanly, and row star does not close the list.
+    s.own()
+    s.turnPage(s.deck.all)
+    val index = s.wheel.index
+    index.categories.getValue(SongCategory.FAVORITES).performClick()
+    assertEquals(1, index.grid.count)
+    assertEquals("hot-cross-buns", (index.grid.getItemAtPosition(0) as SongChart).id)
+
+    index.categories.getValue(SongCategory.TWO_HANDS).performClick()
+    assertEquals(twoHandSongs().size, index.grid.count)
+    val odeTwoHandsIdx = SongChart.library.indexOfFirst { it.id == "ode-to-joy-two-hands" }
+    val odeRow = (0 until index.grid.count).first { (index.grid.getItemAtPosition(it) as SongChart).id == "ode-to-joy-two-hands" }
+    val rowView = index.grid.adapter.getView(odeRow, null, index.grid)
+    rowView.findViewById<View>(R.id.songFavorite).performClick()
+    assertTrue("starring inside All songs keeps the browser open", s.wheel.listing)
+    assertTrue(DiagLog.shared().text().contains("Ode to Joy (Two Hands) added to favorites"))
+
+    // Picking a filtered song brings it to the front of the wheel with its favorite star synced.
+    s.select(index, odeTwoHandsIdx)
+    s.clock.idle()
+    s.own()
+    assertFalse(s.wheel.listing)
+    assertEquals(odeTwoHandsIdx, s.wheel.chosen)
+    assertEquals("Remove Ode to Joy (Two Hands) from favorites", s.deck.favorite.contentDescription.toString())
+    assertTrue(s.cards.single { it.chosen }.favorite)
+    assertTrue(DiagLog.shared().text().contains("Ode to Joy (Two Hands) chosen from the list (two_hands)"))
+    s.controller.pause().stop().destroy()
+
+    // Reopening the studio preserves pinned favorites across restarts and allows unpinning from the deck.
+    val reopened = Studio()
+    reopened.click(R.id.studioSongs)
+    assertEquals("Remove Hot Cross Buns from favorites", reopened.deck.favorite.contentDescription.toString())
+    assertTrue(reopened.cards.single { it.chosen }.favorite)
+    reopened.deck.favorite.performClick()
+    assertEquals("Add Hot Cross Buns to favorites", reopened.deck.favorite.contentDescription.toString())
+    assertFalse(reopened.cards.single { it.chosen }.favorite)
+    assertTrue(DiagLog.shared().text().contains("Hot Cross Buns removed from favorites"))
+
+    reopened.own()
+    reopened.turnPage(reopened.deck.all)
+    reopened.wheel.index.categories.getValue(SongCategory.FAVORITES).performClick()
+    assertEquals(1, reopened.wheel.index.grid.count)
+    assertEquals("ode-to-joy-two-hands", (reopened.wheel.index.grid.getItemAtPosition(0) as SongChart).id)
+    reopened.controller.pause().stop().destroy()
   }
 }
