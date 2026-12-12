@@ -58,7 +58,7 @@ The Python scripts generate the strike feedback and song lanes. The Blender scri
 
 Every pull request is tested, linted and built by its own workflow, without the release key.
 
-What has merged but not yet been worn is listed by `python3 tools/device_checklist.py vX.Y.Z`, where the version is the last one tried on the glasses. It gathers the **On the glasses** steps of every `needs-glasses` pull request merged since then, each with a link. Add `--write` to refresh the copy that is kept in the repository. [Device checklist](device-checklist.md) · [Checklist script](../tools/device_checklist.py) [Pull request check](../.github/workflows/check-pr.yml)
+What has merged but not yet been worn is listed by `python3 tools/device_checklist.py vX.Y.Z`, where the version is the last one tried on the glasses. From every `needs-glasses` pull request merged since then it gathers the one question each may put to the person (`Ask:`), most important first, then what an agent should find in the diagnostic log (`Log:`), then the steps of pull requests written before that rule, each with a link. Add `--write` to refresh the copy that is kept in the repository. [Device checklist](device-checklist.md) · [Checklist script](../tools/device_checklist.py) [Pull request check](../.github/workflows/check-pr.yml)
 
 The workflow for `main` runs the tests, lint and APK build, and publishes a release when the version in [app/build.gradle](../app/build.gradle) has none yet.
 

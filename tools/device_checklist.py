@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Lists what to look at on the glasses: every `needs-glasses` pull request merged since a tag.
 
+Under its "On the glasses" heading a pull request may put one question to the person, on a line starting
+`Ask:` (or `Ask (important):`), and says what the diagnostic log should show on lines starting `Log:`.
+The questions come first, the important ones at the top. Steps written any other way are listed last.
+
 Plain Python 3, no external dependencies. Reads the public repository through the GitHub API.
 
 Examples:
@@ -22,6 +26,9 @@ LABEL = "needs-glasses"
 HEADING = re.compile(r"^(#{1,6}\s*|\*\*)\s*on the glasses\b.*$", re.IGNORECASE)
 NEXT_HEADING = re.compile(r"^(#{1,6}\s+\S|\*\*[^*]+\*\*\s*$)")
 STEP = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s+(?:\[[ xX]\]\s*)?(.*\S)\s*$")
+ASK = re.compile(r"^\**ask\s*(\(\s*important\s*\))?\s*:\**\s*(.*\S)\s*$", re.IGNORECASE)
+LOG = re.compile(r"^\**log\s*:\**\s*(.*\S)\s*$", re.IGNORECASE)
+SHOWN = 5  # questions put to the person before the rest are set aside as "further"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "device-checklist.md")
 
 
@@ -54,39 +61,85 @@ def steps(body):
     if start is None:
         return [], []
     notes, found = [], []
+    running = False  # whether the last line was part of a step, so the next may carry it on
     for line in lines[start + 1:]:
         if NEXT_HEADING.match(line.strip()):
             break
         step = STEP.match(line)
         if step:
             found.append(step.group(1))
-        elif line.strip() and found:
+        elif ASK.match(line.strip()) or LOG.match(line.strip()):
+            found.append(line.strip())  # a question or a log check written without a bullet
+        elif line.strip() and running:
             found[-1] += " " + line.strip()  # a step that runs on to the next line
-        elif line.strip():
+        elif line.strip() and not found:
             notes.append(line.strip())
+        running = bool(line.strip()) and bool(found) and (running or bool(step) or bool(ASK.match(line.strip()) or LOG.match(line.strip())))
     return notes, found
+
+
+def sort_steps(found):
+    """Splits a pull request's steps into (questions, log checks, other steps). A question is (important, text)."""
+    asks, logs, other = [], [], []
+    for step in found:
+        ask, log = ASK.match(step), LOG.match(step)
+        if ask:
+            asks.append((bool(ask.group(1)), ask.group(2)))
+        elif log:
+            logs.append(log.group(1))
+        else:
+            other.append(step)
+    return asks, logs, other
+
+
+def link(pull):
+    return "[#%d](%s)" % (pull["number"], pull["html_url"])
 
 
 def checklist(tag, since, pulls):
     wanted = [p for p in pulls if p["merged_at"] > since
               and (LABEL in [label["name"] for label in p.get("labels", [])] or steps(p.get("body"))[1])]
     wanted.sort(key=lambda p: p["merged_at"])
+    questions, checks, older = [], [], []
+    for pull in wanted:
+        asks, logs, other = sort_steps(steps(pull.get("body"))[1])
+        questions += [(important, text, pull) for important, text in asks]
+        checks += [(text, pull) for text in logs]
+        if other or not (asks or logs):
+            older.append((pull, other))
+    questions.sort(key=lambda q: not q[0])  # important first; otherwise oldest first, as gathered
     out = ["# What to look at on the glasses",
            "",
-           "Every pull request merged since %s that needs a person to wear the glasses, oldest first. "
+           "From every pull request merged since %s that needs the glasses. "
            "Written by `python3 tools/device_checklist.py %s --write`: run it again rather than editing this." % (tag, tag),
            "",
-           "%d to look at. Nothing here has been tried on the device unless a person says so in the pull request." % len(wanted),
+           "%d pull request(s). Nothing here has been tried on the device unless a person says so in the pull request." % len(wanted),
+           "",
+           "## Questions for the person",
            ""]
-    for pull in wanted:
-        notes, found = steps(pull.get("body"))
-        out.append("## [#%d](%s) %s" % (pull["number"], pull["html_url"], pull["title"]))
+    if not questions:
+        out.append("None yet.")
+    for important, text, pull in questions[:SHOWN]:
+        out.append("- [ ] %s%s (%s)" % ("**Important.** " if important else "", text, link(pull)))
+    if len(questions) > SHOWN:
+        out += ["", "### Further questions, if there is time", ""]
+        out += ["- [ ] %s (%s)" % (text, link(pull)) for _, text, pull in questions[SHOWN:]]
+    out += ["", "## For an agent to find in the diagnostic log", ""]
+    if not checks:
+        out.append("None yet.")
+    out += ["- [ ] %s (%s)" % (text, link(pull)) for text, pull in checks]
+    if older:
+        out += ["", "## Steps written before the one-question rule", "",
+                "%d pull request(s), %d step(s). These were not narrowed to one question each." % (len(older), sum(len(o) for _, o in older)),
+                ""]
+    for pull, other in older:
+        out.append("### %s %s" % (link(pull), pull["title"]))
         out.append("")
         out.append("Merged %s." % pull["merged_at"][:10])
         out.append("")
-        if not found:
+        if not other:
             out.append("- [ ] This pull request lists no steps. Read it and try what it changed.")
-        for step in found:
+        for step in other:
             out.append("- [ ] " + step)
         out.append("")
     return "\n".join(out).rstrip() + "\n", wanted
