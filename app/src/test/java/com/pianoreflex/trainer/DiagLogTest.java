@@ -202,4 +202,39 @@ public class DiagLogTest {
     assertFalse(fourth.recordMissingCleanExit());
     assertEquals(null, fourth.uncleanExitReport());
   }
+
+  @Test public void roomMemorySummaryLineAppearsBeforeChronologicalLogAndAboveUncleanExit() throws Exception {
+    File f = folder.newFile("diagnostics.txt");
+    DiagLog log = new DiagLog(f, 100);
+    log.add("keys", "step 1");
+    log.flush();
+    log.recordLastExit(1_700_000_000_000L, 5, " (a crash in native code)", 6, 100, "SIGABRT");
+    log.add("app", "launched");
+
+    String header = "Piano Finger Reflex Trainer diagnostic log\nApp test\n---- oldest first, newest last ----\n";
+    String summary = "Room memory (last 2 sessions, 1 recalled): 12-10 not recalled (not found); 12-11 recalled, moved 15 mm by hand";
+    DiagnosticReport.setRoomMemorySummary(summary);
+    try {
+      // Uses static summary via the 4-argument constructor, placing it before both unclean-exit block and log.
+      java.io.ByteArrayOutputStream bothOut = new java.io.ByteArrayOutputStream();
+      new DiagnosticReport(header, log, java.util.Collections.emptyList(), () -> new byte[0]).writeTo(() -> bothOut);
+      String withBoth = bothOut.toString("UTF-8");
+      int roomAt = withBoth.indexOf(summary);
+      int uncleanAt = withBoth.indexOf("---- last session ended without a clean exit ----");
+      int markerAt = withBoth.indexOf("---- oldest first, newest last ----");
+      assertTrue("room memory summary missing:\n" + withBoth, roomAt > 0);
+      assertTrue("room memory precedes unclean exit and log marker", roomAt < uncleanAt && uncleanAt < markerAt);
+      assertTrue(withBoth.contains(summary + "\n---- last session ended without a clean exit ----\n"));
+
+      // Omitted cleanly when null or empty.
+      DiagnosticReport.setRoomMemorySummary(null);
+      java.io.ByteArrayOutputStream cleanOut = new java.io.ByteArrayOutputStream();
+      new DiagnosticReport(header, new DiagLog(null, 10), java.util.Collections.emptyList(), () -> new byte[0], "").writeTo(() -> cleanOut);
+      String clean = cleanOut.toString("UTF-8");
+      assertFalse(clean.contains("Room memory"));
+      assertTrue(clean.startsWith(header + "\n---- history.csv ----\n"));
+    } finally {
+      DiagnosticReport.setRoomMemorySummary(null);
+    }
+  }
 }
