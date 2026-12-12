@@ -13,9 +13,11 @@ import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.scene
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -116,10 +118,12 @@ class KeyboardMemoryTest {
   private fun allowed() = shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(KeyboardMemory.PERMISSION)
   /** These fakes count the places ever made, in every test together, and refuse more after a few. */
   @Before fun theDeviceHasRoomForPlaces() {
+    DiagnosticReport.setRoomMemorySummary(null)
     FakeRuntimeAnchor.anchorsCreatedCount = 0
     RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
       .edit().putBoolean("autoEnterStudio", false).commit()
   }
+  @After fun clearRoomMemorySummary() = DiagnosticReport.setRoomMemorySummary(null)
   private val low = GuidePoint(48, Vector3(.10f, .80f, -.50f))
   private val high = GuidePoint(60, Vector3(.2645f, .80f, -.50f))
   private fun near(expected: Vector3, actual: Vector3) = assertTrue("$expected and $actual", (expected - actual).length < .0005f)
@@ -479,6 +483,197 @@ class KeyboardMemoryTest {
     val recalled = s.guide.songSpan()!!
     assertEquals(tilted.pitchDeg, recalled.pitchDeg, .01f)
     assertEquals(tilted.plane, recalled.plane)
+    s.close()
+  }
+
+  @Test fun rememberedGuideLogsCorrectionByHandAndPlayingInDiagnosticReport() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val id = UUID.fromString(s.kept.getString("anchor", null)!!)
+    assertNull(s.memory.reportLine())
+
+    fun reopen(tracking: Boolean = true) {
+      s.guide.clear()
+      s.memory.close()
+      val uuids = getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids")
+      if (id !in uuids) uuids.add(id)
+      s.device.perceptionManager.isTrackingAvailable = tracking
+      s.refresh()
+    }
+
+    // Session 2: recalled guide comes back, then the player lines up by hand 15 mm along from where it landed.
+    reopen()
+    s.pass(500)
+    val secondRecalled = s.guide.songSpan()!!.ends
+    s.lineUp(
+      GuidePoint(secondRecalled.first.midi, secondRecalled.first.tip + Vector3(.015f, 0f, 0f)),
+      GuidePoint(secondRecalled.second.midi, secondRecalled.second.tip + Vector3(.015f, 0f, 0f))
+    )
+    assertTrue(s.log, s.log.contains("the remembered keys were 15 mm out when corrected by hand (along +15 mm, up +0 mm, back +0 mm at centre)"))
+    val afterHand = s.memory.reportLine()!!
+    assertTrue(afterHand, afterHand.startsWith("Room memory (1 session, 1 recalled): "))
+    assertTrue(afterHand, afterHand.contains("recalled, moved 15 mm by hand"))
+
+    val report1Out = ByteArrayOutputStream()
+    ReflectionHelpers.callInstanceMethod<DiagnosticReport>(s.activity, "diagnosticReport").writeTo { report1Out }
+    val report1 = report1Out.toString("UTF-8")
+    assertTrue(report1, report1.contains("$afterHand\n---- oldest first, newest last ----\n"))
+
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+
+    // Session 3: recalled again, then settled 12 mm by the player's playing (RealPianoGuide.settle).
+    reopen()
+    s.pass(500)
+    val thirdRecalled = s.guide.songSpan()!!
+    val learner = s.activity.handTracker().learner
+    learner.forget()
+    val whites = intArrayOf(thirdRecalled.first, thirdRecalled.first + 2, thirdRecalled.first + 4, thirdRecalled.last)
+    repeat(3) {
+      for (w in whites) learner.saw(w, thirdRecalled.at(w) + Vector3(.012f, 0f, 0f))
+    }
+    s.guide.keysChanged()
+    s.clock.idle()
+
+    assertTrue(s.log, s.log.contains("the remembered keys were 12 mm out when corrected by playing"))
+    val afterPlaying = s.memory.reportLine()!!
+    assertTrue(afterPlaying, afterPlaying.startsWith("Room memory (last 2 sessions, 2 recalled): "))
+    assertTrue(afterPlaying, afterPlaying.contains("recalled, moved 15 mm by hand"))
+    assertTrue(afterPlaying, afterPlaying.contains("recalled, moved 12 mm by playing"))
+
+    val report2Out = ByteArrayOutputStream()
+    ReflectionHelpers.callInstanceMethod<DiagnosticReport>(s.activity, "diagnosticReport").writeTo { report2Out }
+    val report2 = report2Out.toString("UTF-8")
+    assertTrue(report2, report2.contains("$afterPlaying\n---- oldest first, newest last ----\n"))
+    s.close()
+  }
+
+  @Test fun failedRecallsDuplicateCorrectionsSessionCapForgetAndPauseAreTrackedAccurately() {
+    // Pure drift & formatting helpers.
+    val c2 = GuidePoint(36, Vector3(-7 * KeyboardSpan.FULL_SIZE_PITCH, .80f, -.50f))
+    val c3 = GuidePoint(48, Vector3(0f, .80f, -.50f))
+    val c4 = GuidePoint(60, Vector3(7 * KeyboardSpan.FULL_SIZE_PITCH, .80f, -.50f))
+    val c5 = GuidePoint(72, Vector3(14 * KeyboardSpan.FULL_SIZE_PITCH, .80f, -.50f))
+    val spanA = KeyboardSpan.measure(c3, c4)!!
+    val spanB = KeyboardSpan.measure(
+      GuidePoint(c3.midi, c3.tip + Vector3(.010f, .004f, -.003f)),
+      GuidePoint(c4.midi, c4.tip + Vector3(.010f, .004f, -.003f))
+    )!!
+    val measured = KeyboardMemory.drift(spanA, spanB)!!
+    assertEquals(11, measured.totalMm)
+    assertEquals(10, measured.alongMm)
+    assertEquals(4, measured.upMm)
+    assertEquals(3, measured.backMm)
+
+    // Overlapping spans (C2-C4 vs C3-C5 share C3-C4) compare shared keys, not differences in octave endpoints.
+    val spanC2C4 = KeyboardSpan.measure(c2, c4)!!
+    val spanWide = KeyboardSpan.measure(
+      GuidePoint(c3.midi, c3.tip + Vector3(.006f, 0f, 0f)),
+      GuidePoint(c5.midi, c5.tip + Vector3(.006f, 0f, 0f))
+    )!!
+    assertEquals(6, KeyboardMemory.drift(spanC2C4, spanWide)!!.alongMm)
+    assertEquals(6, KeyboardMemory.drift(spanC2C4, spanWide)!!.totalMm)
+
+    assertNull(KeyboardMemory.formatReport(emptyList()))
+    val rolling = (1..10).map { KeyboardMemory.SessionRecord(1_700_000_000_000L + it * 86_400_000L, if (it == 2) "bad_pose" else "recalled", it, "playing") }
+    val reparsed = KeyboardMemory.parseSessions(KeyboardMemory.serializeSessions(rolling))
+    assertEquals(KeyboardMemory.MAX_SESSIONS, reparsed.size)
+    assertEquals(rolling.drop(2), reparsed)
+    val formatted = KeyboardMemory.formatReport(listOf(
+      KeyboardMemory.SessionRecord(1_700_000_000_000L, "recalled"),
+      KeyboardMemory.SessionRecord(1_700_086_400_000L, "not_found"),
+      KeyboardMemory.SessionRecord(1_700_172_800_000L, "load_failed"),
+      KeyboardMemory.SessionRecord(1_700_259_200_000L, "bad_pose"),
+      KeyboardMemory.SessionRecord(1_700_345_600_000L, "not_used"),
+      KeyboardMemory.SessionRecord(1_700_432_000_000L, "other")
+    ))!!
+    assertTrue(formatted, formatted.contains("1 recalled): "))
+    assertTrue(formatted, formatted.contains("recalled, not moved"))
+    assertTrue(formatted, formatted.contains("not recalled (not found)"))
+    assertTrue(formatted, formatted.contains("not recalled (load failed)"))
+    assertTrue(formatted, formatted.contains("not recalled (bad pose)"))
+    assertTrue(formatted, formatted.contains("not recalled (not used)"))
+
+    // Live lifecycle: duplicate/sub-mm corrections update one session in place, not_used/load_failed/gone record failures, pause skips, forget keeps history.
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val id = UUID.fromString(s.kept.getString("anchor", null)!!)
+
+    fun reopen(clearGuide: Boolean = true) {
+      if (clearGuide) s.guide.clear()
+      s.memory.close()
+      val uuids = getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids")
+      if (id !in uuids) uuids.add(id)
+      s.refresh()
+    }
+
+    // Recall + initial 10 mm correction by hand.
+    reopen()
+    s.pass(500)
+    val r1 = s.guide.songSpan()!!.ends
+    s.lineUp(
+      GuidePoint(r1.first.midi, r1.first.tip + Vector3(.010f, 0f, 0f)),
+      GuidePoint(r1.second.midi, r1.second.tip + Vector3(.010f, 0f, 0f))
+    )
+    // Sub-1 mm tweak should not emit a second correction log or session entry.
+    val logCountBeforeMicro = s.log.split("the remembered keys were ").size - 1
+    s.memory.keep(KeyboardSpan.measure(
+      GuidePoint(r1.first.midi, r1.first.tip + Vector3(.0104f, 0f, 0f)),
+      GuidePoint(r1.second.midi, r1.second.tip + Vector3(.0104f, 0f, 0f))
+    )!!)
+    assertEquals(logCountBeforeMicro, s.log.split("the remembered keys were ").size - 1)
+    assertEquals(1, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+
+    // A further correction in the same session updates the same session against the original recalled span (now 18 mm).
+    s.lineUp(
+      GuidePoint(r1.first.midi, r1.first.tip + Vector3(.018f, 0f, 0f)),
+      GuidePoint(r1.second.midi, r1.second.tip + Vector3(.018f, 0f, 0f))
+    )
+    assertEquals(1, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+    assertTrue(s.memory.reportLine()!!.contains("moved 18 mm by hand"))
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+
+    // If a guide is already drawn, recalling the kept place records "not recalled (not used)".
+    reopen(clearGuide = false)
+    assertEquals(2, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+    assertTrue(s.memory.reportLine()!!, s.memory.reportLine()!!.contains("not recalled (not used)"))
+
+    // Pausing while a recall search is in flight cancels it without recording a failed session.
+    s.guide.clear()
+    s.memory.close()
+    val inFlight = kotlinx.coroutines.Job()
+    ReflectionHelpers.setField(s.memory, "finding", inFlight)
+    ReflectionHelpers.setField(s.memory, "opened", true)
+    s.memory.pause()
+    assertEquals(2, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+
+    // Exhausted anchor resources cause Anchor.load to fail, recording "not recalled (load failed)".
+    FakeRuntimeAnchor.anchorsCreatedCount = FakeRuntimeAnchor.anchorResourceLimit
+    try {
+      reopen()
+    } finally {
+      FakeRuntimeAnchor.anchorsCreatedCount = 0
+      ReflectionHelpers.setField(s.memory, "failed", null)
+    }
+    assertEquals(3, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+    assertTrue(s.memory.reportLine()!!, s.memory.reportLine()!!.contains("not recalled (load failed)"))
+
+    // Anchor missing from the device records "not recalled (anchor gone)".
+    s.guide.clear()
+    s.memory.close()
+    getField<MutableList<UUID>>(s.device.perceptionManager, "anchorUuids").clear()
+    s.refresh()
+    assertEquals(4, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+    assertTrue(s.memory.reportLine()!!, s.memory.reportLine()!!.contains("not recalled (anchor gone)"))
+
+    // Forgetting clears active anchor/span while keeping session report history intact.
+    s.memory.forget("test")
+    assertEquals(4, KeyboardMemory.parseSessions(s.kept.getString("sessions", null)).size)
+    assertNull(getField<KeyboardSpan?>(s.memory, "recalledSpan"))
+    assertTrue(s.memory.reportLine()!!.startsWith("Room memory (last 4 sessions, 1 recalled): "))
     s.close()
   }
 }

@@ -18,6 +18,8 @@ import androidx.xr.runtime.Session
 import androidx.xr.runtime.SessionConfigureSuccess
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -61,6 +63,10 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   private var inHand: KeyboardSpan? = null
   private var noted: Pair<Vector3, Vector3>? = null
   private var found: ((GuidePoint, GuidePoint, Float) -> Boolean)? = null
+  /** The guide brought back from the device's memory this session, and the last correction seen for it. */
+  private var recalledSpan: KeyboardSpan? = null
+  private var lastCorrectedSpan: KeyboardSpan? = null
+  private var activeSessionAt: Long? = null
   /** Places the device kept that the trainer has lost track of have been given up, once for each time the app is open. */
   private var tidied = false
   /** The app was out of view, and what was waiting on the device was put off until it is back. */
@@ -101,6 +107,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       stopped = true
       log("the app closed while $what last time: remembering the keyboard is switched off. Settings switches it on again")
     }
+    publishReport()
   }
 
   private fun log(line: String) = DiagLog.log("keys", line)
@@ -256,6 +263,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     if (!there) {
       log("the device no longer has the place kept for the keys: they are lined up afresh")
       prefs.edit().remove(ANCHOR).remove(SPAN).remove(AT).apply()
+      recordSession("gone")
       return
     }
     val (id, low, high, pitchDeg) = kept
@@ -269,7 +277,11 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
               null
             }
           }
-        } ?: return@launch
+        }
+        if (place == null) {
+          recordSession("load_failed")
+          return@launch
+        }
         anchor = place
         anchorId = id
         waiting("the device was looking for the place kept for the keys")
@@ -278,21 +290,34 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
         settled()
         if (pose == null) {
           log("the place kept for the keys was not found in ${FIND_MS / 1000} s: the keys are lined up afresh")
+          recordSession("not_found")
           return@launch
         }
         val first = GuidePoint(low.midi, pose.transformPoint(low.tip))
         val second = GuidePoint(high.midi, pose.transformPoint(high.tip))
         if (!sound(first.tip) || !sound(second.tip)) {
           log("the place kept for the keys was found after ${SystemClock.uptimeMillis() - began} ms, but where it puts them makes no sense: the keys are lined up afresh")
+          recordSession("bad_pose")
           return@launch
         }
         val taken = found?.invoke(first, second, pitchDeg) == true
+        if (taken) {
+          recalledSpan = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg)
+          lastCorrectedSpan = null
+          activeSessionAt = recordSession("recalled")
+        } else {
+          recalledSpan = null
+          lastCorrectedSpan = null
+          activeSessionAt = null
+          recordSession("not_used")
+        }
         log(String.format(Locale.US, "the place kept for the keys found after %d ms: MIDI %d at %.3f %.3f %.3f and MIDI %d at %.3f %.3f %.3f m, %s",
           SystemClock.uptimeMillis() - began, first.midi, first.tip.x, first.tip.y, first.tip.z, second.midi, second.tip.x, second.tip.y, second.tip.z,
           if (taken) "and the guide is drawn there" else "but the guide did not want them"))
       } catch (e: CancellationException) {
         throw e
       } catch (t: Throwable) {
+        if (activeSessionAt == null) recordSession("error")
         fail("looking for the keys kept from before: $t")
       } finally {
         settled()
@@ -319,8 +344,35 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
    */
   fun keep(span: KeyboardSpan) {
     if (!wanted || !granted) return
+    noteCorrection(span)
     pending = span
     again(SAVE_AFTER_MS)
+  }
+
+  private fun noteCorrection(span: KeyboardSpan) {
+    val recalled = recalledSpan ?: return
+    val previous = lastCorrectedSpan
+    if (previous != null) {
+      val delta = drift(previous, span)
+      if (delta != null && delta.totalMm < 1) return
+    }
+    val off = drift(recalled, span) ?: return
+    val how = when {
+      activity.handTracker().learner.line != null -> "playing"
+      activity.handTracker().keyLine != null -> "hand"
+      else -> "corrected"
+    }
+    val howPhrase = when (how) {
+      "playing" -> "by playing"
+      "hand" -> "by hand"
+      else -> ""
+    }
+    val byPart = if (howPhrase.isEmpty()) "" else " $howPhrase"
+    log(String.format(Locale.US,
+      "the remembered keys were %d mm out when corrected%s (along %+d mm, up %+d mm, back %+d mm at centre)",
+      off.totalMm, byPart, off.alongMm, off.upMm, off.backMm))
+    lastCorrectedSpan = span
+    activeSessionAt?.let { updateSessionCorrection(it, off.totalMm, how) }
   }
 
   private fun again(after: Long) {
@@ -501,6 +553,9 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     anchor = null
     anchorId = null
     noted = null
+    recalledSpan = null
+    lastCorrectedSpan = null
+    activeSessionAt = null
   }
 
   /** The setting was changed. Switched on, it is tried from the start, whatever came of it before. */
@@ -529,6 +584,32 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     anchorId = null
     opened = false
     found = null
+    recalledSpan = null
+    lastCorrectedSpan = null
+    activeSessionAt = null
+  }
+
+  /** One line summarising the last several sessions of room memory, or null when nothing has been recalled yet. */
+  fun reportLine(): String? = formatReport(parseSessions(prefs.getString(SESSIONS, null)))
+
+  private fun publishReport() = DiagnosticReport.setRoomMemorySummary(reportLine())
+
+  private fun recordSession(status: String): Long {
+    val list = parseSessions(prefs.getString(SESSIONS, null))
+    val now = maxOf(System.currentTimeMillis(), (list.lastOrNull()?.atMs ?: 0L) + 1L)
+    list.add(SessionRecord(now, status))
+    prefs.edit().putString(SESSIONS, serializeSessions(list)).apply()
+    publishReport()
+    return now
+  }
+
+  private fun updateSessionCorrection(atMs: Long, movedMm: Int, how: String) {
+    val list = parseSessions(prefs.getString(SESSIONS, null))
+    val idx = list.indexOfFirst { it.atMs == atMs }
+    if (idx < 0) return
+    list[idx] = list[idx].copy(movedMm = movedMm, how = how)
+    prefs.edit().putString(SESSIONS, serializeSessions(list)).apply()
+    publishReport()
   }
 
   /** For the top of the diagnostic log. */
@@ -540,8 +621,14 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     else -> "no keys kept yet"
   }
 
+  internal data class Drift(val totalMm: Int, val alongMm: Int, val upMm: Int, val backMm: Int)
+
+  internal data class SessionRecord(val atMs: Long, val status: String, val movedMm: Int = -1, val how: String = "")
+
   companion object {
     const val PERMISSION = "android.permission.SCENE_UNDERSTANDING_COARSE"
+    /** How many recent room-memory recall sessions are kept for the diagnostic summary. */
+    const val MAX_SESSIONS = 8
     /** How long after the keys settle they are written down. */
     const val SAVE_AFTER_MS = 3000L
     /** How long a place that has to be made waits for a round or a song before it looks again. */
@@ -566,5 +653,75 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     private const val TRYING = "trying"
     private const val WAITING = "waiting"
     private const val DROP = "drop"
+    private const val SESSIONS = "sessions"
+
+    internal fun drift(recalled: KeyboardSpan, corrected: KeyboardSpan): Drift? {
+      val overlapLow = maxOf(recalled.first, corrected.first)
+      val overlapHigh = minOf(recalled.last, corrected.last)
+      val lowWhite = if (overlapLow <= overlapHigh) overlapLow else recalled.first
+      val highWhite = if (overlapLow <= overlapHigh) overlapHigh else recalled.last
+      val dLow = corrected.at(lowWhite) - recalled.at(lowWhite)
+      val dHigh = corrected.at(highWhite) - recalled.at(highWhite)
+      if (!dLow.x.isFinite() || !dLow.y.isFinite() || !dLow.z.isFinite() ||
+        !dHigh.x.isFinite() || !dHigh.y.isFinite() || !dHigh.z.isFinite()) return null
+      val totalMm = kotlin.math.round(maxOf(dLow.length, dHigh.length) * 1000f).toInt()
+      val mid = (dLow + dHigh) * .5f
+      val spanVec = recalled.at(recalled.last) - recalled.at(recalled.first)
+      val spanLen = spanVec.length
+      val alongDir = if (spanLen > 1e-4f) spanVec / spanLen else Vector3(1f, 0f, 0f)
+      val alongMm = kotlin.math.round(mid.dot(alongDir) * 1000f).toInt()
+      val upMm = kotlin.math.round(mid.dot(recalled.surfaceUp) * 1000f).toInt()
+      val backMm = kotlin.math.round(mid.dot(recalled.standBack) * 1000f).toInt()
+      return Drift(totalMm, alongMm, upMm, backMm)
+    }
+
+    internal fun parseSessions(raw: String?): MutableList<SessionRecord> {
+      val list = mutableListOf<SessionRecord>()
+      if (raw.isNullOrBlank()) return list
+      for (line in raw.split('\n')) {
+        if (line.isBlank()) continue
+        val parts = line.split('|')
+        if (parts.size < 2) continue
+        val at = parts[0].toLongOrNull() ?: continue
+        val status = parts[1].ifEmpty { continue }
+        val moved = parts.getOrNull(2)?.toIntOrNull() ?: -1
+        val how = parts.getOrNull(3) ?: ""
+        list.add(SessionRecord(at, status, moved, how))
+      }
+      return list
+    }
+
+    internal fun serializeSessions(list: List<SessionRecord>): String =
+      list.takeLast(MAX_SESSIONS).joinToString("\n") { r -> "${r.atMs}|${r.status}|${r.movedMm}|${r.how}" }
+
+    internal fun formatReport(list: List<SessionRecord>): String? {
+      if (list.isEmpty()) return null
+      val fmt = SimpleDateFormat("MM-dd", Locale.US)
+      val recalled = list.count { it.status == "recalled" }
+      val prefix = if (list.size == 1) "Room memory (1 session, $recalled recalled): "
+      else "Room memory (last ${list.size} sessions, $recalled recalled): "
+      val items = list.joinToString("; ") { r ->
+        val date = fmt.format(Date(r.atMs))
+        when (r.status) {
+          "recalled" -> if (r.movedMm >= 0) {
+            val by = when (r.how) {
+              "playing" -> " by playing"
+              "hand" -> " by hand"
+              else -> ""
+            }
+            "$date recalled, moved ${r.movedMm} mm$by"
+          } else {
+            "$date recalled, not moved"
+          }
+          "gone" -> "$date not recalled (anchor gone)"
+          "not_found" -> "$date not recalled (not found)"
+          "load_failed" -> "$date not recalled (load failed)"
+          "bad_pose" -> "$date not recalled (bad pose)"
+          "not_used" -> "$date not recalled (not used)"
+          else -> "$date not recalled"
+        }
+      }
+      return prefix + items
+    }
   }
 }
