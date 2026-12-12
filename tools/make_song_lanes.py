@@ -172,9 +172,14 @@ def chevron(name, width, shoulder_z, back_w, back_z, notch_z, ridge_f_z, ridge_b
     back_l, back_r, notch = (-back_w, 1.8, back_z), (back_w, 1.8, back_z), (0, 2.2, notch_z)
     ridge_f, ridge_b = (0, 5.4, ridge_f_z), (0, 4.6, ridge_b_z)
     spine_l, spine_r = (-spine_w, spine_y, spine_z), (spine_w, spine_y, spine_z)
+    # Catch light along the two leading facets. Keep the timestamped point at the gate.
+    def edge(sign):
+        outer = (sign * width, 1.15, shoulder_z)
+        inner = (sign * (width - 1.2), 1.95, shoulder_z - .2)
+        return quad((0, 1.15, 0), outer, inner, (0, 2.05, -1.1))
     c_crest, c_left, c_right, c_back = colours
     mesh(name, [
-        (c_crest, [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
+        (c_crest, edge(-1) + edge(1) + [(nose, spine_l, ridge_f), (nose, ridge_f, spine_r), (ridge_f, spine_l, ridge_b), (ridge_f, ridge_b, spine_r)]),
         (c_left, [(nose, left, spine_l), (spine_l, left, back_l), (spine_l, back_l, ridge_b)]),
         (c_right, [(nose, spine_r, right), (spine_r, back_r, right), (spine_r, ridge_b, back_r)]),
         (c_back, [(ridge_b, back_l, notch), (ridge_b, notch, back_r)]),
@@ -209,6 +214,25 @@ ribbon('song_ribbon_left', 3.2, 1.1, (.86, .42, .05), (1.0, .86, .40))
 mesh('song_release_left', [((1, .92, .56), strip(-3.9, 0, 3.9, 0, 1.8))])
 ribbon('song_ribbon_left_black', 2.5, .9, (.84, .14, .38), (1.0, .68, .78))
 mesh('song_release_left_black', [((1, .78, .86), strip(-3.2, 0, 3.2, 0, 1.8))])
+# Hit feedback lies flat around the existing check. Gaps and arrows carry timing even without colour.
+def sparks(n):
+    faces = []
+    for i in range(n):
+        angle = 2 * math.pi * (i + .5) / n
+        def at(r, w=0):
+            return (r * math.sin(angle) + w * math.cos(angle), .4, r * math.cos(angle) - w * math.sin(angle))
+        faces += quad(at(8.5), at(9.5, -.85), at(11.1), at(9.5, .85))
+    return faces
+
+mesh('song_perfect', [((.38, 1, .78), ring(7, 8.25, 0)), ((.90, 1, 1), sparks(4))])
+mesh('song_phrase', [((1, .66, .06), ring(7, 8.35, 0, gaps=range(1, 24, 3))), ((1, .94, .54), sparks(8))])
+for name, direction, colour, gap in [('early', -1, (.37, .82, 1), 12), ('late', 1, (1, .60, .22), 0)]:
+    arrow = strip(-3, direction * 7.7, 0, direction * 10.4, 1.6) + strip(0, direction * 10.4, 3, direction * 7.7, 1.6)
+    mesh('song_' + name, [(colour, ring(7.1, 8.4, 0, gaps=[(gap + i) % 24 for i in range(-3, 3)])),
+                          ((1, 1, .92), arrow)])
+
+# A mint thread burns down along the original ribbon, preserving the hand colour on either side.
+mesh('song_hold', [((.32, 1, .55), quad((-1.55, 0, 0), (1.55, 0, 0), (1.55, 0, -tile), (-1.55, 0, -tile)))])
 hit_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-5.6, -1, -2, 2.7, 1.0) + strip(-2, 2.7, 5.6, -4.6, 1.0)]
 mesh('song_hit', [((.12, .96, .42), strip(-6.2, -1, -2, 3.2, 2.9) + strip(-2, 3.2, 6.2, -5.2, 2.9)), ((.70, 1, .82), hit_crest)])
 retry_crest = [[(px, py + .35, pz) for px, py, pz in tri] for tri in strip(-3.6, -3.6, 3.6, 3.6, .95) + strip(-3.6, 3.6, 3.6, -3.6, .95)]

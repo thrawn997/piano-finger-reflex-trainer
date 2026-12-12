@@ -272,6 +272,15 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     private set
   var perfect = 0
     private set
+  // Count by written phrase, including both members of a chord. A miss stays outstanding
+  // until a timestamped late delivery earns it. A wrong note invalidates just its phrase.
+  private val phraseLength = SongChart.PHRASE_BARS * chart.meter.eighths
+  private fun phrase(index: Int) = (chart.notes[index].eighth / phraseLength).coerceAtMost(phraseLeft.lastIndex)
+  private val phraseLeft: IntArray = IntArray(chart.parts.size.coerceAtLeast(1))
+  init { for (i in due.indices) phraseLeft[phrase(i)]++ }
+  var cleanPhrase = false
+    private set
+
   var extra = 0
     private set
   /**
@@ -358,6 +367,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
+    cleanPhrase = false
     if (chart.arrangement != null && at < due.first() - ahead) return null
     if (at < firstBeat - ahead || (!waits && at > due.last() + reach)) return null
     var best = -1
@@ -406,7 +416,12 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       if (best < 0) best = if (late >= 0) late else coming
       if (best >= 0) offset = at - due[best]
     }
-    if (best < 0) { extra++; streak = 0; return Mark.WRONG }
+    if (best < 0) {
+      phraseLeft[phrase(passed.coerceAtMost(due.lastIndex))] = -1
+      extra++
+      streak = 0
+      return Mark.WRONG
+    }
     pressedAt[best] = at
     matched++
     errorsAtHit[best] = extra
@@ -420,6 +435,9 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     if (timely) {
       close++
       inTime[best] = true
+      val section = phrase(best)
+      phraseLeft[section]--
+      cleanPhrase = phraseLeft[section] == 0
     }
     if (abs(offset) <= FAR_MS) offsets += offset
     if (waits) {

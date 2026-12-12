@@ -2064,6 +2064,48 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun eachHandGetsItsOwnTimingRingAndTheHeldStripDrainsAtTheGate() {
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
+    val s = Studio()
+    s.start("Ode to Joy (Two Hands)", SongHand.NONE, SongPace.FULL)
+    val game = s.run
+    val now = game.firstBeat
+    s.advanceTo(now)
+    val view = s.view
+    fun accents(name: String) = getField<Map<String, GltfModelEntity>>(getField<Any>(view, name), "accents")
+    val left = accents("leftHitPulse")
+    val right = accents("hitPulse")
+    val strips = getField<Array<GltfModelEntity>>(getField<Any>(view, "holds"), "all")
+    assertEquals(0, shown(strips))
+    s.songs.press(game.baseMidi, now)
+    s.songs.press(game.baseMidi + 16, now - 100)
+    assertTrue(left.getValue("song_perfect").isEnabled())
+    val early = right.getValue("song_early")
+    assertTrue(early.isEnabled())
+    val length = shown(strips)
+    assertTrue(length >= 4)
+    view.draw(game, now + 100, true)
+    assertTrue(early.getScale() > 1f)
+    view.feedback(game.baseMidi + 16, true, now + 120, SongRun.Mark.LATE)
+    assertFalse(early.isEnabled())
+    assertTrue(right.getValue("song_late").isEnabled())
+    view.draw(game, now + 400, true)
+    assertTrue((left.values + right.values).none { it.isEnabled() })
+    view.draw(game, now + game.timeFor(3), true)
+    assertTrue(shown(strips) in 1 until length)
+    view.feedback(game.baseMidi, true, now + 1100, SongRun.Mark.PERFECT, phrase = true)
+    view.draw(game, now + 1160, false)
+    assertTrue(left.getValue("song_phrase").isEnabled())
+    assertEquals(1f, left.getValue("song_phrase").getScale(), .001f)
+    view.feedback(game.baseMidi, true, now + 1200) // Listen uses a plain check.
+    assertTrue(left.values.none { it.isEnabled() })
+    view.feedback(game.baseMidi, true, now + 1210, SongRun.Mark.PERFECT)
+    view.hide()
+    assertTrue(left.values.none { it.isEnabled() })
+    assertEquals(0, shown(strips))
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun twoHandSongsColourLanesByHandAndLightBothHandsOnChords() {
     RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", true).commit()
     val s = Studio()

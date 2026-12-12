@@ -787,6 +787,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   // Indices: 0 = white/right-white, 1 = black/right-black, 2 = left-white, 3 = left-black.
   private var ribbons = emptyArray<Pool>()
   private var releases = emptyArray<Pool>()
+  private var holds: Pool? = null
   private var barlines: Pool? = null
   private var beatlines: Pool? = null
   private var twoBarlines: Pool? = null
@@ -846,8 +847,18 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     private var light: GltfModelEntity? = null
     private var litUntil = 0L
     private var showing = false
+    // One timing outline per hand at a time. Listen, the waiting verdict and errors use the plain mark.
+    private val accents = if (!good) emptyMap() else SpatialSongs.ACCENTS
+      .filter { it != "song_hold" && it in models }.associateWith { mesh(it).apply { setEnabled(false) } }
+    private var accent: GltfModelEntity? = null
+
+    private fun clearAccent() {
+      accent?.setEnabled(false)
+      accent = null
+    }
 
     fun clear() {
+      clearAccent()
       midi = -1
       showing = false
       mark.setEnabled(false)
@@ -856,7 +867,20 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       light = null
     }
 
-    fun show(key: Int, contact: Pose, now: Long) {
+    fun show(key: Int, contact: Pose, now: Long, timing: SongRun.Mark?, phrase: Boolean) {
+      clearAccent()
+      val name = when {
+        phrase -> "song_phrase"
+        timing == SongRun.Mark.PERFECT -> "song_perfect"
+        timing == SongRun.Mark.EARLY || timing == SongRun.Mark.AHEAD -> "song_early"
+        timing == SongRun.Mark.LATE || timing == SongRun.Mark.BEHIND -> "song_late"
+        else -> null
+      }
+      if (name != null) accent = accents[name]?.apply {
+        setPose(contact)
+        setScale(1f)
+        setEnabled(true)
+      }
       midi = key
       start = now
       origin = contact
@@ -888,11 +912,14 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         return
       }
       if (now >= start + 230) {
+        clearAccent()
         showing = false
         mark.setEnabled(false)
         mark.setScale(1f)
       } else if (animate && now > start) {
         val u = (now - start) / 230f
+        // The outline expands in the key plane while the check lifts away.
+        accent?.setScale(1f + .14f * (1f - (1f - u) * (1f - u)))
         val scale = if (u < .28f) 1f + .28f * sin(PI.toFloat() * (u / .28f) * .5f)
           else 1.28f - .56f * ((u - .28f) / .72f)
         mark.setScale(if (good) scale else 1f - .22f * u)
@@ -1046,6 +1073,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     drawnKind.fill(0)
     ribbons.forEach { it.clear() }
     releases.forEach { it.clear() }
+    holds?.clear()
     barlines?.clear()
     beatlines?.clear()
     twoBarlines?.clear()
@@ -1191,6 +1219,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     releases = arrayOf(
       Pool("song_release", chips.size), Pool("song_release_black", chips.size),
       Pool("song_release_left", chips.size), Pool("song_release_left_black", chips.size))
+    if ("song_hold" in models) holds = Pool("song_hold", 12)
     barlines = Pool("song_barline", 3)
     beatlines = Pool("song_beatline", 6)
     twoBarlines = Pool("song_barline_two", 3)
@@ -1394,6 +1423,16 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
         tile.setPose(lane.parallelAt(near))
         tile.setScale(span / TILE)
         ribbons[kind].show(tile)
+        // Keep the hand-coloured rails visible. Only the struck length drains in mint.
+        if (run.hit(i) && note.length >= run.chart.meter.eighthsPerBeat) {
+          val pool = holds
+          pool?.take()?.let { core ->
+            val edge = lane.parallelAt(near)
+            core.setPose(Pose(edge.translation + Vector3(0f, .0008f, 0f), edge.rotation))
+            core.setScale(span / TILE)
+            pool.show(core)
+          }
+        }
         near += span
       }
       // A note that extends beyond the horizon has no visible release edge yet.
@@ -1405,6 +1444,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     }
     ribbons.forEach { it.drawn() }
     releases.forEach { it.drawn() }
+    holds?.drawn()
   }
 
   /** Bar and beat dividers sliding down the parallel runway across all white keys beneath notes and ribbons. */
@@ -1690,7 +1730,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     starsVisible = true
   }
 
-  fun feedback(midi: Int, good: Boolean, now: Long) {
+  fun feedback(midi: Int, good: Boolean, now: Long, timing: SongRun.Mark? = null, phrase: Boolean = false) {
     val contact = placement.contact(midi) ?: return
     val leftHand = good && shown?.twoHands == true && midi - placement.base < 12
     val targetPulse = when {
@@ -1704,7 +1744,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       if (hitPulse.midi == midi) hitPulse.clear()
       if (leftHitPulse.midi == midi) leftHitPulse.clear()
     }
-    targetPulse.show(midi, contact, now)
+    targetPulse.show(midi, contact, now, timing, phrase)
     val pad = padBySemitone[midi - placement.base]
     if (leftHand) {
       leftPadPulsed?.setScale(1f)
@@ -1738,6 +1778,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     leftHitPulse.clear()
     slipPulse.clear()
     clearStars()
+    holds?.clear()
     root.parent = null
     stage.parent = null
   }
