@@ -377,6 +377,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun setPracticeVisible(visible: Boolean) {
+    if (visible != practiceVisible && (inStudio || loading)) {
+      log(if (visible) "the Practice page is in view again" else "the Practice page went out of view with the studio " + (if (inStudio) "open" else "opening"))
+    }
     practiceVisible = visible
     if (!visible) questionPanel?.hide()
     if (!visible && !inStudio && !loading) clearStartUpTiming()
