@@ -69,6 +69,19 @@
         android:accessibilityHeading="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:text="@string/section_songs" />
+
+    <LinearLayout
+        android:id="@+id/groupSongs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <TextView
+        style="@style/Widget.App.SectionLabel"
+        android:accessibilityHeading="true"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:text="@string/section_hands" />
 
     <LinearLayout

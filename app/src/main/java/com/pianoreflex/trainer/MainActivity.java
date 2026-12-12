@@ -107,6 +107,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private SharedPreferences prefs;
   private LogBackup logBackup;
   private StatsBackup statsBackup;
+  private UserSongsUi userSongsUi;
   // Keep provider writes ordered across activity recreation, away from the executor that saves practice history.
   private static final ExecutorService logCopies = Executors.newSingleThreadExecutor();
   private static final ExecutorService statsCopies = Executors.newSingleThreadExecutor();
@@ -214,6 +215,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       });
   private final ActivityResultLauncher<String[]> importLauncher =
       registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> statsBackup.importFrom(uri));
+  private final ActivityResultLauncher<String[]> midiImportLauncher =
+      registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+        if (userSongsUi != null) userSongsUi.onDocumentPicked(uri);
+      });
 
   private final Runnable tick = new Runnable() {
     @Override public void run() {
@@ -697,7 +702,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.setPracticeVisible(id == R.id.nav_practice);
     if (id != R.id.nav_practice && practice.running) stop();
     if (id == R.id.nav_progress) renderProgress();
-    if (id == R.id.nav_settings) logBackup.show();
+    if (id == R.id.nav_settings) {
+      logBackup.show();
+      if (userSongsUi != null) userSongsUi.refreshList();
+    }
     return true;
   }
 
@@ -2324,6 +2332,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     midiRow.findViewById(R.id.btnBluetooth).setOnClickListener(v -> connectBluetooth());
     shapeGroup(keyboard);
 
+    LinearLayout songsGroup = findViewById(R.id.groupSongs);
+    userSongsUi = new UserSongsUi(this, io, ui);
+    userSongsUi.bind(songsGroup, midiImportLauncher);
+
     LinearLayout handsGroup = findViewById(R.id.groupHands);
     View handsRow = inf.inflate(R.layout.row_hands, handsGroup, false);
     handsGroup.addView(handsRow);
@@ -2441,6 +2453,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     log("app out of view");
     updateLogCopy();
     statsBackup.update(false, StatsBackup.REPORT_NONE);
+    if (userSongsUi != null) userSongsUi.stopPreview();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);
@@ -2451,6 +2464,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   @Override protected void onDestroy() {
+    if (userSongsUi != null) userSongsUi.dispose();
     ui.removeCallbacksAndMessages(null);
     if (midi != null) midi.close();
     if (tts != null) { tts.stop(); tts.shutdown(); }

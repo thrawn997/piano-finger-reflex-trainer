@@ -25,7 +25,7 @@ The catalog spans classical showpieces, world and folk melodies, two-hand arrang
 
 The library includes short studies and longer single-note melodies. Some phrases change key or octave to fit the playing area. The recording includes all four original pieces, in the order above. [Listen to the originals](piano-originals.mp3)
 
-The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening, or tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
+The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening, or tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
 ## Read the timing at your keys
 
@@ -78,3 +78,7 @@ In a timed song, *in time* means within 150 milliseconds of the note reaching th
 ## If the notes look a little off
 
 Look at the five violet outlines on your physical piano. They should sit on the five black keys between the two Cs. If the whole guide has shifted, hold the two Cs again with your index fingers until you hear the chime—re-aligning automatically clears any previous manual song offset. If just a small adjustment would help, open **Options → Adjust**. **Line further** and **Line nearer** move the landing bars along the keys in 5 mm steps, **Move left** and **Move right** shift the lanes sideways in 2 mm steps, and **Reset** puts them back in one tap. The trainer remembers your adjustments.
+
+## Bring your own MIDI files
+
+Open **Settings → Songs → Import MIDI song** to bring standard `.mid` files from your device into the library. Choose a title, pick **Two hands** or **Single melody** (selecting a melody track when a file has several), and tap **Preview** to hear the opening notes before importing. Imported arrangements stay private on this device, appear in XR **Songs** and under the **My MIDI** filter in **All songs**, and support Step by step, Practice, Full tempo, Play-along, and stars. You can preview or delete imported songs from Settings anytime without affecting built-in songs or your stars.

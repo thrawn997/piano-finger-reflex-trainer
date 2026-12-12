@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
 internal enum class SongCategory(val label: Int) {
   ALL(R.string.song_category_all),
   FAVORITES(R.string.song_category_favorites),
+  MY_MIDI(R.string.song_category_my_midi),
   TWO_HANDS(R.string.song_two_hands),
   STARTER(R.string.song_category_starter),
   CALM(R.string.song_category_calm),
@@ -69,6 +70,7 @@ internal class SongCatalog(val songs: List<SongChart>) {
     return when (category) {
       SongCategory.ALL -> true
       SongCategory.FAVORITES -> song.id in favoriteIds
+      SongCategory.MY_MIDI -> isUserMidi(song, composers[index])
       SongCategory.TWO_HANDS -> song.twoHands
       SongCategory.STARTER -> song.id in STARTER_IDS || isFiveFinger(index)
       SongCategory.CALM -> isCalm(song, titles[index], composers[index], song.id)
@@ -77,6 +79,9 @@ internal class SongCatalog(val songs: List<SongChart>) {
       SongCategory.ORIGINALS -> isOriginalOrModern(titles[index], composers[index])
     }
   }
+
+  private fun isUserMidi(song: SongChart, composer: String): Boolean =
+    song.id.startsWith("user-") || composer == "imported midi"
 
   private fun isCalm(song: SongChart, title: String, composer: String, id: String): Boolean {
     val words = tokens("$title $id")
@@ -186,7 +191,7 @@ internal class SongCatalog(val songs: List<SongChart>) {
 }
 
 internal class SongBrowser(
-  context: Context, private val catalog: SongCatalog, private val history: SongHistory,
+  context: Context, private var catalog: SongCatalog, private val history: SongHistory,
   private val stars: (SongChart) -> Int, private val spatial: Boolean,
   private val pick: (Int) -> Unit, private val back: () -> Unit
 ) : LinearLayout(context) {
@@ -327,6 +332,13 @@ internal class SongBrowser(
     shownAt = if (spatial) SystemClock.elapsedRealtime() else -SongDeck.PAGE_GUARD_MS
   }
 
+  fun updateCatalog(updated: SongCatalog) {
+    if (catalog === updated) return
+    catalog = updated
+    if (selected !in catalog.songs.indices) selected = 0
+    refresh(resetScroll = false)
+  }
+
   fun selectCategory(choice: SongCategory) {
     hideKeyboard()
     recentOnly = false
@@ -356,12 +368,13 @@ internal class SongBrowser(
     results = if (letter == null || jumping) matches else matches.filter { catalog.initial(it) == letter }
     letters = if (jumping) listOf(context.getString(R.string.song_all_letters)) + matches.map(catalog::initial).distinct() else emptyList()
     grid.numColumns = if (jumping) 5 else 1
-    recent.isEnabled = history.recentIds.isNotEmpty()
+    recent.isEnabled = history.recentIds.any { catalog.indexOf(it) != null }
     recent.isSelected = recentOnly
     recent.setText(if (recentOnly) R.string.song_all else R.string.song_recent)
     alphabet.isSelected = jumping || letter != null
     alphabet.text = if (letter == null) context.getString(R.string.song_alphabet) else context.getString(R.string.song_letter, letter)
     val favCount = favoriteIds.count { catalog.indexOf(it) != null }
+    val midiCount = catalog.songs.indices.count { catalog.inCategory(it, SongCategory.MY_MIDI) }
     for ((cat, button) in categories) {
       val active = !recentOnly && cat == category
       button.isSelected = active
@@ -369,12 +382,15 @@ internal class SongBrowser(
       if (cat == SongCategory.FAVORITES) {
         button.text = if (favCount > 0) context.getString(R.string.song_category_favorites_count, favCount)
         else context.getString(R.string.song_category_favorites)
+      } else if (cat == SongCategory.MY_MIDI) {
+        button.text = if (midiCount > 0) context.getString(R.string.song_category_my_midi_count, midiCount)
+        else context.getString(R.string.song_category_my_midi)
       }
     }
-    empty.setText(if (activeCategory == SongCategory.FAVORITES && favCount == 0 && search.text.isNullOrBlank()) {
-      R.string.song_no_favorites
-    } else {
-      R.string.song_no_results
+    empty.setText(when {
+      activeCategory == SongCategory.FAVORITES && favCount == 0 && search.text.isNullOrBlank() -> R.string.song_no_favorites
+      activeCategory == SongCategory.MY_MIDI && midiCount == 0 && search.text.isNullOrBlank() -> R.string.song_no_my_midi
+      else -> R.string.song_no_results
     })
     entries.notifyDataSetChanged()
     if (resetScroll) grid.setSelection(0)
