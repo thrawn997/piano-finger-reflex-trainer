@@ -41,7 +41,7 @@ final class Progress {
   private static final int[] BOUND_FINGER = {5250, 3000, 1800, 1200, 750};
 
   /** True for the modes whose prompt names a finger as well as a key. */
-  static boolean fingerPaced(int mode) { return mode == StatsStore.FINGER || mode == StatsStore.BOTH; }
+  static boolean fingerPaced(int mode) { return mode == StatsStore.FINGER || mode == StatsStore.BOTH || mode == StatsStore.HOLD; }
 
   /** A time as it should be judged on the Letters only clock: two thirds of itself in a finger mode. */
   static int paced(int ms, int mode) { return fingerPaced(mode) ? ms * 2 / 3 : ms; }
@@ -484,6 +484,13 @@ final class Progress {
       if (doneR == total && doneL == total) return Advice.keepSharp(mode);
       if (doneR == total && blackL.isEmpty()) return Advice.nextHand(mode, false);
       if (doneL == total && blackR.isEmpty()) return Advice.nextHand(mode, true);
+    } else if (mode == StatsStore.HOLD) {
+      List<Rep> holdR = new ArrayList<>(), holdL = new ArrayList<>();
+      for (Rep rep : modeReps) (rep.rightHand ? holdR : holdL).add(rep);
+      int doneR = keysAt(holdR, MASTERED), doneL = keysAt(holdL, MASTERED);
+      if (doneR == KEYS.length && doneL == KEYS.length) return Advice.keepSharp(mode);
+      if (doneR == KEYS.length && holdL.isEmpty()) return Advice.nextHand(mode, false);
+      if (doneL == KEYS.length && holdR.isEmpty()) return Advice.nextHand(mode, true);
     }
 
     boolean black = mode == StatsStore.BLACK;

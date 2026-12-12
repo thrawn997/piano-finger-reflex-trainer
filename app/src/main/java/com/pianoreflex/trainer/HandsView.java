@@ -18,10 +18,10 @@ public class HandsView extends View {
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rf = new RectF();
-  private final int palm, idle, palmStroke, idleStroke, idleText, right, left, onRight, onLeft, ink;
+  private final int palm, idle, palmStroke, idleStroke, idleText, right, left, onRight, onLeft, ink, heldFill, onHeld;
   private final String rightLabel, leftLabel;
   private boolean curRight = true, both = false;
-  private int curFinger = 2;
+  private int curFinger = 2, heldFinger = 0;
 
   public HandsView(Context c) { this(c, null); }
 
@@ -39,6 +39,8 @@ public class HandsView extends View {
     left = Ui.attr(c, com.google.android.material.R.attr.colorTertiary);
     onRight = Ui.attr(c, com.google.android.material.R.attr.colorOnPrimary);
     onLeft = Ui.attr(c, com.google.android.material.R.attr.colorOnTertiary);
+    heldFill = Ui.attr(c, com.google.android.material.R.attr.colorSecondaryContainer);
+    onHeld = Ui.attr(c, com.google.android.material.R.attr.colorOnSecondaryContainer);
     rightLabel = c.getString(R.string.hand_right_title);
     leftLabel = c.getString(R.string.hand_left_title);
     p.setTextAlign(Paint.Align.CENTER);
@@ -48,7 +50,12 @@ public class HandsView extends View {
 
   /** @param bothHands highlights the finger on both hands, for Hands together prompts. */
   public void setActive(boolean rightHand, boolean bothHands, int finger) {
-    curRight = rightHand; both = bothHands; curFinger = finger;
+    setActive(rightHand, bothHands, finger, 0);
+  }
+
+  /** Highlights [finger] as the target to strike and optionally [heldFinger] as the key held down. */
+  public void setActive(boolean rightHand, boolean bothHands, int finger, int heldFinger) {
+    curRight = rightHand; both = bothHands; curFinger = finger; this.heldFinger = heldFinger;
     invalidate();
   }
 
@@ -73,6 +80,7 @@ public class HandsView extends View {
     c.drawRoundRect(rf, 16 * s, 16 * s, ring);
     for (int f = 1; f <= 5; f++) {
       boolean active = activeHand && f == curFinger;
+      boolean held = activeHand && !both && heldFinger > 0 && f == heldFinger && !active;
       float fx = cx + (isRight ? RIGHT_DX[f - 1] : -RIGHT_DX[f - 1]) * s;
       float top = palmTop - FINGER_H[f - 1] * s + 10 * s;
       if (active) {
@@ -81,14 +89,14 @@ public class HandsView extends View {
         p.setColor(Ui.withAlpha(accent, 50));
         c.drawRoundRect(fx - 14 * s, top - 4 * s, fx + 14 * s, palmTop + 12 * s, 14 * s, 14 * s, p);
       }
-      p.setColor(active ? accent : idle);
+      p.setColor(active ? accent : held ? heldFill : idle);
       rf.set(fx - 10 * s, top, fx + 10 * s, palmTop + 8 * s);
       c.drawRoundRect(rf, 10 * s, 10 * s, p);
-      ring.setStrokeWidth(Math.max(1f, (active ? 2.2f : 1f) * s));
-      ring.setColor(active ? ink : idleStroke);
+      ring.setStrokeWidth(Math.max(1f, (active || held ? 2.2f : 1f) * s));
+      ring.setColor(active ? ink : held ? accent : idleStroke);
       c.drawRoundRect(rf, 10 * s, 10 * s, ring);
-      p.setColor(active ? onAccent : idleText);
-      p.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+      p.setColor(active ? onAccent : held ? onHeld : idleText);
+      p.setTypeface(active || held ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
       p.setTextSize((active ? 15 : 13) * s);
       c.drawText(NUMBERS[f - 1], fx, top + 16 * s, p);
       if (active) {
@@ -96,6 +104,11 @@ public class HandsView extends View {
         ring.setStrokeWidth(2 * s);
         c.drawLine(fx - 4 * s, top + 26 * s, fx, top + 22 * s, ring);
         c.drawLine(fx, top + 22 * s, fx + 4 * s, top + 26 * s, ring);
+      } else if (held) {
+        // A flat pin bar marks the finger held down, distinct from the active strike chevron.
+        ring.setColor(onHeld);
+        ring.setStrokeWidth(2.2f * s);
+        c.drawLine(fx - 4.5f * s, top + 24 * s, fx + 4.5f * s, top + 24 * s, ring);
       }
     }
     String handLabel = isRight ? rightLabel : leftLabel;

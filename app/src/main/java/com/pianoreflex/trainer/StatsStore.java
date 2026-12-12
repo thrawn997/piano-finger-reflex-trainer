@@ -27,9 +27,9 @@ import java.util.Set;
 public class StatsStore {
   public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt";
   /** The practice modes, in the order they appear in the mode switcher. */
-  public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4;
-  public static final int MODES = 5;
-  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black"};
+  public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4, HOLD = 5;
+  public static final int MODES = 6;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold"};
   public static final String[] WHITE_NOTES = {"C", "D", "E", "F", "G", "A", "B"};
   /** Sharp and flat prompt spellings for the five black keys, stored in ASCII in history CSVs. */
   public static final String[] BLACK_NOTES = {"C#", "Db", "D#", "Eb", "F#", "Gb", "G#", "Ab", "A#", "Bb"};
@@ -154,6 +154,7 @@ public class StatsStore {
       String word = p[2].trim(), hand = p[3].trim();
       boolean blackNote = isBlackNote(note);
       int mode = "black".equalsIgnoreCase(word) ? BLACK
+          : "hold".equalsIgnoreCase(word) ? HOLD
           : "run".equalsIgnoreCase(word) ? RUNS
           : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH
           : FINGER;
@@ -245,7 +246,7 @@ public class StatsStore {
     return added;
   }
 
-  /** Reps of one mode (LETTERS, FINGER, BOTH, RUNS or BLACK). */
+  /** Reps of one mode (LETTERS, FINGER, BOTH, RUNS, BLACK or HOLD). */
   public static List<Rep> forMode(List<Rep> all, int mode) {
     List<Rep> out = new ArrayList<>();
     for (Rep r : all) if (r.mode() == mode) out.add(r);
@@ -294,7 +295,7 @@ public class StatsStore {
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
     sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
     sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode"};
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode"};
     for (int m = LETTERS; m < MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;

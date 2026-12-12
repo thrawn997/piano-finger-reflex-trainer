@@ -13,6 +13,7 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 | Both hands | Play the same letter in two octaves, once with each hand, using the finger shown. The trainer measures the time between the two presses. |
 | Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. If you lose your place, begin the pattern again. |
 | Black keys | Use the named hand to play the sharp or flat shown, in any octave. |
+| Hold &amp; play | On a MIDI keyboard, hold the anchor key down with one finger while answering prompts with the other fingers of the same hand. Lifting the held key counts as a miss. |
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
 
@@ -23,7 +24,7 @@ The trainer brings less familiar notes back for another try. If you’d prefer e
 - **USB MIDI.** Connect your MIDI keyboard to the Android device with a USB cable that carries data. Look for the keyboard’s name on the Practice screen, then try a note.
 - **Bluetooth MIDI.** Put your keyboard in Bluetooth MIDI pairing mode. In the app, choose **Settings → Connect Bluetooth**, allow the requested scanning permission and select your keyboard. On later visits the app can reconnect to the last keyboard you used. If a note doesn’t register, the connection details in Settings show what the keyboard reported.
 
-Both hands and Runs use individual key presses to measure how you played. You can use either a MIDI keyboard or the on-screen keys for those drills.
+Both hands and Runs use individual key presses to measure how you played. You can use either a MIDI keyboard or the on-screen keys for those drills; Hold &amp; play tracks held anchor releases from hardware MIDI note-off events, with no hand tracking required.
 
 ## Find your keys in Android XR
 
