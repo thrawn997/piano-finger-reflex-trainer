@@ -37,14 +37,15 @@ import kotlin.math.sin
  *
  * @param gate how far back from the origin the notes of white keys land: the hit line, well up the keys.
  * The notes of black keys land [BLACK_BACK] further up, in a row of their own.
- * @param blackUp how far the tops of the black keys are above the origin. Up there the hit line is
- * among the black keys, and a white key is a narrow strip between them, not under the middle of its
- * own front: what is drawn at the hit line floats level with the black keys, where it is seen whole,
- * and over the strip of its key that shows there, which [shape] knows.
+ * @param blackUp how far the tops of the black keys are above the origin. On the studio's own virtual
+ * board, where black-key meshes rise above white keys, white-key landings share [blackUp] (default
+ * [whiteUp]) so pads are not hidden behind neighbouring black keys; on physical keys [whiteUp] stays
+ * flush near the white-key surface while black keys sit at [blackUp].
  * @param adjustable whether the keys were measured, so that the player may want to move the line.
  */
 internal data class SongPlacement(val parent: Entity, val origin: Pose, val scale: Float, val base: Int, val risePerKey: Float,
-  val midiRange: IntRange, val gate: Float, val blackUp: Float, val adjustable: Boolean, val shape: KeyShape = KeyShape.PIANO) {
+  val midiRange: IntRange, val gate: Float, val blackUp: Float, val adjustable: Boolean, val shape: KeyShape = KeyShape.PIANO,
+  val whiteUp: Float = blackUp) {
   /** How far along the keys a key is where its notes land, in white keys from the middle of the C the song starts on. */
   fun across(midi: Int) = shape.tail(midi - base)
 
@@ -54,7 +55,8 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
   /** Where the notes of a key land. */
   fun landing(midi: Int): Vector3 {
     val along = across(midi)
-    return Vector3(along * KeyboardSpan.FULL_SIZE_PITCH, along * risePerKey + blackUp, -up(midi))
+    val lift = if (KeyShape.isBlack(midi - base)) blackUp else whiteUp
+    return Vector3(along * KeyboardSpan.FULL_SIZE_PITCH, along * risePerKey + lift, -up(midi))
   }
 
   /**
@@ -78,6 +80,8 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
   companion object {
     private const val REACH = 7
     private const val TWO_HAND_REACH = 14
+    /** Origin clearance above depressed fingertip calibration height on a physical piano. */
+    const val PHYSICAL_ORIGIN_UP = .002f
     /** The light for a key lies this far above it, clear of the key it is drawn on. */
     const val KEY_LIFT = .0015f
     /**
@@ -128,11 +132,12 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
       } else {
         low.midi..high.midi
       }
-      val at = span.at(startWhite) + span.surfaceUp * (.006f * scale)
+      val at = span.at(startWhite) + span.surfaceUp * (PHYSICAL_ORIGIN_UP * scale)
       val scene = session.scene
       val pose = Pose(at, span.plane)
       return SongPlacement(scene.activitySpace, pose, scale, base,
-        (high.tip.y - low.tip.y) / (span.last - span.first) / scale, range, GATE, .012f / scale, true)
+        (high.tip.y - low.tip.y) / (span.last - span.first) / scale, range, GATE, .012f / scale, true,
+        whiteUp = 0f)
     }
 
     fun virtual(board: Entity): SongPlacement {
@@ -1413,7 +1418,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       twoBarlines?.clear()
       twoBeatlines?.clear()
     }
-    val baseAt = Vector3(0f, placement.blackUp - .0006f, -placement.gate)
+    val baseAt = Vector3(0f, placement.whiteUp - .0006f, -placement.gate)
     val beatTurn = if (rise == 0f) SongLane.PARALLEL_TILT else SongLane.PARALLEL_TILT *
       Quaternion.fromEulerAngles(0f, 0f, Math.toDegrees(atan2(rise.toDouble(), KeyboardSpan.FULL_SIZE_PITCH.toDouble())).toFloat())
     val window = run.approachMs.toFloat()

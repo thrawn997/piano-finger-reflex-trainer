@@ -890,7 +890,9 @@ internal class RealPianoGuide(
   private fun settle(line: KeyboardLearner.Line): Boolean {
     val current = span ?: return false
     if (line.count < SURE_MARKS) return false
-    if (current.first < line.low - KeyboardLearner.REACH || current.last > line.high + KeyboardLearner.REACH) return false
+    // Require the trimmed core of recent marks—not 1-2 aging edge notes from the other hand—to reach
+    // near both endpoints so a single-octave melody cannot skew or stretch a two-octave alignment.
+    if (current.first < line.coreLow - KeyboardLearner.REACH || current.last > line.coreHigh + KeyboardLearner.REACH) return false
     val (first, second) = current.ends
     // Preserve the manual/3-point calibrated front-edge depth at the center while allowing the
     // played line to straighten any yaw angle error between the two held Cs dead-parallel to the keys.

@@ -296,4 +296,33 @@ class KeyboardLearnerTest {
     skewed.saw(47, Vector3(19 * .0235f + .012f, .8f, -.5f))
     assertEquals(.0235f, skewed.line!!.pitch, .0005f)
   }
+
+  @Test fun singleOctavePostureSkewDoesNotStretchFullSizeKeysAndTrimsEdgeOutliers() {
+    // 30 presses clustered inside one right-hand octave (C4..C5, white 35..42) whose finger-reach
+    // geometry suggests 26.0 mm/key must remain near full-size 23.5 mm rather than stretching.
+    val singleOctave = KeyboardLearner()
+    val cycle = intArrayOf(35, 36, 37, 38, 39, 40, 41, 42)
+    for (i in 0 until 30) {
+      val white = cycle[i % cycle.size]
+      singleOctave.saw(white, Vector3((white - 35) * .0260f, .8f, -.5f))
+    }
+    val pure = singleOctave.line!!
+    assertEquals(.0235f, pure.pitch, .0005f)
+    assertTrue("coreLow ${pure.coreLow}", pure.coreLow >= 35)
+
+    // With 2 aging left-hand marks at white 25..26 still in the 32-mark buffer alongside 28 single-octave
+    // marks, the trimmed core still reflects the active octave and stays near 23.5 mm/key.
+    val trailing = KeyboardLearner()
+    trailing.saw(25, Vector3((25 - 35) * .0235f, .8f, -.5f))
+    trailing.saw(26, Vector3((26 - 35) * .0235f, .8f, -.5f))
+    for (i in 0 until 28) {
+      val white = cycle[i % cycle.size]
+      trailing.saw(white, Vector3((white - 35) * .0245f, .8f, -.5f))
+    }
+    val mixed = trailing.line!!
+    assertEquals(25, mixed.low)
+    assertTrue("coreLow should trim isolated edge marks: ${mixed.coreLow}", mixed.coreLow >= 35)
+    assertTrue("coreHigh ${mixed.coreHigh}", mixed.coreHigh <= 42)
+    assertEquals(.0235f, mixed.pitch, .0005f)
+  }
 }
