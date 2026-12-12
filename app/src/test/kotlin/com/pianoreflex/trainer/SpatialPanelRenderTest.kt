@@ -515,7 +515,20 @@ class SpatialPanelRenderTest {
         chosen = true
         stars = 2
       }
-      captures += Capture("song-card-two-hands", renderView(twoHandCard, cardW, cardH))
+      val before = renderView(twoHandCard, cardW, cardH)
+      captures += Capture("song-card-two-hands", before)
+
+      // Wheel panels are recycled. Changing songs and back must restore the entire illustration.
+      val longName = SongChart("render-test", "Variations on a Theme from the Magic Flute", "Wolfgang Amadeus Mozart", 96, "C D E F")
+      twoHandCard.chart = longName
+      twoHandCard.favorite = true
+      val longCard = renderView(twoHandCard, cardW, cardH)
+      assertTrue(twoHandCard.contentDescription.contains(longName.title))
+      assertTrue(!before.sameAs(longCard))
+      captures += Capture("song-card-favorite", longCard)
+      twoHandCard.chart = twoHandChart
+      twoHandCard.favorite = false
+      assertTrue(before.sameAs(renderView(twoHandCard, cardW, cardH)))
     }
 
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)

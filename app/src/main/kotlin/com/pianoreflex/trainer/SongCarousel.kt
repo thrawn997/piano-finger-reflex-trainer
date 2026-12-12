@@ -8,7 +8,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
+import android.os.Build
 import android.os.SystemClock
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -142,6 +147,14 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
   private val shape = Path()
   private val contour = Path()
   private val bassContour = Path()
+  private val clip = Path().apply { addRoundRect(2f, 2f, W - 2f, H - 2f, ROUND - 1f, ROUND - 1f, Path.Direction.CW) }
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  private val titleInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.displayTypeface(); color = Color.WHITE }
+  private lateinit var title: StaticLayout
+  private lateinit var landscape: SongLandscape
+  private var composer = ""
+  private var composerSize = 0f
+  private var tempo = ""
   private val twoHandsTag = context.getString(R.string.song_two_hands_short)
   var chosen = false
     set(value) {
@@ -169,27 +182,51 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
       if (field === value) return
       field = value
       contentDescription = "${value.title}, ${value.composer}"
-      rebuildContour(value)
+      bind(value)
       invalidate()
     }
 
   init {
     contentDescription = "${chart.title}, ${chart.composer}"
-    rebuildContour(chart)
+    bind(chart)
   }
 
-  /** Traces the opening phrase as a compact waveform silhouette (two coloured voices for two-hand songs). */
-  private fun rebuildContour(song: SongChart) {
+  // All layout, score sampling and artwork generation happens on a card change, never on hover.
+  private fun bind(song: SongChart) {
+    landscape = SongLandscape(song.id.hashCode())
+    val meter = when (song.meter) {
+      SongMeter.WALTZ -> " · 3/4"
+      SongMeter.JIG -> " · 6/8"
+      else -> ""
+    }
+    tempo = (if (song.twoHands) "$twoHandsTag · " else "") + "${song.bpm} BPM$meter"
+    // Keep the full name for accessibility. Reserve a second line before shrinking long titles.
+    fun layout(size: Float): StaticLayout {
+      titleInk.textSize = size
+      val builder = StaticLayout.Builder.obtain(song.title, 0, song.title.length, titleInk, 172)
+        .setIncludePad(false).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
+      if (Build.VERSION.SDK_INT >= 29) builder.setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
+      return builder.build()
+    }
+    title = layout(29f)
+    if (title.lineCount > 1) title = layout(22f)
+    if (title.getEllipsisCount(title.lineCount - 1) > 0) title = layout(18f)
+    if (title.getEllipsisCount(title.lineCount - 1) > 0) title = layout(16f)
+    ink.typeface = medium
+    ink.textSize = 19f
+    composerSize = (19f * 172f / ink.measureText(song.composer).coerceAtLeast(1f)).coerceIn(14f, 19f)
+    ink.textSize = composerSize
+    composer = TextUtils.ellipsize(song.composer, TextPaint(ink), 172f, TextUtils.TruncateAt.END).toString()
+
     contour.rewind()
     bassContour.rewind()
-    val left = 102f
-    val right = 149f
     if (song.twoHands) {
-      traceVoice(contour, song.notes.filter { it.hand == NoteHand.RIGHT }.take(14), left, 138f, 99f, 106.5f)
-      traceVoice(bassContour, song.notes.filter { it.hand == NoteHand.LEFT }.take(14), left, 138f, 109.5f, 117f)
-      return
+      fun voice(hand: NoteHand) = song.notes.asSequence().filter { it.hand == hand }.take(14).toList()
+      traceVoice(contour, voice(NoteHand.RIGHT), 194f, 278f, 105f, 111f)
+      traceVoice(bassContour, voice(NoteHand.LEFT), 194f, 278f, 115f, 121f)
+    } else {
+      traceVoice(contour, song.notes.take(18), 194f, 278f, 105f, 119f)
     }
-    traceVoice(contour, song.notes.take(18), left, right, 101f, 115f)
   }
 
   private fun traceVoice(path: Path, sample: List<SongNote>, left: Float, right: Float, top: Float, bottom: Float) {
@@ -216,62 +253,51 @@ internal class SongCard(context: Context, initial: SongChart) : View(context) {
   override fun onDraw(canvas: Canvas) {
     canvas.save()
     canvas.scale(width / W, height / H)
-    val baseEdge = if (chosen) STAR_GOLD else Color.rgb(95, 211, 230)
-    ink.style = Paint.Style.FILL
-    ink.color = ColorUtils.blendARGB(KeyboardPromptView.CARD, baseEdge,
-      if (isPressed) .14f else if (isHovered) .09f else if (chosen) .04f else 0f)
-    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
-    // Give the melodic contour its own space between the stars and tempo, clear of the title.
+    val edge = if (chosen) STAR_GOLD else landscape.accent
+    canvas.save()
+    canvas.clipPath(clip)
+    canvas.drawColor(SongLandscape.INK)
+    canvas.translate(180f, 0f)
+    landscape.draw(canvas)
+    canvas.restore()
+    if (isPressed || isHovered) {
+      ink.color = ColorUtils.setAlphaComponent(edge, if (isPressed) 42 else 22)
+      canvas.drawRoundRect(2f, 2f, W - 2f, H - 2f, ROUND, ROUND, ink)
+    }
     ink.style = Paint.Style.STROKE
     ink.strokeCap = Paint.Cap.ROUND
     ink.strokeJoin = Paint.Join.ROUND
     ink.strokeWidth = 2.2f
+    ink.color = if (chart.twoHands) Color.rgb(52, 224, 255) else landscape.accent
+    canvas.drawPath(contour, ink)
     if (chart.twoHands) {
-      ink.color = Color.rgb(52, 224, 255)
-      canvas.drawPath(contour, ink)
       ink.color = Color.rgb(255, 165, 24)
       canvas.drawPath(bassContour, ink)
-    } else {
-      ink.color = baseEdge
-      canvas.drawPath(contour, ink)
     }
-    ink.color = baseEdge
-    ink.strokeWidth = (if (chosen) 5f else 2.6f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
-    if (isPressed) ink.color = Color.WHITE
+    ink.color = if (isPressed) Color.WHITE else edge
+    ink.strokeWidth = (if (chosen) 4f else 2.4f) + if (isPressed) 2f else if (isHovered) 1.5f else 0f
     canvas.drawRoundRect(3f, 3f, W - 3f, H - 3f, 16f, 16f, ink)
+
+    canvas.save()
+    canvas.translate(18f, 39f - title.height * .5f)
+    title.draw(canvas)
+    canvas.restore()
     ink.style = Paint.Style.FILL
-    ink.textAlign = Paint.Align.CENTER
-    ink.typeface = Ui.displayTypeface()
-    ink.color = if (chosen) Color.WHITE else Color.rgb(180, 234, 244)
-    ink.textSize = 34f
-    val titleRoom = if (favorite) W - 56f else W - 28f
-    while (ink.measureText(chart.title) > titleRoom && ink.textSize > 17f) ink.textSize -= 1f
-    canvas.drawText(chart.title, W / 2, 52f, ink)
-    if (favorite) drawStar(canvas, ink, shape, W - 21f, 21f, 8.2f, filled = true, glowAlpha = 64)
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    ink.color = if (chosen) Color.rgb(255, 218, 126) else Color.rgb(158, 222, 236)
-    ink.textSize = 23f
-    while (ink.measureText(chart.composer) > W - 28f && ink.textSize > 17f) ink.textSize -= 1f
-    canvas.drawText(chart.composer, W / 2, 82f, ink)
-    // Stars on the left-center, compact BPM/meter pill on the right-center.
-    drawStars(canvas, ink, shape, 38f, 108f, 8.8f, stars)
-    val baseMeta = if (chart.meter == SongMeter.WALTZ) "${chart.bpm} BPM · 3/4" else "${chart.bpm} BPM"
-    val meta = if (chart.twoHands) "$twoHandsTag · $baseMeta" else baseMeta
-    ink.textSize = 14.5f
-    ink.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val pillW = ink.measureText(meta) + 18f
-    val pillRight = W - 22f
-    val pillLeft = pillRight - pillW
-    ink.style = Paint.Style.FILL
-    ink.color = if (chosen) Color.argb(120, 44, 72, 86) else Color.argb(90, 24, 50, 62)
-    canvas.drawRoundRect(pillLeft, 96f, pillRight, 119f, 11.5f, 11.5f, ink)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 1.8f
-    ink.color = baseEdge
-    canvas.drawRoundRect(pillLeft, 96f, pillRight, 119f, 11.5f, 11.5f, ink)
-    ink.style = Paint.Style.FILL
-    ink.color = if (chosen) Color.rgb(235, 248, 252) else Color.rgb(156, 216, 228)
-    canvas.drawText(meta, (pillLeft + pillRight) / 2f, 112.5f, ink)
+    ink.typeface = medium
+    ink.textAlign = Paint.Align.LEFT
+    ink.color = landscape.accent
+    ink.textSize = composerSize
+    canvas.drawText(composer, 19f, if (title.lineCount == 1) 76f else 86f, ink)
+    drawStars(canvas, ink, shape, 19f, 110f, 8.6f, stars)
+    ink.color = Color.WHITE
+    ink.textSize = 15f
+    ink.textSize = minOf(15f, 15f * 94f / ink.measureText(tempo).coerceAtLeast(1f))
+    canvas.drawText(tempo, 88f, 115f, ink)
+    if (favorite) {
+      ink.color = SongLandscape.INK
+      canvas.drawCircle(W - 21f, 21f, 12.5f, ink)
+      drawStar(canvas, ink, shape, W - 21f, 21f, 9f, filled = true, glowAlpha = 0)
+    }
     canvas.restore()
   }
 
@@ -708,6 +734,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** Opens the wheel with a song at the front. */
   fun show(index: Int) {
+    DiagLog.log("song", "studio artwork on ${cards.size} reusable song cards")
     order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
     target = order.indexOf(index).coerceAtLeast(0)
     position = target.toFloat()

@@ -169,7 +169,7 @@
         android:layout_marginTop="12dp"
         android:layout_weight="1">
 
-      <LinearLayout
+      <com.pianoreflex.trainer.PracticeSky
           android:id="@+id/promptContent"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
@@ -312,7 +312,7 @@
             android:textAppearance="?attr/textAppearanceLabelLarge"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
-      </LinearLayout>
+      </com.pianoreflex.trainer.PracticeSky>
 
       <LinearLayout
           android:id="@+id/summaryContent"
