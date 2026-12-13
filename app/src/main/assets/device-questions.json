@@ -1,10 +1,10 @@
 {
-  "release": "2.35.0",
+  "release": "2.36.0",
   "questions": [
     {
-      "pr": 143,
+      "pr": 148,
       "important": false,
-      "question": "With **Check the picture** on, can you see the thin line down the key well enough to put a fingertip on it?"
+      "question": "After **Check the picture** finishes, do the key lights now sit under your fingers when you play?"
     }
   ]
 }
