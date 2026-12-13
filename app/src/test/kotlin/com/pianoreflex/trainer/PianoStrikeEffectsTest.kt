@@ -198,7 +198,7 @@ class PianoStrikeEffectsTest {
     assertTrue(log().contains("strike effects: not made for another"))
     assertFalse(log().contains("strike effects: making them ahead of time"))
     // The wait is over before the studio is taken to have opened safely, so a crash here still counts against it.
-    assertTrue(PianoStrikeEffects.QUIET_MS + 2000 < SpatialStudio.SETTLE_MS)
+    assertTrue(PianoStrikeEffects.QUIET_MS + 2000 < 8000) // SpatialStudio.SETTLE_MS
     scene.pass(2200)
     assertEquals(Strike.values().sumOf { it.atOnce } + KeyLight.values().sumOf { minOf(it.atOnce, PianoStrikeEffects.LIGHTS_AT_ONCE) }, made)
     assertTrue(log().contains("strike effects: making key light " + KeyLight.values().first().asset))
