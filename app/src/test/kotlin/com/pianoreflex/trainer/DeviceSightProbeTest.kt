@@ -62,4 +62,27 @@ class DeviceSightProbeTest {
     assertTrue(said, said.contains("sight: device features "))
     controller.pause().stop().destroy()
   }
+
+  /** A long session drops what was written as the studio opened; the head of the log still says it. */
+  @Test fun theHeadOfTheLogStillHasTheseFactsAfterALongSessionHasDroppedTheirLines() {
+    shadowOf(app.packageManager).setSystemFeature("android.software.xr.api.spatial", true)
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    shadowOf(Looper.getMainLooper()).idle()
+    val early = activity.diagnosticHeader()
+    assertTrue(early, early.contains("not yet known to stay open"))
+    assertFalse(early, early.contains("sight:"))
+
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8100))
+    repeat(1600) { DiagLog.log("test", "a line of a long session $it") }
+    assertFalse(DiagLog.shared().text().contains("sight: cameras"))
+    assertFalse(DiagLog.shared().text().contains("the studio stayed open"))
+    val head = activity.diagnosticHeader()
+    assertTrue(head, head.contains(", stayed open"))
+    assertFalse(head, head.contains("not yet known to stay open"))
+    assertTrue(head, head.contains("\nsight: cameras "))
+    assertTrue(head, head.contains("\nsight: device features "))
+    assertTrue(head, head.endsWith("---- oldest first, newest last ----\n"))
+    controller.pause().stop().destroy()
+  }
 }

@@ -113,13 +113,24 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var virtualAsked = false
   private var midiWas = false
   /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
+  /** Whether the studio has stayed open long enough this launch to be thought safely open. */
+  private var stayedOpen = false
+  /** What the device gives the app to see the room with, as written down once the studio had stayed open. */
+  private var sight: List<String> = emptyList()
+
+  /** Facts found once as the studio opened, one to a line, for the head of the diagnostic log. */
+  fun standingFacts(): List<String> = sight
+
   private val settled = Runnable {
     if (!closed && inStudio) {
       log("the studio stayed open")
       activity.studioUnsettled(false)
       // Only now, with the studio known to stay open: nothing more is done in its first seconds than must be.
-      log(DeviceSightProbe.cameras(activity))
-      log(DeviceSightProbe.features(activity))
+      val seen = listOf(DeviceSightProbe.cameras(activity), DeviceSightProbe.features(activity))
+      seen.forEach(::log)
+      // Kept for the head of the log as well: a long session drops what was written as the studio opened.
+      stayedOpen = true
+      sight = seen
     }
   }
   private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
@@ -1362,7 +1373,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     (if (session == null) "not opened" else if (inStudio) "open" else "session open, not in a full space") +
       (if (piano != null) ", keyboard built" + (if (glow) " (bright models)" else " (dark models)") else "") +
       (if (placed) ", keys at the hands" else "") + (if (realPiano) ", own piano" else "") +
-      (lastStartUpMs?.let { ", start-up $it ms" } ?: "") +
+      (lastStartUpMs?.let { ", start-up $it ms" } ?: "") + (if (stayedOpen) ", stayed open" else ", not yet known to stay open") +
       (if (effectsLoaded.isEmpty()) "" else ", $effectsLoaded") + ", " + memory.summary() +
       ", head for the lean of the panels: ${headLean.state}, lean ${PanelLean.degrees.toInt()} degrees" +
       ", session totals: $pointerKeys/${keys.size} pointer keys, $pointerDowns pointer downs, $pinches played, " +
