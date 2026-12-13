@@ -120,7 +120,14 @@ class SpatialDockTest {
     }
 
     fun animate(ms: Long) {
-      clock.idleFor(Duration.ofMillis(ms))
+      // A frame at a time: an animation is only moved on when the looper is idled, and nothing else
+      // is sure to be waiting in it to bring that about.
+      var left = ms
+      while (left > 0) {
+        val step = minOf(left, 16L)
+        clock.idleFor(Duration.ofMillis(step))
+        left -= step
+      }
     }
 
     fun text(id: Int, vararg args: Any) = activity.getString(id, *args)

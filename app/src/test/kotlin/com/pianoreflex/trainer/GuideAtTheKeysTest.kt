@@ -477,7 +477,8 @@ class GuideAtTheKeysTest {
     // The player walked off and came back, and the device has put its space 20 cm along and 10 cm back. It says so.
     move(Vector3(.2f, 0f, .1f))
     callInstanceMethod<Unit>(drawing, "onOriginChanged")
-    clock.idle()
+    // A moment has to pass for the word to arrive: with nothing else due in the looper, idling it at once does not bring it.
+    pass(20)
     val moved = Vector3(.2f, 0f, .1f)
     near(listOf(Vector3(0f, .818f, -.5f) + moved, Vector3(.329f, .818f, -.5f) + moved), markers())
     near(cardAt + moved, panel.getPose().translation)
