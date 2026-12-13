@@ -2168,6 +2168,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     File recording = hands.recording();
     if (recording != null) sb.append(", recording at checkpoint ").append(recording.length() / 1024).append(" KB");
     if (studio != null) sb.append("\nSpatial studio: ").append(studio.summary());
+    // Found once as the studio opened: said here so that a long session's log still has them.
+    if (studio != null) for (String fact : studio.standingFacts()) sb.append('\n').append(fact);
     sb.append("\n---- oldest first, newest last ----\n");
     return sb.toString();
   }
