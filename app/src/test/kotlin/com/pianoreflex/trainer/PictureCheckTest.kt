@@ -58,7 +58,7 @@ class PictureCheckTest {
   private fun span() = getField<KeyboardSpan?>(guide, "span")
   private fun card() = getField<KeyboardPromptView?>(guide, "cardView")!!.contentDescription.toString()
   private fun line() = getField<GltfModelEntity?>(guide, "pictureLine")
-  private fun markers() = getField<List<GltfModelEntity>>(guide, "markers").map { it.getPose().translation }
+  private fun markers() = getField<List<GltfModelEntity>>(guide, "markers").filter { it.isEnabled() }.map { it.getPose().translation }.sortedBy { it.x }
   /** What this check has written in the log: the log is shared with every other test. */
   private fun logged() = DiagLog.shared().text().substringAfterLast("picture check: started")
 
@@ -120,7 +120,7 @@ class PictureCheckTest {
     pass(400)
   }
 
-  @Test fun eachKeyPressedOnItsLineSaysHowFarTheFingertipWasFromItAndNothingDrawnMoves() {
+  @Test fun eachKeyPressedOnItsLineSaysHowFarTheFingertipWasFromItAndWhatIsDrawnMovesToMatch() {
     atThePiano()
     // Nothing lined up yet: there is no picture to check.
     click(R.id.studioPicture)
@@ -159,24 +159,65 @@ class PictureCheckTest {
 
     // All three together, in the log, on the card and kept with the keys.
     assertTrue(logged(), logged().contains("picture check: 3 keys, fingertip on average +6.0 mm along the keys from the line (spread 4.0 mm), +0.7 mm back (spread 2.0 mm)"))
-    assertTrue(card(), card().contains(text(R.string.picture_done)))
+    assertTrue(card(), card().contains(text(R.string.picture_moved)))
     assertTrue(card(), card().contains(activity.getString(R.string.picture_result_right, 6, 4)))
+    assertTrue(logged(), logged().contains("picture check: everything at the keys is now drawn +6.0 mm along them from where they were lined up (it was +0.0 mm)"))
+    assertEquals(.006f, guide.pictureShift, .00005f)
     assertEquals(6f, guide.pictureOff!!.alongMm, .05f)
     assertFalse(first.isEnabled())
     assertFalse(logged().contains("abandoned"))
 
-    // Then the card of the round comes back, and nothing that is drawn has moved for it.
+    // Then the card of the round comes back, and what is drawn at the keys is 6 mm further along them:
+    // the pointers at the two Cs here, and with them the lights, the symbols and the lanes of a song.
     pass(PictureCheck.TOLD_MS + 100)
     assertEquals(text(R.string.picture_open), button())
     assertEquals(text(R.string.guide_ready), status())
     assertTrue(card(), card().contains(text(R.string.guide_card_ready)))
+    val moved = markers()
+    assertEquals(pointers.size, moved.size)
+    for (i in pointers.indices) {
+      assertEquals(pointers[i].x + .006f, moved[i].x, .0002f)
+      assertEquals(pointers[i].y, moved[i].y, .0002f)
+      assertEquals(pointers[i].z, moved[i].z, .0002f)
+    }
+    assertEquals(.006f, guide.songSpan()!!.at(28).x, .0002f)
+    // The keys themselves are where they were lined up, and the hands are still checked against those.
     assertSame(keys, span())
-    assertEquals(pointers, markers())
     assertEquals(0f, hands.keyLine!!.keysFrom(48, 0f, -.5f), .001f)
+
+    // A second check, the fingertips where they were: its lines are drawn where the fingertips are now,
+    // so it finds next to nothing left over and adds that.
+    pass(2500)
+    click(R.id.studioPicture)
+    assertEquals(.053f, line()!!.getPose().translation.x, .0005f)
+    press(52, .053f)
+    press(60, .1705f)
+    press(69, .288f)
+    assertEquals(0f, guide.pictureOff!!.alongMm, .1f)
+    assertEquals(.006f, guide.pictureShift, .0002f)
+    pass(PictureCheck.TOLD_MS + 100)
 
     // Lined up anew, what was measured against the old keys is not kept.
     getField<Button>(guide, "button").performClick()
     assertNull(guide.pictureOff)
+    assertEquals(0f, guide.pictureShift, 0f)
+    assertTrue(logged(), logged().contains("picture check: the keys are lined up anew, so nothing is drawn moved any more (it was +6.0 mm along the keys)"))
+  }
+
+  @Test fun pressesTooFarApartAreNotDrawnBy() {
+    atThePiano()
+    linedUp()
+    val pointers = markers()
+    click(R.id.studioPicture)
+    // On the line, 8 mm to the right of it, on it again: the three do not agree on where the picture is.
+    press(52, .047f)
+    press(60, .1725f)
+    press(69, .282f)
+    assertTrue(logged(), logged().contains("picture check: the presses were 8.0 mm apart along the keys, too far to draw by; nothing is moved"))
+    assertTrue(card(), card().contains(text(R.string.picture_unsteady)))
+    assertEquals(0f, guide.pictureShift, 0f)
+    pass(PictureCheck.TOLD_MS + 100)
+    assertEquals(pointers, markers())
   }
 
   @Test fun aPressWithNoHandSeenIsAskedForAgainAndNotMeasured() {
