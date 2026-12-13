@@ -81,9 +81,16 @@ internal class PianoStrikeEffects(
   private val session: Session,
   initialModels: Map<Strike, GltfModel>,
   private val lights: Map<KeyLight, GltfModel> = emptyMap(),
+  /** How long after these are set up, which is as the studio opens, before any is built ahead of time. */
+  quietMs: Long = 0L,
   private val create: (GltfModel) -> GltfModelEntity = { GltfModelEntity.create(session, it) },
 ) {
   private val models = initialModels.toMutableMap()
+  /**
+   * On the glasses, building these in the first second or two after the studio opened closed the app
+   * with a crash in native code, every time; built later they never have. So none is built before this.
+   */
+  private val quietUntil = SystemClock.uptimeMillis() + quietMs
 
   fun addModel(kind: Strike, model: GltfModel) {
     models[kind] = model
@@ -136,6 +143,11 @@ internal class PianoStrikeEffects(
     preparing = activity.lifecycleScope.launch {
       // Whatever asked for this (the alignment card appearing, say) is drawn first.
       delay(PREPARE_AFTER_MS)
+      val wait = quietUntil - SystemClock.uptimeMillis()
+      if (wait > 0) {
+        DiagLog.log("studio", "strike effects: not made for another $wait ms, while the studio settles")
+        delay(wait)
+      }
       try {
         // Said before the first is made: a log that ends here ended in the making.
         DiagLog.log("studio", "strike effects: making them ahead of time, ${glyphs.size} symbols and ${slabs.size} key lights so far")
@@ -144,12 +156,14 @@ internal class PianoStrikeEffects(
           for (kind in KeyLight.values()) {
             val model = lights[kind] ?: continue
             if (slabs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
+            DiagLog.log("studio", "strike effects: making key light ${kind.asset}")
             slabs.add(0, makeSlab(model, kind))
             delay(PREPARE_GAP_MS)
           }
           for (kind in Strike.values()) {
             val model = models[kind] ?: continue
             if (glyphs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
+            DiagLog.log("studio", "strike effects: making symbol ${kind.asset}")
             glyphs.add(0, makeGlyph(model, kind))
             delay(PREPARE_GAP_MS)
           }
@@ -347,6 +361,8 @@ internal class PianoStrikeEffects(
     /** Lights of one kind up at the same time: the notes of a run follow each other this closely. */
     const val LIGHTS_AT_ONCE = 3
     const val PREPARE_AFTER_MS = 250L
+    /** Shorter than the studio takes to be thought safely open, so a crash in the building is still laid at its door. */
+    const val QUIET_MS = 5000L
     const val PREPARE_GAP_MS = 34L
     const val LIFT = .012f
     /**
