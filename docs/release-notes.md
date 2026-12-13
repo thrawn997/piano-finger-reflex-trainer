@@ -1,6 +1,6 @@
-<!-- v2.33.0 -->
-A new look for the studio and phone, Hold & play finger-independence drill, and clearer live stats sync recovery.
+<!-- v2.34.0 -->
+Safer studio startup, steadier white-key outlines after aligning, and more reliable spoken prompts.
 
-- **A new look from the first tap.** Look for the star above the piano keys on your home screen, then follow the new hand and finger cues in the studio. On your phone, illustrated page headings and clearer charts make it easier to find your way and see how far you’ve come.
-- **Hold & play drill.** A sixth drill on Practice and the XR mini dock asks you to keep one finger holding a named anchor key down while answering prompts with the other fingers of the same hand; on a MIDI keyboard, lifting the held key counts as a miss without needing hand tracking.
-- **Clearer live stats sync recovery.** If automatic CSV backup fails because file permission was revoked, the target file was removed, you are offline, or a write was interrupted when closing the app, the Progress page now explains what happened and how to recover while keeping your local practice history intact.
+- **A way back in.** If the spatial studio closes the app as it opens, the next launch stays on the flat panel and says so, with the studio one tap away, so you can still use the app and send the log.
+- **Steadier white-key outlines after aligning.** Keys you line up by hand stay where you put them instead of drifting sideways onto playing fingertips, sympathetic neighbour-finger drops no longer pull learned keys off to one side, and white-key highlights now sit cleanly on the front of the key without overhanging neighbouring black keys.
+- **More reliable spoken prompts.** Wrong-hand and wrong-finger warnings still speak when Key sounds are off, the first prompt is no longer dropped if voice synthesis is still starting, pressing a wrong key repeats the asked prompt aloud, and finishing a round announces "Round complete".

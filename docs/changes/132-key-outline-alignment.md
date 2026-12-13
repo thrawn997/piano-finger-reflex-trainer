@@ -1,1 +1,0 @@
-**Steadier white-key outlines after aligning.** Keys you line up by hand stay where you put them instead of drifting sideways onto playing fingertips, sympathetic neighbour-finger drops no longer pull learned keys off to one side, and white-key highlights now sit cleanly on the front of the key without overhanging neighbouring black keys.

@@ -1,1 +1,0 @@
-**More reliable spoken prompts.** Wrong-hand and wrong-finger warnings still speak when Key sounds are off, the first prompt is no longer dropped if voice synthesis is still starting, pressing a wrong key repeats the asked prompt aloud, and finishing a round announces "Round complete".
