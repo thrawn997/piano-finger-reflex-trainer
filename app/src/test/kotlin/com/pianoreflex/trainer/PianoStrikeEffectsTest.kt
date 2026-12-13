@@ -183,6 +183,33 @@ class PianoStrikeEffectsTest {
     assertTrue((50L..560L step 4).maxOf { kotlin.math.abs(PianoStrikeEffects.shake(it)) } in .004f..(.0057f))
   }
 
+  @Test fun noneIsBuiltAheadOfTimeWhileTheStudioIsStillOpeningAndEachOneBuiltIsNamedInTheLog() {
+    val scene = Scene()
+    var made = 0
+    val effects = PianoStrikeEffects(scene.activity, scene.session, scene.models, scene.lights, PianoStrikeEffects.QUIET_MS) { model ->
+      made++
+      GltfModelEntity.create(scene.session, model)
+    }
+    fun log() = DiagLog.shared().text()
+    // Asked for as the studio opens, which is when building them closed the app on the glasses.
+    effects.prepare()
+    scene.pass(PianoStrikeEffects.QUIET_MS - 200)
+    assertEquals(0, made)
+    assertTrue(log().contains("strike effects: not made for another"))
+    assertFalse(log().contains("strike effects: making them ahead of time"))
+    // The wait is over before the studio is taken to have opened safely, so a crash here still counts against it.
+    assertTrue(PianoStrikeEffects.QUIET_MS + 2000 < SpatialStudio.SETTLE_MS)
+    scene.pass(2200)
+    assertEquals(Strike.values().sumOf { it.atOnce } + KeyLight.values().sumOf { minOf(it.atOnce, PianoStrikeEffects.LIGHTS_AT_ONCE) }, made)
+    assertTrue(log().contains("strike effects: making key light " + KeyLight.values().first().asset))
+    assertTrue(log().contains("strike effects: making symbol " + Strike.values().first().asset))
+    assertTrue(log().contains("strike effects ready ahead of time"))
+
+    // Asked for again later, there is nothing to wait for.
+    assertFalse(log().lines().count { it.contains("strike effects: not made for another") } > 1)
+    scene.controller.pause().stop().destroy()
+  }
+
   @Test fun theEffectsAreBuiltAheadOfTimeSoTheFirstNoteOfARoundDoesNotWaitForThem() {
     val scene = Scene()
     var made = 0

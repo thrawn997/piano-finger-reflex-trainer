@@ -48,7 +48,7 @@ internal class RealPianoGuide(
 ) {
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
-  private val effects = PianoStrikeEffects(activity, session, strikes, lights)
+  private val effects = PianoStrikeEffects(activity, session, strikes, lights, PianoStrikeEffects.QUIET_MS)
   private var card: PanelEntity? = null
   private var cardView: KeyboardPromptView? = null
   /** Where the card was last put while following the finger, in the tracker's space. */
