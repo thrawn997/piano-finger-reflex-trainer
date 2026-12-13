@@ -438,7 +438,15 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
       delay(JUDGE_MS)
       val seen = judge(midiNote, at, null)
       val alone = noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } <= 1
-      val fell = if (seen != null && seen.fallSure && seen.fallFinger >= 2 && alone) tipSeen(at, seen.fallRight, seen.fallFinger) else null
+      val fallen = if (seen != null && seen.fallSure && seen.fallFinger >= 2 && alone) tipSeen(at, seen.fallRight, seen.fallFinger) else null
+      // A finger of the other hand can plainly go down somewhere else at the same moment: that is not the press.
+      if (fallen != null && onKey != null && !(kotlin.math.abs(onKey(fallen)) <= AT_KEY)) {
+        val far = onKey(fallen)
+        told(Fingertip(null, seen!!.fallRight, seen.fallFinger, "the finger seen going down was not at the key" +
+          (if (far.isNaN()) "" else String.format(Locale.US, " (%+.1f keys along)", far))))
+        return@launch
+      }
+      val fell = fallen
       if (fell != null || !alone || onKey == null) {
         told(Fingertip(fell, seen?.fallRight == true, seen?.fallFinger ?: 0, when {
           fell != null -> ""
@@ -602,6 +610,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val BLACK_LOG_MOST = 40
     /** In white keys: an index fingertip this near a key along the keyboard is resting on it. */
     const val ON_KEY = .6f
+    /** In white keys: a fingertip seen going down further than this from a key along the keyboard did not play it. */
+    const val AT_KEY = 1f
     private const val MAX_BYTES = 6L * 1024 * 1024
     private val JOINTS = HandJointType.values()
     /** Where the wrist and the five fingertips, thumb first, sit among the joints a listener is given. */

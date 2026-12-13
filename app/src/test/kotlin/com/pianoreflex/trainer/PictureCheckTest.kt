@@ -74,7 +74,7 @@ class PictureCheckTest {
   }
 
   /** Two Cs two octaves apart held at once with an index finger each: the guide is lined up on them by hand. */
-  private fun linedUp() {
+  private fun linedUp(low: Float = 0f, high: Float = .329f) {
     fun index(right: Boolean, x: Float) {
       val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
       val i = HandTracker.TIPS[1] * 3
@@ -83,13 +83,13 @@ class PictureCheckTest {
       joints[i + 2] = -.5f
       hands.handListener!!.onHand(right, true, joints)
     }
-    index(false, 0f)
-    index(true, .329f)
+    index(false, low)
+    index(true, high)
     midi.onNoteOn(48, 90, "Test piano")
     pass(60)
     midi.onNoteOn(72, 90, "Test piano")
-    index(false, 0f)
-    index(true, .329f)
+    index(false, low)
+    index(true, high)
     pass(700)
     assertEquals(28 to 42, span()!!.first to span()!!.last)
     // Long enough after the two Cs for the next note to be a note of its own.
@@ -204,6 +204,21 @@ class PictureCheckTest {
     assertTrue(logged(), logged().contains("picture check: the keys are lined up anew, so nothing is drawn moved any more (it was +6.0 mm along the keys)"))
   }
 
+  /** Two fingertips held 3% short of two octaves of full-sized keys: the guide is drawn on full-sized keys about the same middle. */
+  @Test fun twoCsHeldALittleShortOfFullSizeGiveFullSizedKeys() {
+    atThePiano()
+    linedUp(.005f, .324f)
+    assertEquals(1f, span()!!.keyScale, .0001f)
+    assertEquals(0f, span()!!.ends.first.tip.x, .0002f)
+    assertEquals(.329f, span()!!.ends.second.tip.x, .0002f)
+    val said = DiagLog.shared().text().substringAfterLast("real key guide aligned between MIDI 48 and 72")
+    assertTrue(said, said.lineSequence().first().contains("keys at 1.00 of full size, measured at 0.970 of full size and taken as full size"))
+    // The hands are checked against the keys as taken, and the line of the check is drawn on them.
+    assertEquals(0f, hands.keyLine!!.keysFrom(60, .1645f, -.5f), .01f)
+    click(R.id.studioPicture)
+    assertEquals(.047f, line()!!.getPose().translation.x, .0005f)
+  }
+
   @Test fun pressesTooFarApartAreNotDrawnBy() {
     atThePiano()
     linedUp()
@@ -237,6 +252,12 @@ class PictureCheckTest {
     pass(2500)
     wholeHand(52, .047f + .0235f)
     assertTrue(logged(), logged().contains("fingertip not read: no one finger plainly seen going down (0.0 mm, the next 0.0 mm), and no index fingertip on the key"))
+    assertEquals(.047f, line()!!.getPose().translation.x, .0005f)
+
+    // A finger plainly going down a hand's breadth from the lit key as it sounds is some other finger, not the press.
+    pass(2500)
+    press(52, .047f + .30f)
+    assertTrue(logged(), logged().contains("fingertip not read: the finger seen going down was not at the key (+12.8 keys along)"))
     assertEquals(.047f, line()!!.getPose().translation.x, .0005f)
 
     // Pressed again in view with one finger, it is measured and the next key is asked for.
