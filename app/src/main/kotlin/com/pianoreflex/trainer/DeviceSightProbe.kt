@@ -1,29 +1,21 @@
 package com.pianoreflex.trainer
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import androidx.xr.runtime.Config
-import androidx.xr.runtime.PlaneTrackingMode
-import androidx.xr.runtime.QrCodeTrackingMode
-import androidx.xr.runtime.Session
 
 /**
- * What the device gives an app to see the room with, for the diagnostic log: its cameras, and whether it
- * will follow a QR code or the flat surfaces around it. Lining the guide up from fingertips leaves it a
+ * What the device gives an app to see the room with, for the diagnostic log: its cameras, and the
+ * features it says it has. Lining the guide up from fingertips leaves it a
  * few millimetres off for the eye; finding the keyboard, or a printed mark on it, with the device's own
- * cameras is the other way, and this says whether that way is open. Nothing is recorded and no
- * permission is asked for.
+ * cameras is the other way, and this is the first word on whether that way is open. It only reads what
+ * the system lists: nothing is recorded, no permission is asked for, and the device is not asked to
+ * follow anything, since asking it from here held the app's main thread in the test runtime.
  */
 internal object DeviceSightProbe {
-  private const val PREFS = "piano_reflex_prefs"
-  private const val STARTED = "sightProbeStarted"
-  private const val DONE = "sightProbeDone"
-
   /** One line: each camera the system lists, and whether the app may use them. */
   fun cameras(context: Context): String {
     val held = try {
@@ -59,44 +51,14 @@ internal object DeviceSightProbe {
     "$id could not be read (${e.javaClass.simpleName})"
   }
 
-  /**
-   * Asks the device, once for each version of the app, to follow a QR code and then flat surfaces, and
-   * writes down its answers; what was asked for before is put back after each. Asking for something a
-   * device does not have has closed apps on these glasses before, so that it is being tried is saved
-   * first: an app that did not come back from it does not try again.
-   */
-  @SuppressLint("ApplySharedPref")
-  fun tracking(context: Context, session: Session, log: (String) -> Unit) {
-    val version = try {
-      androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)).toInt()
-    } catch (e: Exception) {
-      0
-    }
-    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    if (prefs.getInt(DONE, -1) == version) return
-    if (prefs.getInt(STARTED, -1) == version) {
-      log("sight: asking the device what it will follow did not finish last time: not asked again in this version")
-      prefs.edit().putInt(DONE, version).commit()
-      return
-    }
-    prefs.edit().putInt(STARTED, version).commit()
-    val before = session.config
-    fun ask(what: String, with: (Config.Builder) -> Config.Builder) {
-      log("sight: asking the device to follow $what")
-      val answer = try {
-        session.configure(with(Config.Builder(before)).build()).javaClass.simpleName
-      } catch (t: Throwable) {
-        "threw $t"
-      }
-      val back = try {
-        session.configure(before).javaClass.simpleName
-      } catch (t: Throwable) {
-        "threw $t"
-      }
-      log("sight: $what: the device answered $answer; putting back what was asked for before: $back")
-    }
-    ask("a QR code") { it.setQrCodeTracking(QrCodeTrackingMode.DYNAMIC) }
-    ask("flat surfaces") { it.setPlaneTracking(PlaneTrackingMode.HORIZONTAL_AND_VERTICAL) }
-    prefs.edit().putInt(DONE, version).commit()
+  /** One line: the features the system says the device has that bear on seeing the room. */
+  fun features(context: Context): String = try {
+    val named = (context.packageManager.systemAvailableFeatures ?: emptyArray()).mapNotNull { it?.name }
+      .filter { name -> WORDS.any { it in name } }.sorted()
+    "sight: device features " + if (named.isEmpty()) "none that bear on it" else named.joinToString(", ")
+  } catch (e: RuntimeException) {
+    "sight: device features could not be listed (${e.javaClass.simpleName})"
   }
+
+  private val WORDS = listOf(".xr.", "camera", "depth", "vr.")
 }

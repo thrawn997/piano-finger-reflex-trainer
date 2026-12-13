@@ -1,6 +1,5 @@
 package com.pianoreflex.trainer
 
-import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Looper
@@ -24,7 +23,6 @@ class DeviceSightProbeTest {
   @get:Rule val sceneTest = SceneCoreTestRule()
 
   private val app get() = RuntimeEnvironment.getApplication()
-  private val prefs get() = app.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
 
   /** The lines written since [mark], which the test writes first: the log is shared and drops its oldest lines. */
   private fun since(mark: String) = DiagLog.shared().text().substringAfterLast(mark)
@@ -40,42 +38,28 @@ class DeviceSightProbeTest {
       "permission to use a camera no", DeviceSightProbe.cameras(app))
   }
 
-  @Test fun theDeviceIsAskedWhatItWillFollowOnceTheStudioHasStayedOpenAndOnlyOnce() {
+  @Test fun theFeaturesThatBearOnSeeingTheRoomAreNamedAndTheRestLeftOut() {
+    // A device that lists nothing is written down as that.
+    assertEquals("sight: device features none that bear on it", DeviceSightProbe.features(app))
+    for (name in listOf("android.hardware.camera", "android.software.xr.api.spatial", "android.hardware.bluetooth_le")) {
+      shadowOf(app.packageManager).addSystemAvailableFeature(android.content.pm.FeatureInfo().apply { this.name = name })
+    }
+    val said = DeviceSightProbe.features(app)
+    assertTrue(said, said.startsWith("sight: device features "))
+    assertTrue(said, said.contains("android.hardware.camera") && said.contains("android.software.xr.api.spatial"))
+    assertFalse(said, said.contains("bluetooth"))
+  }
+
+  @Test fun bothLinesAreWrittenOnceTheStudioHasStayedOpenAndNotBefore() {
     shadowOf(app.packageManager).setSystemFeature("android.software.xr.api.spatial", true)
     val from = mark()
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
     shadowOf(Looper.getMainLooper()).idle()
-    // Not while the studio is opening.
     assertFalse(since(from).contains("sight:"))
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8100))
     val said = since(from)
     assertTrue(said, said.indexOf("the studio stayed open") in 0 until said.indexOf("sight: cameras"))
-    assertTrue(said, said.contains("sight: a QR code: the device answered "))
-    assertTrue(said, said.contains("sight: flat surfaces: the device answered "))
-    assertEquals(prefs.getInt("sightProbeStarted", -1), prefs.getInt("sightProbeDone", -2))
-    controller.pause().stop().destroy()
-
-    // The next time the studio opens the cameras are listed again, but the device is not asked again.
-    val again = mark()
-    val second = Robolectric.buildActivity(MainActivity::class.java).setup()
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8200))
-    assertTrue(since(again).contains("sight: cameras"))
-    assertFalse(since(again).contains("sight: asking the device to follow"))
-    second.pause().stop().destroy()
-  }
-
-  @Test fun anAppThatDidNotComeBackFromAskingDoesNotAskAgain() {
-    shadowOf(app.packageManager).setSystemFeature("android.software.xr.api.spatial", true)
-    val version = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0)).toInt()
-    // What is left behind when the app dies in the asking.
-    prefs.edit().putInt("sightProbeStarted", version).commit()
-    val from = mark()
-    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8200))
-    val said = since(from)
-    assertTrue(said, said.contains("sight: asking the device what it will follow did not finish last time"))
-    assertFalse(said.contains("sight: asking the device to follow"))
-    assertEquals(version, prefs.getInt("sightProbeDone", -1))
+    assertTrue(said, said.contains("sight: device features "))
     controller.pause().stop().destroy()
   }
 }
