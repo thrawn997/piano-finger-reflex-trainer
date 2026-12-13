@@ -575,6 +575,7 @@
   <string name="voice_wrong_hand">Wrong hand</string>
   <string name="guide_card_wrong_finger">Last note: wrong finger</string>
   <string name="voice_wrong_finger">Wrong finger</string>
+  <string name="voice_round_done">Round complete</string>
   <string name="summary_wrong_finger">Wrong finger</string>
   <plurals name="summary_wrong_finger_value">
     <item quantity="one">%1$d right note played with another finger</item>
