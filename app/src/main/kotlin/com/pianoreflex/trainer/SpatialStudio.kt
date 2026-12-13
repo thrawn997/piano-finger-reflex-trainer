@@ -117,6 +117,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (!closed && inStudio) {
       log("the studio stayed open")
       activity.studioUnsettled(false)
+      // Only now, with the studio known to stay open, and one thing after another: see DeviceSightProbe.
+      log(DeviceSightProbe.cameras(activity))
+      session?.let { DeviceSightProbe.tracking(activity, it, ::log) }
     }
   }
   private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
