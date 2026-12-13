@@ -115,6 +115,185 @@ internal class RealPianoGuide(
   private var triadDelay: Job? = null
   private var waitForLift = false
 
+  // The picture check: a line down one white key at a time, pressed where it is seen. See [PictureCheck].
+  private val pictureButton = activity.findViewById<Button>(R.id.studioPicture)
+  private var picture: PictureCheck? = null
+  private var pictureModel: GltfModel? = null
+  private var pictureLine: GltfModelEntity? = null
+  private var pictureJob: Job? = null
+  private var pictureIdle: Job? = null
+  /** What the card says of the last press: 0 for nothing, else a key that was not the lit one or a fingertip that could not be read. */
+  private var pictureSaid = 0
+  private var pictureReading = false
+  /** What the last finished check found, kept for as long as the keys stay lined up as they were. */
+  var pictureOff: PictureCheck.Result? = null
+    private set
+
+  private fun startPicture() {
+    val measured = span
+    when {
+      !visible -> return
+      activity.studioRoundRunning() -> return say(R.string.guide_between_rounds)
+      !activity.studioMidiConnected() -> return say(R.string.guide_connect)
+      aligning || measured == null -> return say(R.string.picture_align)
+    }
+    stopTriads(false)
+    restoreEndpoints?.cancel()
+    audition = null
+    together?.cancel()
+    loneC = -1
+    effects.hideAll()
+    hideMastery()
+    if (!activity.handsRunning()) activity.startStudioHands()
+    val check = PictureCheck(PictureCheck.keysFor(measured))
+    picture = check
+    pictureSaid = 0
+    pictureReading = false
+    pictureButton.setText(R.string.picture_stop)
+    setMessage(R.string.picture_tip)
+    DiagLog.log("studio", "picture check: started on keys " + check.keys.joinToString(", ") { StudioKeys.semitoneOfWhite(it).toString() } +
+      ", the keys being " + (if (recalled) "where they were last time" else if (learnt != null) "found from the playing" else "lined up by hand"))
+    pictureJob = activity.lifecycleScope.launch {
+      try {
+        // Loaded when it is first wanted, and by itself: nothing else is being loaded between rounds.
+        val model = pictureModel ?: GltfModel.create(session, java.nio.file.Paths.get("studio/key_line.glb")).also { pictureModel = it }
+        if (picture !== check) return@launch
+        pictureLine = pictureLine ?: GltfModelEntity.create(session, model).apply {
+          setEnabled(false)
+          parent = session.scene.activitySpace
+        }
+        DiagLog.log("studio", "picture check: the line is drawn")
+        updateCue()
+        pictureWaits(check)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        DiagLog.log("studio", "picture check: the line could not be drawn: $e")
+        stopPicture("the line could not be drawn", R.string.picture_no_line)
+      }
+    }
+  }
+
+  /** Gives the check up if no key is pressed for a long while. */
+  private fun pictureWaits(check: PictureCheck) {
+    pictureIdle?.cancel()
+    pictureIdle = activity.lifecycleScope.launch {
+      delay(PictureCheck.IDLE_MS)
+      if (picture === check) stopPicture("no key was pressed for a minute", R.string.picture_stopped)
+    }
+  }
+
+  /** Ends the check, finished or not. Given up part of the way through, what it had measured is only in the log. */
+  fun stopPicture(why: String, tell: Int = 0, redraw: Boolean = true) {
+    val check = picture ?: return
+    picture = null
+    pictureJob?.cancel()
+    pictureIdle?.cancel()
+    pictureReading = false
+    pictureSaid = 0
+    try { pictureLine?.setEnabled(false) } catch (_: IllegalStateException) { }
+    pictureButton.setText(R.string.picture_open)
+    if (check.current != null) {
+      DiagLog.log("studio", "picture check: abandoned after ${check.presses.size} of ${check.keys.size} keys, $why" +
+        (if (check.unread > 0) ", ${check.unread} presses not read" else ""))
+      activity.updateLogCopy()
+    }
+    lastCue = null
+    effects.hideAll()
+    if (redraw) updateCue()
+    // Said after the guide's own line, which the redrawing has just put back.
+    if (tell != 0) say(tell)
+  }
+
+  /** A key played while the check is on. The check takes every note, so nothing else is made of it. */
+  private fun pictureKey(check: PictureCheck, midi: Int) {
+    val measured = span ?: return stopPicture("the keys were lost", R.string.picture_stopped)
+    val white = check.current ?: return
+    // One press is read at a time, and nothing is read until the line is there to be pressed on.
+    if (pictureReading || pictureLine?.isEnabled() != true) return
+    pictureWaits(check)
+    val lit = StudioKeys.semitoneOfWhite(white)
+    if (midi != lit) {
+      pictureSaid = R.string.picture_other_key
+      updateCue()
+      return
+    }
+    pictureReading = true
+    activity.handTracker().fingertip(midi) { seen ->
+      if (picture !== check) return@fingertip
+      pictureReading = false
+      val now = span
+      val tip = seen.tip
+      if (now == null) return@fingertip stopPicture("the keys were lost", R.string.picture_stopped)
+      if (tip == null) {
+        check.unread()
+        pictureSaid = R.string.picture_unread
+        DiagLog.log("studio", "picture check: key $lit pressed, fingertip not read: ${seen.why}")
+        updateCue()
+        return@fingertip
+      }
+      val press = check.pressed(now, tip) ?: return@fingertip
+      pictureSaid = 0
+      DiagLog.log("studio", PictureCheck.line(press, seen.right, seen.finger))
+      activity.studioChime(1)
+      val result = check.result()
+      if (result == null) {
+        updateCue()
+        return@fingertip
+      }
+      pictureOff = result
+      DiagLog.log("studio", result.line())
+      activity.updateLogCopy()
+      pictureIdle?.cancel()
+      updateCue()
+      cardView?.right()
+      pictureJob = activity.lifecycleScope.launch {
+        delay(PictureCheck.TOLD_MS)
+        if (picture === check) stopPicture("finished")
+      }
+    }
+  }
+
+  private fun drawPicture(check: PictureCheck, measured: KeyboardSpan) {
+    val result = check.result()
+    val white = check.current
+    val instruction = when {
+      result != null -> {
+        val off = Math.round(result.alongMm)
+        val within = Math.round(result.alongSpreadMm)
+        KeyboardNotice(KeyboardNotice.Badge.DONE, activity.getString(R.string.picture_done), when {
+          off > 0 -> activity.getString(R.string.picture_result_right, off, within)
+          off < 0 -> activity.getString(R.string.picture_result_left, -off, within)
+          else -> activity.getString(R.string.picture_result_on, within)
+        }, KeyboardNotice.Tone.GOOD)
+      }
+      pictureSaid == R.string.picture_other_key -> notice(KeyboardNotice.Badge.RETRY, R.string.picture_other_key, R.string.picture_other_key_detail, KeyboardNotice.Tone.WARN)
+      pictureSaid == R.string.picture_unread -> notice(KeyboardNotice.Badge.RETRY, R.string.picture_unread, R.string.picture_unread_detail, KeyboardNotice.Tone.WARN)
+      else -> notice(KeyboardNotice.Badge.PLAY, R.string.picture_card, R.string.picture_card_detail)
+    }
+    cardView().apply {
+      offerStart(false)
+      offerSkip(false)
+      offerHint(false)
+      display(instruction)
+      progress(check.presses.size, check.keys.size)
+    }
+    putCard(measured.promptPose)
+    drawnAt = whereDrawn()
+    markers.forEach { it.setEnabled(false) }
+    val line = pictureLine ?: return
+    val on = white?.let { measured.lightPose(StudioKeys.semitoneOfWhite(it)) }
+    if (on == null) {
+      line.setEnabled(false)
+      return
+    }
+    val scene = session.scene
+    // Exactly where the light of that key is drawn: the line is the middle of what a round would show there.
+    line.setPose(scene.perceptionSpace.transformPoseTo(on, scene.activitySpace))
+    line.setScale(measured.keyScale)
+    line.setEnabled(true)
+  }
+
   private fun startTriads() {
     val measured = span
     when {
@@ -127,6 +306,7 @@ internal class RealPianoGuide(
     val octaves = (measured.ends.second.midi - low) / 12
     if (octaves < 1) return say(R.string.triads_align)
     val base = low + 12 * ((octaves - 1) / 2)
+    stopPicture("triads were begun", redraw = false)
     restoreEndpoints?.cancel()
     audition = null
     together?.cancel()
@@ -157,6 +337,7 @@ internal class RealPianoGuide(
   fun triadDisconnected() {
     downKeys.clear()
     stopTriads()
+    stopPicture("the keyboard was disconnected", R.string.picture_stopped)
   }
 
   fun triadKey(note: Int, down: Boolean, at: Long): Boolean {
@@ -238,6 +419,7 @@ internal class RealPianoGuide(
 
   init {
     triadButton.setOnClickListener { if (triads == null) startTriads() else stopTriads() }
+    pictureButton.setOnClickListener { if (picture == null) startPicture() else stopPicture("stopped by the player", R.string.picture_stopped) }
     try {
       session.scene.activitySpace.addOriginChangedListener(androidx.core.content.ContextCompat.getMainExecutor(activity), originChanged)
     } catch (e: RuntimeException) {
@@ -379,6 +561,8 @@ internal class RealPianoGuide(
     visible = show
     triadButton.visibility = if (show) View.VISIBLE else View.GONE
     if (!show) stopTriads(false)
+    pictureButton.visibility = if (show) View.VISIBLE else View.GONE
+    if (!show) stopPicture("the guide went out of view", redraw = false)
     button.visibility = if (show) View.VISIBLE else View.GONE
     watch?.cancel()
     watch = null
@@ -531,6 +715,10 @@ internal class RealPianoGuide(
 
   /** Calibration consumes MIDI only while explicitly armed, or for two Cs held at once, and between rounds. */
   fun acceptMidi(midi: Int): Boolean {
+    picture?.let {
+      pictureKey(it, midi)
+      return true
+    }
     if (heldTogether(midi)) return true
     if (!aligning) {
       val measured = span ?: return false
@@ -713,6 +901,7 @@ internal class RealPianoGuide(
   private fun aligned(first: GuidePoint, second: GuidePoint, measured: KeyboardSpan, how: String) {
     try {
       span = measured
+      pictureOff = null
       learnt = null
       recalled = false
       cardWhite = null
@@ -769,6 +958,7 @@ internal class RealPianoGuide(
     val measured = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg) ?: return false
     try {
       span = measured
+      pictureOff = null
       learnt = null
       recalled = true
       cardWhite = null
@@ -1123,6 +1313,7 @@ internal class RealPianoGuide(
       // One that was only remembered never had the hands checked against it.
       if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
       span = measured
+      pictureOff = null
       learnt = line
       recalled = false
       cardWhite = at
@@ -1282,6 +1473,10 @@ internal class RealPianoGuide(
     if (!visible) return
     triads?.let {
       try { drawTriads(it, measured) } catch (e: RuntimeException) { failed(e) }
+      return
+    }
+    picture?.let {
+      try { drawPicture(it, measured) } catch (e: RuntimeException) { failed(e) }
       return
     }
     val roundCue = activity.studioGuideCue()
@@ -1455,6 +1650,9 @@ internal class RealPianoGuide(
 
   fun clear() {
     stopTriads(false)
+    stopPicture("the guide was put away or lined up anew", redraw = false)
+    // What was measured was measured against the keys as they were lined up then.
+    pictureOff = null
     aligning = false
     capture?.cancel()
     timeout?.cancel()
@@ -1509,6 +1707,8 @@ internal class RealPianoGuide(
     } catch (_: RuntimeException) {
     }
     clear()
+    try { pictureLine?.parent = null } catch (_: IllegalStateException) { }
+    pictureLine = null
     effects.clear()
   }
 

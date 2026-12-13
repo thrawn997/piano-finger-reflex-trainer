@@ -109,7 +109,7 @@ class StrikeModelsTest {
   private val studio = File("src/main/assets/studio")
   private val stills = Strike.values().map { it.asset + "_still" }
   private val masteryModels = listOf("key_white_quick", "key_white_reflex")
-  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + masteryModels + SpatialSongs.ASSETS
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + masteryModels + "key_line" + SpatialSongs.ASSETS
 
   /**
    * The glasses' renderer refuses a model whose shapes come without a list of the order to join
