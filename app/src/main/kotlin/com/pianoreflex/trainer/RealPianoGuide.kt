@@ -92,6 +92,7 @@ internal class RealPianoGuide(
   private var observedAt = 0L
   private var message = R.string.guide_first
   private var tooFarNoted = false
+  private var manualOffsetNoted = false
   /** Both index fingertips and wrists as last seen, left then right, and when: for single-step and two-C alignment. */
   private val index = arrayOfNulls<Vector3>(2)
   private val wrists = arrayOfNulls<Vector3>(2)
@@ -717,6 +718,7 @@ internal class RealPianoGuide(
       cardWhite = null
       dismissed = false
       tooFarNoted = false
+      manualOffsetNoted = false
       low = null
       pendingHigh = null
       pendingSpan = null
@@ -771,6 +773,7 @@ internal class RealPianoGuide(
       recalled = true
       cardWhite = null
       tooFarNoted = false
+      manualOffsetNoted = false
       low = null
       pendingHigh = null
       pendingSpan = null
@@ -1014,8 +1017,10 @@ internal class RealPianoGuide(
   }
 
   /**
-   * Moves the guide's own two Cs to where the playing has them. Two fingertips held on two keys put the
-   * keys within a centimetre or two; a dozen fingertips seen playing put them within a few millimetres.
+   * Moves a room-recalled or auto-found guide's two Cs onto where the playing has them, and straightens
+   * any yaw skew on a guide lined up by hand while keeping its calibrated midpoint (lateral position,
+   * height, front-edge depth) and key width locked. Playing fingertips carry several mm of outer-finger
+   * lateral and vertical bias that must not pull a manually aligned guide off the keys.
    * Not on a few marks, not if they would make the keys a different size, and not by a whole key: that
    * is the keyboard having moved, which is said aloud and not done quietly.
    */
@@ -1026,22 +1031,38 @@ internal class RealPianoGuide(
     // near both endpoints so a single-octave melody cannot skew or stretch a two-octave alignment.
     if (current.first < line.coreLow - KeyboardLearner.REACH || current.last > line.coreHigh + KeyboardLearner.REACH) return false
     val (first, second) = current.ends
-    // Preserve the manual/3-point calibrated front-edge depth at the center while allowing the
-    // played line to straighten any yaw angle error between the two held Cs dead-parallel to the keys.
-    val back = current.standBack
-    val bh = hypot(back.x, back.z)
-    val keepDepth = if (learnt != null || recalled || bh < .5f) 0f else {
-      val mid = (current.first + current.last) / 2f
-      val curMid = (current.at(current.first) + current.at(current.last)) * .5f
-      val d = line.at(mid) - curMid
-      (d.x * back.x + d.z * back.z) / (bh * bh)
+    val manual = learnt == null && !recalled
+    val lowTip = line.at(current.first.toFloat())
+    val highTip = line.at(current.last.toFloat())
+    val moved = if (manual) {
+      val curMid = (first.tip + second.tip) * .5f
+      val curAcross = second.tip - first.tip
+      val halfLen = hypot(curAcross.x, curAcross.z) * .5f
+      val lineAcross = highTip - lowTip
+      val lineLen = hypot(lineAcross.x, lineAcross.z)
+      if (halfLen < .05f || lineLen < .10f) return false
+      if (kotlin.math.abs(lineLen / (halfLen * 2f) - 1f) > SURE_SCALE) return false
+      val ux = lineAcross.x / lineLen
+      val uz = lineAcross.z / lineLen
+      if ((curAcross.x * ux + curAcross.z * uz) / (halfLen * 2f) < .9f) return false
+      if (!manualOffsetNoted) {
+        val pitchMm = current.keyScale * KeyboardSpan.FULL_SIZE_PITCH * 1000f
+        val lowAlongMm = current.keysFrom(first.midi, lowTip.x, lowTip.z) * pitchMm
+        val highAlongMm = current.keysFrom(second.midi, highTip.x, highTip.z) * pitchMm
+        if (maxOf(kotlin.math.abs(lowAlongMm), kotlin.math.abs(highAlongMm)) >= SETTLE_FROM * 1000f) {
+          manualOffsetNoted = true
+          DiagLog.log("studio",
+            "real key guide kept lateral alignment where lined up by hand (playing fingertips %+.0f mm along at low C, %+.0f mm along at high C): $line"
+              .format(java.util.Locale.US, lowAlongMm, highAlongMm))
+        }
+      }
+      val halfY = curAcross.y * .5f
+      val newLow = Vector3(curMid.x - ux * halfLen, curMid.y - halfY, curMid.z - uz * halfLen)
+      val newHigh = Vector3(curMid.x + ux * halfLen, curMid.y + halfY, curMid.z + uz * halfLen)
+      KeyboardSpan.measure(GuidePoint(first.midi, newLow), GuidePoint(second.midi, newHigh), current.cardAt, current.pitchDeg) ?: return false
+    } else {
+      KeyboardSpan.measure(GuidePoint(first.midi, lowTip), GuidePoint(second.midi, highTip), current.cardAt, current.pitchDeg) ?: return false
     }
-    fun tipFor(white: Int): Vector3 {
-      val raw = line.at(white.toFloat())
-      return if (keepDepth == 0f) raw else raw - back * keepDepth
-    }
-    val moved = KeyboardSpan.measure(GuidePoint(first.midi, tipFor(current.first)),
-      GuidePoint(second.midi, tipFor(current.last)), current.cardAt, current.pitchDeg) ?: return false
     if (kotlin.math.abs(moved.keyScale / current.keyScale - 1f) > SURE_SCALE) return false
     val off = maxOf((moved.at(current.first) - current.at(current.first)).length, (moved.at(current.last) - current.at(current.last)).length)
     if (off < SETTLE_FROM || off > SETTLE_TO) return false
@@ -1058,8 +1079,9 @@ internal class RealPianoGuide(
       }
       tooFarNoted = false
       lastCue = null
-      DiagLog.log("studio", "real key guide settled onto the keys as they are played, %.0f mm from where it was: $line, keys at %.2f of full size"
-        .format(java.util.Locale.US, off * 1000, moved.keyScale))
+      DiagLog.log("studio",
+        (if (manual) "real key guide straightened yaw onto the keys as they are played" else "real key guide settled onto the keys as they are played") +
+        ", %.0f mm from where it was: $line, keys at %.2f of full size".format(java.util.Locale.US, off * 1000, moved.keyScale))
       updateCue()
       if (span !== moved) return false
       onKeys?.invoke(moved)
@@ -1105,6 +1127,7 @@ internal class RealPianoGuide(
       recalled = false
       cardWhite = at
       tooFarNoted = false
+      manualOffsetNoted = false
       pointer((measured.last - measured.first) / 7)
       cardView()
       lastCue = null
@@ -1447,6 +1470,7 @@ internal class RealPianoGuide(
     span = null
     learnt = null
     recalled = false
+    manualOffsetNoted = false
     cardWhite = null
     tip = null
     wrist = null

@@ -106,6 +106,13 @@ internal class PianoStrikeEffects(
   private val noted = mutableSetOf<Any>()
   private var preparing: Job? = null
 
+  private fun makeSlab(model: GltfModel, kind: KeyLight): Slab {
+    val entity = create(model)
+    entity.setEnabled(false)
+    entity.parent = session.scene.activitySpace
+    return Slab(entity, kind)
+  }
+
   private fun makeGlyph(model: GltfModel, kind: Strike): Glyph {
     val entity = create(model)
     entity.setEnabled(false)
@@ -137,7 +144,7 @@ internal class PianoStrikeEffects(
           for (kind in KeyLight.values()) {
             val model = lights[kind] ?: continue
             if (slabs.count { it.kind == kind } >= minOf(round, kind.atOnce)) continue
-            slabs.add(0, Slab(create(model).apply { setEnabled(false) }, kind))
+            slabs.add(0, makeSlab(model, kind))
             delay(PREPARE_GAP_MS)
           }
           for (kind in Strike.values()) {
@@ -174,15 +181,15 @@ internal class PianoStrikeEffects(
     for (old in slabs) if (old.midi == midi && old.showing?.isActive == true) hide(old)
     val same = slabs.filter { it.kind == kind }
     val slab = same.lastOrNull { it.showing?.isActive != true }
-      ?: if (same.size < kind.atOnce) Slab(create(model), kind) else same.first()
+      ?: if (same.size < kind.atOnce) makeSlab(model, kind) else same.first()
     slabs.remove(slab)
     slabs.add(slab)
     slab.midi = midi
     slab.showing?.cancel()
     val entity = slab.entity
+    if (entity.parent != scene.activitySpace) entity.parent = scene.activitySpace
     entity.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
     entity.setScale(scale)
-    entity.parent = scene.activitySpace
     // Nothing in it moves, so there is nothing to wait for: it is up in the frame that scored the note.
     entity.setEnabled(true)
     if (noted.add(kind)) DiagLog.log("studio", "key light ${kind.asset} shown on note $midi, keys at %.2f of full size".format(scale))

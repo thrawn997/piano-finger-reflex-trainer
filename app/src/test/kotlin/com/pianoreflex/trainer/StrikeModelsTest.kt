@@ -258,11 +258,13 @@ class StrikeModelsTest {
     assertTrue(name, high[0] - low[0] < (if (black) .6 else .9) * KeyboardSpan.FULL_SIZE_PITCH)
     assertTrue(name, high[0] - low[0] > (if (black) .35 else .75) * KeyboardSpan.FULL_SIZE_PITCH)
     assertTrue(name, high[1] - low[1] in .0003..0.002)
-    assertTrue(name, high[2] - low[2] > .06)
     if (black) {
+      assertTrue(name, high[2] - low[2] > .06)
       assertTrue(name, high[2] < -.035 && low[2] < -.10 && low[1] > .008)
     } else {
-      assertTrue(name, high[2] in .002..0.012 && low[2] < -.06 && low[1] == 0.0)
+      // White key lights stay on the wide front apron (+8 mm to -36 mm) so they never overhang black keys (-40 mm).
+      assertTrue(name, high[2] - low[2] in .038..0.048)
+      assertTrue(name, high[2] in .002..0.012 && low[2] in -.040..-.030 && low[1] == 0.0)
     }
   }
 }

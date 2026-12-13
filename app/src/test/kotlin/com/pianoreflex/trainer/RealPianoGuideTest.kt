@@ -689,14 +689,12 @@ class RealPianoGuideTest {
     }
   }
 
-  @Test fun inASongTheGuideSettlesOntoTheKeysWithoutAppearingAndNotOnAFewFingertipsOrByAWholeKey() {
+  @Test fun inASongARecalledGuideSettlesOntoTheKeysWithoutAppearingAndNotOnAFewFingertipsOrByAWholeKey() {
     onGlasses()
     with(Played()) {
       open()
       val off = -.012f
       assertTrue(guide.remembered(GuidePoint(48, Vector3(keyX(48) + off, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) + off, .8f, -.5f))))
-      // As if it had been lined up by hand: the hands are then checked against its two Cs.
-      setField(guide, "recalled", false)
       val before = guide.songSpan()!!
       // Songs are open: the guide is out of sight, and what the playing finds is not shown or said.
       guide.show(false)
@@ -711,8 +709,6 @@ class RealPianoGuideTest {
       assertEquals(keyX(48), after.ends.first.tip.x, .001f)
       assertEquals(keyX(72), after.ends.second.tip.x, .001f)
       assertEquals(before.first to before.last, after.first to after.last)
-      assertNotNull(hands.keyLine)
-      assertEquals(0f, hands.keyLine!!.keysFrom(60, keyX(60), -.5f), .05f)
       // Where it should be, it is left alone.
       assertFalse(guide.keysSettled())
       // The keys seen a key and a half away are not a matter of settling: that waits to be said outside the song.
@@ -721,6 +717,51 @@ class RealPianoGuideTest {
       // Nor are fingertips believed that would make the keys a twentieth larger than they were measured.
       setField(guide, "span", KeyboardSpan.measure(GuidePoint(48, Vector3(keyX(48) + .010f, .8f, -.5f)), GuidePoint(72, Vector3(keyX(72) - .010f, .8f, -.5f))))
       assertFalse(guide.keysSettled())
+      controller.pause().stop().destroy()
+    }
+  }
+
+  @Test fun aGuideLinedUpByHandKeepsItsLateralPositionAndHeightWhenPlayingFingertipsSitToOneSide() {
+    onGlasses()
+    with(Played()) {
+      open()
+      // Manual 2-C alignment.
+      click(R.id.studioGuide)
+      for (note in listOf(48, 72)) {
+        midi.onNoteOn(note, 90, "Test piano")
+        hands.handListener!!.onHand(note == 72, true, hand(note == 72, keyX(note), .012f))
+        clock.idleFor(Duration.ofMillis(500))
+      }
+      label!!.performClick()
+      clock.idle()
+      expect(R.string.guide_ready)
+      val manual = guide.songSpan()!!
+
+      // 14 normal presses whose fingertips sit 9 mm left and 6 mm higher than the manual alignment
+      // (mirroring real-glasses outer-finger bias): manual lateral position and height stay locked,
+      // and the observed fingertip offset is logged once.
+      moved = -.009f
+      for (note in listOf(48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 72)) {
+        val index = keyX(note) - (2 - 2) * .0235f * (if (note >= 60) 1 else -1)
+        fun frame(drop: Float) {
+          val other = hand(note < 60, keyX(note) + (if (note >= 60) -.26f else .26f))
+          val active = hand(note >= 60, index, drop)
+          for (tip in 0..4) active[HandTracker.TIPS[tip] * 3 + 1] += .006f
+          hands.acceptFrame(note < 60, true, other)
+          hands.acceptFrame(note >= 60, true, active)
+          clock.idleFor(Duration.ofMillis(22))
+        }
+        repeat(5) { frame(0f) }
+        midi.onNoteOn(note, 90, "Test piano")
+        for (step in 0..16) frame(.012f * ((step * 22 - 40) / 100f).coerceIn(0f, 1f))
+      }
+      assertTrue(hands.learner.line!!.count >= RealPianoGuide.SURE_MARKS)
+      assertFalse(guide.keysSettled())
+      val after = guide.songSpan()!!
+      assertEquals(manual.ends.first.tip.x, after.ends.first.tip.x, .0001f)
+      assertEquals(manual.ends.second.tip.x, after.ends.second.tip.x, .0001f)
+      assertEquals(manual.ends.first.tip.y, after.ends.first.tip.y, .0001f)
+      assertTrue(DiagLog.shared().text().contains("real key guide kept lateral alignment where lined up by hand"))
       controller.pause().stop().destroy()
     }
   }
@@ -1641,18 +1682,13 @@ class RealPianoGuideTest {
     click(R.id.studioSpace)
     click(R.id.studioInstrument)
     midi.onDevicesChanged(listOf("Test piano"))
-    click(R.id.studioGuide)
     val guide = getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide")
 
-    // Manually calibrate a two-octave C3..C5 span (white 28..42) at full-size pitch.
-    midi.onNoteOn(48, 90, "Test piano")
-    hands.handListener!!.onHand(false, true, jointsAt(0f, .800f, -.500f))
-    clock.idleFor(Duration.ofMillis(500))
-    midi.onNoteOn(72, 90, "Test piano")
-    hands.handListener!!.onHand(true, true, jointsAt(14 * KeyboardSpan.FULL_SIZE_PITCH, .800f, -.500f))
-    clock.idleFor(Duration.ofMillis(500))
-    val label = getField<KeyboardPromptView>(guide, "cardView")
-    label.performClick()
+    // Recall a two-octave C3..C5 span (white 28..42) from room memory at full-size pitch.
+    assertTrue(guide.remembered(
+      GuidePoint(48, Vector3(0f, .800f, -.500f)),
+      GuidePoint(72, Vector3(14 * KeyboardSpan.FULL_SIZE_PITCH, .800f, -.500f))
+    ))
     clock.idle()
 
     val before = guide.songSpan()!!

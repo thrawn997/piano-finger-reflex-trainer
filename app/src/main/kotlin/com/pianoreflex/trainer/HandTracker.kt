@@ -470,6 +470,9 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   private fun mark(midiNote: Int, at: Long, verdict: FingerJudge.Verdict?): KeyboardLearner.Mark? {
     val white = StudioKeys.whiteIndex(midiNote)
     if (!learning || verdict == null || !verdict.fallSure || verdict.fallFinger < 2 || white < 0) return null
+    // If FingerJudge already identified another finger of the same hand over the key, the falling
+    // finger was a sympathetic neighbour and must not be recorded as this key's location.
+    if (verdict.sure && verdict.right == verdict.fallRight && verdict.finger != verdict.fallFinger) return null
     // Any other note about then, this one's own time aside: two notes can arrive in the same millisecond.
     if (noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } > 1) return null
     return tipSeen(at, verdict)?.let { KeyboardLearner.Mark(white, it) }
