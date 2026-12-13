@@ -75,6 +75,15 @@ internal class KeyboardSpan private constructor(
   /** Where the two Cs are, lowest first. */
   val ends get() = low to high
 
+  /**
+   * The same keys moved [along] metres along themselves, to the right being positive: where they are
+   * drawn once the eye has said how far the picture sits from them. See [PictureCheck].
+   */
+  fun shifted(along: Float): KeyboardSpan {
+    val by = Vector3(across.x / width, 0f, across.z / width) * along
+    return KeyboardSpan(GuidePoint(low.midi, low.tip + by), GuidePoint(high.midi, high.tip + by), cardAt, pitchDeg, calibratedPoints)
+  }
+
   /** Where this guide takes a white key to be, on the line through its two Cs, however far along. */
   fun at(white: Int): Vector3 = keyAt(white.toFloat())
 

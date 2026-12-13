@@ -125,9 +125,54 @@ internal class RealPianoGuide(
   /** What the card says of the last press: 0 for nothing, else a key that was not the lit one or a fingertip that could not be read. */
   private var pictureSaid = 0
   private var pictureReading = false
+  /** Whether the check just finished was steady enough to draw by. */
+  private var pictureMoved = false
   /** What the last finished check found, kept for as long as the keys stay lined up as they were. */
   var pictureOff: PictureCheck.Result? = null
     private set
+  /**
+   * How far along the keys everything at them is drawn from where they were lined up, in metres, to
+   * the right being positive: what the picture checks have measured. Only what is drawn is moved by
+   * it. The hands are still checked against the keys as they were lined up.
+   */
+  var pictureShift = 0f
+    private set
+  private var shiftedFrom: KeyboardSpan? = null
+  private var shiftedTo: KeyboardSpan? = null
+
+  /** The keys as they are drawn: [measured] moved by what the picture checks found. */
+  private fun drawn(measured: KeyboardSpan): KeyboardSpan {
+    if (pictureShift == 0f) return measured
+    shiftedTo?.let { if (shiftedFrom === measured) return it }
+    return measured.shifted(pictureShift).also {
+      shiftedFrom = measured
+      shiftedTo = it
+    }
+  }
+
+  /** The keys are lined up anew: what was measured was measured against the keys as they were lined up then. */
+  private fun dropPicture() {
+    if (pictureShift != 0f) DiagLog.log("studio", "picture check: the keys are lined up anew, so nothing is drawn moved any more (it was %+.1f mm along the keys)".format(java.util.Locale.US, pictureShift * 1000f))
+    pictureShift = 0f
+    shiftedFrom = null
+    shiftedTo = null
+    pictureOff = null
+  }
+
+  /** Draws everything at the keys moved by what a finished check found, unless its presses were too far apart to go by. */
+  private fun applyPicture(result: PictureCheck.Result): Boolean {
+    if (result.alongSpreadMm > PictureCheck.STEADY_MM) {
+      DiagLog.log("studio", "picture check: the presses were %.1f mm apart along the keys, too far to draw by; nothing is moved".format(java.util.Locale.US, result.alongSpreadMm))
+      return false
+    }
+    val before = pictureShift
+    pictureShift = (before + result.alongMm / 1000f).coerceIn(-PictureCheck.MOST_MM / 1000f, PictureCheck.MOST_MM / 1000f)
+    shiftedFrom = null
+    shiftedTo = null
+    DiagLog.log("studio", "picture check: everything at the keys is now drawn %+.1f mm along them from where they were lined up (it was %+.1f mm)"
+      .format(java.util.Locale.US, pictureShift * 1000f, before * 1000f))
+    return true
+  }
 
   private fun startPicture() {
     val measured = span
@@ -237,7 +282,8 @@ internal class RealPianoGuide(
         updateCue()
         return@fingertip
       }
-      val press = check.pressed(now, tip) ?: return@fingertip
+      // Against the line as it is drawn: after an earlier check that is what is left over.
+      val press = check.pressed(drawn(now), tip) ?: return@fingertip
       pictureSaid = 0
       DiagLog.log("studio", PictureCheck.line(press, seen.right, seen.finger) + (if (seen.byPlace) ", taken as the index fingertip on the key" else ""))
       activity.studioChime(1)
@@ -248,6 +294,7 @@ internal class RealPianoGuide(
       }
       pictureOff = result
       DiagLog.log("studio", result.line())
+      pictureMoved = applyPicture(result)
       activity.updateLogCopy()
       pictureIdle?.cancel()
       updateCue()
@@ -266,7 +313,9 @@ internal class RealPianoGuide(
       result != null -> {
         val off = Math.round(result.alongMm)
         val within = Math.round(result.alongSpreadMm)
-        KeyboardNotice(KeyboardNotice.Badge.DONE, activity.getString(R.string.picture_done), when {
+        if (!pictureMoved) KeyboardNotice(KeyboardNotice.Badge.RETRY, activity.getString(R.string.picture_unsteady),
+          activity.getString(R.string.picture_unsteady_detail, within), KeyboardNotice.Tone.WARN)
+        else KeyboardNotice(KeyboardNotice.Badge.DONE, activity.getString(if (off == 0) R.string.picture_done else R.string.picture_moved), when {
           off > 0 -> activity.getString(R.string.picture_result_right, off, within)
           off < 0 -> activity.getString(R.string.picture_result_left, -off, within)
           else -> activity.getString(R.string.picture_result_on, within)
@@ -287,7 +336,7 @@ internal class RealPianoGuide(
     drawnAt = whereDrawn()
     markers.forEach { it.setEnabled(false) }
     val line = pictureLine ?: return
-    val on = white?.let { measured.lightPose(StudioKeys.semitoneOfWhite(it)) }
+    val on = white?.let { drawn(measured).lightPose(StudioKeys.semitoneOfWhite(it)) }
     if (on == null) {
       line.setEnabled(false)
       return
@@ -416,7 +465,7 @@ internal class RealPianoGuide(
     if (keys.isNotEmpty()) pointer(2)
     markers.forEachIndexed { i, marker ->
       keys.getOrNull(i)?.let { midi ->
-        marker.setPose(scene.perceptionSpace.transformPoseTo(Pose(measured.markerAtMidi(midi)), scene.activitySpace))
+        marker.setPose(scene.perceptionSpace.transformPoseTo(Pose(drawn(measured).markerAtMidi(midi)), scene.activitySpace))
       }
       marker.setEnabled(i < keys.size)
     }
@@ -906,7 +955,7 @@ internal class RealPianoGuide(
   private fun aligned(first: GuidePoint, second: GuidePoint, measured: KeyboardSpan, how: String) {
     try {
       span = measured
-      pictureOff = null
+      dropPicture()
       learnt = null
       recalled = false
       cardWhite = null
@@ -963,7 +1012,7 @@ internal class RealPianoGuide(
     val measured = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg) ?: return false
     try {
       span = measured
-      pictureOff = null
+      dropPicture()
       learnt = null
       recalled = true
       cardWhite = null
@@ -1318,7 +1367,7 @@ internal class RealPianoGuide(
       // One that was only remembered never had the hands checked against it.
       if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
       span = measured
-      pictureOff = null
+      dropPicture()
       learnt = line
       recalled = false
       cardWhite = at
@@ -1373,7 +1422,7 @@ internal class RealPianoGuide(
   }
 
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
-  fun songSpan(): KeyboardSpan? = if (aligning) null else span
+  fun songSpan(): KeyboardSpan? = if (aligning) null else span?.let(::drawn)
 
   /** Whether the current guide came from room memory rather than an explicit 2-C hold. */
   val isRecalled get() = recalled
@@ -1449,7 +1498,7 @@ internal class RealPianoGuide(
       val model = masteryModels[level]
         ?: masteryModels[if (level == Progress.REFLEX) Progress.INSTANT else Progress.LEARNING]
         ?: continue
-      val on = measured.lightPose(StudioKeys.semitoneOfWhite(white)) ?: continue
+      val on = drawn(measured).lightPose(StudioKeys.semitoneOfWhite(white)) ?: continue
       val idx = used.getOrDefault(level, 0)
       used[level] = idx + 1
       val pool = masterySlabs.getOrPut(level) { mutableListOf() }
@@ -1535,7 +1584,7 @@ internal class RealPianoGuide(
       markers.forEachIndexed { index, marker ->
         val midi = targets.getOrNull(index)
         if (midi != null) {
-          val at = Pose(measured.markerAtMidi(midi))
+          val at = Pose(drawn(measured).markerAtMidi(midi))
           marker.setPose(scene.perceptionSpace.transformPoseTo(at, scene.activitySpace))
         }
         marker.setEnabled(midi != null)
@@ -1552,7 +1601,7 @@ internal class RealPianoGuide(
    */
   fun songStrike(midi: Int, kind: Strike) {
     if (aligning) return
-    val above = span?.strikePose(midi) ?: return
+    val above = span?.let(::drawn)?.strikePose(midi) ?: return
     try {
       effects.show(midi, above, kind)
     } catch (e: RuntimeException) {
@@ -1564,8 +1613,8 @@ internal class RealPianoGuide(
   fun strike(midi: Int, kind: Strike): Long? {
     if (!visible) return null
     val measured = span ?: return null
-    val above = measured.strikePose(midi)
-    val on = measured.lightPose(midi)
+    val above = drawn(measured).strikePose(midi)
+    val on = drawn(measured).lightPose(midi)
     if (above == null || on == null) {
       if (!tooFarNoted) DiagLog.log("studio", "note $midi is too far from the two lined-up Cs to be marked")
       tooFarNoted = true
@@ -1606,8 +1655,8 @@ internal class RealPianoGuide(
     val measured = span ?: return
     if (!visible) return
     cardView?.wrongHand(activity.getString(words), again)
-    val above = measured.strikePose(midi) ?: return
-    val on = measured.lightPose(midi) ?: return
+    val above = drawn(measured).strikePose(midi) ?: return
+    val on = drawn(measured).lightPose(midi) ?: return
     try {
       if (StudioKeys.isWhite(midi)) effects.light(midi, on, measured.keyScale, KeyLight.WHITE_HAND)
       effects.show(midi, above, symbol)
@@ -1656,8 +1705,7 @@ internal class RealPianoGuide(
   fun clear() {
     stopTriads(false)
     stopPicture("the guide was put away or lined up anew", redraw = false)
-    // What was measured was measured against the keys as they were lined up then.
-    pictureOff = null
+    dropPicture()
     aligning = false
     capture?.cancel()
     timeout?.cancel()

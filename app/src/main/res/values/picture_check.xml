@@ -13,6 +13,9 @@
     <string name="picture_result_right">Fingertip %1$d mm right of the line, within %2$d mm</string>
     <string name="picture_result_left">Fingertip %1$d mm left of the line, within %2$d mm</string>
     <string name="picture_result_on">Fingertip on the line, within %1$d mm</string>
+    <string name="picture_moved">Picture moved to match</string>
+    <string name="picture_unsteady">Not steady enough</string>
+    <string name="picture_unsteady_detail">Presses %1$d mm apart. Nothing moved, try again</string>
     <string name="picture_stopped">The picture check was stopped. Nothing was changed.</string>
     <string name="picture_no_line">The line could not be drawn, so the picture was not checked.</string>
 </resources>

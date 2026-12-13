@@ -11,7 +11,8 @@ import java.util.Locale
  * key, having the key pressed with the fingertip on the line as it is seen, and reading where the
  * device has that fingertip: the gap between the line and the fingertip is the whole of it.
  *
- * This only measures. Nothing that is drawn is moved by what it finds.
+ * The check itself only measures. The guide then draws everything at the keys moved by the average it
+ * found, if the presses agreed well enough, and checks the hands against the keys as before.
  */
 internal class PictureCheck(val keys: List<Int>) {
   /** One key pressed on its line: how far the fingertip was from the line along the keys, to the right being positive, and how far behind where the keys were lined up. */
@@ -55,6 +56,10 @@ internal class PictureCheck(val keys: List<Int>) {
   companion object {
     /** How long the card says what was found before the round's own card comes back. */
     const val TOLD_MS = 6000L
+    /** Presses further apart than this along the keys, in millimetres, are not steady enough to draw by. */
+    const val STEADY_MM = 6f
+    /** The most everything is ever drawn moved, in millimetres: half a white key. More than that is not the picture, it is the lining up. */
+    const val MOST_MM = 12f
     /** With no key pressed for this long the check is given up. */
     const val IDLE_MS = 60_000L
 
