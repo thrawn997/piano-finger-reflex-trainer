@@ -1,10 +1,10 @@
 {
-  "release": "2.34.1",
+  "release": "2.35.0",
   "questions": [
     {
-      "pr": 139,
-      "important": true,
-      "question": "Does the studio open and stay open?"
+      "pr": 143,
+      "important": false,
+      "question": "With **Check the picture** on, can you see the thin line down the key well enough to put a fingertip on it?"
     }
   ]
 }
