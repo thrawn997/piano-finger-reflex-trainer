@@ -1,15 +1,10 @@
 {
-  "release": "2.34.0",
+  "release": "2.34.1",
   "questions": [
     {
-      "pr": 128,
+      "pr": 139,
       "important": true,
-      "question": "After the update, on the second launch, does the app stay open on its flat panel with a message that the studio was not opened?"
-    },
-    {
-      "pr": 133,
-      "important": false,
-      "question": "After aligning your piano by hand and playing a round, do the white-key press outlines stay centered on the keys instead of shifting left?"
+      "question": "Does the studio open and stay open?"
     }
   ]
 }
