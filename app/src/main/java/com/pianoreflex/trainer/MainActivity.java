@@ -94,6 +94,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   static final int TURN_DOWN_MAX = PracticeRound.TURN_DOWN_MAX;
   /** How starting the voice went, for the log; null until the device has answered. */
   private String ttsStatus;
+  /** Whether a prompt was asked to be spoken before TextToSpeech finished initializing. */
+  private boolean pendingSpeak;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
   private String[] roundLine;
   private boolean showingSummary = false;
@@ -231,7 +233,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           if (studio != null) studio.updateSprint(left, sprintTotalSec());
         }
         if (SystemClock.elapsedRealtime() >= sprintEndMs) {
-          stop();
+          stop(true, true);
           return;
         }
       }
@@ -1146,10 +1148,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** Ends practice. A round with enough presses to mean something finishes with its summary. */
-  private void stop() { stop(true); }
+  private void stop() { stop(true, false); }
 
-  private void stop(boolean saveRoundLog) {
+  private void stop(boolean saveRoundLog) { stop(saveRoundLog, false); }
+
+  private void stop(boolean saveRoundLog, boolean speakDone) {
     if (!practice.running) return;
+    pendingSpeak = false;
     // A right key still waiting for the finger check cannot be asked for again once the round is over: it stands as played.
     ui.removeCallbacks(heldTooLong);
     PracticeRound.Scored flushed = practice.flushHeld(practiceSettings(), history, SystemClock.elapsedRealtime(), System.currentTimeMillis());
@@ -1184,6 +1189,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       resetRound();
     }
     styleStartButton();
+    if (speakDone && voiceOn && ttsOk && tts != null) {
+      int queue = SystemClock.uptimeMillis() - saidAt < SAID_MS ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
+      tts.speak(getString(R.string.voice_round_done), queue, null, "done");
+    }
     if (saveRoundLog) {
       updateLogCopy();
       statsBackup.update(false, StatsBackup.REPORT_NONE);
@@ -1487,6 +1496,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       updateRoundHeader();
       if (studio != null) studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, null);
       if (scored.feedback == PracticeRound.FeedbackKind.HOLD_LIFTED) showCard();
+      // Re-speak the active prompt after a wrong key so an eyes-on-keys player can recover if they misheard it.
+      if (scored.fault == PracticeRound.AS_ASKED && voiceOn && practice.running && !practice.awaiting) speak();
       return;
     }
 
@@ -1520,7 +1531,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       final boolean roundOver = scored.roundOver;
       afterAnswer(() -> {
         if (!practice.running) return;
-        if (roundOver) stop(); else nextCard();
+        if (roundOver) stop(true, true); else nextCard();
       }, scored.nextDelayMs);
     }
   }
@@ -2169,8 +2180,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void showHandsButton() {
     if (btnHands != null) btnHands.setText(hands.getRunning() ? R.string.hands_stop : R.string.hands_start);
-    // A wrong hand is said aloud, whether or not prompts are read out.
-    if (hands.getRunning() && soundOn) ensureTts();
+    // A wrong hand is said aloud when key sounds or spoken prompts are on.
+    if (hands.getRunning() && (soundOn || voiceOn)) ensureTts();
     if (tvFingerCheck == null) return;
     boolean on = hands.getRunning();
     if (on && tvFingerCheck.getVisibility() != View.VISIBLE) {
@@ -2251,22 +2262,25 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    * wrong for it or stands as right.
    */
   private void notAsAsked(String what, int words, int note) {
-    if (!soundOn) {
-      log(what + " on note " + note + ", not sounded, key sounds are off");
+    if (!soundOn && !voiceOn) {
+      log(what + " on note " + note + ", not sounded, key sounds and spoken prompts are off");
       return;
     }
     if (ttsOk && tts != null) {
-      audio.handNudge(60);
+      if (soundOn) audio.handNudge(60);
       tts.speak(getString(words), TextToSpeech.QUEUE_FLUSH, null, "hand");
       saidAt = SystemClock.uptimeMillis();
       // That cut off the next prompt if it was being read out; it follows on.
       if (voiceOn && practice.running && !practice.awaiting) speak(TextToSpeech.QUEUE_ADD);
       log(what + " on note " + note + ", said aloud");
-    } else {
+    } else if (soundOn) {
       // No voice on this device: two falling muted wood knocks instead, distinct from both piano notes and wrong-key thuds.
       audio.handNudge(62);
       ui.postDelayed(() -> { if (soundOn) audio.handNudge(57); }, 115L);
       log(what + " on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
+    } else {
+      ensureTts();
+      log(what + " on note " + note + ", not said aloud, there is no voice" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
     }
   }
 
@@ -2479,7 +2493,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void speak() { speak(SystemClock.uptimeMillis() - saidAt < SAID_MS ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH); }
 
   private void speak(int queue) {
-    if (!voiceOn || !ttsOk || tts == null) return;
+    if (!voiceOn) return;
+    if (!ttsOk || tts == null) {
+      pendingSpeak = true;
+      ensureTts();
+      return;
+    }
+    pendingSpeak = false;
     String spoken = StatsStore.noteSpoken(practice.curNote);
     String text = runs ? badge.getContentDescription().toString()
         : holdPlay ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + getString(R.string.hold_cue_press, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger) + ", " + practice.curFinger + ", " + spoken
@@ -2489,13 +2509,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   @Override public void onInit(int status) {
-    if (status == TextToSpeech.SUCCESS && tts != null) {
-      tts.setLanguage(Locale.US);
-      tts.setSpeechRate(1.1f);
-      ttsOk = true;
-    }
-    ttsStatus = status == TextToSpeech.SUCCESS ? "ready" : "the device has no voice to offer, code " + status;
-    log("voice: " + ttsStatus);
+    Runnable finish = () -> {
+      if (isDestroyed()) return;
+      if (status == TextToSpeech.SUCCESS && tts != null) {
+        tts.setLanguage(Locale.US);
+        tts.setSpeechRate(1.1f);
+        ttsOk = true;
+      }
+      ttsStatus = status == TextToSpeech.SUCCESS ? "ready" : "the device has no voice to offer, code " + status;
+      log("voice: " + ttsStatus);
+      if (ttsOk && pendingSpeak && voiceOn && !practice.awaiting) {
+        pendingSpeak = false;
+        speak(TextToSpeech.QUEUE_FLUSH);
+      }
+    };
+    if (Looper.myLooper() == Looper.getMainLooper()) finish.run(); else ui.post(finish);
   }
 
   @Override protected void onStart() {
@@ -2529,6 +2557,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     updateLogCopy();
     statsBackup.onStop();
     if (userSongsUi != null) userSongsUi.stopPreview();
+    pendingSpeak = false;
+    if (tts != null) tts.stop();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);
