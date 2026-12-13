@@ -104,6 +104,22 @@ class PictureCheckTest {
     pass(400)
   }
 
+  /** A key going down under a right hand all of whose fingertips go down together, the index fingertip at [x] along the keys. */
+  private fun wholeHand(note: Int, x: Float, thumbFalls: Boolean = false) {
+    for (i in 0 until 8) {
+      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
+      for ((finger, tip) in HandTracker.TIPS.withIndex()) {
+        joints[tip * 3] = x + (finger - 1) * .02f
+        joints[tip * 3 + 1] = if (i < 3) .812f else if (thumbFalls && finger == 0) .790f else .8f
+        joints[tip * 3 + 2] = -.5f
+      }
+      hands.acceptFrame(true, true, joints)
+      if (i == 2) midi.onNoteOn(note, 90, "Test piano")
+      pass(20)
+    }
+    pass(400)
+  }
+
   @Test fun eachKeyPressedOnItsLineSaysHowFarTheFingertipWasFromItAndNothingDrawnMoves() {
     atThePiano()
     // Nothing lined up yet: there is no picture to check.
@@ -175,21 +191,11 @@ class PictureCheckTest {
     assertEquals(.047f, line()!!.getPose().translation.x, .0005f)
     assertFalse(logged().contains("fingertip +"))
 
-    // The whole hand coming down with the key, no one finger ahead of the rest, says nothing either.
+    // The whole hand coming down with the key, no one finger ahead of the rest and none of them on that
+    // key: the index fingertip is a key along from the line. Nothing says which fingertip to read.
     pass(2500)
-    for (i in 0 until 8) {
-      val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
-      for ((finger, tip) in HandTracker.TIPS.withIndex()) {
-        joints[tip * 3] = .047f + (finger - 1) * .02f
-        joints[tip * 3 + 1] = if (i < 3) .812f else .8f
-        joints[tip * 3 + 2] = -.5f
-      }
-      hands.acceptFrame(true, true, joints)
-      if (i == 2) midi.onNoteOn(52, 90, "Test piano")
-      pass(20)
-    }
-    pass(400)
-    assertTrue(logged(), logged().contains("fingertip not read: no one finger plainly seen going down"))
+    wholeHand(52, .047f + .0235f)
+    assertTrue(logged(), logged().contains("fingertip not read: no one finger plainly seen going down (0.0 mm, the next 0.0 mm), and no index fingertip on the key"))
     assertEquals(.047f, line()!!.getPose().translation.x, .0005f)
 
     // Pressed again in view with one finger, it is measured and the next key is asked for.
@@ -197,6 +203,32 @@ class PictureCheckTest {
     press(52, .045f)
     assertTrue(logged(), logged().contains("picture check: key 52, fingertip -2.0 mm along the keys from the line"))
     assertEquals(.1645f, line()!!.getPose().translation.x, .0005f)
+  }
+
+  /**
+   * As on the glasses: a key pressed slowly with the fingertip resting on it took the whole hand down,
+   * and the fall named no finger (falls of 2 to 5 mm with the next finger within a millimetre), or
+   * named the thumb. The index fingertip on the key is the one that was asked for, and is read.
+   */
+  @Test fun aSlowPressThatTakesTheWholeHandDownIsReadFromTheIndexFingertipOnTheKey() {
+    atThePiano()
+    linedUp()
+    click(R.id.studioPicture)
+    wholeHand(52, .050f)
+    assertTrue(logged(), logged().contains("picture check: key 52, fingertip +3.0 mm along the keys from the line, +0.0 mm back, right finger 2, taken as the index fingertip on the key"))
+    assertEquals(.1645f, line()!!.getPose().translation.x, .0005f)
+
+    // The thumb seeming to go down furthest, with the index fingertip on the key.
+    pass(2500)
+    wholeHand(60, .1625f, thumbFalls = true)
+    val second = logged().lines().single { "picture check: key 60, fingertip -2.0 mm along the keys from the line" in it }
+    assertTrue(second, second.endsWith("right finger 2, taken as the index fingertip on the key"))
+
+    // A finger that plainly goes down by itself is still read as that finger, by its fall.
+    pass(2500)
+    press(69, .288f)
+    val third = logged().lines().single { "picture check: key 69, fingertip +6.0 mm along the keys from the line" in it }
+    assertTrue(third, third.endsWith("right finger 2"))
   }
 
   @Test fun theCheckCanBeGivenUpAndThenNothingIsKept() {

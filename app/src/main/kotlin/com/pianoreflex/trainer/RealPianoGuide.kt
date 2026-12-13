@@ -219,7 +219,12 @@ internal class RealPianoGuide(
       return
     }
     pictureReading = true
-    activity.handTracker().fingertip(midi) { seen ->
+    // A point is at the lit key if it is about the height of the keys and no further up or down them than a key is long.
+    val onKey = { tip: Vector3 ->
+      val beside = measured.aside(white, tip)
+      if (kotlin.math.abs(beside[0]) > 1.5f || beside[1] !in -2f..5f) Float.NaN else measured.keysFrom(midi, tip.x, tip.z)
+    }
+    activity.handTracker().fingertip(midi, onKey) { seen ->
       if (picture !== check) return@fingertip
       pictureReading = false
       val now = span
@@ -234,7 +239,7 @@ internal class RealPianoGuide(
       }
       val press = check.pressed(now, tip) ?: return@fingertip
       pictureSaid = 0
-      DiagLog.log("studio", PictureCheck.line(press, seen.right, seen.finger))
+      DiagLog.log("studio", PictureCheck.line(press, seen.right, seen.finger) + (if (seen.byPlace) ", taken as the index fingertip on the key" else ""))
       activity.studioChime(1)
       val result = check.result()
       if (result == null) {
