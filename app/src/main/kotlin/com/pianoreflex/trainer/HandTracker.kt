@@ -413,31 +413,52 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     }
   }
 
-  /** What was seen of the finger that played a note: where its tip was while the key was down, or why that cannot be said. */
-  internal class Fingertip(val tip: Vector3?, val right: Boolean, val finger: Int, val why: String)
+  /**
+   * What was seen of the finger that played a note: where its tip was while the key was down, or why
+   * that cannot be said. [byPlace] is set where the fall did not name one finger and the index
+   * fingertip resting on the key was taken instead.
+   */
+  internal class Fingertip(val tip: Vector3?, val right: Boolean, val finger: Int, val why: String, val byPlace: Boolean = false)
 
   /**
    * Where the fingertip that played [midiNote] just now was while the key was down, told a moment
    * later on the main thread. It is the finger seen going down, by its fall alone: where the keys are
-   * thought to be has no say, since this is what measures where they are seen to be. A thumb is not
-   * taken, its tip being followed too loosely, nor a press where no one finger plainly went down.
+   * thought to be has no say in that, since this is what measures where they are seen to be.
+   *
+   * A key pressed slowly, with the fingertip already resting on it, takes the whole hand down with it,
+   * and then no one finger falls ahead of the rest, or the thumb seems to. For that, [onKey] says how
+   * far along the keys a point is from the key, in white keys, or NaN for a point that is not at the
+   * keys at all. Where the fall names no finger, the index fingertip nearest the key is taken if it is
+   * within [ON_KEY] of it: an index fingertip is what was asked for. Without [onKey] only the fall counts.
    */
-  internal fun fingertip(midiNote: Int, told: (Fingertip) -> Unit) {
+  internal fun fingertip(midiNote: Int, onKey: ((Vector3) -> Float)? = null, told: (Fingertip) -> Unit) {
     val at = SystemClock.uptimeMillis()
     noteAt(at)
     activity.lifecycleScope.launch {
       delay(JUDGE_MS)
       val seen = judge(midiNote, at, null)
       val alone = noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } <= 1
-      val tip = if (seen != null && seen.fallSure && seen.fallFinger >= 2 && alone) tipSeen(at, seen) else null
-      told(Fingertip(tip, seen?.fallRight == true, seen?.fallFinger ?: 0, when {
-        seen == null -> "hands not in view"
-        !alone -> "another note was played with it"
-        !seen.fallSure -> String.format(Locale.US, "no one finger plainly seen going down (%.1f mm, the next %.1f mm)", seen.fellMm, seen.nextMm)
-        seen.fallFinger < 2 -> "played with a thumb"
-        tip == null -> "the fingertip was not seen while the key was down"
-        else -> ""
-      }))
+      val fell = if (seen != null && seen.fallSure && seen.fallFinger >= 2 && alone) tipSeen(at, seen.fallRight, seen.fallFinger) else null
+      if (fell != null || !alone || onKey == null) {
+        told(Fingertip(fell, seen?.fallRight == true, seen?.fallFinger ?: 0, when {
+          fell != null -> ""
+          seen == null -> "hands not in view"
+          !alone -> "another note was played with it"
+          !seen.fallSure -> String.format(Locale.US, "no one finger plainly seen going down (%.1f mm, the next %.1f mm)", seen.fellMm, seen.nextMm)
+          seen.fallFinger < 2 -> "played with a thumb"
+          else -> "the fingertip was not seen while the key was down"
+        }))
+        return@launch
+      }
+      val resting = listOf(false, true).mapNotNull { right -> tipSeen(at, right, 2)?.let { tip -> Triple(right, tip, kotlin.math.abs(onKey(tip))) } }
+        .filter { it.third <= ON_KEY }.minByOrNull { it.third }
+      told(if (resting != null) Fingertip(resting.second, resting.first, 2, "", byPlace = true)
+        else Fingertip(null, seen?.fallRight == true, seen?.fallFinger ?: 0, when {
+          seen == null -> "hands not in view"
+          !seen.fallSure -> String.format(Locale.US, "no one finger plainly seen going down (%.1f mm, the next %.1f mm), and no index fingertip on the key", seen.fellMm, seen.nextMm)
+          seen.fallFinger < 2 -> "played with a thumb, and no index fingertip on the key"
+          else -> "the fingertip was not seen while the key was down"
+        }))
     }
   }
 
@@ -507,14 +528,17 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
   }
 
   /** Where the fingertip that fell was while it was down, in the middle of the frames it was seen in. */
-  private fun tipSeen(at: Long, verdict: FingerJudge.Verdict): Vector3? {
-    val tip = TIPS[verdict.fallFinger - 1] * 3
+  private fun tipSeen(at: Long, verdict: FingerJudge.Verdict): Vector3? = tipSeen(at, verdict.fallRight, verdict.fallFinger)
+
+  /** Where one fingertip (1 to 5, thumb first) of one hand was while a key played at [at] was down. */
+  private fun tipSeen(at: Long, right: Boolean, finger: Int): Vector3? {
+    val tip = TIPS[finger - 1] * 3
     var x = 0.0
     var y = 0.0
     var z = 0.0
     var count = 0
     for (s in samples) {
-      if (!s.tracked || s.right != verdict.fallRight || s.at - at !in FingerJudge.AT_FROM_MS..FingerJudge.AT_TO_MS) continue
+      if (!s.tracked || s.right != right || s.at - at !in FingerJudge.AT_FROM_MS..FingerJudge.AT_TO_MS) continue
       if (!s.xyz[tip].isFinite() || !s.xyz[tip + 1].isFinite() || !s.xyz[tip + 2].isFinite()) continue
       x += s.xyz[tip]
       y += s.xyz[tip + 1]
@@ -576,6 +600,8 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     private const val AFTER_MS = 500L
     private const val JUDGE_MS = FingerJudge.TO_MS + 30L
     private const val BLACK_LOG_MOST = 40
+    /** In white keys: an index fingertip this near a key along the keyboard is resting on it. */
+    const val ON_KEY = .6f
     private const val MAX_BYTES = 6L * 1024 * 1024
     private val JOINTS = HandJointType.values()
     /** Where the wrist and the five fingertips, thumb first, sit among the joints a listener is given. */
