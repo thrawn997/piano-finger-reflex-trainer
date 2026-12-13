@@ -11,6 +11,7 @@ import com.pianoreflex.trainer.TrainerAudioStore.Rep
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +20,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
@@ -29,6 +31,8 @@ class HoldDrillTest {
   @Before
   fun setUp() {
     roomQuestionAnswered()
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
   }
 
   private fun baseWhiteMidi(note: String): Int = when (note) {
@@ -139,11 +143,12 @@ class HoldDrillTest {
     midi.onNoteOn(targetMidi1, 90, "Test Piano")
     clock.idle()
     midi.onNoteOff(targetMidi1, "Test Piano", SystemClock.elapsedRealtime())
-    clock.idle()
+    clock.idleFor(Duration.ofMillis(1000))
     assertEquals(1, round.done)
     assertEquals(0, round.misses)
     assertEquals(0, practice.holdDrops)
     assertTrue(practice.holdDown)
+    assertFalse("next prompt should be active before testing mid-prompt anchor lift", practice.awaiting)
 
     // 4. Lifting anchor mid-prompt counts as a miss, increments holdDrops, resets cue, and logs cleanly.
     midi.onNoteOff(heldMidi, "Test Piano", SystemClock.elapsedRealtime())
@@ -165,7 +170,7 @@ class HoldDrillTest {
     midi.onNoteOn(targetMidi2, 90, "Test Piano")
     clock.idle()
     midi.onNoteOff(targetMidi2, "Test Piano", SystemClock.elapsedRealtime())
-    clock.idle()
+    clock.idleFor(Duration.ofMillis(1000))
     assertEquals(2, round.done)
     assertTrue(practice.running)
 
@@ -173,7 +178,7 @@ class HoldDrillTest {
     midi.onNoteOn(targetMidi3, 90, "Test Piano")
     clock.idle()
     midi.onNoteOff(targetMidi3, "Test Piano", SystemClock.elapsedRealtime())
-    clock.idle()
+    clock.idleFor(Duration.ofMillis(1000))
     assertFalse(practice.running)
     assertEquals(3, round.done)
     assertTrue(DiagLog.shared().text().contains("round ended"))
