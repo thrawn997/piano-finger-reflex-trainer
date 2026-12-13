@@ -191,8 +191,10 @@ class PianoStrikeEffectsTest {
       GltfModelEntity.create(scene.session, model)
     }
     // The log is shared with the tests before this one: only what is written from here on counts.
-    val from = DiagLog.shared().text().length
-    fun log() = DiagLog.shared().text().drop(from)
+    // By a mark of its own, since the log drops its oldest lines once it is full.
+    val mark = "strike effects test begins " + System.nanoTime()
+    DiagLog.log("test", mark)
+    fun log() = DiagLog.shared().text().substringAfterLast(mark)
     // Asked for as the studio opens, which is when building them closed the app on the glasses.
     effects.prepare()
     scene.pass(PianoStrikeEffects.QUIET_MS - 200)
