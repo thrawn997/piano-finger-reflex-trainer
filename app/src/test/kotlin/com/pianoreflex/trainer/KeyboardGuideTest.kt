@@ -22,6 +22,30 @@ class KeyboardGuideTest {
     assertEquals(listOf(28, 42), GuideCue.Endpoints.keys(span))
   }
 
+  /**
+   * On the glasses, four alignments of one full-sized keyboard by two fingertips came out at 0.97 to
+   * 1.00 of full size. Keys that near full size are full-sized keys, and are taken so about their middle.
+   */
+  @Test fun keysMeasuredNearlyFullSizeAreTakenAsFullSizeAboutTheirMiddle() {
+    val narrow = KeyboardSpan.measure(GuidePoint(48, Vector3(.005f, .8f, -.5f)), GuidePoint(72, Vector3(.324f, .81f, -.5f)))!!
+    assertEquals(.97f, narrow.keyScale, .001f)
+    val taken = narrow.fullSized()
+    assertEquals(1f, taken.keyScale, .0001f)
+    // The middle C is where it was, and the Cs are an octave of full-sized keys either side of it.
+    assertEquals(narrow.at(35).x, taken.at(35).x, .00001f)
+    assertEquals(.1645f - .1645f, taken.ends.first.tip.x, .00001f)
+    assertEquals(.329f, taken.ends.second.tip.x, .00001f)
+    assertEquals(.8f, taken.ends.first.tip.y, .00001f)
+    assertEquals(.81f, taken.ends.second.tip.y, .00001f)
+    assertEquals(narrow.first to narrow.last, taken.first to taken.last)
+
+    // Full-sized already, or plainly smaller keys: left as measured.
+    assertSame(span, span.fullSized())
+    val mini = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .8f, -.5f)), GuidePoint(72, Vector3(.28f, .8f, -.5f)))!!
+    assertEquals(.851f, mini.keyScale, .001f)
+    assertSame(mini, mini.fullSized())
+  }
+
   @Test fun theAlignmentCardSitsPastTheFingerAndFacesBackAlongIt() {
     // A finger pointing away from the player, who looks along -Z: the card is further away, higher, and faces +Z and up.
     val tip = Vector3(.1f, .8f, -.5f)

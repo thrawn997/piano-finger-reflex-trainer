@@ -76,6 +76,21 @@ internal class KeyboardSpan private constructor(
   val ends get() = low to high
 
   /**
+   * Two fingertips two octaves apart, each followed to a few millimetres, cannot say how wide a key is
+   * to better than a few per cent, and 3% is a centimetre by the far end. Nothing real is that near
+   * full size without being full size: compact and mini keys are a tenth and more smaller. So keys that
+   * measure within [NEARLY_FULL] of full size are taken to be full size, about the middle of the two
+   * Cs, which two fingertips do say well. Other keys are left as measured.
+   */
+  fun fullSized(): KeyboardSpan {
+    if (keyScale == 1f || kotlin.math.abs(keyScale - 1f) > NEARLY_FULL) return this
+    val half = Vector3(across.x / width, 0f, across.z / width) * ((last - first) * FULL_SIZE_PITCH / 2f)
+    val rise = Vector3(0f, across.y / 2f, 0f)
+    val middle = low.tip + across * .5f
+    return KeyboardSpan(GuidePoint(low.midi, middle - half - rise), GuidePoint(high.midi, middle + half + rise), cardAt, pitchDeg, calibratedPoints)
+  }
+
+  /**
    * The same keys moved [along] metres along themselves, to the right being positive: where they are
    * drawn once the eye has said how far the picture sits from them. See [PictureCheck].
    */
@@ -205,6 +220,8 @@ internal class KeyboardSpan private constructor(
     private const val LIGHT_UP = .005f
     /** Metres from one white key to the next on a full-sized keyboard: tools/make_strike_effects.py draws the lights for this. */
     const val FULL_SIZE_PITCH = .0235f
+    /** Keys measured within this of full size are full-sized keys measured a little wrong. See [fullSized]. */
+    const val NEARLY_FULL = .035f
     const val STRIKE_BACK = .088f
     const val STRIKE_UP = .022f
     const val STRIKE_BACK_BLACK = .108f

@@ -952,8 +952,11 @@ internal class RealPianoGuide(
   }
 
   /** Two Cs (and optionally a black key) have been measured on fingertips holding them down: the guide is drawn by them from here on. */
-  private fun aligned(first: GuidePoint, second: GuidePoint, measured: KeyboardSpan, how: String) {
+  private fun aligned(first: GuidePoint, second: GuidePoint, asHeld: KeyboardSpan, how: String) {
     try {
+      // Two fingertips do not say how wide a key is to better than a few per cent: see [KeyboardSpan.fullSized].
+      val measured = asHeld.fullSized()
+      val sized = if (measured === asHeld) "" else ", measured at %.3f of full size and taken as full size".format(java.util.Locale.US, asHeld.keyScale)
       span = measured
       dropPicture()
       learnt = null
@@ -985,7 +988,7 @@ internal class RealPianoGuide(
       setMessage(R.string.guide_ready)
       DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and ${second.midi}$how, at " +
         "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
-          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + spaces())
+          first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + sized + spaces())
       activity.studioChime(2)
       activity.studioSpeak(activity.getString(R.string.guide_card_ready))
       updateCue()
