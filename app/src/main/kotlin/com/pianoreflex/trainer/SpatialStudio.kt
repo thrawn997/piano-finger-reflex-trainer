@@ -1300,6 +1300,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun roundStarted() {
     guide?.stopTriads()
+    guide?.stopPicture("a round was begun")
     songWaiting = null
     questionPanel?.hide()
     songs?.available(false)

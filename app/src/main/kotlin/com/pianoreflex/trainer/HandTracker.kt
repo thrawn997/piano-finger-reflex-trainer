@@ -413,6 +413,34 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
     }
   }
 
+  /** What was seen of the finger that played a note: where its tip was while the key was down, or why that cannot be said. */
+  internal class Fingertip(val tip: Vector3?, val right: Boolean, val finger: Int, val why: String)
+
+  /**
+   * Where the fingertip that played [midiNote] just now was while the key was down, told a moment
+   * later on the main thread. It is the finger seen going down, by its fall alone: where the keys are
+   * thought to be has no say, since this is what measures where they are seen to be. A thumb is not
+   * taken, its tip being followed too loosely, nor a press where no one finger plainly went down.
+   */
+  internal fun fingertip(midiNote: Int, told: (Fingertip) -> Unit) {
+    val at = SystemClock.uptimeMillis()
+    noteAt(at)
+    activity.lifecycleScope.launch {
+      delay(JUDGE_MS)
+      val seen = judge(midiNote, at, null)
+      val alone = noteTimes.count { kotlin.math.abs(it - at) <= JUDGE_MS } <= 1
+      val tip = if (seen != null && seen.fallSure && seen.fallFinger >= 2 && alone) tipSeen(at, seen) else null
+      told(Fingertip(tip, seen?.fallRight == true, seen?.fallFinger ?: 0, when {
+        seen == null -> "hands not in view"
+        !alone -> "another note was played with it"
+        !seen.fallSure -> String.format(Locale.US, "no one finger plainly seen going down (%.1f mm, the next %.1f mm)", seen.fellMm, seen.nextMm)
+        seen.fallFinger < 2 -> "played with a thumb"
+        tip == null -> "the fingertip was not seen while the key was down"
+        else -> ""
+      }))
+    }
+  }
+
   /**
    * A black key played outside a round. The keys are not found from it yet, but where its fingertip was
    * against the keys that are known is written down: black keys are played in a much narrower place from

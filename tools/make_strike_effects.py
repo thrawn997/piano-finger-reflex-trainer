@@ -727,7 +727,7 @@ def outline(wide, front, back, corner, steps=6):
     return out
 
 
-def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tall=.8 * MM):
+def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tall=.8 * MM, fill=FILL):
     """A slab of light the shape of a key top: a bright rim with a dimmer middle.
 
     It lies in the X/Z plane with its origin on the line the keyboard was measured along: front is
@@ -735,7 +735,7 @@ def key_light(name, rgb, wide, front, back, corner, lift=0.0, edge=1.8 * MM, tal
     """
     m = Static(name)
     rim = m.colour(name + " rim", rgb)
-    middle = m.colour(name + " middle", tuple(c * FILL for c in rgb), strength=1.0)
+    middle = m.colour(name + " middle", tuple(c * fill for c in rgb), strength=1.0)
     outer = outline(wide, front, back, corner)
     inner = outline(wide - 2 * edge, front - edge, back - edge, corner - edge)
     up = (0.0, 1.0, 0.0)
@@ -770,6 +770,9 @@ def key_lights():
             key_light("key_white_hand", AMBER, **shape)
             key_light("key_white_quick", (.10, .74, 1.0), **shape)
             key_light("key_white_reflex", GOLD, **shape)
+    # The line a fingertip is put on to measure how far the picture sits from the keys: down the middle
+    # of a white key, as long as its light, thin and as bright in the middle as at the rim.
+    key_light("key_line", (.55, .95, 1.0), wide=3 * MM, front=8 * MM, back=36 * MM, corner=1.2 * MM, edge=.6 * MM, fill=1.0)
 
 
 if __name__ == "__main__":

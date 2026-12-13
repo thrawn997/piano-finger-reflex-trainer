@@ -1,0 +1,18 @@
+<resources>
+    <string name="picture_open">Check the picture</string>
+    <string name="picture_stop">Stop the check</string>
+    <string name="picture_align">Line up the guide on your keys first, then check the picture.</string>
+    <string name="picture_tip">A thin line is drawn down one white key. Put an index fingertip on the line where you see it and press that key.</string>
+    <string name="picture_card">Press on the line</string>
+    <string name="picture_card_detail">Index fingertip on the line, as you see it</string>
+    <string name="picture_other_key">Another key</string>
+    <string name="picture_other_key_detail">Press the key with the line on it</string>
+    <string name="picture_unread">Not seen</string>
+    <string name="picture_unread_detail">Press again with one finger, hand in view</string>
+    <string name="picture_done">Picture checked</string>
+    <string name="picture_result_right">Fingertip %1$d mm right of the line, within %2$d mm</string>
+    <string name="picture_result_left">Fingertip %1$d mm left of the line, within %2$d mm</string>
+    <string name="picture_result_on">Fingertip on the line, within %1$d mm</string>
+    <string name="picture_stopped">The picture check was stopped. Nothing was changed.</string>
+    <string name="picture_no_line">The line could not be drawn, so the picture was not checked.</string>
+</resources>

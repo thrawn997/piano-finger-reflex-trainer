@@ -53,3 +53,9 @@ In Spatial Studio, connect a MIDI piano and line up the note guide. Open **More*
 Play the three marked keys together, then lift all three. The drill checks that only those keys were down together and that you struck them within 150 milliseconds of each other. The time on the card ends at the last strike, so hold the chord as long as you like. If you miss, the same chord comes back.
 
 The round fits one octave and includes C, D and F in major and minor. At the end you’ll see how many you got on the first try. Use **Stop triads** to leave early.
+
+## Check where the picture sits
+
+If the lights and symbols look a little to one side of the keys you press, the app can measure by how much. With the note guide lined up, open **More** on the dock and tap **Check the picture** beside **Triads**, then fold the menu.
+
+A thin line appears down the middle of one white key. Put an index fingertip on the line where you see it, and press that key. Do the same for the next two keys. The card then says how far your fingertip was from the line. For now this only measures: nothing that is drawn moves. Use **Stop the check** to leave early.
