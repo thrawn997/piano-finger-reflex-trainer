@@ -78,4 +78,40 @@ class LessonPathScreenTest {
     assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1 · Finger + key — "))
     assertEquals("Next: Finger", activity.studioPathLabel())
   }
+
+  @Test
+  fun rhythmIsAStepThatGoOpensOnTheMetreStillShort() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = open()
+    // The six steps before Rhythm are reached; its own history has three in a bar done and four not begun.
+    getField<android.content.SharedPreferences>(activity, "prefs").edit().putInt("pathReached", 0b111111).apply()
+    val history = getField<MutableList<Rep>>(activity, "history")
+    var at = System.currentTimeMillis() - 600_000
+    for (i in 0 until 24) {
+      at += 800
+      history.add(Rep(at, StatsStore.RHYTHM, true, 0, "C", 30, true, -1, -1, -1, false, "C", 1, -1, 60, 70, "", 76, 30, 1f, 1f, Rep.NO_TIMING).apply { metre = 3 })
+    }
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+    assertEquals("Lesson 3 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
+    assertEquals("Next: Rhythm", activity.studioPathLabel())
+
+    val drill = getField<RhythmDrill>(activity, "rhythm")
+    callInstanceMethod<Unit>(activity, "setRhythm", ClassParameter.from(Int::class.javaPrimitiveType, 3), ClassParameter.from(Int::class.javaPrimitiveType, 60))
+    activity.findViewById<View>(R.id.btnPath).performClick()
+    clock.idle()
+    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rhythmContent).visibility)
+    assertEquals("the metre still short", 4, drill.metre)
+    assertEquals("a tempo the mark counts", 72, drill.bpm)
+    assertFalse("the click waits to be started", drill.running)
+    assertTrue(DiagLog.shared().text().contains("path: rhythm card opened in 4/4 at 72 bpm"))
+
+    // Rounds in four that meet the mark finish the step and the path moves on to the bass staff.
+    for (i in 0 until 24) {
+      at += 800
+      history.add(Rep(at, StatsStore.RHYTHM, true, 0, "C", 30, true, -1, -1, -1, false, "C", 1, -1, 60, 70, "", 72, 30, 1f, 1f, Rep.NO_TIMING).apply { metre = 4 })
+    }
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 4 · "))
+    assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 3 rhythm"))
+  }
 }

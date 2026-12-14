@@ -1359,7 +1359,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int step = pathStep();
     if (step >= LessonPath.STEPS) return "";
     int m = LessonPath.MODE[step];
-    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short : MODE_SHORT[m];
+    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short
+        : m == StatsStore.RHYTHM ? R.string.rhythm_open : MODE_SHORT[m];
     return getString(R.string.path_next, getString(label));
   }
 
@@ -1377,6 +1378,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case GAP: text = getString(R.string.path_lack_gap, s.have, s.want); break;
       case CLEAN_STARTS: text = getResources().getQuantityString(R.plurals.path_lack_starts, s.want, s.have, s.want); break;
       case EVENNESS: text = getString(R.string.path_lack_even, s.have, s.want); break;
+      case RHYTHM_NOTES:
+        text = getString(R.string.path_lack_rhythm_notes, s.part, s.have, s.want, Rhythm.MARK_LOW_BPM, Rhythm.MARK_HIGH_BPM);
+        break;
+      case RHYTHM_IN_TIME: text = getString(R.string.path_lack_rhythm_time, s.part, s.have, s.want); break;
       default: return getString(R.string.path_state_done);
     }
     if (s.hand != 0) text = getString(R.string.path_lack_hand, text, getString(s.hand == 1 ? R.string.hand_right_word : R.string.hand_left_word));
@@ -1390,6 +1395,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int m = LessonPath.MODE[step], hand = pathStanding[step].hand;
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
     studioReturnToPractice();
+    if (m == StatsStore.RHYTHM) {
+      // Rhythm has its own card: open it on the metre that is short, at a tempo the mark counts.
+      openRhythm();
+      int metre = pathStanding[step].metre == 0 ? rhythm.getMetre() : pathStanding[step].metre;
+      int bpm = rhythm.getBpm() < Rhythm.MARK_LOW_BPM || rhythm.getBpm() > Rhythm.MARK_HIGH_BPM ? Rhythm.MARK_LOW_BPM : rhythm.getBpm();
+      setRhythm(metre, bpm);
+      log("path: rhythm card opened in " + rhythm.getMetre() + "/4 at " + rhythm.getBpm() + " bpm");
+      return;
+    }
     int uiMode = m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m;
     if (uiMode != mode()) modeGroup.check(MODE_BUTTON[uiMode]);
     if (uiMode == StatsStore.STAFF) setStaffRound(m == StatsStore.STAFF_PAIR, m == StatsStore.STAFF_BASS);
@@ -2111,6 +2125,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.RHYTHM, true, 0, name, Math.abs(off), j.getNear(),
           -1, -1, -1, false, name, 1, -1, press.getMidi(), press.getVelocity(), "",
           bpm, off, n.getBeats(), j.getHeldBeats(), Rep.NO_TIMING);
+      rep.metre = metre;
       history.add(rep);
       persistRecorded(rep);
     }
@@ -2139,6 +2154,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     tvRhythmResult.setText(text);
     if (studio != null && r.getPlayed() > 0) studio.heard(getString(R.string.rhythm_heard, r.getNearShare()));
+    // Rhythm is a step on the path: a round may have finished it, or changed what it is short of.
+    boolean onStep = pathStep() < LessonPath.STEPS && LessonPath.MODE[pathStep()] == StatsStore.RHYTHM;
+    refreshPath(onStep);
+    if (pathDone != null) {
+      tvRhythmResult.append("\n" + pathDone);
+      if (studio != null) studio.heard(pathDone);
+    }
   }
 
   private void showPrompt() {
@@ -3029,6 +3051,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (mode == StatsStore.STAFF) return getString(R.string.mode_staff);
     if (mode == StatsStore.STAFF_PAIR) return getString(R.string.mode_staff_pairs);
     if (mode == StatsStore.STAFF_BASS) return getString(R.string.mode_staff_bass);
+    if (mode == StatsStore.RHYTHM) return getString(R.string.rhythm_open);
     return getString(R.string.mode_runs);
   }
 

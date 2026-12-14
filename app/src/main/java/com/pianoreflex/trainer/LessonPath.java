@@ -14,9 +14,9 @@ import java.util.List;
  */
 final class LessonPath {
   /** The drill of each step, in order. */
-  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR, StatsStore.STAFF_BASS};
+  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR, StatsStore.RHYTHM, StatsStore.STAFF_BASS};
   /** The lesson each step belongs to. */
-  static final int[] LESSON = {1, 1, 1, 1, 2, 2, 4};
+  static final int[] LESSON = {1, 1, 1, 1, 2, 2, 3, 4};
   static final int STEPS = MODE.length;
 
   static final int LETTERS_PROMPTS = 40, LETTERS_FIRST_TRY = 95, LETTERS_MEDIAN_MS = 2000;
@@ -26,11 +26,14 @@ final class LessonPath {
   static final int STAFF_PROMPTS = 60, STAFF_FIRST_TRY = 90, STAFF_MEDIAN_MS = 2200, STAFF_SLOWEST_MS = 3500;
   static final int STAFF_PAIR_PROMPTS = 30, STAFF_PAIR_FIRST_TRY = 85, STAFF_PAIR_MEDIAN_MS = 3000;
   static final int STAFF_BASS_PROMPTS = 60, STAFF_BASS_FIRST_TRY = 90, STAFF_BASS_MEDIAN_MS = 2500, STAFF_BASS_SLOWEST_MS = 3800;
+  /** Rhythm: this many of the latest notes in each metre, played with the click at the mark's tempo, and this share of them in time. */
+  static final int RHYTHM_NOTES = 24, RHYTHM_IN_TIME = Rhythm.MARK_SHARE;
+  static final int[] RHYTHM_METRES = {3, 4};
   /** Right answers needed on one note or finger before its own time is judged. */
   private static final int PART_MIN = 3;
 
   /** What a step is still short of. */
-  enum Lack { NOTHING, PROMPTS, FIRST_TRY, MEDIAN, SLOWEST, SLOW_NOTE, SLOW_FINGER, GAP, CLEAN_STARTS, EVENNESS }
+  enum Lack { NOTHING, PROMPTS, FIRST_TRY, MEDIAN, SLOWEST, SLOW_NOTE, SLOW_FINGER, GAP, CLEAN_STARTS, EVENNESS, RHYTHM_NOTES, RHYTHM_IN_TIME }
 
   /** Where one step stands against its mark. */
   static final class Standing {
@@ -42,6 +45,8 @@ final class LessonPath {
     final int hand;
     /** The note, or the finger number, that is slow; else empty. */
     final String part;
+    /** For Rhythm, the beats in a bar of the metre that is short; else 0. */
+    int metre;
 
     Standing(int step, Lack lack, int have, int want, int hand, String part) {
       this.step = step; this.lack = lack; this.have = have; this.want = want; this.hand = hand; this.part = part;
@@ -198,15 +203,38 @@ final class LessonPath {
   /** Reading single notes from the bass staff with the left hand. A key in the wrong octave is a miss here too. */
   private static Standing staffBass(List<Rep> all) {
     List<Prompt> prompts = prompts(StatsStore.forMode(all, StatsStore.STAFF_BASS), STAFF_BASS_PROMPTS);
-    Standing lacking = basics(6, prompts, STAFF_BASS_PROMPTS, STAFF_BASS_FIRST_TRY, STAFF_BASS_MEDIAN_MS, 0);
+    Standing lacking = basics(7, prompts, STAFF_BASS_PROMPTS, STAFF_BASS_FIRST_TRY, STAFF_BASS_MEDIAN_MS, 0);
     if (lacking != null) return lacking;
     int slowest = at(times(prompts), .9);
-    return slowest > STAFF_BASS_SLOWEST_MS ? new Standing(6, Lack.SLOWEST, slowest, STAFF_BASS_SLOWEST_MS, 0, "") : met(6);
+    return slowest > STAFF_BASS_SLOWEST_MS ? new Standing(7, Lack.SLOWEST, slowest, STAFF_BASS_SLOWEST_MS, 0, "") : met(7);
+  }
+
+  /**
+   * Keeping time with the click in both metres. Each metre is judged on its latest notes played at
+   * the mark's tempo; a note counts as in time when it was saved so. Rows from before the metre was
+   * recorded count for neither, and a note that was not played has no row, so it is not counted.
+   */
+  private static Standing rhythm(List<Rep> all) {
+    List<Rep> rows = StatsStore.forMode(all, StatsStore.RHYTHM);
+    for (int metre : RHYTHM_METRES) {
+      int notes = 0, inTime = 0;
+      for (int i = rows.size() - 1; i >= 0 && notes < RHYTHM_NOTES; i--) {
+        Rep r = rows.get(i);
+        if (r.metre != metre || r.bpm < Rhythm.MARK_LOW_BPM || r.bpm > Rhythm.MARK_HIGH_BPM) continue;
+        notes++;
+        if (r.correct) inTime++;
+      }
+      Standing lacking = notes < RHYTHM_NOTES ? new Standing(6, Lack.RHYTHM_NOTES, notes, RHYTHM_NOTES, 0, metre + "/4")
+          : inTime * 100 / notes < RHYTHM_IN_TIME ? new Standing(6, Lack.RHYTHM_IN_TIME, inTime * 100 / notes, RHYTHM_IN_TIME, 0, metre + "/4")
+          : null;
+      if (lacking != null) { lacking.metre = metre; return lacking; }
+    }
+    return met(6);
   }
 
   /** Where every step stands, from the saved presses. */
   static Standing[] standing(List<Rep> all) {
-    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all), staffBass(all)};
+    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all), rhythm(all), staffBass(all)};
   }
 
   /** The steps whose mark is met now, one bit each, to add to those reached before. */
