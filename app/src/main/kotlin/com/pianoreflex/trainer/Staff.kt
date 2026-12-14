@@ -100,20 +100,31 @@ object Staff {
       c.drawLine(left, bottomY(Clef.TREBLE) - 4f * gap, left, bottomY(Clef.BASS), ink)
     }
     val noteX = cx + width * .14f
-    for (midi in notes) {
+    for (i in notes.indices) {
+      val midi = notes[i]
       if (!isWhite(midi)) continue
       val staff = staffOf(clef, midi)
       val at = step(staff, midi)
       val bottom = bottomY(staff)
+      // When two notes sit a second apart (one step), shift the upper notehead right so the pair stays readable.
+      var shifted = false
+      for (j in notes.indices) {
+        val other = notes[j]
+        if (other < midi && isWhite(other) && staffOf(clef, other) == staff && step(staff, other) == at - 1) {
+          shifted = true
+          break
+        }
+      }
+      val x = if (shifted) noteX + gap * 1.18f else noteX
       ink.style = Paint.Style.STROKE
       ink.strokeWidth = gap * .16f
       ink.color = lineColor
-      for (ledger in ledgers(at)) c.drawLine(noteX - gap * 1.15f, bottom - ledger * gap / 2f, noteX + gap * 1.15f, bottom - ledger * gap / 2f, ink)
+      for (ledger in ledgers(at)) c.drawLine(x - gap * 1.15f, bottom - ledger * gap / 2f, x + gap * 1.15f, bottom - ledger * gap / 2f, ink)
       val y = bottom - at * gap / 2f
       ink.style = Paint.Style.FILL
       ink.color = noteColor
-      c.withRotation(-20f, noteX, y) {
-        oval.set(noteX - gap * .68f, y - gap * .47f, noteX + gap * .68f, y + gap * .47f)
+      c.withRotation(-20f, x, y) {
+        oval.set(x - gap * .68f, y - gap * .47f, x + gap * .68f, y + gap * .47f)
         drawOval(oval, ink)
       }
     }

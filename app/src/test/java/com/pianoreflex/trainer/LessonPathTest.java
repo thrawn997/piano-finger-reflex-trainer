@@ -29,6 +29,10 @@ public class LessonPathTest {
     all.add(new Rep(at += 3000, StatsStore.STAFF, true, 0, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
   }
 
+  private void staffPair(int i, int ms, boolean ok, int gap) {
+    all.add(new Rep(at += 3000, StatsStore.STAFF_PAIR, true, 1, NOTES[i % 7], ms, ok, gap, -1, -1, true, "", 1));
+  }
+
   private void both(int i, int ms, int gap) {
     all.add(new Rep(at += 3000, StatsStore.BOTH, true, 1 + i % 5, NOTES[i % 7], ms, true, gap, -1, -1, true, "", 1));
   }
@@ -156,7 +160,33 @@ public class LessonPathTest {
     assertEquals("reading the staff follows the four drills of the first lesson", 4, LessonPath.current(0b1111));
     assertEquals(2, LessonPath.LESSON[4]);
     assertEquals(StatsStore.STAFF, LessonPath.MODE[4]);
-    assertEquals(LessonPath.STEPS, LessonPath.current(0b11111));
+    assertEquals("stacked staff pairs follow single staff notes", 5, LessonPath.current(0b11111));
+    assertEquals(2, LessonPath.LESSON[5]);
+    assertEquals(StatsStore.STAFF_PAIR, LessonPath.MODE[5]);
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b111111));
+  }
+
+  @Test public void staffPairsIsHeldToThirtyPairsEightyFivePercentAndThreeSeconds() {
+    for (int i = 0; i < 29; i++) staffPair(i, 2800, true, 45);
+    assertEquals(Lack.PROMPTS, step(5).lack);
+    assertEquals(29, step(5).have);
+    assertEquals(30, step(5).want);
+    staffPair(29, 2800, true, 45);
+    assertTrue(step(5).met());
+
+    // Five misses out of the latest 30 is 83% (short of 85%).
+    for (int i = 0; i < 30; i++) {
+      if (i < 5) staffPair(i, 2500, false, 180);
+      staffPair(i, 2500, true, 40);
+    }
+    assertEquals(Lack.FIRST_TRY, step(5).lack);
+    assertEquals(85, step(5).want);
+
+    // Median above 3.0 s holds the step back even at 100% first try.
+    all.clear();
+    for (int i = 0; i < 30; i++) staffPair(i, 3100, true, 50);
+    assertEquals(Lack.MEDIAN, step(5).lack);
+    assertEquals(3000, step(5).want);
   }
 
   @Test public void staffNotesIsHeldToItsCountFirstTryMedianAndSlowestTenth() {

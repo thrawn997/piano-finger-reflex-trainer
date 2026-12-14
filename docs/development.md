@@ -78,7 +78,7 @@ time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,even
 2026-12-14 09:40:00,1797241200000,staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,,,,,
 ```
 
-- `mode` is `letter`, `finger`, `both`, `run`, `black`, `hold` or `staff`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty. `note` is `A` to `G` for white-key drills, or a sharp or flat (`C#`, `Db`, `D#`, `Eb`, `F#`, `Gb`, `G#`, `Ab`, `A#`, `Bb`) for `black`.
+- `mode` is `letter`, `finger`, `both`, `run`, `black`, `hold`, `staff` or `staff_pair`. `hand` is `R`, `L` or `B`. Some older Letters only rows leave the hand empty. `note` is `A` to `G` for white-key drills, or a sharp or flat (`C#`, `Db`, `D#`, `Eb`, `F#`, `Gb`, `G#`, `Ab`, `A#`, `Bb`) for `black`.
 - `reaction_ms` measures time from the prompt to the answer. Both hands measures to the second press. Runs measures to the first note of the run.
 - `correct` is 1 or 0. A missed prompt gets one wrong row, followed by a correct row when answered. The correct row’s reaction time still starts at the original prompt. Before v2.19.0 each wrong press produced a separate row.
 - `hands_gap_ms` measures the time between presses in Both hands. In Runs, `run_ms` is the time from the first note to the last, and `evenness_pct` measures how evenly the nine notes were spaced.

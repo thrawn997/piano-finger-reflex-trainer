@@ -22,9 +22,11 @@ public class PromptBadgeView extends View {
   private final Path path = new Path(), bright = new Path(), shade = new Path(), spark = new Path();
   private int fillColor;
   private String label = "", letter = "", accidental = "";
-  /** The key to show as a note on the treble staff in place of its letter, or -1 for the letter. */
+  /** The key(s) to show as notes on the treble staff in place of the letter, or -1 for the letter. */
   private int staffMidi = -1;
-  private final int[] staffNotes = new int[1];
+  private int staffSecondMidi = -1;
+  private final int[] staffSingle = new int[1];
+  private final int[] staffPair = new int[2];
   private float shapeRotation, radius, letterSize, letterX, letterY, accSize, accX, accY;
 
   public PromptBadgeView(Context c) { this(c, null); }
@@ -49,10 +51,19 @@ public class PromptBadgeView extends View {
     invalidate();
   }
 
-  /** Shows a note on the treble staff in place of the letter; -1 goes back to the letter. */
+  /** Shows a single note on the treble staff in place of the letter; -1 goes back to the letter. */
   public void setStaff(int midi) {
-    if (staffMidi == midi) return;
+    if (staffMidi == midi && staffSecondMidi == -1) return;
     staffMidi = midi;
+    staffSecondMidi = -1;
+    invalidate();
+  }
+
+  /** Shows two stacked notes on the treble staff in place of the letter. */
+  public void setStaffPair(int lowMidi, int highMidi) {
+    if (staffMidi == lowMidi && staffSecondMidi == highMidi) return;
+    staffMidi = lowMidi;
+    staffSecondMidi = highMidi;
     invalidate();
   }
 
@@ -151,8 +162,16 @@ public class PromptBadgeView extends View {
     if (radius <= 1f) return;
     if (staffMidi >= 0) {
       float gap = getHeight() / 10f;
-      staffNotes[0] = staffMidi;
-      Staff.draw(c, Staff.Clef.TREBLE, staffNotes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
+      int[] notes;
+      if (staffSecondMidi >= 0) {
+        staffPair[0] = staffMidi;
+        staffPair[1] = staffSecondMidi;
+        notes = staffPair;
+      } else {
+        staffSingle[0] = staffMidi;
+        notes = staffSingle;
+      }
+      Staff.draw(c, Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
       return;
     }
     c.save();

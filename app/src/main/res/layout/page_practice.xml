@@ -216,6 +216,38 @@
           android:text="@string/mode_staff" />
     </com.pianoreflex.trainer.WrappingToggleGroup>
 
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/staffRoundGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/staffSingle"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:minWidth="0dp"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/staff_round_single" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/staffPairs"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:minWidth="0dp"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/staff_round_pairs" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/heroCard"
         style="@style/Widget.App.Card"

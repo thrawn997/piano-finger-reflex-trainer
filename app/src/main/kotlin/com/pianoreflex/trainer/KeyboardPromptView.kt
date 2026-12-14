@@ -45,6 +45,10 @@ internal data class KeyboardPrompt(
   val holding: Boolean = false,
   /** Staff notes: the key to draw as a note on the treble staff in place of [note], or -1. */
   val staff: Int = -1,
+  /** Staff pairs: the upper stacked key to draw alongside [staff], or -1 for a single note. */
+  val staffSecond: Int = -1,
+  /** Staff pairs: the finger for the upper note (stacked above [finger]), or 0 for a single finger. */
+  val secondFinger: Int = 0,
 ) {
   companion object {
     const val LEFT = 0
@@ -195,7 +199,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   fun display(value: KeyboardPrompt) {
     val fresh = prompt != value || notice != null
-    val moved = prompt?.let { it.note != value.note || it.side != value.side || it.finger != value.finger || it.staff != value.staff } ?: true
+    val moved = prompt?.let {
+      it.note != value.note || it.side != value.side || it.finger != value.finger ||
+        it.staff != value.staff || it.staffSecond != value.staffSecond || it.secondFinger != value.secondFinger
+    } ?: true
     notice = null
     hold(0)
     if (!fresh) return
@@ -446,7 +453,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       if (cue.staff >= 0) {
         // White on the dark badge: on lenses that add light the lines have to be solid to be seen at all.
         val gap = BADGE_R / 4.4f
-        Staff.draw(this, Staff.Clef.TREBLE, intArrayOf(cue.staff), BADGE_X, BADGE_Y, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE)
+        val notes = if (cue.staffSecond >= 0) intArrayOf(cue.staff, cue.staffSecond) else intArrayOf(cue.staff)
+        Staff.draw(this, Staff.Clef.TREBLE, notes, BADGE_X, BADGE_Y, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE)
       } else if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
         val letter = cue.note.substring(0, 1)
         val acc = cue.note.substring(1)
@@ -506,6 +514,12 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       ink.style = Paint.Style.FILL
       val holdText = context.getString(if (cue.holding) R.string.guide_holding_cue else R.string.guide_hold_cue, cue.holdNote, cue.holdFinger)
       fitted(c, holdText, TEXT_X + 21f, 78f, 12.2f, Color.WHITE, bold, 278f - TEXT_X - 28f)
+    } else if (cue.finger > 0 && cue.secondFinger > 0) {
+      // Stacked finger numbers (upper note's finger over lower note's finger) beside the right hand with both fingers lit.
+      text(c, cue.secondFinger.toString(), TEXT_X + 14f, 57f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
+      text(c, cue.finger.toString(), TEXT_X + 14f, 83f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
+      fitted(c, cue.fingerName, TEXT_X + 34f, 70f, 16f, TEXT, medium, room - 34f)
+      hand(c, 236f, 76f, .50f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent, secondFinger = cue.secondFinger)
     } else if (cue.finger > 0) {
       val number = cue.finger.toString()
       text(c, number, TEXT_X, 78f, 46f, Color.WHITE, bold, Paint.Align.LEFT)
@@ -675,9 +689,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
   }
 
-  /** A small hand seen from above, fingers up, with the finger to use lit and ringed at its tip (and an optional held anchor pinned). Stands on [base]. */
+  /** A small hand seen from above, fingers up, with the finger(s) to use lit and ringed at the tip (and an optional held anchor pinned). Stands on [base]. */
   private fun hand(c: Canvas, cx: Float, base: Float, s: Float, right: Boolean, finger: Int, accent: Int,
-    holdFinger: Int = 0, holdColor: Int = AMBER) {
+    holdFinger: Int = 0, holdColor: Int = AMBER, secondFinger: Int = 0) {
     c.withSave {
       translate(cx, base)
       scale(if (right) s else -s, s)
@@ -686,9 +700,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       ink.color = dim
       drawPath(palm, ink)
       // The thumb angles out, making the two hands distinguishable by shape as well as colour.
-      // Paint the target last so the index finger never covers the tilted thumb.
+      // Paint the target(s) last so the index finger never covers the tilted thumb.
       fun drawDigit(f: Int) = withSave {
-        val active = f == finger
+        val active = f == finger || (secondFinger in 1..5 && f == secondFinger)
         val held = f == holdFinger && !active
         val x = FINGER_DX[f - 1]
         val top = -30f - FINGER_UP[f - 1]
@@ -715,8 +729,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
           drawRect(x - 5.5f, top + 8f, x + 5.5f, top + 13f, ink)
         }
       }
-      for (f in 1..5) if (f != finger && f != holdFinger) drawDigit(f)
-      if (holdFinger in 1..5 && holdFinger != finger) drawDigit(holdFinger)
+      for (f in 1..5) if (f != finger && f != secondFinger && f != holdFinger) drawDigit(f)
+      if (holdFinger in 1..5 && holdFinger != finger && holdFinger != secondFinger) drawDigit(holdFinger)
+      if (secondFinger in 1..5 && secondFinger != finger) drawDigit(secondFinger)
       if (finger in 1..5) drawDigit(finger)
     }
   }

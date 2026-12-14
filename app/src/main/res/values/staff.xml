@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
   <string name="mode_staff">Staff notes</string>
   <string name="mode_staff_short">Staff</string>
+  <string name="mode_staff_pairs">Staff pairs</string>
+  <string name="mode_staff_pairs_short">Pairs</string>
+  <string name="staff_round_single">Single notes</string>
+  <string name="staff_round_pairs">Pairs</string>
   <string name="hint_idle_staff">Tap Start, then play the key each note on the staff stands for, with your right hand.</string>
+  <string name="hint_idle_staff_pairs">Tap Start, then play both stacked notes on the staff together with your right hand, using the fingers shown.</string>
   <string name="hint_round_start_staff">Play the key each note stands for. The octave counts.</string>
+  <string name="hint_round_start_staff_pairs">Strike both keys together with your right hand. The octave and fingers count.</string>
   <string name="prompt_description_staff">%1$s, play the note on the treble staff</string>
   <string name="prompt_description_staff_finger">%1$s, finger %2$d, play the note on the treble staff</string>
+  <string name="prompt_description_staff_pairs" tools:ignore="PluralsCandidate">%1$s, fingers %2$d and %3$d, play both notes on the treble staff together</string>
   <string name="staff_octave_miss">That was %1$s, but in another octave. Look at where the note sits.</string>
+  <string name="staff_pairs_octave_miss">That was %1$s, but in another octave. Look at where both notes sit.</string>
   <string name="staff_wrong">That was %1$s. Look at the note again.</string>
+  <string name="staff_pairs_wrong">That was %1$s. Look at both notes again.</string>
+  <string name="staff_pairs_one_key">Only one of the two keys (%1$s). Strike both together.</string>
+  <string name="staff_pairs_apart">Both keys, but %1$d ms apart. Strike them together.</string>
+  <string name="guide_card_pair_one_key">One key only — strike both</string>
+  <string name="guide_card_pair_apart">%1$d ms apart — strike together</string>
+  <string name="voice_staff_pairs" tools:ignore="PluralsCandidate">%1$s, fingers %2$d and %3$d</string>
+  <string name="staff_pair_fingers_stack">%1$d\n%2$d</string>
+  <string name="staff_pair_finger_names">%1$s · %2$s</string>
   <string name="pref_staff_fingers">Finger numbers on staff notes</string>
   <string name="pref_staff_fingers_summary">Print a finger number above each note in Staff notes, and check it as Finger + key does.</string>
   <string name="guide_card_staff">Treble staff</string>

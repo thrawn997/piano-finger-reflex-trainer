@@ -30,7 +30,10 @@ public class StatsStore {
   /** The practice modes, in the order they appear in the mode switcher. */
   public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4, HOLD = 5, STAFF = 6;
   public static final int MODES = 7;
-  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff"};
+  /** Sub-rounds saved in history under their own mode word while sharing a drill in the mode switcher. */
+  public static final int STAFF_PAIR = 7;
+  public static final int ALL_MODES = 8;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff", "staff_pair"};
   public static final String[] WHITE_NOTES = {"C", "D", "E", "F", "G", "A", "B"};
   /** Sharp and flat prompt spellings for the five black keys, stored in ASCII in history CSVs. */
   public static final String[] BLACK_NOTES = {"C#", "Db", "D#", "Eb", "F#", "Gb", "G#", "Ab", "A#", "Bb"};
@@ -206,6 +209,7 @@ public class StatsStore {
       boolean blackNote = isBlackNote(note);
       int mode = "black".equalsIgnoreCase(word) ? BLACK
           : "hold".equalsIgnoreCase(word) ? HOLD
+          : "staff_pair".equalsIgnoreCase(word) ? STAFF_PAIR
           : "staff".equalsIgnoreCase(word) ? STAFF
           : "run".equalsIgnoreCase(word) ? RUNS
           : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH
@@ -352,8 +356,8 @@ public class StatsStore {
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
     sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
     sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode"};
-    for (int m = LETTERS; m < MODES; m++) {
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode", "Staff pairs mode"};
+    for (int m = LETTERS; m < ALL_MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;
       sb.append('\n').append(title[m]).append(" - by day\n");

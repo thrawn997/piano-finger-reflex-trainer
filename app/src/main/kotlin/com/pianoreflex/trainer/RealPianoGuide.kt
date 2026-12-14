@@ -1635,6 +1635,11 @@ internal class RealPianoGuide(
     }
   }
 
+  /** Shows a brief caution banner on the card above the keys (e.g. why a staff pair missed). */
+  fun caution(text: String) {
+    if (visible) cardView?.wrongHand(text, false)
+  }
+
   /**
    * The right key, played with the hand that was not asked for. The glasses see that a third of a
    * second after the note, so this takes over from the green that answered it: the key turns amber,
