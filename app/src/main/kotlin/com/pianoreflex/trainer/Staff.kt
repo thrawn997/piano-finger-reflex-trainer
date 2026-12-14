@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.core.graphics.withRotation
 
 /**
  * Where a white key sits on a staff. Places are counted in steps, one for each line or space, from
@@ -111,11 +112,10 @@ object Staff {
       val y = bottom - at * gap / 2f
       ink.style = Paint.Style.FILL
       ink.color = noteColor
-      c.save()
-      c.rotate(-20f, noteX, y)
-      oval.set(noteX - gap * .68f, y - gap * .47f, noteX + gap * .68f, y + gap * .47f)
-      c.drawOval(oval, ink)
-      c.restore()
+      c.withRotation(-20f, noteX, y) {
+        oval.set(noteX - gap * .68f, y - gap * .47f, noteX + gap * .68f, y + gap * .47f)
+        drawOval(oval, ink)
+      }
     }
     ink.style = Paint.Style.FILL
   }
