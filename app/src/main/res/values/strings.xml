@@ -23,6 +23,8 @@
   <string name="stop">Stop</string>
   <string name="skip">Skip this prompt</string>
   <string name="mark_played">I played it</string>
+  <string name="hint_idle_first">No piano needed to begin. Tap Start, then tap the key you see on the keyboard below.</string>
+  <string name="hint_round_start_first">Tap the key named on the card. To see each key’s letter, turn on Show letters on keys in Settings.</string>
   <string name="hint_idle_letters">Tap Start, then play the key you see with the hand shown.</string>
   <string name="hint_idle_black">Tap Start, then play the sharp or flat you see with the hand shown.</string>
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>

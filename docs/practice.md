@@ -1,6 +1,6 @@
 # Practising with the trainer
 
-You can tap the on-screen keys as soon as you open **Practice**. This is a good time to find your way around the keyboard. Tap **Start** when you’d like the trainer to give you a note.
+You can tap the on-screen keys as soon as you open **Practice**. This is a good time to find your way around the keyboard. Tap **Start** when you’d like the trainer to give you a note. You need no piano to begin: tap the key the card names on the on-screen keyboard, and if you don’t know the keys yet, turn on **Show letters on keys** in Settings.
 
 ## Choose a drill
 
