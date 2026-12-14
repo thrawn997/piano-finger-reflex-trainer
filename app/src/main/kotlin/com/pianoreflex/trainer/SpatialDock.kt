@@ -176,6 +176,7 @@ internal class SpatialDock(
   menu: () -> Unit,
   private val onDocked: () -> Unit = {}
 ) : StudioConsole {
+  private val host: StudioHost = activity.studioHost()
   private fun button(id: Int) = activity.findViewById<View>(id)
   private val nowhere = RectF()
 
@@ -190,7 +191,7 @@ internal class SpatialDock(
     { activity.getString(if (menuOpen()) R.string.dock_fold else R.string.dock_more) }, menu)
   private val leaveControl = DockControl("Leave", button(R.id.studioSpace), nowhere, DockControl.Look.QUIET,
     { activity.getString(R.string.dock_leave) })
-  private val pathControl = DockControl("Path", button(R.id.btnPath), nowhere, DockControl.Look.BRIGHT, { activity.studioPathLabel() })
+  private val pathControl = DockControl("Path", button(R.id.btnPath), nowhere, DockControl.Look.BRIGHT, { host.pathLabel() })
   val controls = modeControls + listOf(startControl, songsControl, guideControl, menuControl, leaveControl, pathControl)
   private val byName = controls.associateBy { it.name }
 
@@ -261,7 +262,7 @@ internal class SpatialDock(
 
   /** The note to play, and between rounds the way into one. */
   val card = KeyboardPromptView(activity).apply {
-    setOnClickListener { if (shown && offersStart && takeTap()) activity.studioStartRound() }
+    setOnClickListener { if (shown && offersStart && takeTap()) host.startRound() }
     isClickable = false
     isFocusable = false
   }
@@ -345,7 +346,7 @@ internal class SpatialDock(
     val control = byName[name] ?: return false
     if (!control.usable || !takeTap()) return false
     DiagLog.log("studio", "console: ${control.name} tapped")
-    activity.studioUiTick(if (name == "Start") 4 else if (name == "Menu") 2 else 1)
+    host.uiTick(if (name == "Start") 4 else if (name == "Menu") 2 else 1)
     control.act?.invoke() ?: control.source?.performClick()
     if (menuOpen()) modeOpen = false
     sync()
@@ -361,32 +362,32 @@ internal class SpatialDock(
   }
 
   fun toggleModes() {
-    if (!shown || activity.studioRoundRunning() || menuOpen() || !takeTap()) return
+    if (!shown || host.roundRunning() || menuOpen() || !takeTap()) return
     modeOpen = !modeOpen
-    activity.studioUiTick(if (modeOpen) 3 else 0)
+    host.uiTick(if (modeOpen) 3 else 0)
     sync()
     cue()
   }
 
   fun cycleLength() {
-    if (!shown || activity.studioRoundRunning() || !takeTap()) return
-    activity.studioCycleRoundLength()
-    activity.studioUiTick(2)
+    if (!shown || host.roundRunning() || !takeTap()) return
+    host.cycleRoundLength()
+    host.uiTick(2)
     DiagLog.log("studio", "console: round length cycled to ${lengthText()}")
     sync()
   }
 
   fun cycleHands() {
-    if (!shown || activity.studioRoundRunning() || activity.studioBothHandsMode() || !takeTap()) return
-    activity.studioCycleHands()
-    activity.studioUiTick(1)
+    if (!shown || host.roundRunning() || host.bothHandsMode() || !takeTap()) return
+    host.cycleHands()
+    host.uiTick(1)
     DiagLog.log("studio", "console: hands cycled to ${handsText()}")
     sync()
   }
 
   private fun dockHome() {
     if (!shown || !byHand || !takeTap()) return
-    activity.studioUiTick(3)
+    host.uiTick(3)
     home()
     onDocked()
   }
@@ -398,14 +399,14 @@ internal class SpatialDock(
     else -> raw
   }
 
-  private fun lengthText(): String = when (val len = activity.studioRoundLength()) {
+  private fun lengthText(): String = when (val len = host.roundLength()) {
     MainActivity.SPRINT_60 -> activity.getString(R.string.dock_length_sprint)
     0 -> activity.getString(R.string.dock_length_endless)
     else -> activity.getString(R.string.dock_length_keys, len)
   }
 
-  private fun handsText(): String = if (activity.studioBothHandsMode()) activity.getString(R.string.hands_both)
-  else when (activity.studioHandFilter()) {
+  private fun handsText(): String = if (host.bothHandsMode()) activity.getString(R.string.hands_both)
+  else when (host.handFilter()) {
     1 -> activity.getString(R.string.hand_right_title)
     2 -> activity.getString(R.string.hand_left_title)
     else -> activity.getString(R.string.hands_both)
@@ -418,8 +419,8 @@ internal class SpatialDock(
       control.look == DockControl.Look.GO && control.source != null && control.text == stop)
     val modes = modeControls.map { of(it) }
     val activeMode = modes.firstOrNull { it.checked }?.text ?: activity.getString(R.string.mode_finger)
-    val running = activity.studioRoundRunning()
-    val (done, goal) = activity.studioToday()
+    val running = host.roundRunning()
+    val (done, goal) = host.today()
     val today = if (running && goal > 0) "$done/$goal " + activity.getString(R.string.dock_today) else ""
     val todayFraction = if (goal > 0) (done.toFloat() / goal).coerceIn(0f, 1f) else 0f
     val menu = menuOpen()
@@ -442,7 +443,7 @@ internal class SpatialDock(
       lengthLabel = lengthText(),
       lengthUsable = !running,
       handsLabel = handsText(),
-      handsUsable = !running && !activity.studioBothHandsMode(),
+      handsUsable = !running && !host.bothHandsMode(),
       path = of(pathControl)
     )
   }
@@ -509,19 +510,19 @@ internal class SpatialDock(
   override fun cue() {
     val wanted = promptWanted
     if (wanted) {
-      val asked = activity.studioKeyboardPrompt()
-      val between = !activity.studioRoundRunning()
+      val asked = host.keyboardPrompt()
+      val between = !host.roundRunning()
       card.apply {
         if (asked != null) {
           display(asked)
         } else if (between) {
-          val summary = activity.studioRoundSummary()
+          val summary = host.roundSummary()
           display(if (summary == null) KeyboardNotice(KeyboardNotice.Badge.PLAY, activity.getString(R.string.dock_card_ready),
             activity.getString(R.string.dock_card_ready_detail), KeyboardNotice.Tone.GOOD)
           else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
-        progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
-        sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
+        progress(host.roundDone(), if (between || host.roundLength() < 0) 0 else host.roundLength())
+        sprint(if (between) 0 else host.sprintLeftSeconds(), if (between || host.roundLength() >= 0) 0 else -host.roundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)

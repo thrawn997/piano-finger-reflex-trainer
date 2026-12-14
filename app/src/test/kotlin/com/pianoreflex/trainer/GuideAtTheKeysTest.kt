@@ -196,10 +196,10 @@ class GuideAtTheKeysTest {
     // A guide the player removed comes back the same way: holding two Cs is asking for one.
     click(R.id.studioGuide)
     assertNull(span())
-    assertTrue(activity.studioGuideDismissed())
+    assertTrue(activity.studioHost().guideDismissed())
     together(48, 72, 0f, .329f)
     assertEquals(28 to 42, span()!!.first to span()!!.last)
-    assertFalse(activity.studioGuideDismissed())
+    assertFalse(activity.studioHost().guideDismissed())
     controller.pause().stop().destroy()
   }
 
@@ -525,7 +525,7 @@ class GuideAtTheKeysTest {
     pass(1500)
     card()!!.performClick()
     clock.idle()
-    assertTrue(activity.studioRoundRunning())
+    assertTrue(activity.studioHost().roundRunning())
     // Whatever is asked for, its key an octave above the lower C is played. The gauge is there from the first answer.
     fun right() = 60 + listOf(0, 2, 4, 5, 7, 9, 11)["CDEFGAB".indexOf(getField<PracticeRound>(activity, "practice").curNote)]
     val studio = getField<SpatialStudio>(activity, "studio")
@@ -553,8 +553,8 @@ class GuideAtTheKeysTest {
     // Stopped, the card is the way back in and says how the round went: the average, how many were right, and what to do next.
     activity.findViewById<Button>(R.id.btnStart).performClick()
     clock.idle()
-    assertFalse(activity.studioRoundRunning())
-    val recap = activity.studioRoundSummary()!!
+    assertFalse(activity.studioHost().roundRunning())
+    val recap = activity.studioHost().roundSummary()!!
     assertTrue(recap[0], recap[0].contains("average"))
     assertTrue(recap[1], recap[1].contains("% right"))
     assertTrue(recap[1], recap[1].contains("go again"))
@@ -592,7 +592,7 @@ class GuideAtTheKeysTest {
       // In a round nothing that is being read is turned, wherever the head goes.
       card()!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       val held = PanelLean.degrees
       repeat(300) { t += 40L; lean.head(stand + Vector3(0f, .30f, .60f), t) }
       assertEquals(held, PanelLean.degrees, 0f)
@@ -658,7 +658,7 @@ class GuideAtTheKeysTest {
         .single { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == activity.getString(R.string.pref_head_lean) }
       row.performClick()
       clock.idle()
-      assertFalse(activity.studioHeadLean())
+      assertFalse(activity.studioHost().headLean())
       assertEquals("off", lean.state)
       assertEquals(KeyboardSpan.LEAN, PanelLean.degrees, 0f)
       controller.pause()
@@ -685,7 +685,7 @@ class GuideAtTheKeysTest {
     assertEquals(1, card()!!.momentumShown)
 
     click(R.id.btnStart)
-    assertFalse(activity.studioRoundRunning())
+    assertFalse(activity.studioHost().roundRunning())
     assertEquals(-1, card()!!.momentumShown)
 
     click(R.id.btnStart)
@@ -730,11 +730,11 @@ class GuideAtTheKeysTest {
       .single { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == activity.getString(R.string.pref_mastery_glow) }
     row.performClick()
     clock.idle()
-    assertFalse(activity.studioMasteryGlow())
+    assertFalse(activity.studioHost().masteryGlow())
     assertTrue(shown.isEmpty())
     row.performClick()
     clock.idle()
-    assertTrue(activity.studioMasteryGlow())
+    assertTrue(activity.studioHost().masteryGlow())
     assertTrue(shown.size >= 8)
     controller.pause().stop().destroy()
   }
@@ -745,8 +745,8 @@ class GuideAtTheKeysTest {
     atThePiano()
     together(48, 72, 0f, .329f)
     click(R.id.btnStart)
-    assertEquals(MainActivity.SPRINT_60, activity.studioRoundLength())
-    assertEquals(60, activity.studioSprintLeftSeconds())
+    assertEquals(MainActivity.SPRINT_60, activity.studioHost().roundLength())
+    assertEquals(60, activity.studioHost().sprintLeftSeconds())
     assertEquals(60, getField<Int>(card()!!, "sprintTotal"))
     assertEquals(60, getField<Int>(card()!!, "sprintLeft"))
 
@@ -759,16 +759,16 @@ class GuideAtTheKeysTest {
       pass(600)
     }
     pass(10_000L)
-    assertTrue(activity.studioRoundRunning())
-    val left = activity.studioSprintLeftSeconds()
+    assertTrue(activity.studioHost().roundRunning())
+    val left = activity.studioHost().sprintLeftSeconds()
     assertTrue("expected sprint left <= 50, was $left", left in 1..50)
     assertEquals(left, getField<Int>(card()!!, "sprintLeft"))
 
     pass(52_000L)
-    assertFalse(activity.studioRoundRunning())
-    assertEquals(0, activity.studioSprintLeftSeconds())
+    assertFalse(activity.studioHost().roundRunning())
+    assertEquals(0, activity.studioHost().sprintLeftSeconds())
     assertTrue(prefs.getInt("sprintBest" + callInstanceMethod<Int>(activity, "mode"), 0) >= Progress.MIN_SAMPLES)
-    val summary = activity.studioRoundSummary()!!
+    val summary = activity.studioHost().roundSummary()!!
     assertTrue(summary[0], summary[0].contains("60s"))
     controller.pause().stop().destroy()
   }

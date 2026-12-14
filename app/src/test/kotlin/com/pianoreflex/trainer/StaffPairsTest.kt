@@ -251,13 +251,13 @@ class StaffPairsTest {
 
     // Stacked finger numbers on the phone (high over low) and XR card at the keys.
     assertEquals("${pair.highFinger}\n${pair.lowFinger}", activity.findViewById<TextView>(R.id.tvFinNum).text.toString())
-    val cardPrompt = activity.studioKeyboardPrompt()!!
+    val cardPrompt = activity.studioHost().keyboardPrompt()!!
     assertEquals(pair.lowMidi, cardPrompt.staff)
     assertEquals(pair.highMidi, cardPrompt.staffSecond)
     assertEquals(pair.lowFinger, cardPrompt.finger)
     assertEquals(pair.highFinger, cardPrompt.secondFinger)
     assertEquals("", cardPrompt.note)
-    assertEquals(GuideCue.Clear, activity.studioGuideCue())
+    assertEquals(GuideCue.Clear, activity.studioHost().guideCue())
 
     // XR card draws stacked fingers + two stacked notes onto a bitmap cleanly.
     val cardView = KeyboardPromptView(activity)

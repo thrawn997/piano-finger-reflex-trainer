@@ -1,0 +1,270 @@
+package com.pianoreflex.trainer;
+
+import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import android.view.View;
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.List;
+
+/** Bridges {@link StudioHost} calls from the spatial studio back onto {@link MainActivity}. */
+final class StudioBridge implements StudioHost {
+  private final MainActivity a;
+
+  StudioBridge(MainActivity activity) { this.a = activity; }
+
+  @Override public boolean roundRunning() { return a.practice.running; }
+
+  @Override public kotlin.Pair<Integer, Integer> today() { return new kotlin.Pair<>(a.todayCount, a.dailyGoal); }
+
+  @Override public boolean console() { return a.prefs.getBoolean("spatialConsole", true); }
+
+  @Override public boolean autoEnter() { return a.prefs.getBoolean("autoEnterStudio", true); }
+
+  @Override public boolean unsettled() { return a.prefs.getBoolean("studioUnsettled", false); }
+
+  /** Saved at once, not in the background: what closes the app may do so before a background save is done. */
+  @Override @android.annotation.SuppressLint("ApplySharedPref")
+  public void unsettled(boolean unsettled) {
+    if (unsettled() != unsettled) a.prefs.edit().putBoolean("studioUnsettled", unsettled).commit();
+  }
+
+  @Override public int handFilter() { return a.handFilter; }
+
+  @Override public boolean bothHandsMode() { return a.bothHands; }
+
+  @Override public void cycleRoundLength() {
+    if (a.practice.running) return;
+    final int[] rounds = {10, 20, 30, MainActivity.SPRINT_60, 0};
+    int next = (MainActivity.indexOf(rounds, a.roundLength, 1) + 1) % rounds.length;
+    if (a.roundChoices != null && a.roundChoices.getChildCount() > next) {
+      a.roundChoices.check(a.roundChoices.getChildAt(next).getId());
+    } else {
+      a.roundLength = rounds[next];
+      a.prefs.edit().putInt("roundLength", a.roundLength).apply();
+      a.updateRoundHeader();
+    }
+    if (a.studio != null) a.studio.updateCue();
+  }
+
+  @Override public void cycleHands() {
+    if (a.practice.running || a.bothHands) return;
+    int next = (a.handFilter + 1) % 3;
+    if (a.handsChoices != null && a.handsChoices.getChildCount() > next) {
+      a.handsChoices.check(a.handsChoices.getChildAt(next).getId());
+    } else {
+      a.handFilter = next;
+      a.prefs.edit().putInt("handFilter", a.handFilter).apply();
+    }
+    if (a.studio != null) a.studio.updateCue();
+  }
+
+  @Override public void panelNeeded(String why) { if (a.studio != null) a.studio.showPanel(why); }
+
+  @Override public void returnToPractice() {
+    if (a.currentPage != R.id.nav_practice) a.nav.setSelectedItemId(R.id.nav_practice);
+  }
+
+  @Override public boolean midiConnected() { return a.studioMidiConnected; }
+
+  @Override public GuideCue guideCue() {
+    if (!a.practice.running) return GuideCue.Endpoints.INSTANCE;
+    if (a.practice.awaiting) return GuideCue.Clear.INSTANCE;
+    // A light on the key would read the staff for the player.
+    if (a.staffNotes) return GuideCue.Clear.INSTANCE;
+    if (a.blackKeys) return new GuideCue.Black(StatsStore.noteSemitone(a.practice.curNote));
+    if (a.holdPlay && !a.practice.holdDown) return new GuideCue.Note(PracticeRound.idxOf(a.practice.holdNote), 0, -1);
+    int direction = a.practice.curRight ? 1 : -1;
+    if (a.runs && a.practice.runStep > 0) {
+      if (a.practice.runFirstKey < 1000) return GuideCue.Clear.INSTANCE;
+      return new GuideCue.Single(a.practice.runFirstKey - 1000 + direction * PracticeRound.RUN_OFFSET[a.practice.runStep]);
+    }
+    int played = a.bothHands && a.practice.firstKey >= 1000 ? a.practice.firstKey - 1000 : -1;
+    return new GuideCue.Note(PracticeRound.idxOf(a.practice.curNote), a.runs ? 4 * direction : 0, played);
+  }
+
+  @Override public KeyboardPrompt keyboardPrompt() {
+    if (!a.practice.running || a.practice.awaiting) return null;
+    // On the staff the note is drawn, and its letter is what the player is working out.
+    String note = a.staffNotes ? "" : a.runs
+        ? PracticeRound.WHITE[Math.floorMod(PracticeRound.idxOf(a.practice.curNote) + (a.practice.curRight ? 1 : -1) * PracticeRound.RUN_OFFSET[a.practice.runStep], 7)]
+        : StatsStore.noteDisplay(a.practice.curNote);
+    String hand = a.getString(a.bothHands ? (a.practice.firstKey == PracticeRound.NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
+        : a.runs && a.practice.runStep == 0 ? (a.practice.curRight ? R.string.run_right : R.string.run_left)
+        : a.practice.curRight ? R.string.hand_right : R.string.hand_left);
+    String[] fingerNames = a.getResources().getStringArray(R.array.finger_names);
+    if (a.staffNotes && a.staffPairs && a.practice.curPair != null) {
+      StaffPair p = a.practice.curPair;
+      String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
+      String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
+      return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
+          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false);
+    }
+    int finger = a.runs ? PracticeRound.RUN_FINGER[a.practice.runStep] : a.practice.curFinger;
+    String fingerName = fingerNames[finger - 1];
+    String detail = a.noFinger() ? "" : a.getString(R.string.guide_finger, finger, fingerName);
+    return new KeyboardPrompt(note, hand, detail, a.bothHands ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
+        a.noFinger() ? 0 : finger, a.noFinger() ? "" : fingerName, a.runs ? a.practice.runStep : 0, a.runs ? PracticeRound.RUN_OFFSET.length : 0,
+        a.holdPlay ? StatsStore.noteDisplay(a.practice.holdNote) : "", a.holdPlay ? a.practice.holdFinger : 0, a.holdPlay && a.practice.holdDown,
+        a.staffNotes ? a.practice.curMidi : -1, -1, 0, a.staffNotes && a.practice.curBass);
+  }
+
+  @Override public int roundDone() { return a.round.done; }
+
+  @Override public int roundLength() { return a.roundLength; }
+
+  @Override public int sprintLeftSeconds() {
+    if (!a.isSprint() || !a.practice.running) return 0;
+    return Math.max(0, (int) ((a.sprintEndMs - SystemClock.elapsedRealtime() + 999L) / 1000L));
+  }
+
+  @Override public boolean masteryGlow() { return a.prefs.getBoolean("masteryGlow", true); }
+
+  @Override public int[] keyMastery() {
+    List<Rep> forMode = StatsStore.forMode(a.history, a.mode());
+    int[] levels = new int[7];
+    if (a.blackKeys || a.staffNotes) return levels;
+    for (int i = 0; i < 7; i++) levels[i] = Progress.mastery(forMode, PracticeRound.WHITE[i]).level;
+    return levels;
+  }
+
+  @Override public String[] roundSummary() { return a.roundLine; }
+
+  @Override public void startRound() { if (!a.practice.running) a.btnStart.performClick(); }
+
+  @Override public void speak(String text) {
+    if (a.voiceOn && a.ttsOk && a.tts != null) a.tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
+  }
+
+  @Override public void chime(int step) {
+    if (!a.soundOn) return;
+    int[] rising = {84, 88, 91};
+    for (int i = 0; i <= step && i < rising.length; i++) {
+      final int pitch = rising[i];
+      a.ui.postDelayed(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * 85L);
+    }
+  }
+
+  @Override public void milestoneChime(int kind) {
+    if (!a.soundOn) return;
+    final int[] notes;
+    final long stepMs;
+    switch (kind) {
+      case 0: notes = new int[]{76, 80, 83}; stepMs = 70L; break;
+      case 1: notes = new int[]{79, 83, 86}; stepMs = 75L; break;
+      case 2: notes = new int[]{84, 88, 91, 96}; stepMs = 80L; break;
+      default: notes = new int[]{84, 88, 91, 95, 96}; stepMs = 80L; break;
+    }
+    for (int i = 0; i < notes.length; i++) {
+      final int pitch = notes[i];
+      a.afterAnswer(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * stepMs);
+    }
+  }
+
+  @Override public boolean keepBeat() { return a.soundOn && a.metronome == 2; }
+
+  @Override public void countTick(boolean accent) {
+    if (a.soundOn && a.metronome != 0) a.audio.woodblock(accent ? 84 : 76);
+  }
+
+  @Override public void uiTick(int step) {
+    if (a.soundOn) a.audio.uiTick(82 + step);
+  }
+
+  @Override public void songFanfare(int stars) {
+    if (!a.soundOn || stars <= 0) return;
+    final int[] notes = stars >= 3 ? new int[]{72, 76, 79, 83, 84}
+        : stars == 2 ? new int[]{72, 76, 79} : new int[]{72, 79};
+    final long stepMs = stars >= 3 ? 105L : 115L;
+    for (int i = 0; i < notes.length; i++) {
+      final int pitch = notes[i];
+      a.ui.postDelayed(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * stepMs);
+    }
+  }
+
+  @Override public boolean handsRunning() { return a.handsRunning(); }
+
+  @Override public boolean guideDismissed() { return a.prefs.getBoolean("guideDismissed", false); }
+
+  @Override public void guideDismissed(boolean dismissed) { a.prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
+
+  @Override public boolean rememberKeys() { return a.prefs.getBoolean("rememberKeys", true); }
+
+  @Override public void rememberKeys(boolean on) {
+    a.prefs.edit().putBoolean("rememberKeys", on).apply();
+    if (a.rememberKeysSwitch != null) a.rememberKeysSwitch.setChecked(on);
+  }
+
+  @Override public boolean headLean() { return a.prefs.getBoolean("headLean", true); }
+
+  @Override public void headLean(boolean on) {
+    a.prefs.edit().putBoolean("headLean", on).apply();
+    if (a.headLeanSwitch != null) a.headLeanSwitch.setChecked(on);
+  }
+
+  @Override public boolean deviceQuestions() { return a.prefs.getBoolean(DeviceQuestions.PREF_ENABLED, true); }
+
+  @Override public int statusReal() {
+    return !a.hands.getLearning() ? R.string.studio_status_real_by_hand
+        : guideDismissed() ? R.string.studio_status_real_removed : R.string.studio_status_real;
+  }
+
+  @Override public HandTracker handTracker() { return a.hands; }
+
+  @Override public void keyLine(HandTracker.KeyLine line) {
+    a.hands.setKeyLine(line);
+    MainActivity.log(line == null ? "hands are no longer checked against keys lined up by hand"
+        : "the hand over a played key can now be told from the keys lined up by hand");
+  }
+
+  @Override public void startHands() { a.startStudioHands(); }
+
+  @Override public void songTone(int midi) { if (a.soundOn) a.audio.note(midi); }
+
+  @Override public boolean soundOn() { return a.soundOn; }
+
+  @Override public void playKey(int semitone, int whiteIndex) { a.playStudioKey(semitone, whiteIndex); }
+
+  void dispatchKey(int semitone, int whiteIndex) {
+    if (a.currentPage != R.id.nav_practice || !a.studioActive) return;
+    if (a.studio != null && a.studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {
+      songTone(60 + semitone);
+      return;
+    }
+    if (whiteIndex < 0) {
+      if (a.blackKeys) {
+        a.onInput(a.practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, SystemClock.elapsedRealtime());
+      } else {
+        if (a.studio != null && a.practice.running && !a.practice.awaiting) a.studio.flashSemitone(semitone, false);
+        a.playBlackKey(semitone);
+      }
+    } else a.onInput(PracticeRound.WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex, -1, SystemClock.elapsedRealtime());
+  }
+
+  @Override public void releaseKey(int semitone, int whiteIndex) {
+    if (a.currentPage != R.id.nav_practice || !a.studioActive || whiteIndex < 0) return;
+    a.onMidiNoteOff(60 + semitone, SystemClock.elapsedRealtime());
+  }
+
+  @Override public void setLayout(boolean active) {
+    if (a.studioActive == active) return;
+    a.studioActive = active;
+    // Read from the glasses' log before a spoken memo is built: what the device has to record and transcribe with.
+    if (active) MainActivity.log(VoiceMemoProbe.describe(a));
+    a.pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
+    a.arranged = false;
+    a.adapt(a.root.getWidth(), a.pages.getHeight() - a.pages.getPaddingTop() - a.pages.getPaddingBottom());
+  }
+
+  @Override public String pathLabel() {
+    int step = a.pathStep();
+    if (step >= LessonPath.STEPS) return "";
+    int m = LessonPath.MODE[step];
+    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short
+        : m == StatsStore.RHYTHM ? R.string.rhythm_open : MainActivity.MODE_SHORT[m];
+    return a.getString(R.string.path_next, a.getString(label));
+  }
+
+  @Override public void updateLogCopy() { a.updateLogCopy(); }
+
+  @Override public void syncStatsCopy() { a.syncStatsCopy(); }
+}

@@ -44,7 +44,7 @@ class LessonPathScreenTest {
     val go = activity.findViewById<View>(R.id.btnPath)
     assertEquals("Lesson 1 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
     assertEquals(View.VISIBLE, go.visibility)
-    assertEquals("Next: Letters", activity.studioPathLabel())
+    assertEquals("Next: Letters", activity.studioHost().pathLabel())
 
     // Wander off to another drill, then come back with one touch.
     activity.findViewById<View>(R.id.modeRuns).performClick()
@@ -76,7 +76,7 @@ class LessonPathScreenTest {
     // It stays moved when the app is opened again, even before the saved presses say so.
     activity = open()
     assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1 · Finger + key — "))
-    assertEquals("Next: Finger", activity.studioPathLabel())
+    assertEquals("Next: Finger", activity.studioHost().pathLabel())
   }
 
   @Test
@@ -93,7 +93,7 @@ class LessonPathScreenTest {
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
     assertEquals("Lesson 3 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
-    assertEquals("Next: Rhythm", activity.studioPathLabel())
+    assertEquals("Next: Rhythm", activity.studioHost().pathLabel())
 
     val drill = getField<RhythmDrill>(activity, "rhythm")
     callInstanceMethod<Unit>(activity, "setRhythm", ClassParameter.from(Int::class.javaPrimitiveType, 3), ClassParameter.from(Int::class.javaPrimitiveType, 60))

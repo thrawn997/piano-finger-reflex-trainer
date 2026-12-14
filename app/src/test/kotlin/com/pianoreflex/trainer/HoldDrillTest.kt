@@ -80,11 +80,11 @@ class HoldDrillTest {
 
     val hintText = activity.findViewById<TextView>(R.id.tvFeedback).text.toString()
     assertTrue(hintText, hintText.contains("anchor key"))
-    assertNull(activity.studioKeyboardPrompt())
+    assertNull(activity.studioHost().keyboardPrompt())
 
     activity.findViewById<Button>(R.id.btnStart).performClick()
     clock.idle()
-    val studioPrompt = activity.studioKeyboardPrompt()!!
+    val studioPrompt = activity.studioHost().keyboardPrompt()!!
     assertEquals(practice.holdNote, studioPrompt.holdNote)
     assertEquals(practice.holdFinger, studioPrompt.holdFinger)
     assertFalse(studioPrompt.holding)
@@ -113,7 +113,7 @@ class HoldDrillTest {
     activity.findViewById<Button>(R.id.btnStart).performClick()
     clock.idle()
     assertTrue(practice.running)
-    assertTrue(activity.studioRoundRunning())
+    assertTrue(activity.studioHost().roundRunning())
 
     val anchorNote = practice.holdNote
     val initialAnchorMidi = if (practice.holdMidi > 0) practice.holdMidi else baseWhiteMidi(anchorNote)
@@ -134,7 +134,7 @@ class HoldDrillTest {
     clock.idle()
     val heldMidi = if (practice.holdMidi > 0) practice.holdMidi else initialAnchorMidi
     assertTrue(practice.holdDown)
-    assertTrue(activity.studioKeyboardPrompt().holding)
+    assertTrue(activity.studioHost().keyboardPrompt().holding)
     assertTrue(holdCue.text.toString(), holdCue.text.toString().startsWith("Holding"))
     assertTrue(DiagLog.shared().text().contains("held anchor key"))
 
@@ -154,7 +154,7 @@ class HoldDrillTest {
     midi.onNoteOff(heldMidi, "Test Piano", SystemClock.elapsedRealtime())
     clock.idle()
     assertFalse(practice.holdDown)
-    assertFalse(activity.studioKeyboardPrompt().holding)
+    assertFalse(activity.studioHost().keyboardPrompt().holding)
     assertEquals(1, practice.holdDrops)
     assertEquals(1, round.misses)
     assertTrue(holdCue.text.toString(), holdCue.text.toString().startsWith("Hold "))

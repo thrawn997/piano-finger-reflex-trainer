@@ -83,6 +83,7 @@ internal class DeviceQuestionPanel(
   private val session: Session,
   private val onAnswer: (DeviceQuestion, QuestionAnswer) -> Unit,
 ) {
+  private val host: StudioHost = activity.studioHost()
   private var panel: PanelEntity? = null
   private var composeView: ComposeView? = null
   private var face by mutableStateOf<QuestionPanelFace?>(null)
@@ -171,7 +172,7 @@ internal class DeviceQuestionPanel(
     tappedAt = now
     taps.taken(this)
     hide()
-    activity.studioUiTick(when (answer) {
+    host.uiTick(when (answer) {
       QuestionAnswer.FINE -> 3
       QuestionAnswer.NOT_RIGHT -> 1
       QuestionAnswer.LATER -> 0

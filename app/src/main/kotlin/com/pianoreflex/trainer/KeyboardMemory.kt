@@ -48,6 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class KeyboardMemory(private val activity: MainActivity, private val session: () -> Session?, private val say: (Int) -> Unit,
   private val busy: () -> Boolean, private val answered: () -> Unit) {
+  private val host: StudioHost = activity.studioHost()
   private val prefs = activity.getSharedPreferences("keys", Context.MODE_PRIVATE)
   private val clock = Handler(Looper.getMainLooper())
   /** The place in the room the keys are written down from, once it has been made or found this time. */
@@ -93,7 +94,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     asking = false
     log("permission to know the room again " + if (granted) "given" else if (unasked) "refused without the device asking" else "refused")
     // The setting says what is so. Switched on again in Settings, the question is asked again.
-    if (!granted) activity.studioRememberKeys(false)
+    if (!granted) host.rememberKeys(false)
     if (!granted) tell(if (unasked) R.string.keys_memory_blocked else R.string.keys_memory_denied)
     answered()
     if (granted) begin()
@@ -103,7 +104,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     // Something was asked of the device, or the device was at it, and the app never heard: it was closed by it, or meanwhile.
     (prefs.getString(TRYING, null) ?: prefs.getString(WAITING, null))?.let { what ->
       prefs.edit().remove(TRYING).remove(WAITING).remove(DROP).apply()
-      activity.studioRememberKeys(false)
+      host.rememberKeys(false)
       stopped = true
       log("the app closed while $what last time: remembering the keyboard is switched off. Settings switches it on again")
     }
@@ -119,7 +120,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   }
 
   private val granted get() = ContextCompat.checkSelfPermission(activity, PERMISSION) == PackageManager.PERMISSION_GRANTED
-  private val wanted get() = activity.studioRememberKeys() && failed == null
+  private val wanted get() = host.rememberKeys() && failed == null
   /** Whether the device has been told to keep places. Told once, it stays told for as long as the app is open. */
   private val keeping get() = try { session()?.config?.anchorPersistence == AnchorPersistenceMode.LOCAL } catch (t: Throwable) { false }
 
@@ -192,7 +193,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     if (granted) {
       opened = true
       begin()
-    } else if (!prefs.getBoolean(ASKED, false) && !activity.studioRoundRunning()) {
+    } else if (!prefs.getBoolean(ASKED, false) && !host.roundRunning()) {
       // Once. A player who said no is not asked again until they ask for it in Settings.
       opened = true
       prefs.edit().putBoolean(ASKED, true).apply()
@@ -358,8 +359,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     }
     val off = drift(recalled, span) ?: return
     val how = when {
-      activity.handTracker().learner.line != null -> "playing"
-      activity.handTracker().keyLine != null -> "hand"
+      host.handTracker().learner.line != null -> "playing"
+      host.handTracker().keyLine != null -> "hand"
       else -> "corrected"
     }
     val howPhrase = when (how) {
@@ -614,7 +615,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
 
   /** For the top of the diagnostic log. */
   fun summary(): String = when {
-    !activity.studioRememberKeys() -> "keys not remembered (switched off)"
+    !host.rememberKeys() -> "keys not remembered (switched off)"
     failed != null -> "keys not remembered ($failed)"
     !granted -> "keys not remembered (no permission to know the room again)"
     prefs.contains(SPAN) -> "keys kept " + ((System.currentTimeMillis() - prefs.getLong(AT, 0L)) / 3_600_000L).coerceAtLeast(0) + " h ago"
