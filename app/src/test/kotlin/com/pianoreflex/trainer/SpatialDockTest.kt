@@ -744,7 +744,11 @@ class SpatialDockTest {
       }
       assertTargetsMeetSizeAndStayInsidePanel(targets, SpatialDock.WIDTH * 1000f, SpatialDock.HEIGHT * 1000f, panelWorldPose, eyes, "DockPanel($name)")
       val byTag = targets.associateBy { it.tag }
-      assertEquals(setOf("dock_mode_toggle", "dock_home", "dock_start", "dock_songs", "dock_guide"), byTag.keys)
+      assertEquals(setOf("dock_mode_toggle", "dock_path", "dock_home", "dock_start", "dock_songs", "dock_guide"), byTag.keys)
+      assertTrue("the step to go to stands clear of the drill pill, with the grab handle between them",
+        byTag.getValue("dock_path").left - byTag.getValue("dock_mode_toggle").right >= 30f)
+      assertTrue("the step to go to and Dock do not touch",
+        byTag.getValue("dock_home").left - byTag.getValue("dock_path").right >= 3f)
       assertTrue("drill pill and Dock stay far apart across the grab handle",
         byTag.getValue("dock_home").left - byTag.getValue("dock_mode_toggle").right >= 100f)
       assertTrue("Start and Songs have clear horizontal separation",

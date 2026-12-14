@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="path_title">Your path</string>
+  <string name="path_body">The drills in order, each with a mark to reach, judged on your most recent prompts. Nothing is locked: the path only points.</string>
+  <string name="path_step">Lesson %1$d · %2$s</string>
+  <string name="path_line">Lesson %1$d · %2$s — %3$s</string>
+  <string name="path_go">Go</string>
+  <string name="path_go_description">Start the step you are on: %1$s</string>
+  <string name="path_next">Next: %1$s</string>
+  <string name="path_all_done">Every step so far is done.</string>
+  <string name="path_state_done">Done</string>
+  <string name="path_done_next">Step done — next: %1$s</string>
+  <string name="path_done_all">Step done — that is every step so far</string>
+  <string name="path_voice_next">Step done. Next: %1$s.</string>
+  <string name="path_voice_all">Step done. That is every step so far.</string>
+  <plurals name="path_lack_prompts">
+    <item quantity="one">%1$d of %2$d prompt</item>
+    <item quantity="other">%1$d of %2$d prompts</item>
+  </plurals>
+  <string name="path_lack_first_try">%1$d%% right first time, mark %2$d%%</string>
+  <string name="path_lack_median">typically %1$s, mark %2$s</string>
+  <string name="path_lack_slowest">slowest tenth %1$s, mark %2$s</string>
+  <string name="path_lack_note">%1$s typically %2$s, mark %3$s</string>
+  <string name="path_lack_finger">finger %1$s typically %2$s, mark %3$s</string>
+  <string name="path_lack_gap">hands %1$d ms apart, mark %2$d ms</string>
+  <plurals name="path_lack_starts">
+    <item quantity="one">%1$d of %2$d clean start</item>
+    <item quantity="other">%1$d of %2$d clean starts</item>
+  </plurals>
+  <string name="path_lack_even">runs %1$d%% even, mark %2$d%%</string>
+  <string name="path_lack_hand">%1$s, %2$s hand</string>
+  <string name="path_clock_voice">%1$s (timed from the prompt, voice included)</string>
+</resources>

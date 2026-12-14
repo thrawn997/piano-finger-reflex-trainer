@@ -137,7 +137,9 @@ internal data class DockFace(
   val lengthLabel: String = "",
   val lengthUsable: Boolean = true,
   val handsLabel: String = "",
-  val handsUsable: Boolean = true
+  val handsUsable: Boolean = true,
+  /** The step of the path to be on: one touch goes to its drill and begins a round. Not shown while a round runs or when every step is done. */
+  val path: DockButton = DockButton("Path", "", DockControl.Look.BRIGHT, false, false, false, false)
 )
 
 internal interface StudioConsole {
@@ -188,7 +190,8 @@ internal class SpatialDock(
     { activity.getString(if (menuOpen()) R.string.dock_fold else R.string.dock_more) }, menu)
   private val leaveControl = DockControl("Leave", button(R.id.studioSpace), nowhere, DockControl.Look.QUIET,
     { activity.getString(R.string.dock_leave) })
-  val controls = modeControls + listOf(startControl, songsControl, guideControl, menuControl, leaveControl)
+  private val pathControl = DockControl("Path", button(R.id.btnPath), nowhere, DockControl.Look.BRIGHT, { activity.studioPathLabel() })
+  val controls = modeControls + listOf(startControl, songsControl, guideControl, menuControl, leaveControl, pathControl)
   private val byName = controls.associateBy { it.name }
 
   private var status = ""
@@ -439,7 +442,8 @@ internal class SpatialDock(
       lengthLabel = lengthText(),
       lengthUsable = !running,
       handsLabel = handsText(),
-      handsUsable = !running && !activity.studioBothHandsMode()
+      handsUsable = !running && !activity.studioBothHandsMode(),
+      path = of(pathControl)
     )
   }
 
@@ -805,8 +809,10 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             }
           }
           // Keep the handle in the same place during play, free of extra scenery.
-          Box(Modifier.align(Alignment.Center).width(300.dp).height(60.dp), contentAlignment = Alignment.Center) {
-            if (!face.start.stopping) {
+          val pathShown = face.path.shown && face.path.text.isNotEmpty()
+          // The step to be on takes the room the scenery had: the handle stays, between the two.
+          Box(Modifier.align(Alignment.Center).width(if (pathShown) 56.dp else 300.dp).height(60.dp), contentAlignment = Alignment.Center) {
+            if (!face.start.stopping && !pathShown) {
               Box(Modifier.fillMaxSize().drawWithCache {
                 val vista = MountainVista(DARK.toArgb(), night = true, dock = true)
                 onDrawBehind {
@@ -819,6 +825,25 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             }
             Box(Modifier.align(if (face.start.stopping) Alignment.Center else Alignment.BottomCenter)
               .width(56.dp).height(5.dp).background(BRIGHT, CircleShape))
+          }
+          if (pathShown) {
+            Surface(
+              onClick = { tap(face.path.name) },
+              enabled = face.path.usable,
+              modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (face.canDock) 132.dp else 0.dp).height(60.dp)
+                .widthIn(min = 128.dp, max = if (face.canDock) 176.dp else 300.dp).testTag("dock_path"),
+              color = MaterialTheme.colorScheme.primaryContainer,
+              border = BorderStroke(2.5.dp, GO.copy(alpha = if (face.path.usable) 1f else .4f)),
+              shape = RoundedCornerShape(30.dp)
+            ) {
+              Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = GO)
+                Spacer(Modifier.width(4.dp))
+                Text(face.path.text, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                  softWrap = false, overflow = TextOverflow.Ellipsis)
+              }
+            }
           }
           if (face.canDock) {
             Surface(

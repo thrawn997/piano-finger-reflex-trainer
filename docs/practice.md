@@ -19,6 +19,21 @@ A round normally lasts 20 prompts. At the end you can see your average time and 
 
 The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
 
+## Follow the path
+
+Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. At your own piano the console has the same button, marked **Next**.
+
+Each step has a mark, judged on your most recent prompts, so early slow rounds do not count against you:
+
+| Step | Mark |
+| --- | --- |
+| Letters only | 40 prompts with each hand, 95% right first time, typically 2.0 s or quicker |
+| Finger + key | 90 prompts, 90% right first time, typically 2.5 s or quicker, the slowest tenth within 4.0 s, and no note or finger slower than 3.0 s |
+| Both hands | 35 prompts, 90% right first time, typically 2.5 s or quicker, hands within 100 ms of each other |
+| Runs | The latest run from each of the seven keys clean with each hand, and 80% even |
+
+Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
+
 ## Connect a MIDI keyboard
 
 - **USB MIDI.** Connect your MIDI keyboard to the Android device with a USB cable that carries data. Look for the keyboard’s name on the Practice screen, then try a note.

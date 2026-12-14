@@ -221,6 +221,7 @@ class SpatialPanelRenderTest {
     today: String = "",
     todayFraction: Float = 0f,
     goalMet: Boolean = false,
+    path: String = "",
   ): DockFace {
     val modes = listOf("Letters", "Finger + key", "Both hands", "Runs", "Black keys", "Hold").map { label ->
       DockButton(
@@ -251,6 +252,7 @@ class SpatialPanelRenderTest {
       lengthUsable = !running,
       handsLabel = "Both hands",
       handsUsable = !running,
+      path = DockButton("Path", path, DockControl.Look.BRIGHT, shown = path.isNotEmpty() && !running, usable = !running, checked = false, stopping = false),
     )
   }
 
@@ -412,6 +414,15 @@ class SpatialPanelRenderTest {
           status = activity.getString(R.string.guide_ready),
           activeMode = "Letters",
           canDock = true,
+        ),
+      )
+      captureDock(
+        "dock-path",
+        sampleDockFace(
+          status = "Lesson 1 · Runs — 3 of 14 clean starts",
+          activeMode = "Finger + key",
+          canDock = true,
+          path = "Next: Letters",
         ),
       )
       captureDock(

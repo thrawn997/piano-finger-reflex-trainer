@@ -85,6 +85,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private final RoundTally round = new RoundTally();
   /** How much of each reaction time was the prompt being read out: for the log only, and only with the voice on. */
   private final VoiceTiming voice = new VoiceTiming();
+  private TextView tvPath;
+  private MaterialButton btnPath;
+  private LessonPath.Standing[] pathStanding;
+  /** What to tell the player when the round that just ended finished the step they were on; else null. */
+  private String pathDone;
   /** Prompt choice, input rules and scoring for the drill being played. */
   private final PracticeRound practice = new PracticeRound(round, new Random());
   private long sprintEndMs = 0L;
@@ -735,6 +740,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     modeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(modeGroup, MODE_BUTTON); });
     statsModeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(statsModeGroup, STATS_BUTTON); });
     btnStart.setOnClickListener(v -> { if (practice.running) stop(); else start(); });
+    tvPath = findViewById(R.id.tvPath);
+    btnPath = findViewById(R.id.btnPath);
+    btnPath.setOnClickListener(v -> goToPathStep());
+    refreshPath(false);
     btnPlayed.setOnClickListener(v -> onInput(practice.curNote, -1, false, -1));
     btnSkip.setOnClickListener(v -> nextCard());
     piano.setShowLabels(showLabels);
@@ -1176,6 +1185,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     log(round.endedLine());
     String heard = voice.endedLine();
     if (heard != null && voiceOn) log(heard);
+    refreshPath(true);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (round.done >= Progress.MIN_SAMPLES) {
       if (isSprint()) {
@@ -1197,9 +1207,124 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       int queue = SystemClock.uptimeMillis() - saidAt < SAID_MS ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
       tts.speak(getString(R.string.voice_round_done), queue, null, "done");
     }
+    if (pathDone == null && studio != null && pathStep() < LessonPath.STEPS && mode() == LessonPath.MODE[pathStep()] && round.done >= Progress.MIN_SAMPLES) {
+      // A round on the step that did not finish it: the console says what is still short.
+      studio.heard(tvPath.getText().toString());
+    }
+    if (pathDone != null) {
+      if (studio != null) studio.heard(pathDone);
+      if (voiceOn && ttsOk && tts != null) {
+        int next = pathStep();
+        tts.speak(next >= LessonPath.STEPS ? getString(R.string.path_voice_all) : getString(R.string.path_voice_next, modeLabel(LessonPath.MODE[next])),
+            TextToSpeech.QUEUE_ADD, null, "path");
+      }
+    }
     if (saveRoundLog) {
       updateLogCopy();
       statsBackup.update(false, StatsBackup.REPORT_NONE);
+    }
+  }
+
+  // ---------------------------------------------------------------- The path through the drills
+
+  /** The step the player is on, or {@link LessonPath#STEPS} when every step is done. A step once reached stays reached. */
+  private int pathStep() { return LessonPath.current(prefs.getInt("pathReached", 0)); }
+
+  /**
+   * Works out where each step stands against its mark and shows the one to be on. A step reached since
+   * the last look is kept and logged; when it was the step the player was on and {@code tell} is set,
+   * the round's summary, the console and the voice say so.
+   */
+  private void refreshPath(boolean tell) {
+    pathStanding = LessonPath.standing(history);
+    int before = prefs.getInt("pathReached", 0), now = before | LessonPath.reached(pathStanding);
+    pathDone = null;
+    if (now != before) {
+      prefs.edit().putInt("pathReached", now).apply();
+      for (int i = 0; i < LessonPath.STEPS; i++) {
+        if ((now & ~before & 1 << i) != 0) log("path: step reached, lesson " + LessonPath.LESSON[i] + " " + StatsStore.modeWord(LessonPath.MODE[i]));
+      }
+      int next = LessonPath.current(now);
+      if (tell && next != LessonPath.current(before)) {
+        pathDone = next >= LessonPath.STEPS ? getString(R.string.path_done_all) : getString(R.string.path_done_next, modeLabel(LessonPath.MODE[next]));
+      }
+    }
+    int step = LessonPath.current(now);
+    log(step >= LessonPath.STEPS ? "path: every step is done"
+        : "path: now at lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(LessonPath.MODE[step]) + ", " + lackText(pathStanding[step]));
+    showPath();
+  }
+
+  private void showPath() {
+    if (tvPath == null || pathStanding == null) return;
+    int step = pathStep();
+    boolean done = step >= LessonPath.STEPS;
+    tvPath.setText(done ? getString(R.string.path_all_done)
+        : getString(R.string.path_line, LessonPath.LESSON[step], modeLabel(LessonPath.MODE[step]), lackText(pathStanding[step])));
+    btnPath.setVisibility(done || practice.running ? View.GONE : View.VISIBLE);
+    if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, modeLabel(LessonPath.MODE[step])));
+  }
+
+  /** What the console's button for the path says, or empty when there is no step to go to. */
+  String studioPathLabel() {
+    int step = pathStep();
+    return step >= LessonPath.STEPS ? "" : getString(R.string.path_next, getString(MODE_SHORT[LessonPath.MODE[step]]));
+  }
+
+  /** What a step is still short of, in words. A time is from the prompt appearing, so with the voice on it says so. */
+  private String lackText(LessonPath.Standing s) {
+    String text;
+    boolean timed = false;
+    switch (s.lack) {
+      case PROMPTS: text = getResources().getQuantityString(R.plurals.path_lack_prompts, s.want, s.have, s.want); break;
+      case FIRST_TRY: text = getString(R.string.path_lack_first_try, s.have, s.want); break;
+      case MEDIAN: text = getString(R.string.path_lack_median, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
+      case SLOWEST: text = getString(R.string.path_lack_slowest, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
+      case SLOW_NOTE: text = getString(R.string.path_lack_note, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
+      case SLOW_FINGER: text = getString(R.string.path_lack_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
+      case GAP: text = getString(R.string.path_lack_gap, s.have, s.want); break;
+      case CLEAN_STARTS: text = getResources().getQuantityString(R.plurals.path_lack_starts, s.want, s.have, s.want); break;
+      case EVENNESS: text = getString(R.string.path_lack_even, s.have, s.want); break;
+      default: return getString(R.string.path_state_done);
+    }
+    if (s.hand != 0) text = getString(R.string.path_lack_hand, text, getString(s.hand == 1 ? R.string.hand_right_word : R.string.hand_left_word));
+    return timed && voiceOn ? getString(R.string.path_clock_voice, text) : text;
+  }
+
+  /** One touch from anywhere: the drill of the step to be on, the hand it is short on, and a round begun. */
+  private void goToPathStep() {
+    int step = pathStep();
+    if (step >= LessonPath.STEPS || practice.running || pathStanding == null) return;
+    int m = LessonPath.MODE[step], hand = pathStanding[step].hand;
+    log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
+    studioReturnToPractice();
+    if (m != mode()) modeGroup.check(MODE_BUTTON[m]);
+    if (m != StatsStore.BOTH && hand != handFilter) {
+      if (handsChoices != null && handsChoices.getChildCount() > hand) {
+        handsChoices.check(handsChoices.getChildAt(hand).getId());
+      } else {
+        handFilter = hand;
+        prefs.edit().putInt("handFilter", handFilter).apply();
+        practice.initForMode(mode(), handFilter);
+      }
+    }
+    start();
+  }
+
+  private void renderPath() {
+    LinearLayout rows = findViewById(R.id.pathRows);
+    rows.removeAllViews();
+    if (pathStanding == null) return;
+    int reached = prefs.getInt("pathReached", 0), now = LessonPath.current(reached);
+    for (int i = 0; i < LessonPath.STEPS; i++) {
+      boolean done = (reached & 1 << i) != 0;
+      View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
+      ((TextView) row.findViewById(R.id.summaryLabel)).setText(getString(R.string.path_step, LessonPath.LESSON[i], modeLabel(LessonPath.MODE[i])));
+      TextView v = row.findViewById(R.id.summaryValue);
+      v.setText(done ? getString(R.string.path_state_done) : lackText(pathStanding[i]));
+      v.setTextColor(done ? ContextCompat.getColor(this, R.color.tier_fast)
+          : i == now ? Ui.attr(this, com.google.android.material.R.attr.colorOnSurface) : colorOnSurfaceVariant);
+      rows.addView(row);
     }
   }
 
@@ -1230,6 +1355,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnStart.setIconTint(ColorStateList.valueOf(fg));
     btnPlayed.setEnabled(running);
     btnSkip.setEnabled(running);
+    showPath();
     if (studio != null) studio.updateCue();
   }
 
@@ -1647,6 +1773,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       summaryRow(rows, 50, R.string.summary_week, Math.abs(d) < 50 ? Ui.seconds(round.weekAvgAtStart)
           : getString(d > 0 ? R.string.summary_week_faster : R.string.summary_week_slower, Ui.seconds(round.weekAvgAtStart), Ui.seconds(Math.abs(d))));
     }
+    if (pathDone != null) summaryRow(rows, 99, R.string.path_title, pathDone);
     summaryRow(rows, 90, R.string.summary_accuracy, getString(R.string.percent, round.accuracy()));
     // Whether they stood as right or were asked for again, they were the right key played not as asked.
     int otherHand = round.wrongHand + round.againHand, otherFinger = round.wrongFinger + round.againFinger;
@@ -1878,6 +2005,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void renderProgress() {
     renderLesson();
+    renderPath();
     List<Rep> mine = StatsStore.forMode(history, statsMode);
     List<Rep> latest = mine.subList(Math.max(0, mine.size() - RECENT), mine.size());
     List<Integer> ms = new ArrayList<>();
@@ -2132,6 +2260,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       saveAllStats();
       statsBackup.update(true, StatsBackup.REPORT_NONE);
     }
+    refreshPath(false);
     updateStats();
   }
 
@@ -2332,6 +2461,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           history.clear();
           practice.invalidatePicker();
           hands.clear();
+          prefs.edit().remove("pathReached").apply();
+          refreshPath(false);
           saveAllStats();
           updateLogCopy();
           statsBackup.update(true, StatsBackup.REPORT_NONE);
