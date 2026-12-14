@@ -25,6 +25,11 @@ object Staff {
   const val TREBLE_LOW = 60
   const val TREBLE_HIGH = 81
 
+  /** The bass notes the single-note drill asks for: the G on the bottom line up to middle C, or from the C two ledger lines below when reaching down. */
+  const val BASS_LOW = 43
+  const val BASS_HIGH = 60
+  const val BASS_LOWEST = 36
+
   private val WHITE = intArrayOf(0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6)
 
   @JvmStatic fun isWhite(midi: Int) = WHITE[Math.floorMod(midi, 12)] >= 0
@@ -52,6 +57,9 @@ object Staff {
 
   /** The white keys from [low] to [high], both included. */
   @JvmStatic fun whites(low: Int, high: Int): IntArray = (low..high).filter { isWhite(it) }.toIntArray()
+
+  /** Every key from [low] to [high] that is [semitone] above a C: the places one letter has in that stretch. */
+  @JvmStatic fun places(low: Int, high: Int, semitone: Int): IntArray = (low..high).filter { Math.floorMod(it, 12) == semitone }.toIntArray()
 
   /** The letter of a white key, C to B. */
   @JvmStatic fun letter(midi: Int): String = StatsStore.WHITE_NOTES[WHITE[Math.floorMod(midi, 12)]]
@@ -96,7 +104,7 @@ object Staff {
       ink.color = lineColor
     }
     if (clef == Clef.GRAND) {
-      ink.strokeWidth = gap * .3f
+      ink.strokeWidth = gap * .36f
       c.drawLine(left, bottomY(Clef.TREBLE) - 4f * gap, left, bottomY(Clef.BASS), ink)
     }
     val noteX = cx + width * .14f
@@ -157,11 +165,13 @@ object Staff {
       path.moveTo(x - gap * .7f, f + gap * .1f)
       path.cubicTo(x - gap * .8f, f - gap * 1.2f, x + gap * .9f, f - gap * 1.3f, x + gap * .8f, f + gap * .1f)
       path.cubicTo(x + gap * .7f, f + gap * 1.4f, x - gap * .1f, f + gap * 2.2f, x - gap * .9f, f + gap * 2.7f)
+      // A heavier stroke than the treble sign's: it is a smaller shape, and on lenses that add light a thin one fades.
+      ink.strokeWidth = gap * .36f
       c.drawPath(path, ink)
       ink.style = Paint.Style.FILL
-      c.drawCircle(x - gap * .6f, f, gap * .24f, ink)
-      c.drawCircle(x + gap * 1.45f, f - gap * .5f, gap * .17f, ink)
-      c.drawCircle(x + gap * 1.45f, f + gap * .5f, gap * .17f, ink)
+      c.drawCircle(x - gap * .6f, f, gap * .34f, ink)
+      c.drawCircle(x + gap * 1.5f, f - gap * .5f, gap * .21f, ink)
+      c.drawCircle(x + gap * 1.5f, f + gap * .5f, gap * .21f, ink)
     }
     ink.strokeCap = Paint.Cap.BUTT
   }

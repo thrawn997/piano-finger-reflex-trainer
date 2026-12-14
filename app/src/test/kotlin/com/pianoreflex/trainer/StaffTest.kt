@@ -31,6 +31,30 @@ class StaffTest {
   }
 
   @Test
+  fun everyBassNoteOfTheDrillSitsWhereItIsWrittenWithLedgerLinesBelow() {
+    val notes = Staff.whites(Staff.BASS_LOW, Staff.BASS_HIGH)
+    assertEquals(listOf("G2", "A2", "B2", "C3", "D3", "E3", "F3", "G3", "A3", "B3", "C4"), notes.map { Staff.name(it) })
+    assertEquals("G2 on the bottom line up to middle C on its ledger line", (0..10).toList(), notes.map { Staff.step(Clef.BASS, it) })
+    for (midi in notes) {
+      val step = Staff.step(Clef.BASS, midi)
+      assertEquals(Staff.name(midi), if (midi == 60) 1 else 0, Staff.ledgers(step).size)
+      assertEquals("lines and spaces alternate: " + Staff.name(midi), step % 2 == 0, Staff.onLine(step))
+    }
+    // Reaching down: F2 hangs under the bottom line, E2 sits on the first ledger line, D2 under it, C2 on the second.
+    val low = Staff.whites(Staff.BASS_LOWEST, Staff.BASS_LOW - 1)
+    assertEquals(listOf("C2", "D2", "E2", "F2"), low.map { Staff.name(it) })
+    assertEquals(listOf(-4, -3, -2, -1), low.map { Staff.step(Clef.BASS, it) })
+    assertArrayEquals(intArrayOf(), Staff.ledgers(Staff.step(Clef.BASS, 41)))
+    assertArrayEquals(intArrayOf(-2), Staff.ledgers(Staff.step(Clef.BASS, 40)))
+    assertArrayEquals(intArrayOf(-2), Staff.ledgers(Staff.step(Clef.BASS, 38)))
+    assertArrayEquals(intArrayOf(-2, -4), Staff.ledgers(Staff.step(Clef.BASS, 36)))
+    // The places one letter has: two Gs, As, Bs and Cs from G2 to C4, one of each other letter, and a third C when reaching down.
+    assertArrayEquals(intArrayOf(43, 55), Staff.places(Staff.BASS_LOW, Staff.BASS_HIGH, 7))
+    assertArrayEquals(intArrayOf(50), Staff.places(Staff.BASS_LOW, Staff.BASS_HIGH, 2))
+    assertArrayEquals(intArrayOf(36, 48, 60), Staff.places(Staff.BASS_LOWEST, Staff.BASS_HIGH, 0))
+  }
+
+  @Test
   fun theBassStaffAndTheBracedPairShareMiddleC() {
     assertEquals(listOf("G2", "B2", "D3", "F3", "A3"), listOf(0, 2, 4, 6, 8).map { step -> Staff.name(Staff.whites(36, 72).first { Staff.step(Clef.BASS, it) == step }) })
     assertEquals("middle C is one ledger line above the bass staff", 10, Staff.step(Clef.BASS, 60))

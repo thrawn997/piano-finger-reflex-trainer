@@ -43,6 +43,8 @@ final class PracticeRound {
     final boolean staffFingers;
     /** Staff notes only: two stacked white-key notes played together instead of one note at a time. */
     final boolean staffPairs;
+    /** Staff notes only: single notes on the bass staff for the left hand, and whether they reach down to the C below it. */
+    final boolean staffBass, staffLow;
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
       this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false, false);
@@ -53,8 +55,15 @@ final class PracticeRound {
     }
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers, boolean staffPairs) {
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, false, false);
+    }
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers,
+        boolean staffPairs, boolean staffBass, boolean staffLow) {
       this.staffFingers = staffFingers;
-      this.staffPairs = staffPairs;
+      this.staffPairs = staffPairs && !staffBass;
+      this.staffBass = staffBass;
+      this.staffLow = staffLow;
       this.mode = mode;
       this.handFilter = handFilter;
       this.roundLength = roundLength;
@@ -70,7 +79,8 @@ final class PracticeRound {
     boolean hold() { return mode == StatsStore.HOLD; }
     boolean staff() { return mode == StatsStore.STAFF; }
     boolean staffPairs() { return staff() && staffPairs; }
-    int historyMode() { return staffPairs() ? StatsStore.STAFF_PAIR : mode; }
+    boolean staffBass() { return staff() && staffBass; }
+    int historyMode() { return staffPairs() ? StatsStore.STAFF_PAIR : staffBass() ? StatsStore.STAFF_BASS : mode; }
     boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffPairs && !staffFingers); }
   }
 
@@ -290,6 +300,8 @@ final class PracticeRound {
   String curNote = "F";
   /** Staff notes: the one key the note on the staff stands for, or -1 in the other drills. */
   int curMidi = -1;
+  /** Staff notes: whether the note asked for is written on the bass staff. */
+  boolean curBass;
   /** Staff pairs: two stacked treble notes played together, and their release-based judge. */
   StaffPair curPair = StaffPairs.preview();
   final StaffPairJudge pairJudge = new StaffPairJudge();
@@ -369,6 +381,15 @@ final class PracticeRound {
     if (mode == StatsStore.BLACK) curNote = "F#";
     curRight = mode == StatsStore.BOTH || handFilter != 2;
     if (mode == StatsStore.HOLD) resetHoldPreview(curRight);
+  }
+
+  /** Staff notes between rounds: a C on the staff the next round reads from, so the card shows the right clef and hand. */
+  void previewStaff(boolean bass) {
+    curBass = bass;
+    curRight = !bass;
+    curNote = "C";
+    curMidi = bass ? 48 : 60;
+    lastPick = null;
   }
 
   void onModeChanged(int mode) {
@@ -540,8 +561,9 @@ final class PracticeRound {
 
     boolean bothHands = cfg.bothHands(), runs = cfg.runs(), blackKeys = cfg.blackKeys(), lettersOnly = cfg.lettersOnly();
     boolean noFinger = cfg.noFinger(), staff = cfg.staff();
-    // The treble staff is the right hand's, whichever hands are chosen for the other drills.
-    boolean right = bothHands || staff || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean());
+    // The treble staff is the right hand's and the bass staff the left's, whichever hands are chosen for the other drills.
+    boolean bass = cfg.staffBass();
+    boolean right = !bass && (bothHands || staff || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean()));
     // A run always starts on the thumb.
     int finger = runs ? 1 : 1 + rng.nextInt(5);
     String note;
@@ -551,7 +573,7 @@ final class PracticeRound {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
       PromptPicker p = picker(cfg.mode, history);
       int only = noFinger ? 0 : 1;
-      PromptPicker.Pick pick = p.pick(bothHands || staff || cfg.handFilter != 2, !bothHands && !staff && cfg.handFilter != 1,
+      PromptPicker.Pick pick = p.pick(!bass && (bothHands || staff || cfg.handFilter != 2), bass || (!bothHands && !staff && cfg.handFilter != 1),
           only, noFinger || runs ? only : 5, lastPick, rng);
       right = pick.right;
       if (!noFinger) finger = pick.finger;
@@ -577,7 +599,24 @@ final class PracticeRound {
     }
 
     lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
-    if (staff) {
+    curBass = bass;
+    if (bass) {
+      // As on the treble staff: the letter first, then one of its places by lot, and never the same place twice running.
+      int low = cfg.staffLow ? Staff.BASS_LOWEST : Staff.BASS_LOW;
+      int[] places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
+      int at = rng.nextInt(places.length);
+      if (places[at] == curMidi && places.length > 1) {
+        at = (at + 1 + rng.nextInt(places.length - 1)) % places.length;
+      } else if (places[at] == curMidi) {
+        // A letter with one place only: another letter takes its turn.
+        note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
+        places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
+        at = rng.nextInt(places.length);
+        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+      }
+      curMidi = places[at];
+      if (logLine != null) logLine += ", written as " + Staff.name(curMidi) + " on the bass staff";
+    } else if (staff) {
       // The letter is chosen as in the other drills; which of its places on the staff is then drawn by lot, and never the same place twice running.
       int low = Staff.TREBLE_LOW + StatsStore.noteSemitone(note), high = low + 12;
       boolean two = high <= Staff.TREBLE_HIGH;
@@ -979,7 +1018,7 @@ final class PracticeRound {
     boolean noFinger = cfg.noFinger();
     Rep recorded = null;
     if (ok || !promptMissed) {
-      String clef = cfg.staff() ? "treble" : "";
+      String clef = !cfg.staff() ? "" : curBass ? "bass" : "treble";
       recorded = new Rep(nowWallMs, recMode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
           true, StatsStore.normalizeNote(note), promptTries + 1,
           press.targetMidi, press.playedMidi, press.velocity, clef,

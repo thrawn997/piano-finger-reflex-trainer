@@ -25,6 +25,7 @@ public class PromptBadgeView extends View {
   /** The key(s) to show as notes on the treble staff in place of the letter, or -1 for the letter. */
   private int staffMidi = -1;
   private int staffSecondMidi = -1;
+  private boolean staffBass;
   private final int[] staffSingle = new int[1];
   private final int[] staffPair = new int[2];
   private float shapeRotation, radius, letterSize, letterX, letterY, accSize, accX, accY;
@@ -52,16 +53,21 @@ public class PromptBadgeView extends View {
   }
 
   /** Shows a single note on the treble staff in place of the letter; -1 goes back to the letter. */
-  public void setStaff(int midi) {
-    if (staffMidi == midi && staffSecondMidi == -1) return;
+  public void setStaff(int midi) { setStaff(midi, false); }
+
+  /** As {@link #setStaff(int)}, on the bass staff when asked. */
+  public void setStaff(int midi, boolean bass) {
+    if (staffMidi == midi && staffSecondMidi == -1 && staffBass == bass) return;
     staffMidi = midi;
+    staffBass = bass;
     staffSecondMidi = -1;
     invalidate();
   }
 
   /** Shows two stacked notes on the treble staff in place of the letter. */
   public void setStaffPair(int lowMidi, int highMidi) {
-    if (staffMidi == lowMidi && staffSecondMidi == highMidi) return;
+    if (staffMidi == lowMidi && staffSecondMidi == highMidi && !staffBass) return;
+    staffBass = false;
     staffMidi = lowMidi;
     staffSecondMidi = highMidi;
     invalidate();
@@ -171,7 +177,7 @@ public class PromptBadgeView extends View {
         staffSingle[0] = staffMidi;
         notes = staffSingle;
       }
-      Staff.draw(c, Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
+      Staff.draw(c, staffBass ? Staff.Clef.BASS : Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
       return;
     }
     c.save();
