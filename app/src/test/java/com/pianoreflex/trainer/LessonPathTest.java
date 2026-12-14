@@ -1,0 +1,154 @@
+package com.pianoreflex.trainer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.pianoreflex.trainer.LessonPath.Lack;
+import com.pianoreflex.trainer.LessonPath.Standing;
+import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Test;
+
+/** The marks that say a step of the path is done, each just short and just met. */
+public class LessonPathTest {
+  private static final String[] NOTES = StatsStore.WHITE_NOTES;
+  private final List<Rep> all = new ArrayList<>();
+  private long at = 1_000;
+
+  private void letter(boolean right, int i, int ms, boolean ok) {
+    all.add(new Rep(at += 3000, StatsStore.LETTERS, right, 0, NOTES[i % 7], ms, ok, -1, -1, -1, true, ok ? NOTES[i % 7] : "X", 1));
+  }
+
+  private void finger(int i, int ms, boolean ok) {
+    all.add(new Rep(at += 3000, StatsStore.FINGER, i % 2 == 0, 1 + i % 5, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
+  }
+
+  private void both(int i, int ms, int gap) {
+    all.add(new Rep(at += 3000, StatsStore.BOTH, true, 1 + i % 5, NOTES[i % 7], ms, true, gap, -1, -1, true, "", 1));
+  }
+
+  private void run(boolean right, String note, boolean clean, int evenness) {
+    all.add(new Rep(at += 9000, StatsStore.RUNS, right, 1, note, 1500, clean, -1, 4000, evenness, true, "", 1));
+  }
+
+  private Standing step(int i) { return LessonPath.standing(all)[i]; }
+
+  @Test public void aFreshStartPointsAtTheFirstStep() {
+    Standing[] s = LessonPath.standing(all);
+    assertEquals(Lack.PROMPTS, s[0].lack);
+    assertEquals(0, s[0].have);
+    assertEquals(40, s[0].want);
+    assertEquals("the right hand is asked for first", 1, s[0].hand);
+    assertEquals(0, LessonPath.current(LessonPath.reached(s)));
+  }
+
+  @Test public void lettersNeedsEachHandQuickAndRightOnItsLatestForty() {
+    for (int i = 0; i < 40; i++) letter(true, i, 1900, true);
+    assertEquals("the right hand is there, so the left is what is short", 2, step(0).hand);
+    assertEquals(Lack.PROMPTS, step(0).lack);
+
+    for (int i = 0; i < 39; i++) letter(false, i, 1900, true);
+    assertEquals(39, step(0).have);
+    letter(false, 39, 1900, true);
+    assertTrue(step(0).met());
+    assertEquals(1, LessonPath.current(LessonPath.reached(LessonPath.standing(all))));
+
+    // Three misses in the latest forty is 92%: short of 95.
+    for (int i = 0; i < 3; i++) { letter(false, i, 1900, false); letter(false, i, 1900, true); }
+    assertEquals(Lack.FIRST_TRY, step(0).lack);
+    assertEquals(2, step(0).hand);
+  }
+
+  @Test public void oldSlowRoundsDoNotHoldAStepShut() {
+    for (int i = 0; i < 200; i++) { letter(true, i, 4500, i % 3 != 0); letter(false, i, 4500, i % 3 != 0); }
+    assertFalse(step(0).met());
+    for (int i = 0; i < 40; i++) { letter(true, i, 1800, true); letter(false, i, 1800, true); }
+    assertTrue(step(0).met());
+  }
+
+  @Test public void lettersJustOverTheTimeIsShortByTheMedian() {
+    for (int i = 0; i < 40; i++) { letter(true, i, 2050, true); letter(false, i, 1900, true); }
+    assertEquals(Lack.MEDIAN, step(0).lack);
+    assertEquals(2050, step(0).have);
+    assertEquals(2000, step(0).want);
+    assertEquals(1, step(0).hand);
+  }
+
+  @Test public void fingerIsHeldToItsCountMedianSlowestTenthAndEveryNoteAndFinger() {
+    for (int i = 0; i < 89; i++) finger(i, 2400, true);
+    assertEquals(Lack.PROMPTS, step(1).lack);
+    assertEquals(89, step(1).have);
+    finger(89, 2400, true);
+    assertTrue(step(1).met());
+
+    // Ten of the latest ninety well over four seconds: the slowest tenth is now too slow, the median is not.
+    for (int i = 0; i < 10; i++) finger(i, 4200, true);
+    assertEquals(Lack.SLOWEST, step(1).lack);
+    assertEquals(4200, step(1).have);
+  }
+
+  @Test public void oneSlowNoteOrFingerHoldsFingerBack() {
+    // Thirty-five prompts on each walk the notes and fingers evenly; G is slow whichever finger plays it.
+    for (int i = 0; i < 105; i++) finger(i, NOTES[i % 7].equals("G") ? 3200 : 2000, true);
+    Standing s = step(1);
+    assertEquals(Lack.SLOW_NOTE, s.lack);
+    assertEquals("G", s.part);
+    assertEquals(3200, s.have);
+
+    all.clear();
+    for (int i = 0; i < 105; i++) finger(i, 1 + i % 5 == 5 ? 3300 : 2000, true);
+    s = step(1);
+    assertEquals(Lack.SLOW_FINGER, s.lack);
+    assertEquals("5", s.part);
+  }
+
+  @Test public void aWrongKeyBeforeTheRightOneIsNotFirstTry() {
+    // Eighty prompts right at once and ten that took a wrong key first: ninety prompts from a hundred rows, 88% first time.
+    for (int i = 0; i < 80; i++) finger(i, 2000, true);
+    for (int i = 0; i < 10; i++) { finger(i, 2000, false); finger(i, 2000, true); }
+    Standing s = step(1);
+    assertEquals("a wrong key and the right key after it are one prompt, so the count is met", Lack.FIRST_TRY, s.lack);
+    assertEquals(88, s.have);
+    assertEquals(90, s.want);
+  }
+
+  @Test public void bothHandsIsHeldToTheGapBetweenTheHands() {
+    for (int i = 0; i < 35; i++) both(i, 2300, 130);
+    assertEquals(Lack.GAP, step(2).lack);
+    assertEquals(130, step(2).have);
+    assertEquals(100, step(2).want);
+    for (int i = 0; i < 35; i++) both(i, 2300, 90);
+    assertTrue(step(2).met());
+  }
+
+  @Test public void runsNeedACleanLatestRunFromEveryKeyWithEachHandAndEvenPlaying() {
+    for (String note : NOTES) run(true, note, true, 85);
+    assertEquals(Lack.CLEAN_STARTS, step(3).lack);
+    assertEquals(7, step(3).have);
+    assertEquals(14, step(3).want);
+
+    for (String note : NOTES) run(false, note, true, 70);
+    Standing s = step(3);
+    assertEquals(Lack.EVENNESS, s.lack);
+    assertEquals(70, s.have);
+    assertEquals("the left hand is the uneven one", 2, s.hand);
+
+    for (String note : NOTES) run(false, note, true, 86);
+    for (String note : NOTES) run(false, note, true, 86);
+    assertTrue(step(3).met());
+
+    // A stumble on the latest run from D takes that start back.
+    run(true, "D", false, 40);
+    assertEquals(Lack.CLEAN_STARTS, step(3).lack);
+    assertEquals(13, step(3).have);
+  }
+
+  @Test public void aStepOnceReachedStaysReachedAndThePointerIsTheFirstNotReached() {
+    assertEquals(0, LessonPath.current(0));
+    assertEquals("finger passed while letters has not: letters is still the step to be on", 0, LessonPath.current(0b0010));
+    assertEquals(2, LessonPath.current(0b0011));
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b1111));
+  }
+}
