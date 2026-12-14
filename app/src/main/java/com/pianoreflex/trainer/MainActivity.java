@@ -339,12 +339,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     midi = new NativeMidiController(this, new NativeMidiController.Listener() {
       @Override public void onDevicesChanged(List<String> names) {
         boolean none = names.isEmpty();
+        boolean hadKeyboard = studioMidiConnected;
         studioMidiConnected = !none;
         if (none && practice.holdDown) {
           practice.clearHoldDown();
           showCard();
         }
         if (studio != null) studio.midiConnectionChanged(!none);
+        if (hadKeyboard == none && !practice.running && !rhythmOpen && tvFeedback != null) setIdleHint();
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -1209,7 +1211,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     say(getString(bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs
         : blackKeys ? R.string.hint_round_start_black : holdPlay ? R.string.hint_round_start_hold
         : staffNotes ? (staffPairs ? R.string.hint_round_start_staff_pairs : R.string.hint_round_start_staff)
-        : R.string.hint_round_start), false);
+        : newcomer() ? R.string.hint_round_start_first : R.string.hint_round_start), false);
     nextCard();
     if (studio != null) {
       studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, null);
@@ -1626,7 +1628,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvTimer.setTextColor(Ui.withAlpha(colorOnSurfaceVariant, 0x80));
   }
 
+  /** Nothing ever played and no keyboard to play it on: the hints point at the on-screen keys. */
+  private boolean newcomer() { return history.isEmpty() && !studioMidiConnected && studio == null; }
+
   private void setIdleHint() {
+    if (newcomer() && lettersOnly) { say(getString(R.string.hint_idle_first), false); return; }
     // Once a stage is in hand and the next one is still untouched, point at it.
     int next = nextStep();
     if (next == StatsStore.FINGER) say(getString(R.string.hint_next_finger), true);
