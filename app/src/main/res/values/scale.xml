@@ -12,7 +12,7 @@
   <string name="scale_hint">C major, one octave up and back.</string>
   <string name="scale_view_description">C major one octave up and back, %1$s, fingers %2$s</string>
   <string name="scale_wrong_key">Step %1$d is %2$s with finger %3$d: %4$s was played. Start again.</string>
-  <string name="scale_wrong_finger">Step %1$d, %2$s, takes finger %3$d: finger %4$d was seen.</string>
+  <string name="scale_wrong_finger">Step %1$d, %2$s, takes finger %3$d: the glasses saw finger %4$d.</string>
   <string name="scale_timing">timing %1$d%% even</string>
   <string name="scale_striking">striking %1$d%% even</string>
   <string name="scale_gap">%1$d ms between keys</string>
