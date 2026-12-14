@@ -142,7 +142,7 @@ class SpatialDockTest {
     val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("piano_reflex_prefs", 0)
     prefs.edit().remove("autoEnterStudio").commit()
     val s = Studio(enter = false, autoIdle = true)
-    assertTrue(s.activity.studioAutoEnter())
+    assertTrue(s.activity.studioHost().autoEnter())
     assertTrue(s.inStudio)
     assertNotNull(s.session)
     assertTrue(DiagLog.shared().text().contains("opening the spatial studio on launch"))
@@ -156,7 +156,7 @@ class SpatialDockTest {
     // Turning the setting off keeps launch in Home Space until the player asks to enter.
     prefs.edit().putBoolean("autoEnterStudio", false).commit()
     val manual = Studio(enter = false, autoIdle = true)
-    assertFalse(manual.activity.studioAutoEnter())
+    assertFalse(manual.activity.studioHost().autoEnter())
     assertFalse(manual.inStudio)
     assertNull(manual.session)
     manual.controller.pause().stop().destroy()
@@ -175,7 +175,7 @@ class SpatialDockTest {
     assertFalse(autoEnter.isChecked)
     row.performClick()
     s.clock.idle()
-    assertTrue(s.activity.studioAutoEnter())
+    assertTrue(s.activity.studioHost().autoEnter())
     s.controller.pause().stop().destroy()
   }
 
@@ -248,7 +248,7 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.dock_more), s.control("Menu").text)
 
     // Anything needing the window unfurls it too, and Fold hides it again.
-    s.activity.studioPanelNeeded("a test")
+    s.activity.studioHost().panelNeeded("a test")
     s.animate(StudioWindow.UNFURL_MS + 50)
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
     assertTrue(s.studioWindow!!.atKeys)
@@ -342,7 +342,7 @@ class SpatialDockTest {
     // Starting a round shows today/goal progress (lighting gold once the daily goal is reached) and locks pills & mode wing.
     setField(s.activity, "todayCount", 49)
     s.tap("Start")
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     assertFalse(s.dock!!.face.lengthUsable)
     assertFalse(s.dock!!.face.handsUsable)
     assertFalse(s.dock!!.face.modeOpen)
@@ -364,12 +364,12 @@ class SpatialDockTest {
     s.pass(100)
     s.dock!!.tap("Start") // Stopping within GAP_MS of another panel's tap is ignored.
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     assertTrue(DiagLog.shared().text().contains("taken for the same tap come twice, and ignored"))
     s.pass(PanelTaps.GAP_MS - 100)
     s.dock!!.tap("Start")
     s.clock.idle()
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     assertTrue(PanelTaps.of(s.activity).stray(other))
     assertFalse(PanelTaps.of(s.activity).stray(s.dock!!))
     s.pass(PanelTaps.GAP_MS)
@@ -587,13 +587,13 @@ class SpatialDockTest {
     // Tapping the ready card starts a round and delivers coach/answer/sprint/wrong-hand feedback to the card.
     s.card.performClick()
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.dock!!.answered(true, "240 ms", true)
     s.dock!!.coach(3, 4, "3 in a row!")
     s.dock!!.notAsAsked("Right hand", false)
     s.dock!!.sprint(42, 60)
     s.tap("Start")
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
 
     // Opening Songs (once MIDI and key alignment exist) replaces the mini dock with the Songs carousel until closed.
     s.midi().onDevicesChanged(listOf("MIDI piano"))
@@ -924,39 +924,39 @@ class SpatialDockTest {
     assertFalse(dock.tap("Start"))
     s.clock.idle()
     assertEquals(s.text(R.string.mode_runs), dock.face.activeMode)
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
 
     // 5. Start and Stop arriving as two taps each toggle only once.
     s.pass(SpatialDock.TAP_GAP_MS)
     assertTrue(dock.tap("Start"))
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.pass(100)
     assertFalse("duplicate tap on Start must not immediately Stop", dock.tap("Start"))
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
 
     s.pass(SpatialDock.TAP_GAP_MS)
     assertTrue(dock.tap("Start"))
     s.clock.idle()
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     s.pass(100)
     assertFalse("duplicate tap on Stop must not immediately restart", dock.tap("Start"))
     s.clock.idle()
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
 
     // 6. Ready prompt card arriving as two taps starts once and blocks an immediate Stop on the dock.
     s.pass(SpatialDock.TAP_GAP_MS)
     s.card.performClick()
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.pass(80)
     s.card.performClick()
     assertFalse("bounce after tapping ready card must not hit Stop on the dock", dock.tap("Start"))
     s.clock.idle()
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.tap("Start")
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
 
     // 7. Dock reset arriving as two taps snaps home once and blocks a stray tap onto another dock control.
     val span = KeyboardSpan.measure(GuidePoint(48, Vector3(-.20f, .82f, -.52f)), GuidePoint(60, Vector3(-.0355f, .82f, -.52f)))!!
@@ -975,7 +975,7 @@ class SpatialDockTest {
     callInstanceMethod<Unit>(dock, "dockHome")
     assertFalse("bounce after Dock reset must not start a round", dock.tap("Start"))
     s.clock.idle()
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
 
     // 8. Cross-panel stray taps from another panel are rejected by cyclers, mode toggle, and More alike.
     s.pass(SpatialDock.TAP_GAP_MS)

@@ -40,6 +40,7 @@ internal class SpatialSongs(
   private val onActive: (Boolean) -> Unit,
   private val status: (Int) -> Unit,
 ) : Choreographer.FrameCallback {
+  private val host: StudioHost = activity.studioHost()
   private val button = activity.findViewById<Button>(R.id.studioSongs)
   private val clock = Choreographer.getInstance()
   private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
@@ -192,7 +193,7 @@ internal class SpatialSongs(
   private fun pickSong() {
     reloadUserSongs()
     tuneAt = 0
-    activity.studioPanelNeeded("for the plain list of songs")
+    host.panelNeeded("for the plain list of songs")
     val picker = SongBrowser(activity, catalog, history, ::mostStars, false, { index ->
       dialog?.dismiss()
       front = index
@@ -228,7 +229,7 @@ internal class SpatialSongs(
   })
 
   private fun partnerInstructions(chart: SongChart) = when {
-    !activity.studioSoundOn() -> R.string.song_accompaniment_off
+    !host.soundOn() -> R.string.song_accompaniment_off
     chart.player == NoteHand.LEFT -> R.string.song_accompany_right
     else -> R.string.song_accompany_left
   }
@@ -334,7 +335,7 @@ internal class SpatialSongs(
       addView(path)
       addView(map)
     }
-    activity.studioPanelNeeded("to choose how a song is played")
+    host.panelNeeded("to choose how a song is played")
     val paces = SongPace.values()
     val labels = paces.map { pace ->
       val label = when (pace) {
@@ -535,7 +536,7 @@ internal class SpatialSongs(
     button.keepScreenOn = now - lastPress < IDLE_MS
     button.setText(R.string.song_stop)
     status(when {
-      listen && !activity.studioSoundOn() -> R.string.song_instructions_listen_silent
+      listen && !host.soundOn() -> R.string.song_instructions_listen_silent
       listen -> R.string.song_instructions_listen
       armed -> R.string.song_instructions_ready
       chart.arrangement != null -> partnerInstructions(chart)
@@ -546,7 +547,7 @@ internal class SpatialSongs(
       "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else "hub path"}" +
       if (at.adjustable && slide != 0) ", moved $slide mm along them" else "")
     if (chart.arrangement != null) DiagLog.log("song", "player ${chart.player}, ${chart.notes.size} notes, " +
-      "accompaniment ${chart.accompaniment.size} notes, sound ${activity.studioSoundOn()}")
+      "accompaniment ${chart.accompaniment.size} notes, sound ${host.soundOn()}")
     if (armed) {
       // Laid out, its first key(s) marked, and nothing moving until the player is there.
       board.ready(chart)
@@ -621,7 +622,7 @@ internal class SpatialSongs(
       }
     }
     val detail = when {
-      chart.arrangement != null -> if (activity.studioSoundOn())
+      chart.arrangement != null -> if (host.soundOn())
         activity.getString(R.string.song_partner, playerName(player), playerName(if (player == NoteHand.RIGHT) NoteHand.LEFT else NoteHand.RIGHT))
         else activity.getString(R.string.song_partner_off, playerName(player))
       chart.whole != null -> activity.getString(R.string.song_part_detail, chart.part + 1, song.parts.size, chart.bars.first, chart.bars.last)
@@ -722,7 +723,7 @@ internal class SpatialSongs(
     if (!browsing) return
     wheel?.turn(by)
     runway?.hurry(SystemClock.elapsedRealtime())
-    activity.studioUiTick(if (by > 0) 2 else 0)
+    host.uiTick(if (by > 0) 2 else 0)
     chosen(true)
   }
 
@@ -733,14 +734,14 @@ internal class SpatialSongs(
     val filter = ring.index.category
     ring.show(index)
     runway?.hurry(SystemClock.elapsedRealtime())
-    activity.studioUiTick(3)
+    host.uiTick(3)
     chosen(true)
     val suffix = if (filter == SongCategory.ALL) "" else " (${filter.name.lowercase(java.util.Locale.ROOT)})"
     DiagLog.log("song", "${library[index].title} chosen from the list$suffix")
   }
 
   private fun favoriteChanged(song: SongChart, added: Boolean) {
-    activity.studioUiTick(if (added) 3 else 1)
+    host.uiTick(if (added) 3 else 1)
     wheel?.refreshFavorites()
     if (browsing && library[front].id == song.id) chosen(false)
     DiagLog.log("song", "${song.title} ${if (added) "added to" else "removed from"} favorites")
@@ -751,7 +752,7 @@ internal class SpatialSongs(
     if (!browsing || index == wheel?.chosen) return
     wheel?.choose(index)
     runway?.hurry(SystemClock.elapsedRealtime())
-    activity.studioUiTick(1)
+    host.uiTick(1)
     chosen(true)
   }
 
@@ -844,13 +845,13 @@ internal class SpatialSongs(
     val mark = playing.press(midi, eventAt) ?: return true
     if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
-      if (playing.waits && mark.rightKey) for (tone in playing.partnerMidis(now)) activity.studioSongTone(tone)
+      if (playing.waits && mark.rightKey) for (tone in playing.partnerMidis(now)) host.songTone(tone)
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
       val touch = velocity.coerceIn(0, 127)
       runway?.feedback(midi, mark.rightKey, now, mark, playing.cleanPhrase && !cheered, if (cheered) 0 else touch)
       if (cheered) {
         runway?.cheer(now, midi, playing.straightTimeFor(playing.chart.beatUnits))
-        activity.studioUiTick(5)
+        host.uiTick(5)
       }
       onMark?.invoke(midi, mark, cheered)
       showMark(mark, now)
@@ -932,7 +933,7 @@ internal class SpatialSongs(
     val base = where?.base ?: 60
     while (true) {
       val current = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth == eighth } ?: break
-      activity.studioSongTone(base + current.semitone)
+      host.songTone(base + current.semitone)
       tuneNote++
     }
     runway?.swell(now)
@@ -947,7 +948,7 @@ internal class SpatialSongs(
       if (playing.hit(i)) continue
       val midi = playing.baseMidi + playing.chart.notes[i].semitone
       playing.press(midi, playing.due[i])
-      activity.studioSongTone(midi)
+      host.songTone(midi)
       board.feedback(midi, true, now)
     }
   }
@@ -955,7 +956,7 @@ internal class SpatialSongs(
   private fun step(playing: SongRun, board: SongRunway, now: Long, animate: Boolean) {
     if (listening) sound(playing, board, now)
     val waiting = playing.hold(now)
-    for (tone in playing.partnerMidis(now)) activity.studioSongTone(tone)
+    for (tone in playing.partnerMidis(now)) host.songTone(tone)
     if (waiting && button.keepScreenOn && now - lastPress > IDLE_MS) {
       // A song that waits would otherwise hold the display on for ever. The display may rest now; the song
       // waits on for as long as the device keeps the app in view, and ends with it if it is put away.
@@ -976,12 +977,12 @@ internal class SpatialSongs(
     val count = playing.countdown(now)
     if (count > 0 && count != shownBeat) {
       shownBeat = count
-      activity.studioCountTick(count == 1)
-    } else if (count == 0 && activity.studioKeepBeat() && !waiting) {
+      host.countTick(count == 1)
+    } else if (count == 0 && host.keepBeat() && !waiting) {
       val beat = playing.metronomeBeat(now)
       if (beat > lastTick) {
         lastTick = beat
-        activity.studioCountTick((beat - playing.chart.pickup).mod(playing.chart.barUnits) == 0)
+        host.countTick((beat - playing.chart.pickup).mod(playing.chart.barUnits) == 0)
       }
     }
     if (missed) showMark(SongRun.Mark.MISSED, now)
@@ -1047,7 +1048,7 @@ internal class SpatialSongs(
     status(R.string.song_over)
     // Shimmering celesta fanfare matched to stars earned, plus golden fireworks sweeping across aligned keys for 3 stars.
     if (earned > 0) {
-      activity.studioSongFanfare(earned)
+      host.songFanfare(earned)
       onFinishStars?.invoke(earned, playing.baseMidi)
     }
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
@@ -1056,8 +1057,8 @@ internal class SpatialSongs(
       ", longest run ${playing.longest}" +
       (if (earned >= 0) ", $earned stars" else "") + (if (beaten) ", the best yet" else "") +
       (playing.bias?.let { ", typically ${abs(it)} ms ${if (it < 0) "early" else "late"} (half within ${playing.spread} ms of that)" } ?: ""))
-    activity.updateLogCopy()
-    activity.syncStatsCopy()
+    host.updateLogCopy()
+    host.syncStatsCopy()
   }
 
   /** A verdict belongs to the previous strike. The large line always tells the player what comes next. */

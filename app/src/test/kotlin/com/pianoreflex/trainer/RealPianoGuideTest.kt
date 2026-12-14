@@ -115,7 +115,7 @@ class RealPianoGuideTest {
     fun lights() = effects().filter { it.getPose().translation.y < .815f }
     fun press(note: Int) { midi.onNoteOn(note, 90, "Test piano") }
     fun checkPrompt(note: String) {
-      val cue = activity.studioKeyboardPrompt()!!
+      val cue = activity.studioHost().keyboardPrompt()!!
       assertEquals(note, cue.note)
       assertTrue(label.contentDescription.toString().contains(cue.hand))
       assertTrue(label.contentDescription.toString().contains(cue.note))
@@ -152,9 +152,9 @@ class RealPianoGuideTest {
 
     label.performClick()
     clock.idle()
-    assertTrue(activity.studioRoundRunning())
+    assertTrue(activity.studioHost().roundRunning())
     assertFalse(label.offersStart)
-    val target = activity.studioGuideCue() as GuideCue.Note
+    val target = activity.studioHost().guideCue() as GuideCue.Note
     val letters = "CDEFGAB"
     checkPrompt(letters[target.degree].toString())
     assertEquals(0, visibleMarkers())
@@ -187,14 +187,14 @@ class RealPianoGuideTest {
     press(60 + StudioKeys.semitoneOfWhite((target.degree + 1) % 7))
     assertEquals(miss, strikes().single())
     assertEquals(1, lights().size)
-    assertEquals(target, activity.studioGuideCue())
+    assertEquals(target, activity.studioHost().guideCue())
     assertEquals(0, visibleMarkers())
     assertTrue(label.isClickable)
     label.performClick()
     assertFalse(label.isClickable)
     assertTrue(visibleMarkers() in 2..3)
     press(60 + StudioKeys.semitoneOfWhite(target.degree))
-    assertEquals(GuideCue.Clear, activity.studioGuideCue())
+    assertEquals(GuideCue.Clear, activity.studioHost().guideCue())
     assertEquals(0, visibleMarkers())
     assertEquals(2, strikes().size) // A different glyph from the miss, at the accepted physical pitch.
     assertEquals((7 + target.degree) * .0235f, strikes().single { it !== miss }.getPose().translation.x, .0001f)
@@ -204,7 +204,7 @@ class RealPianoGuideTest {
     // The card keeps the time of the right answer in its corner, and counts it towards the round.
     assertTrue(getField<String?>(label, "last")!!.endsWith(" s"))
     assertEquals(1, getField<Int>(label, "done"))
-    assertEquals(activity.studioRoundLength(), getField<Int>(label, "of"))
+    assertEquals(activity.studioHost().roundLength(), getField<Int>(label, "of"))
     clock.idleFor(Duration.ofMillis(1100))
     assertEquals(0, visibleMarkers())
     assertTrue(strikes().isEmpty())
@@ -219,14 +219,14 @@ class RealPianoGuideTest {
 
     click(R.id.modeBoth)
     click(R.id.btnStart)
-    val both = activity.studioGuideCue() as GuideCue.Note
+    val both = activity.studioHost().guideCue() as GuideCue.Note
     val lowNote = 48 + StudioKeys.semitoneOfWhite(both.degree)
-    assertEquals(activity.getString(R.string.hand_both), activity.studioKeyboardPrompt()!!.hand)
-    assertTrue(activity.studioKeyboardPrompt()!!.detail.isNotEmpty())
+    assertEquals(activity.getString(R.string.hand_both), activity.studioHost().keyboardPrompt()!!.hand)
+    assertTrue(activity.studioHost().keyboardPrompt()!!.detail.isNotEmpty())
     label.performClick()
     press(lowNote)
     assertEquals(0, visibleMarkers())
-    assertEquals(activity.getString(R.string.guide_other_hand), activity.studioKeyboardPrompt()!!.hand)
+    assertEquals(activity.getString(R.string.guide_other_hand), activity.studioHost().keyboardPrompt()!!.hand)
     press(lowNote)
     assertEquals(1, strikes().size)
     label.performClick()
@@ -239,7 +239,7 @@ class RealPianoGuideTest {
 
     click(R.id.modeRuns)
     click(R.id.btnStart)
-    val run = activity.studioGuideCue() as GuideCue.Note
+    val run = activity.studioHost().guideCue() as GuideCue.Note
     val start = (28..42).first { it % 7 == run.degree && it + run.roomForRun in 28..42 }
     val dir = run.roomForRun / 4
     press(StudioKeys.semitoneOfWhite(start))
@@ -247,7 +247,7 @@ class RealPianoGuideTest {
     // Right letter in the wrong octave. The run should restart and its miss effect uses that octave.
     val other = if (nextWhite + 7 <= 42) nextWhite + 7 else nextWhite - 7
     press(StudioKeys.semitoneOfWhite(other))
-    assertEquals(run, activity.studioGuideCue())
+    assertEquals(run, activity.studioHost().guideCue())
     assertTrue(strikes().any { kotlin.math.abs(it.getPose().translation.x - (other - 28) * .0235f) < .0001f })
     // First a miss at the second key, then play that same physical key correctly within the burst.
     press(StudioKeys.semitoneOfWhite(nextWhite))
@@ -256,10 +256,10 @@ class RealPianoGuideTest {
     for ((step, offset) in listOf(0, 1, 2, 3, 4, 3, 2, 1, 0).withIndex()) {
       val white = start + offset * dir
       checkPrompt(letters[white % 7].toString())
-      assertTrue(activity.studioKeyboardPrompt()!!.detail.startsWith((offset + 1).toString()))
+      assertTrue(activity.studioHost().keyboardPrompt()!!.detail.startsWith((offset + 1).toString()))
       assertEquals(0, visibleMarkers())
       label.performClick()
-      if (activity.studioGuideCue() is GuideCue.Single) {
+      if (activity.studioHost().guideCue() is GuideCue.Single) {
         val marker = markers.single { it.isEnabled() }
         assertEquals((white - 28) * .0235f, marker.getPose().translation.x, .0001f)
       }
@@ -269,7 +269,7 @@ class RealPianoGuideTest {
         assertEquals(1, strikes().count { kotlin.math.abs(it.getPose().translation.x - missX) < .0001f })
       }
     }
-    assertEquals(GuideCue.Clear, activity.studioGuideCue())
+    assertEquals(GuideCue.Clear, activity.studioHost().guideCue())
     assertEquals(0, visibleMarkers())
     click(R.id.btnSkip)
     // Set a specific musical prompt so this edge case does not depend on the random note picker.
@@ -278,7 +278,7 @@ class RealPianoGuideTest {
     guide.updateCue()
     press(72)
     assertTrue(label.contentDescription.toString().contains(activity.getString(R.string.guide_octave_lower)))
-    assertEquals(GuideCue.Note(0, 4, -1), activity.studioGuideCue())
+    assertEquals(GuideCue.Note(0, 4, -1), activity.studioHost().guideCue())
     // The top C leaves no room for a run upwards. Out of sight, the guide has no say in where a run may start.
     assertTrue(guide.runNeedsRoom(42, 1))
     guide.show(false)
@@ -286,7 +286,7 @@ class RealPianoGuideTest {
     guide.show(true)
     press(60)
     checkPrompt("D")
-    assertEquals(GuideCue.Single(36), activity.studioGuideCue())
+    assertEquals(GuideCue.Single(36), activity.studioHost().guideCue())
     click(R.id.btnStart)
     click(R.id.studioGuide)
     assertNull(panel.parent)
@@ -382,7 +382,7 @@ class RealPianoGuideTest {
 
     label.performClick()
     clock.idle()
-    assertTrue(activity.studioRoundRunning())
+    assertTrue(activity.studioHost().roundRunning())
     playHighCWithTheRightHand(askedRight = false)
     assertEquals(activity.getString(R.string.finger_check_wrong_hand, activity.getString(R.string.hand_right_word), 2), said.text.toString())
     // At the key: one light and at least the hand above it, where the green and the check were a moment ago.
@@ -398,7 +398,7 @@ class RealPianoGuideTest {
     assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
     // The right key, not played as asked: it counts as wrong, as a wrong key does, and like one it
     // leaves the same prompt up to be played again.
-    assertEquals(0, activity.studioRoundDone())
+    assertEquals(0, activity.studioHost().roundDone())
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
     assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "wrongHand"))
@@ -406,8 +406,8 @@ class RealPianoGuideTest {
       assertFalse(practice(activity).awaiting)
       assertEquals("C", practice(activity).curNote)
       assertFalse(practice(activity).curRight)
-      assertEquals("C", activity.studioKeyboardPrompt()!!.note)
-      assertEquals(KeyboardPrompt.LEFT, activity.studioKeyboardPrompt()!!.side)
+      assertEquals("C", activity.studioHost().keyboardPrompt()!!.note)
+      assertEquals(KeyboardPrompt.LEFT, activity.studioHost().keyboardPrompt()!!.side)
     }
     stillAskingForCWithTheLeftHand()
     assertEquals(activity.getString(R.string.feedback_again_hand, "C", activity.getString(R.string.hand_left_word)),
@@ -421,7 +421,7 @@ class RealPianoGuideTest {
 
     // The same key with the hand that was asked for is right, and the round moves on.
     playHighCWithTheRightHand(askedRight = true)
-    assertEquals(1, activity.studioRoundDone())
+    assertEquals(1, activity.studioHost().roundDone())
     // Played as asked: the flourish, once the glasses had said so.
     assertEquals(1, shown(Strike.RIGHT))
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
@@ -444,7 +444,7 @@ class RealPianoGuideTest {
     assertFalse(getField<android.content.SharedPreferences>(activity, "prefs").getBoolean("repeatAsAsked", true))
     clock.idleFor(Duration.ofMillis(1500))
     playHighCWithTheRightHand(askedRight = false)
-    assertEquals(2, activity.studioRoundDone())
+    assertEquals(2, activity.studioHost().roundDone())
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
     assertEquals(activity.getString(R.string.guide_card_wrong_hand), label.cautionShown)
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "wrongHand"))
@@ -636,12 +636,12 @@ class RealPianoGuideTest {
       activity.onInit(TextToSpeech.ERROR)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       practice(activity).curRight = false
       practice(activity).curNote = "E"
       guide.updateCue()
       play(64)
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label!!.cautionShown)
       assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
       assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
@@ -803,16 +803,16 @@ class RealPianoGuideTest {
       expect(R.string.guide_found)
       click(R.id.studioGuide)
       expect(R.string.guide_removed)
-      assertTrue(activity.studioGuideDismissed())
+      assertTrue(activity.studioHost().guideDismissed())
       assertNull(card)
       // The studio no longer promises a guide that lines itself up.
-      assertEquals(R.string.studio_status_real_removed, activity.studioStatusReal())
+      assertEquals(R.string.studio_status_real_removed, activity.studioHost().statusReal())
 
       // Asked for again, then not lined up by hand after all: the keys found from the playing will do.
       click(R.id.studioGuide)
       expect(R.string.guide_first)
-      assertFalse(activity.studioGuideDismissed())
-      assertEquals(R.string.studio_status_real, activity.studioStatusReal())
+      assertFalse(activity.studioHost().guideDismissed())
+      assertEquals(R.string.studio_status_real, activity.studioHost().statusReal())
       click(R.id.studioGuide)
       expect(R.string.guide_found)
       assertNotNull(card)
@@ -841,9 +841,9 @@ class RealPianoGuideTest {
       click(R.id.studioGuide)
       click(R.id.studioGuide)
       expect(R.string.guide_first)
-      activity.studioStartRound()
+      activity.studioHost().startRound()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       assertTrue(card!!.isEnabled())
       assertEquals(activity.getString(R.string.guide_hide), button.text.toString())
       controller.pause().stop().destroy()
@@ -989,7 +989,7 @@ class RealPianoGuideTest {
       val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       fun ask(note: String, finger: Int) {
         practice(activity).curRight = true
         practice(activity).curNote = note
@@ -1002,7 +1002,7 @@ class RealPianoGuideTest {
         assertFalse(practice(activity).awaiting)
         assertEquals("E", practice(activity).curNote)
         assertEquals(3, practice(activity).curFinger)
-        assertEquals(3, activity.studioKeyboardPrompt()!!.finger)
+        assertEquals(3, activity.studioHost().keyboardPrompt()!!.finger)
       }
 
       // E with the middle finger is asked for, and played with the index finger.
@@ -1018,7 +1018,7 @@ class RealPianoGuideTest {
       assertTrue(shown.toString(), Strike.FINGER_RIGHT_3 in shown)
       assertTrue(effects().any { kotlin.math.abs(it.getPose().translation.x - keyX(64)) < .0005f && it.getPose().translation.y > .815f })
       // The right key, not played as asked: wrong, as a wrong key is, and the same prompt stays up for it.
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       assertEquals(1, count("misses"))
       assertEquals(1, count("againFinger"))
       assertEquals(0, count("wrongFinger"))
@@ -1043,7 +1043,7 @@ class RealPianoGuideTest {
 
       // The same key with the finger that was asked for is right, and the round moves on.
       play(64, finger = 3)
-      assertEquals(1, activity.studioRoundDone())
+      assertEquals(1, activity.studioHost().roundDone())
       assertEquals(2, count("misses"))
       assertEquals(activity.getString(R.string.finger_check_right, 3), said.text.toString())
       assertNull(label!!.cautionShown)
@@ -1055,7 +1055,7 @@ class RealPianoGuideTest {
       ask("E", 3)
       repeat(MainActivity.TURN_DOWN_MAX) {
         play(64, finger = 2)
-        assertEquals(1, activity.studioRoundDone())
+        assertEquals(1, activity.studioHost().roundDone())
         clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
         stillAskingForEWithTheMiddleFinger()
       }
@@ -1063,7 +1063,7 @@ class RealPianoGuideTest {
       // With prompts read aloud, the next one waits for the words about the finger instead of cutting them off.
       setField(activity, "voiceOn", true)
       play(64, finger = 2)
-      assertEquals(2, activity.studioRoundDone())
+      assertEquals(2, activity.studioHost().roundDone())
       assertEquals(5, count("misses"))
       assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
       assertEquals(1, count("wrongFinger"))
@@ -1080,7 +1080,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", true)
       ask("G", 3)
       play(67, finger = 4)
-      assertEquals(3, activity.studioRoundDone())
+      assertEquals(3, activity.studioHost().roundDone())
       assertNull(label!!.cautionShown)
       assertEquals(1, count("wrongFinger"))
       assertEquals(5, count("againFinger"))
@@ -1098,7 +1098,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", false)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       val history = getField<List<TrainerAudioStore.Rep>>(activity, "history")
       /** The right key, marked to wait for a finger check that then never says anything. */
       fun keyWithNoWordOfTheHand() {
@@ -1113,13 +1113,13 @@ class RealPianoGuideTest {
       keyWithNoWordOfTheHand()
       // Answered at the key, not yet scored, and no other key is taken for it meanwhile.
       assertTrue(practice(activity).awaiting)
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       assertEquals(before, history.size)
       clock.idleFor(Duration.ofMillis(700))
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       // The check would have spoken long ago. The key stands as it was played, and the round goes on.
       clock.idleFor(Duration.ofMillis(150))
-      assertEquals(1, activity.studioRoundDone())
+      assertEquals(1, activity.studioHost().roundDone())
       assertEquals(0, getField<Int>(getField<Any>(activity, "round"), "misses"))
       assertTrue(history.last().correct)
       clock.idleFor(Duration.ofMillis(50))
@@ -1129,15 +1129,15 @@ class RealPianoGuideTest {
       keyWithNoWordOfTheHand()
       assertEquals(before + 1, history.size)
       click(R.id.btnStart)
-      assertFalse(activity.studioRoundRunning())
+      assertFalse(activity.studioHost().roundRunning())
       assertEquals(before + 2, history.size)
       assertTrue(history.last().correct)
       click(R.id.btnStart)
       val firstPrompt = practice(activity).lastPick
       clock.idleFor(Duration.ofMillis(1500))
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       assertSame(firstPrompt, practice(activity).lastPick)
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       assertEquals(before + 2, history.size)
       controller.pause().stop().destroy()
     }
@@ -1154,7 +1154,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", false)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       fun ask(note: String, right: Boolean, finger: Int) {
         practice(activity).curRight = right
         practice(activity).curNote = note
@@ -1206,7 +1206,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", false)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       fun ask(note: String, right: Boolean, finger: Int) {
         clock.idleFor(Duration.ofMillis(1500))
         practice(activity).curRight = right
@@ -1265,7 +1265,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", false)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       fun ask(note: String) {
         practice(activity).curRight = true
         practice(activity).curNote = note
@@ -1314,7 +1314,7 @@ class RealPianoGuideTest {
       setField(activity, "lettersOnly", false)
       label!!.performClick()
       clock.idle()
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       fun ask(note: String, finger: Int) {
         practice(activity).curRight = true
         practice(activity).curNote = note
@@ -1594,11 +1594,11 @@ class RealPianoGuideTest {
     assertEquals(StatsStore.BLACK, callInstanceMethod<Int>(activity, "mode"))
     label.performClick()
     clock.idle()
-    assertTrue(activity.studioRoundRunning())
+    assertTrue(activity.studioHost().roundRunning())
 
     val initialNote = practice(activity).curNote
     assertTrue("prompt must be a sharp or flat, got $initialNote", StatsStore.isBlackNote(initialNote))
-    val initialPrompt = activity.studioKeyboardPrompt()!!
+    val initialPrompt = activity.studioHost().keyboardPrompt()!!
     assertEquals(StatsStore.noteDisplay(initialNote), initialPrompt.note)
     assertEquals(0, initialPrompt.finger)
 
@@ -1606,8 +1606,8 @@ class RealPianoGuideTest {
     practice(activity).curNote = "Gb"
     practice(activity).curRight = true
     guide.updateCue()
-    assertEquals("G\u266D", activity.studioKeyboardPrompt()!!.note)
-    assertEquals(GuideCue.Black(6), activity.studioGuideCue())
+    assertEquals("G\u266D", activity.studioHost().keyboardPrompt()!!.note)
+    assertEquals(GuideCue.Black(6), activity.studioHost().guideCue())
 
     // Tapping the card for a hint places amber pointers above both F#/Gb black keys between C3 and C5.
     label.performClick()
@@ -1619,7 +1619,7 @@ class RealPianoGuideTest {
 
     // A wrong white key (G4 = 67) is scored as a miss and marked on G4.
     midi.onNoteOn(67, 90, "Test piano")
-    assertEquals(0, activity.studioRoundDone())
+    assertEquals(0, activity.studioHost().roundDone())
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "misses"))
     assertEquals((7 + 4) * KeyboardSpan.FULL_SIZE_PITCH, strikes().single().getPose().translation.x, .0002f)
     assertEquals((7 + 4) * KeyboardSpan.FULL_SIZE_PITCH, lights().single().getPose().translation.x, .0002f)
@@ -1627,7 +1627,7 @@ class RealPianoGuideTest {
 
     // A wrong black key (Ab4 = 68) is scored as a miss and names the flat spelling to match Gb.
     midi.onNoteOn(68, 90, "Test piano")
-    assertEquals(0, activity.studioRoundDone())
+    assertEquals(0, activity.studioHost().roundDone())
     assertEquals(2, getField<Int>(getField<Any>(activity, "round"), "misses"))
     val abX = (7f + KeyShape.PIANO.tail(8)) * KeyboardSpan.FULL_SIZE_PITCH
     assertEquals(abX, strikes().single().getPose().translation.x, .0002f)
@@ -1638,7 +1638,7 @@ class RealPianoGuideTest {
 
     // Playing Gb4 (MIDI 66) answers the prompt: green BLACK_OK light and Strike.RIGHT land on the black key.
     midi.onNoteOn(66, 90, "Test piano")
-    assertEquals(1, activity.studioRoundDone())
+    assertEquals(1, activity.studioHost().roundDone())
     val gbX = (7f + KeyShape.PIANO.tail(6)) * KeyboardSpan.FULL_SIZE_PITCH
     assertEquals(gbX, strikes().single().getPose().translation.x, .0002f)
     assertEquals(gbX, lights().single().getPose().translation.x, .0002f)
@@ -1656,9 +1656,9 @@ class RealPianoGuideTest {
     practice(activity).awaiting = false
     val pianoListener = getField<PianoView.Listener>(activity.findViewById<PianoView>(R.id.piano), "listener")
     pianoListener.onWhiteKey("C")
-    assertEquals(1, activity.studioRoundDone())
+    assertEquals(1, activity.studioHost().roundDone())
     pianoListener.onBlackKey(13) // C#5 on the 2-octave on-screen keyboard
-    assertEquals(2, activity.studioRoundDone())
+    assertEquals(2, activity.studioHost().roundDone())
     assertEquals("C#", history.last().note)
     assertTrue(history.last().correct)
 

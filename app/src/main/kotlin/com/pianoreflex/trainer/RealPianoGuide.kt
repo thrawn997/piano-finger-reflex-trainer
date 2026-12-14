@@ -46,6 +46,7 @@ internal class RealPianoGuide(
   private val say: (Int) -> Unit,
   private val suppressIdleCard: () -> Boolean = { false },
 ) {
+  private val host: StudioHost = activity.studioHost()
   private val button = activity.findViewById<Button>(R.id.studioGuide)
   private val markers = mutableListOf<GltfModelEntity>()
   private val effects = PianoStrikeEffects(activity, session, strikes, lights, PianoStrikeEffects.QUIET_MS)
@@ -75,9 +76,9 @@ internal class RealPianoGuide(
   /** The white key the card floats above on a guide that lined itself up, kept so that it does not wander as the line settles. */
   private var cardWhite: Float? = null
   /** The player took the guide away. It does not come back by itself, this time or the next, until the player asks for a guide again. */
-  private var dismissed = activity.studioGuideDismissed()
+  private var dismissed = host.guideDismissed()
     set(value) {
-      if (field != value) activity.studioGuideDismissed(value)
+      if (field != value) host.guideDismissed(value)
       field = value
     }
   /** Drawing the guide failed. It is not tried again with every note, only once a guide is asked for or shown anew. */
@@ -178,8 +179,8 @@ internal class RealPianoGuide(
     val measured = span
     when {
       !visible -> return
-      activity.studioRoundRunning() -> return say(R.string.guide_between_rounds)
-      !activity.studioMidiConnected() -> return say(R.string.guide_connect)
+      host.roundRunning() -> return say(R.string.guide_between_rounds)
+      !host.midiConnected() -> return say(R.string.guide_connect)
       aligning || measured == null -> return say(R.string.picture_align)
     }
     stopTriads(false)
@@ -189,7 +190,7 @@ internal class RealPianoGuide(
     loneC = -1
     effects.hideAll()
     hideMastery()
-    if (!activity.handsRunning()) activity.startStudioHands()
+    if (!host.handsRunning()) host.startHands()
     val check = PictureCheck(PictureCheck.keysFor(measured))
     picture = check
     pictureSaid = 0
@@ -241,7 +242,7 @@ internal class RealPianoGuide(
     if (check.current != null) {
       DiagLog.log("studio", "picture check: abandoned after ${check.presses.size} of ${check.keys.size} keys, $why" +
         (if (check.unread > 0) ", ${check.unread} presses not read" else ""))
-      activity.updateLogCopy()
+      host.updateLogCopy()
     }
     lastCue = null
     effects.hideAll()
@@ -269,7 +270,7 @@ internal class RealPianoGuide(
       val beside = measured.aside(white, tip)
       if (kotlin.math.abs(beside[0]) > 1.5f || beside[1] !in -2f..5f) Float.NaN else measured.keysFrom(midi, tip.x, tip.z)
     }
-    activity.handTracker().fingertip(midi, onKey) { seen ->
+    host.handTracker().fingertip(midi, onKey) { seen ->
       if (picture !== check) return@fingertip
       pictureReading = false
       val now = span
@@ -286,7 +287,7 @@ internal class RealPianoGuide(
       val press = check.pressed(drawn(now), tip) ?: return@fingertip
       pictureSaid = 0
       DiagLog.log("studio", PictureCheck.line(press, seen.right, seen.finger) + (if (seen.byPlace) ", taken as the index fingertip on the key" else ""))
-      activity.studioChime(1)
+      host.chime(1)
       val result = check.result()
       if (result == null) {
         updateCue()
@@ -295,7 +296,7 @@ internal class RealPianoGuide(
       pictureOff = result
       DiagLog.log("studio", result.line())
       pictureMoved = applyPicture(result)
-      activity.updateLogCopy()
+      host.updateLogCopy()
       pictureIdle?.cancel()
       updateCue()
       cardView?.right()
@@ -352,8 +353,8 @@ internal class RealPianoGuide(
     val measured = span
     when {
       !visible -> return
-      activity.studioRoundRunning() -> return say(R.string.guide_between_rounds)
-      !activity.studioMidiConnected() -> return say(R.string.guide_connect)
+      host.roundRunning() -> return say(R.string.guide_between_rounds)
+      !host.midiConnected() -> return say(R.string.guide_connect)
       aligning || measured == null -> return say(R.string.triads_align)
     }
     val low = measured.ends.first.midi
@@ -421,7 +422,7 @@ internal class RealPianoGuide(
       updateCue()
       if (round.finished) {
         DiagLog.log("triads", "finished, ${round.firstTry}/6 on the first try")
-        activity.updateLogCopy()
+        host.updateLogCopy()
         delay(3000)
         stopTriads()
       }
@@ -441,7 +442,7 @@ internal class RealPianoGuide(
         if (answer.verdict == TriadRound.Verdict.EXTRA) R.string.triads_just_three else R.string.triads_together, KeyboardNotice.Tone.WARN)
       waitForLift -> notice(KeyboardNotice.Badge.PLAY, R.string.triads_lift, 0)
       else -> {
-        val hand = when (activity.studioHandFilter()) {
+        val hand = when (host.handFilter()) {
           1 -> R.string.triads_right
           2 -> R.string.triads_left
           else -> R.string.triads_either
@@ -485,7 +486,7 @@ internal class RealPianoGuide(
       when {
         aligning -> {
           clear()
-          say(activity.studioStatusReal())
+          say(host.statusReal())
           // Not lined up by hand after all: the keys found from the playing will do, where there are any.
           keysChanged()
         }
@@ -497,8 +498,8 @@ internal class RealPianoGuide(
           say(R.string.guide_removed)
           onRemoved?.invoke()
         }
-        activity.studioRoundRunning() -> say(R.string.guide_between_rounds)
-        !activity.studioMidiConnected() -> say(R.string.guide_connect)
+        host.roundRunning() -> say(R.string.guide_between_rounds)
+        !host.midiConnected() -> say(R.string.guide_connect)
         else -> {
           aligning = true
           // A guide is wanted again, whichever way it comes to be lined up.
@@ -513,7 +514,7 @@ internal class RealPianoGuide(
           updateButton()
           // Lining up takes a few seconds; the effects for the round that follows are built meanwhile.
           effects.prepare()
-          if (!activity.handsRunning()) activity.startStudioHands()
+          if (!host.handsRunning()) host.startHands()
           restartTimeout()
         }
       }
@@ -563,7 +564,7 @@ internal class RealPianoGuide(
       // The steps are still on the status line.
       DiagLog.log("studio", "no card for the alignment steps: $e")
     }
-    activity.studioSpeak(short.title)
+    host.speak(short.title)
   }
 
   private fun cardView(): KeyboardPromptView {
@@ -571,10 +572,10 @@ internal class RealPianoGuide(
     val view = KeyboardPromptView(activity).apply {
       setOnClickListener {
         if (offersStart) {
-          activity.studioStartRound()
+          host.startRound()
         } else if (offersSkip && aligning && pendingHigh != null) {
           finishTwoPoint()
-        } else if (activity.studioKeyboardPrompt() != null) {
+        } else if (host.keyboardPrompt() != null) {
           hint = true
           updateCue()
         }
@@ -643,7 +644,7 @@ internal class RealPianoGuide(
       // The keys may have been found while the guide was out of sight.
       keysChanged()
       // A guide may line itself up in the middle of a round. Its effects are built now, not then.
-      if (activity.handTracker().learning && !dismissed) effects.prepare()
+      if (host.handTracker().learning && !dismissed) effects.prepare()
     }
   }
 
@@ -783,7 +784,7 @@ internal class RealPianoGuide(
         white < 0 && midi in measured.ends.first.midi..measured.ends.second.midi -> GuideCue.SingleMidi(midi)
         else -> null
       }
-      if (visible && !activity.studioRoundRunning() && cue != null) {
+      if (visible && !host.roundRunning() && cue != null) {
         audition = cue
         updateCue()
         restoreEndpoints?.cancel()
@@ -902,7 +903,7 @@ internal class RealPianoGuide(
         } catch (e: RuntimeException) {
           DiagLog.log("studio", "could not mark the first C: $e")
         }
-        activity.studioChime(1)
+        host.chime(1)
         step(R.string.guide_second, secondStep(KeyboardNotice.Tone.GOOD))
         if (cardNear == null) {
           // The finger was not seen on its way to the key, so the card has had nowhere to be until now.
@@ -934,7 +935,7 @@ internal class RealPianoGuide(
       } catch (e: RuntimeException) {
         DiagLog.log("studio", "could not mark the second C: $e")
       }
-      activity.studioChime(1)
+      host.chime(1)
       step(R.string.guide_third, thirdStep(KeyboardNotice.Tone.GOOD), skippable = true)
       cardView?.right()
     }
@@ -969,12 +970,12 @@ internal class RealPianoGuide(
       pendingHigh = null
       pendingSpan = null
       // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
-      activity.studioKeyLine(object : HandTracker.KeyLine {
+      host.keyLine(object : HandTracker.KeyLine {
         override fun keysFrom(midi: Int, x: Float, z: Float) = measured.keysFrom(midi, x, z)
         override fun aside(white: Int, x: Float, y: Float, z: Float) = measured.aside(white, Vector3(x, y, z))
       })
       // What the playing said before is put aside: these two Cs stand until fresh playing plainly says otherwise.
-      activity.handTracker().learner.forget()
+      host.handTracker().learner.forget()
       // One reusable pointer per C. This is the greatest number of answers to any single prompt.
       pointer((measured.last - measured.first) / 7)
       cardView().offerSkip(false)
@@ -989,8 +990,8 @@ internal class RealPianoGuide(
       DiagLog.log("studio", "real key guide aligned between MIDI ${first.midi} and ${second.midi}$how, at " +
         "%.3f %.3f %.3f and %.3f %.3f %.3f m, keys at %.2f of full size".format(java.util.Locale.US,
           first.tip.x, first.tip.y, first.tip.z, second.tip.x, second.tip.y, second.tip.z, measured.keyScale) + sized + spaces())
-      activity.studioChime(2)
-      activity.studioSpeak(activity.getString(R.string.guide_card_ready))
+      host.chime(2)
+      host.speak(activity.getString(R.string.guide_card_ready))
       updateCue()
       cardView?.right()
       effects.prepare()
@@ -1039,9 +1040,9 @@ internal class RealPianoGuide(
       // Out of sight (the virtual piano, another tab) it is there without a word, as a guide that lines itself up is.
       if (visible) {
         say(R.string.guide_remembered)
-        if (!activity.studioRoundRunning()) {
-          activity.studioChime(2)
-          activity.studioSpeak(activity.getString(R.string.guide_card_remembered))
+        if (!host.roundRunning()) {
+          host.chime(2)
+          host.speak(activity.getString(R.string.guide_card_remembered))
         }
       }
       effects.prepare()
@@ -1076,7 +1077,7 @@ internal class RealPianoGuide(
       notTogether(R.string.guide_together_retry, false)
       return true
     }
-    if (!visible || activity.studioRoundRunning() || !activity.handsRunning()) {
+    if (!visible || host.roundRunning() || !host.handsRunning()) {
       loneC = -1
       return false
     }
@@ -1138,7 +1139,7 @@ internal class RealPianoGuide(
         card.display(notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_together_detail, KeyboardNotice.Tone.WARN))
       } else {
         // No card at the keys to say it on.
-        activity.studioSpeak(activity.getString(R.string.guide_card_retry))
+        host.speak(activity.getString(R.string.guide_card_retry))
       }
     }
     restoreEndpoints?.cancel()
@@ -1155,7 +1156,7 @@ internal class RealPianoGuide(
         if (visible) say(message)
         updateCue()
       } else if (visible) {
-        say(activity.studioStatusReal())
+        say(host.statusReal())
       }
     }
   }
@@ -1228,15 +1229,15 @@ internal class RealPianoGuide(
    */
   fun keysChanged() {
     if (aligning || triads != null) return
-    val line = activity.handTracker().learner.line
+    val line = host.handTracker().learner.line
     val current = span
     val drawnBy = learnt
     when {
       // Switched off in Settings: a guide that lined itself up goes, without a word about keys being lost.
-      !activity.handTracker().learning -> if (drawnBy != null) {
+      !host.handTracker().learning -> if (drawnBy != null) {
         DiagLog.log("studio", "real key guide put away: finding the keys from the playing was switched off")
         clear()
-        if (visible) say(activity.studioStatusReal())
+        if (visible) say(host.statusReal())
       }
       line == null -> if (drawnBy != null) lostKeys()
       current == null -> if (visible && !dismissed && !gaveUp) lineUp(line, R.string.guide_found)
@@ -1258,8 +1259,8 @@ internal class RealPianoGuide(
    * @return whether the keys were moved, for what is drawn by them to follow.
    */
   fun keysSettled(): Boolean {
-    if (aligning || !activity.handTracker().learning) return false
-    val line = activity.handTracker().learner.line ?: return false
+    if (aligning || !host.handTracker().learning) return false
+    val line = host.handTracker().learner.line ?: return false
     return settle(line)
   }
 
@@ -1319,7 +1320,7 @@ internal class RealPianoGuide(
         learnt = line
       } else if (!recalled) {
         // The hands are checked against the two Cs lined up by hand: against where those are now.
-        activity.studioKeyLine(object : HandTracker.KeyLine {
+        host.keyLine(object : HandTracker.KeyLine {
           override fun keysFrom(midi: Int, x: Float, z: Float) = moved.keysFrom(midi, x, z)
           override fun aside(white: Int, x: Float, y: Float, z: Float) = moved.aside(white, Vector3(x, y, z))
         })
@@ -1368,7 +1369,7 @@ internal class RealPianoGuide(
     try {
       // A guide lined up by hand that is giving way: the hands are checked against what the playing found from here on.
       // One that was only remembered never had the hands checked against it.
-      if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
+      if (span != null && learnt == null && !recalled) host.keyLine(null)
       span = measured
       dropPicture()
       learnt = line
@@ -1398,9 +1399,9 @@ internal class RealPianoGuide(
       if (announce != 0 && visible) {
         say(announce)
         // Mid-round the card simply turns up above the keys. Between rounds it is worth a chime.
-        if (!activity.studioRoundRunning()) {
-          activity.studioChime(2)
-          activity.studioSpeak(activity.getString(R.string.guide_card_ready))
+        if (!host.roundRunning()) {
+          host.chime(2)
+          host.speak(activity.getString(R.string.guide_card_ready))
         }
       }
     } catch (e: RuntimeException) {
@@ -1490,8 +1491,8 @@ internal class RealPianoGuide(
   fun updateMastery() {
     hideMastery()
     val measured = span ?: return
-    if (!visible || aligning || audition != null || activity.studioRoundRunning() || !activity.studioMasteryGlow()) return
-    val levels = activity.studioKeyMastery()
+    if (!visible || aligning || audition != null || host.roundRunning() || !host.masteryGlow()) return
+    val levels = host.keyMastery()
     if (levels.size < 7 || masteryModels.isEmpty()) return
     val scene = session.scene
     val used = mutableMapOf<Int, Int>()
@@ -1515,13 +1516,13 @@ internal class RealPianoGuide(
   }
 
   fun updateCue() {
-    if (aligning && activity.studioRoundRunning()) {
+    if (aligning && host.roundRunning()) {
       if (pendingHigh != null) {
         finishTwoPoint()
         return
       }
       clear()
-      say(activity.studioStatusReal())
+      say(host.statusReal())
       // A round has begun instead: the keys found from the playing will do for it, and draw themselves.
       keysChanged()
       return
@@ -1536,8 +1537,8 @@ internal class RealPianoGuide(
       try { drawPicture(it, measured) } catch (e: RuntimeException) { failed(e) }
       return
     }
-    val roundCue = activity.studioGuideCue()
-    val prompt = activity.studioKeyboardPrompt()
+    val roundCue = host.guideCue()
+    val prompt = host.keyboardPrompt()
     if (prompt != previousPrompt || roundCue != previousRoundCue) {
       hint = false
       octaveAdvice = null
@@ -1551,13 +1552,13 @@ internal class RealPianoGuide(
           display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it), finger = 0) } ?: prompt)
         } else if (between) {
           // Between rounds the card is the way back in, so a round can be started without looking up.
-          val summary = activity.studioRoundSummary()
+          val summary = host.roundSummary()
           display(if (summary == null) notice(KeyboardNotice.Badge.PLAY, R.string.guide_card_ready, R.string.guide_card_ready_detail, KeyboardNotice.Tone.GOOD)
             else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
         // Otherwise leave the answered prompt steady during the brief pause before the next card.
-        progress(activity.studioRoundDone(), if (between || activity.studioRoundLength() < 0) 0 else activity.studioRoundLength())
-        sprint(if (between) 0 else activity.studioSprintLeftSeconds(), if (between || activity.studioRoundLength() >= 0) 0 else -activity.studioRoundLength())
+        progress(host.roundDone(), if (between || host.roundLength() < 0) 0 else host.roundLength())
+        sprint(if (between) 0 else host.sprintLeftSeconds(), if (between || host.roundLength() >= 0) 0 else -host.roundLength())
         if (between) {
           result(null, false)
           momentum(0, 0)
@@ -1725,7 +1726,7 @@ internal class RealPianoGuide(
     low = null
     pendingHigh = null
     pendingSpan = null
-    if (span != null && learnt == null && !recalled) activity.studioKeyLine(null)
+    if (span != null && learnt == null && !recalled) host.keyLine(null)
     span = null
     learnt = null
     recalled = false

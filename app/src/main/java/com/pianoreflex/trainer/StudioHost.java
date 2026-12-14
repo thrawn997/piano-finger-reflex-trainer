@@ -1,0 +1,54 @@
+package com.pianoreflex.trainer;
+
+/** What the spatial studio and its panels read from and command on the host activity. */
+interface StudioHost {
+  boolean roundRunning();
+  kotlin.Pair<Integer, Integer> today();
+  boolean console();
+  boolean autoEnter();
+  boolean unsettled();
+  void unsettled(boolean unsettled);
+  int handFilter();
+  boolean bothHandsMode();
+  void cycleRoundLength();
+  void cycleHands();
+  void panelNeeded(String why);
+  void returnToPractice();
+  boolean midiConnected();
+  GuideCue guideCue();
+  KeyboardPrompt keyboardPrompt();
+  int roundDone();
+  int roundLength();
+  int sprintLeftSeconds();
+  boolean masteryGlow();
+  int[] keyMastery();
+  String[] roundSummary();
+  void startRound();
+  void speak(String text);
+  void chime(int step);
+  void milestoneChime(int kind);
+  boolean keepBeat();
+  void countTick(boolean accent);
+  void uiTick(int step);
+  void songFanfare(int stars);
+  boolean handsRunning();
+  boolean guideDismissed();
+  void guideDismissed(boolean dismissed);
+  boolean rememberKeys();
+  void rememberKeys(boolean on);
+  boolean headLean();
+  void headLean(boolean on);
+  boolean deviceQuestions();
+  int statusReal();
+  HandTracker handTracker();
+  void keyLine(HandTracker.KeyLine line);
+  void startHands();
+  void songTone(int midi);
+  boolean soundOn();
+  void playKey(int semitone, int whiteIndex);
+  void releaseKey(int semitone, int whiteIndex);
+  void setLayout(boolean active);
+  String pathLabel();
+  void updateLogCopy();
+  void syncStatsCopy();
+}

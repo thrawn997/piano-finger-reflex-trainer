@@ -157,10 +157,10 @@ class DeviceQuestionsTest {
     fun playOneKeyRound() {
       setField(activity, "roundLength", 1)
       click(R.id.btnStart)
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       click(R.id.btnPlayed)
       clock.idleFor(Duration.ofSeconds(1))
-      assertFalse(activity.studioRoundRunning())
+      assertFalse(activity.studioHost().roundRunning())
     }
   }
 
@@ -189,13 +189,13 @@ class DeviceQuestionsTest {
     assertNull(s.questionPanel)
     setField(s.activity, "roundLength", 1)
     s.click(R.id.btnStart)
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     assertFalse(s.questionPanel?.shown == true)
 
     // Finishing the round offers the important question first, placed cleanly to the right of the mini dock.
     s.click(R.id.btnPlayed)
     s.clock.idleFor(Duration.ofSeconds(1))
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     assertNotNull(s.questionPanel)
     assertTrue(s.questionPanel!!.shown)
     assertTrue(s.questionEntity!!.isEnabled())
@@ -305,7 +305,7 @@ class DeviceQuestionsTest {
     assertTrue(toggle.isChecked)
     row.performClick()
     s.clock.idle()
-    assertFalse(s.activity.studioDeviceQuestions())
+    assertFalse(s.activity.studioHost().deviceQuestions())
 
     pages.selectedItemId = R.id.nav_practice
     s.clock.idle()
@@ -317,7 +317,7 @@ class DeviceQuestionsTest {
     s.clock.idle()
     row.performClick()
     s.clock.idle()
-    assertTrue(s.activity.studioDeviceQuestions())
+    assertTrue(s.activity.studioHost().deviceQuestions())
     pages.selectedItemId = R.id.nav_practice
     s.clock.idle()
 

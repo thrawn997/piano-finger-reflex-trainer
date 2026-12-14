@@ -230,13 +230,13 @@ class StatsAutoSyncTest {
     }
     finishWrites()
     assertEquals(1, copies.size)
-    assertTrue(controller.get().studioRoundRunning())
+    assertTrue(controller.get().studioHost().roundRunning())
 
     // The 20th press triggers an automatic checkpoint sync while the Endless round keeps running.
     click(R.id.btnPlayed)
     clock.idleFor(Duration.ofSeconds(1))
     finishWrites()
-    assertTrue(controller.get().studioRoundRunning())
+    assertTrue(controller.get().studioHost().roundRunning())
     assertEquals(2, copies.size)
     assertEquals(MainActivity.ENDLESS_SYNC_EVERY + 1, copies.last().trim().lines().size)
 
@@ -254,7 +254,7 @@ class StatsAutoSyncTest {
     clock.idleFor(Duration.ofSeconds(1))
     click(R.id.btnStart)
     finishWrites()
-    assertFalse(controller.get().studioRoundRunning())
+    assertFalse(controller.get().studioHost().roundRunning())
     assertEquals(4, copies.size)
     assertEquals(MainActivity.ENDLESS_SYNC_EVERY * 2 + 2, copies.last().trim().lines().size)
 

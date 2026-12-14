@@ -48,12 +48,12 @@ class StaffDrillTest {
     val asked = practice.curMidi
     assertTrue(asked in Staff.TREBLE_LOW..Staff.TREBLE_HIGH)
 
-    val card = activity.studioKeyboardPrompt()!!
+    val card = activity.studioHost().keyboardPrompt()!!
     assertEquals("the card at the keys draws the note and prints no letter", asked, card.staff)
     assertEquals("", card.note)
     assertEquals(KeyboardPrompt.RIGHT, card.side)
     assertEquals(0, card.finger)
-    assertEquals("no key is lit: that would read the staff for the player", GuideCue.Clear, activity.studioGuideCue())
+    assertEquals("no key is lit: that would read the staff for the player", GuideCue.Clear, activity.studioHost().guideCue())
     assertEquals(asked, getField<Int>(activity.findViewById<View>(R.id.badge), "staffMidi"))
     val described = activity.findViewById<View>(R.id.badge).contentDescription.toString()
     assertFalse("the description does not name the note: $described", Regex("\\b${practice.curNote}\\b").containsMatchIn(described.removePrefix("Right hand")))
@@ -112,12 +112,12 @@ class StaffDrillTest {
     clock.idle()
     val asked = practice.curMidi
     assertTrue(asked in Staff.BASS_LOW..Staff.BASS_HIGH)
-    val card = activity.studioKeyboardPrompt()!!
+    val card = activity.studioHost().keyboardPrompt()!!
     assertEquals(asked, card.staff)
     assertTrue(card.staffBass)
     assertEquals("", card.note)
     assertEquals(KeyboardPrompt.LEFT, card.side)
-    assertEquals(GuideCue.Clear, activity.studioGuideCue())
+    assertEquals(GuideCue.Clear, activity.studioHost().guideCue())
     val badge = activity.findViewById<View>(R.id.badge)
     assertTrue(getField<Boolean>(badge, "staffBass"))
     assertTrue(badge.contentDescription.toString(), badge.contentDescription.toString().endsWith("play the note on the bass staff"))

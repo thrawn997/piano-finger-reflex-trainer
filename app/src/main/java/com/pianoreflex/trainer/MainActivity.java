@@ -53,7 +53,6 @@ import static com.pianoreflex.trainer.SettingsRows.shapeGroup;
 
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
 import java.io.File;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,18 +71,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private static final String STATE_PAGE = "page";
 
   // Settings (persisted)
-  private int metronome;
-  private boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
-  private final SynthEngine audio = new SynthEngine();
-  private int handFilter;
+  int metronome;
+  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  final SynthEngine audio = new SynthEngine();
+  int handFilter;
   /** Keys per round; 0 means practise until Stop, negative means a timed sprint of -roundLength seconds. */
   static final int SPRINT_60 = -60;
-  private int roundLength;
-  private int dailyGoal;
+  int roundLength;
+  int dailyGoal;
 
   // Practice state
   /** The figures of the round being played. */
-  private final RoundTally round = new RoundTally();
+  final RoundTally round = new RoundTally();
   /** How much of each reaction time was the prompt being read out: for the log only, and only with the voice on. */
   private final VoiceTiming voice = new VoiceTiming();
   /** Where in the history the round being played began, for the staff drill's line in the log. */
@@ -94,8 +93,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** What to tell the player when the round that just ended finished the step they were on; else null. */
   private String pathDone;
   /** Prompt choice, input rules and scoring for the drill being played. */
-  private final PracticeRound practice = new PracticeRound(round, new Random());
-  private long sprintEndMs = 0L;
+  final PracticeRound practice = new PracticeRound(round, new Random());
+  long sprintEndMs = 0L;
   private int sprintShownSec = 0;
   private boolean sprintNewBest = false;
   /** Whether the right key played with the hand or finger that was not asked for has to be played again. Settings. */
@@ -107,16 +106,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** Whether a prompt was asked to be spoken before TextToSpeech finished initializing. */
   private boolean pendingSpeak;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
-  private String[] roundLine;
-  private boolean showingSummary = false;
+  String[] roundLine;
+  boolean showingSummary = false;
   /** Where the average of the last round is kept, for each way of practising. */
   private static final String[] LAST_ROUND = {"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns", "lastRoundBlack", "lastRoundHold", "lastRoundStaff", "lastRoundStaffPairs"};
 
-  private List<Rep> history = new ArrayList<>();
-  private List<Rep> recent = new ArrayList<>();
-  private int statsMode;
+  List<Rep> history = new ArrayList<>();
+  private ProgressPage progressPage;
+  private final StudioBridge studioHost = new StudioBridge(this);
   private File historyFile;
-  private SharedPreferences prefs;
+  SharedPreferences prefs;
   private LogBackup logBackup;
   private StatsBackup statsBackup;
   private UserSongsUi userSongsUi;
@@ -126,40 +125,41 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   static final int ENDLESS_SYNC_EVERY = 20;
   static final int COPY_FLAGS = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
   private int endlessUnsynced = 0;
-  private TextView tvDiag, tvFingerCheck, tvStatsSync;
+  private TextView tvDiag, tvFingerCheck;
   private boolean handsResumed;
-  private MaterialButton btnDiagSave, btnStatsSync, btnStatsSyncNow;
+  private MaterialButton btnDiagSave;
   private String keyboardsLogged;
 
-  private final Handler ui = new Handler(Looper.getMainLooper());
+  final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService io = Executors.newSingleThreadExecutor();
   /** Practice results are written to their file here, one after another in the order they happened. */
   private final ExecutorService statsWriter = Executors.newSingleThreadExecutor();
   private NativeMidiController midi;
   /** Experimental finger recorder for XR glasses; does nothing until it is started from Settings. */
-  private HandTracker hands;
-  private SpatialStudio studio;
+  HandTracker hands;
+  SpatialStudio studio;
   /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
-  private MaterialSwitch rememberKeysSwitch;
-  private MaterialSwitch headLeanSwitch;
+  MaterialSwitch rememberKeysSwitch;
+  MaterialSwitch headLeanSwitch;
   private MaterialSwitch masteryGlowSwitch;
-  private boolean studioActive, studioMidiConnected;
+  boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
-  private TextToSpeech tts;
-  private boolean ttsOk = false;
+  TextToSpeech tts;
+  boolean ttsOk = false;
 
-  private View root, pages, pagePractice, pageProgress, pageSettings;
-  private BottomNavigationView nav;
+  View root, pages;
+  private View pagePractice, pageProgress, pageSettings;
+  BottomNavigationView nav;
   private NavigationRailView rail;
-  private int currentPage;
+  int currentPage;
   private boolean navSyncing;
 
   // Adaptive layout: which arrangement the Practice screen is in right now (see adapt()).
   private LinearLayout practiceContent, tileStrip, buttonRow, wideTop, wideSide;
-  private View heroCard, pianoCard;
+  View heroCard, pianoCard;
   private final java.util.Map<View, ViewGroup.LayoutParams> compactParams = new java.util.HashMap<>();
-  private boolean wideNav, twoPane, tabletop, arranged;
+  boolean wideNav, twoPane, tabletop, arranged;
   // The device's fold, if the window spans one: where it is (window coordinates) and how it is bent.
   private android.graphics.Rect fold;
   private boolean foldHorizontal, foldHalfOpen;
@@ -186,26 +186,19 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** How much the phone layout has been tightened to fit a short window: 0 not at all, 2 the most. */
   private int tight;
   private Insets bars = Insets.NONE;
-  private MaterialButtonToggleGroup modeGroup, statsModeGroup, staffRoundGroup, roundChoices, handsChoices;
-  private TextView tvHand, tvHoldCue, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog;
+  MaterialButtonToggleGroup modeGroup, staffRoundGroup, roundChoices, handsChoices;
+  TextView tvHand, tvHoldCue, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog;
   private View fingerCol, promptArrow;
   private PromptBadgeView badge;
   private HandsView handsView;
   private PianoView piano;
-  private MaterialButton btnStart, btnPlayed, btnSkip;
+  MaterialButton btnStart, btnPlayed, btnSkip;
   private TextView tvRound, todayValue, streakValue;
   private View promptContent, summaryContent;
   private LinearProgressIndicator roundBar;
   private MomentumView momentumView;
   private BurstView burst;
-  private TextView kpiStreak, kpiStreakNote, kpiToday, kpiTodayNote, kpiWeek, kpiWeekNote;
-  private LinearLayout masteryRows;
-  private TextView kpiGap, kpiGapNote, kpiGapLabel;
-  private View handsCard;
-  private TextView kpiAccuracy, tvByFinger, tvRecentNote, tvDaysSummary, tvNextPractice, tvWeeklySummary;
-  private TrendView trendRecent, trendWeekly, trendDays;
-  private LinearLayout rowFingers, dayRows;
-  private final View[] masteryCells = new View[StatsStore.BLACK_NOTES.length], fingerCells = new View[5];
+  private TextView kpiStreak, kpiStreakNote, kpiToday, kpiTodayNote;
   private int colorPrimary, colorOnPrimary, colorTertiary, colorOnTertiary, colorOnSurfaceVariant;
   private SpringAnimation badgeScaleX, badgeScaleY, badgeShake;
 
@@ -236,7 +229,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     @Override public void run() {
       if (!practice.running) return;
       if (isSprint()) {
-        int left = studioSprintLeftSeconds();
+        int left = studioHost.sprintLeftSeconds();
         if (left != sprintShownSec) {
           sprintShownSec = left;
           updateRoundHeader();
@@ -299,7 +292,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     handFilter = prefs.getInt("handFilter", 0);
     roundLength = prefs.getInt("roundLength", 20);
     dailyGoal = prefs.getInt("dailyGoal", 50);
-    statsMode = mode();
     practice.initForMode(mode(), handFilter);
 
     historyFile = new File(getFilesDir(), "history.csv");
@@ -327,7 +319,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       hands.setHandListener(studio::onHand);
       hands.setOnKeysChanged(() -> { if (studio != null) studio.onKeysChanged(); });
     }
-    setUpProgress();
+    progressPage = new ProgressPage(this, new ProgressPage.Host() {
+      @Override public List<Rep> history() { return history; }
+      @Override public boolean staffFingers() { return staffFingers; }
+      @Override public void renderPath() { MainActivity.this.renderPath(); }
+      @Override public void styleModeButtons(MaterialButtonToggleGroup group, int[] ids) {
+        MainActivity.this.styleModeButtons(group, ids);
+      }
+      @Override public void onImportRequested() {
+        try { importLauncher.launch(new String[]{"*/*"}); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
+      }
+      @Override public void onDeleteRequested() { confirmDelete(); }
+    }, statsBackup, statsSyncLauncher, saveLauncher, colorOnSurfaceVariant, mode());
     setUpSettings();
     setUpNavigation(state == null ? R.id.nav_practice : state.getInt(STATE_PAGE, R.id.nav_practice));
 
@@ -440,7 +443,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     nav = findViewById(R.id.nav);
     modeGroup = findViewById(R.id.modeGroup);
     staffRoundGroup = findViewById(R.id.staffRoundGroup);
-    statsModeGroup = findViewById(R.id.statsModeGroup);
     tvHand = findViewById(R.id.tvHand);
     tvHoldCue = findViewById(R.id.tvHoldCue);
     tvTimer = findViewById(R.id.tvTimer);
@@ -470,25 +472,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     kpiStreakNote = findViewById(R.id.kpiStreak).findViewById(R.id.tileNote);
     kpiToday = tile(R.id.kpiToday, R.string.today);
     kpiTodayNote = findViewById(R.id.kpiToday).findViewById(R.id.tileNote);
-    kpiWeek = tile(R.id.kpiWeek, R.string.kpi_week);
-    kpiWeekNote = findViewById(R.id.kpiWeek).findViewById(R.id.tileNote);
-    masteryRows = findViewById(R.id.masteryRows);
-    kpiAccuracy = tile(R.id.kpiAccuracy, R.string.kpi_accuracy);
-    kpiGap = tile(R.id.kpiGap, R.string.kpi_gap);
-    View gapTile = findViewById(R.id.kpiGap);
-    kpiGapNote = gapTile.findViewById(R.id.tileNote);
-    kpiGapLabel = gapTile.findViewById(R.id.tileLabel);
-    handsCard = findViewById(R.id.handsCard);
-    tvByFinger = findViewById(R.id.tvByFinger);
-    tvRecentNote = findViewById(R.id.tvRecentNote);
-    tvDaysSummary = findViewById(R.id.tvDaysSummary);
-    tvNextPractice = findViewById(R.id.tvNextPractice);
-    tvWeeklySummary = findViewById(R.id.tvWeeklySummary);
-    trendRecent = findViewById(R.id.trendRecent);
-    trendWeekly = findViewById(R.id.trendWeekly);
-    trendDays = findViewById(R.id.trendDays);
-    rowFingers = findViewById(R.id.rowFingers);
-    dayRows = findViewById(R.id.dayRows);
   }
 
   private TextView tile(int id, int label) {
@@ -547,7 +530,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
    *       the buttons stay on screen.</li>
    * </ul>
    */
-  private void adapt(int windowWidth, int pageHeight) {
+  void adapt(int windowWidth, int pageHeight) {
     if (windowWidth <= 0 || pageHeight <= 0) return;
     float d = getResources().getDisplayMetrics().density;
     boolean wide = windowWidth >= WIDE_DP * d;
@@ -765,7 +748,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (checked) setStaffRound(id == R.id.staffPairs, id == R.id.staffBass);
     });
     modeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(modeGroup, MODE_BUTTON); });
-    statsModeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(statsModeGroup, STATS_BUTTON); });
     btnStart.setOnClickListener(v -> { if (practice.running) stop(); else start(); });
     tvPath = findViewById(R.id.tvPath);
     btnPath = findViewById(R.id.btnPath);
@@ -831,235 +813,23 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
   }
 
-  boolean studioRoundRunning() { return practice.running; }
-
-  /** Right presses today and the day's goal, for the console at the piano. */
-  kotlin.Pair<Integer, Integer> studioToday() {
-    return new kotlin.Pair<>(todayCount, dailyGoal);
-  }
+  StudioHost studioHost() { return studioHost; }
 
   /** Counted when the day's figures are shown, which is after every press: the console asks many times a second. */
-  private int todayCount;
+  int todayCount;
 
-  /** Whether a console in the room stands in for this window while a real piano is played in the spatial studio. */
-  boolean studioConsole() { return prefs.getBoolean("spatialConsole", true); }
-
-  /** Whether Android XR devices automatically open the spatial studio on launch. */
-  boolean studioAutoEnter() { return prefs.getBoolean("autoEnterStudio", true); }
-
-  /** Whether the studio was opened and the app has not yet seen it stay open: true at launch if the studio closed the app. */
-  boolean studioUnsettled() { return prefs.getBoolean("studioUnsettled", false); }
-
-  /** Saved at once, not in the background: what closes the app may do so before a background save is done. */
-  @android.annotation.SuppressLint("ApplySharedPref")
-  void studioUnsettled(boolean unsettled) {
-    if (studioUnsettled() != unsettled) prefs.edit().putBoolean("studioUnsettled", unsettled).commit();
-  }
-
-  int studioHandFilter() { return handFilter; }
-  boolean studioBothHandsMode() { return bothHands; }
-
-  void studioCycleRoundLength() {
-    if (practice.running) return;
-    final int[] rounds = {10, 20, 30, SPRINT_60, 0};
-    int next = (indexOf(rounds, roundLength, 1) + 1) % rounds.length;
-    if (roundChoices != null && roundChoices.getChildCount() > next) {
-      roundChoices.check(roundChoices.getChildAt(next).getId());
-    } else {
-      roundLength = rounds[next];
-      prefs.edit().putInt("roundLength", roundLength).apply();
-      updateRoundHeader();
-    }
-    if (studio != null) studio.updateCue();
-  }
-
-  void studioCycleHands() {
-    if (practice.running || bothHands) return;
-    int next = (handFilter + 1) % 3;
-    if (handsChoices != null && handsChoices.getChildCount() > next) {
-      handsChoices.check(handsChoices.getChildAt(next).getId());
-    } else {
-      handFilter = next;
-      prefs.edit().putInt("handFilter", handFilter).apply();
-    }
-    if (studio != null) studio.updateCue();
-  }
-
-  /** Something is about to be shown in this window: in the spatial studio it may have been put away. */
-  void studioPanelNeeded(String why) { if (studio != null) studio.showPanel(why); }
-  void studioReturnToPractice() { if (currentPage != R.id.nav_practice) nav.setSelectedItemId(R.id.nav_practice); }
-  boolean studioMidiConnected() { return studioMidiConnected; }
-
-  GuideCue studioGuideCue() {
-    if (!practice.running) return GuideCue.Endpoints.INSTANCE;
-    if (practice.awaiting) return GuideCue.Clear.INSTANCE;
-    // A light on the key would read the staff for the player.
-    if (staffNotes) return GuideCue.Clear.INSTANCE;
-    if (blackKeys) return new GuideCue.Black(StatsStore.noteSemitone(practice.curNote));
-    if (holdPlay && !practice.holdDown) return new GuideCue.Note(PracticeRound.idxOf(practice.holdNote), 0, -1);
-    int direction = practice.curRight ? 1 : -1;
-    if (runs && practice.runStep > 0) {
-      if (practice.runFirstKey < 1000) return GuideCue.Clear.INSTANCE;
-      return new GuideCue.Single(practice.runFirstKey - 1000 + direction * PracticeRound.RUN_OFFSET[practice.runStep]);
-    }
-    int played = bothHands && practice.firstKey >= 1000 ? practice.firstKey - 1000 : -1;
-    return new GuideCue.Note(PracticeRound.idxOf(practice.curNote), runs ? 4 * direction : 0, played);
-  }
-
-  KeyboardPrompt studioKeyboardPrompt() {
-    if (!practice.running || practice.awaiting) return null;
-    // On the staff the note is drawn, and its letter is what the player is working out.
-    String note = staffNotes ? "" : runs ? WHITE[Math.floorMod(PracticeRound.idxOf(practice.curNote) + (practice.curRight ? 1 : -1) * PracticeRound.RUN_OFFSET[practice.runStep], 7)]
-        : StatsStore.noteDisplay(practice.curNote);
-    String hand = getString(bothHands ? (practice.firstKey == PracticeRound.NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
-        : runs && practice.runStep == 0 ? (practice.curRight ? R.string.run_right : R.string.run_left)
-        : practice.curRight ? R.string.hand_right : R.string.hand_left);
-    String[] fingerNames = getResources().getStringArray(R.array.finger_names);
-    if (staffNotes && staffPairs && practice.curPair != null) {
-      StaffPair p = practice.curPair;
-      String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
-      String detail = getString(R.string.guide_finger, p.lowFinger, pairName);
-      return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false);
-    }
-    int finger = runs ? PracticeRound.RUN_FINGER[practice.runStep] : practice.curFinger;
-    String fingerName = fingerNames[finger - 1];
-    String detail = noFinger() ? "" : getString(R.string.guide_finger, finger, fingerName);
-    return new KeyboardPrompt(note, hand, detail, bothHands ? KeyboardPrompt.BOTH : practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
-        noFinger() ? 0 : finger, noFinger() ? "" : fingerName, runs ? practice.runStep : 0, runs ? PracticeRound.RUN_OFFSET.length : 0,
-        holdPlay ? StatsStore.noteDisplay(practice.holdNote) : "", holdPlay ? practice.holdFinger : 0, holdPlay && practice.holdDown,
-        staffNotes ? practice.curMidi : -1, -1, 0, staffNotes && practice.curBass);
-  }
-
-  int studioRoundDone() { return round.done; }
-  /** How many prompts make up the round, 0 for endless, or negative (-60) for a timed sprint. */
-  int studioRoundLength() { return roundLength; }
-  private boolean isSprint() { return roundLength < 0; }
+  boolean isSprint() { return roundLength < 0; }
   private int sprintTotalSec() { return isSprint() ? -roundLength : 0; }
 
-  int studioSprintLeftSeconds() {
-    if (!isSprint() || !practice.running) return 0;
-    return Math.max(0, (int) ((sprintEndMs - SystemClock.elapsedRealtime() + 999L) / 1000L));
-  }
-
-  boolean studioMasteryGlow() { return prefs.getBoolean("masteryGlow", true); }
-
-  int[] studioKeyMastery() {
-    List<Rep> forMode = StatsStore.forMode(history, mode());
-    int[] levels = new int[7];
-    if (blackKeys || staffNotes) return levels;
-    for (int i = 0; i < 7; i++) levels[i] = Progress.mastery(forMode, WHITE[i]).level;
-    return levels;
-  }
-
-  /** The last finished round as a headline and a line beneath, or null when no round has finished since the last began. */
-  String[] studioRoundSummary() { return roundLine; }
-  void studioStartRound() { if (!practice.running) btnStart.performClick(); }
-
-  /** Says a step of lining up the guide aloud, for players who have spoken prompts switched on. */
-  void studioSpeak(String text) {
-    if (voiceOn && ttsOk && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
-  }
-
-  /** A shimmering rising celesta chime: two notes when the first key is caught (step 1), the full three when lined up (step 2). */
-  void studioChime(int step) {
-    if (!soundOn) return;
-    int[] rising = {84, 88, 91};
-    for (int i = 0; i <= step && i < rising.length; i++) {
-      final int pitch = rising[i];
-      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * 85L);
-    }
-  }
-
   /** Tag delayed feedback so stopping a round can cancel just its own work, including a chime in flight. */
-  private void afterAnswer(Runnable action, long delayMs) {
+  void afterAnswer(Runnable action, long delayMs) {
     ui.postAtTime(action, round, SystemClock.uptimeMillis() + delayMs);
   }
 
   /** The awards by their number, as they are named in the diagnostic log. */
   static final String[] AWARD_NAMES = PracticeRound.AWARD_NAMES;
 
-  /** Distinct celesta arpeggio per milestone: 0 momentum, 1 personal best, 2 key level-up, 3 daily goal. */
-  void studioMilestoneChime(int kind) {
-    if (!soundOn) return;
-    final int[] notes;
-    final long stepMs;
-    switch (kind) {
-      case 0: notes = new int[]{76, 80, 83}; stepMs = 70L; break;
-      case 1: notes = new int[]{79, 83, 86}; stepMs = 75L; break;
-      case 2: notes = new int[]{84, 88, 91, 96}; stepMs = 80L; break;
-      default: notes = new int[]{84, 88, 91, 95, 96}; stepMs = 80L; break;
-    }
-    for (int i = 0; i < notes.length; i++) {
-      final int pitch = notes[i];
-      afterAnswer(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
-    }
-  }
-
-  boolean studioKeepBeat() { return soundOn && metronome == 2; }
-
-  /** A woodblock for the count-in and, if requested, each beat of the song. */
-  void studioCountTick(boolean accent) {
-    if (soundOn && metronome != 0) audio.woodblock(accent ? 84 : 76);
-  }
-
-  /** Subtle spatial glass click for carousel turns and mini dock controls. */
-  void studioUiTick(int step) {
-    if (soundOn) audio.uiTick(82 + step);
-  }
-
-  /** Celebratory shimmering celesta fanfare matched to the stars earned on a song. */
-  void studioSongFanfare(int stars) {
-    if (!soundOn || stars <= 0) return;
-    final int[] notes = stars >= 3 ? new int[]{72, 76, 79, 83, 84}
-        : stars == 2 ? new int[]{72, 76, 79} : new int[]{72, 79};
-    final long stepMs = stars >= 3 ? 105L : 115L;
-    for (int i = 0; i < notes.length; i++) {
-      final int pitch = notes[i];
-      ui.postDelayed(() -> { if (soundOn) audio.chime(pitch); }, i * stepMs);
-    }
-  }
-
   boolean handsRunning() { return hands.getRunning(); }
-
-  /** Whether the player took the note guide away, so that it does not come back by itself, this time or the next. */
-  boolean studioGuideDismissed() { return prefs.getBoolean("guideDismissed", false); }
-
-  /** Whether the place of the player's own keyboard is kept from one day to the next. */
-  boolean studioRememberKeys() { return prefs.getBoolean("rememberKeys", true); }
-
-  void studioRememberKeys(boolean on) {
-    prefs.edit().putBoolean("rememberKeys", on).apply();
-    if (rememberKeysSwitch != null) rememberKeysSwitch.setChecked(on);
-  }
-
-  /** Whether panels at the real piano lean toward the player's head. */
-  boolean studioHeadLean() { return prefs.getBoolean("headLean", true); }
-
-  /** Whether bundled glasses-check questions are offered after a round in the spatial studio. */
-  boolean studioDeviceQuestions() { return prefs.getBoolean(DeviceQuestions.PREF_ENABLED, true); }
-
-  void studioHeadLean(boolean on) {
-    prefs.edit().putBoolean("headLean", on).apply();
-    if (headLeanSwitch != null) headLeanSwitch.setChecked(on);
-  }
-
-  void studioGuideDismissed(boolean dismissed) { prefs.edit().putBoolean("guideDismissed", dismissed).apply(); }
-
-  /** What the studio says of playing on a real piano: that the note guide lines itself up, unless that is switched off or the player took the guide away. */
-  int studioStatusReal() {
-    return !hands.getLearning() ? R.string.studio_status_real_by_hand
-        : studioGuideDismissed() ? R.string.studio_status_real_removed : R.string.studio_status_real;
-  }
-
-  /** The hand tracker, for what it has found out about where the real piano's keys are. */
-  HandTracker handTracker() { return hands; }
-
-  /** Where the keys of the real piano are while its guide is lined up, or null once it no longer is. */
-  void studioKeyLine(HandTracker.KeyLine line) {
-    hands.setKeyLine(line);
-    log(line == null ? "hands are no longer checked against keys lined up by hand" : "the hand over a played key can now be told from the keys lined up by hand");
-  }
 
   /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */
   void startStudioHands() {
@@ -1067,51 +837,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showHandsButton();
   }
 
-  void studioSongTone(int midi) { if (soundOn) audio.note(midi); }
+  void playStudioKey(int semitone, int whiteIndex) { studioHost.dispatchKey(semitone, whiteIndex); }
 
-  /** Whether the trainer's own tones are on: a song that plays itself is only seen without them. */
-  boolean studioSoundOn() { return soundOn; }
-
-  void playStudioKey(int semitone, int whiteIndex) {
-    if (currentPage != R.id.nav_practice || !studioActive) return;
-    if (studio != null && studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {
-      studioSongTone(60 + semitone);
-      return;
-    }
-    if (whiteIndex < 0) {
-      if (blackKeys) {
-        onInput(practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, SystemClock.elapsedRealtime());
-      } else {
-        if (studio != null && practice.running && !practice.awaiting) studio.flashSemitone(semitone, false);
-        playBlackKey(semitone);
-      }
-    } else onInput(WHITE[whiteIndex % 7], whiteIndex, true, whiteIndex, -1, SystemClock.elapsedRealtime());
-  }
-
-  void releaseStudioKey(int semitone, int whiteIndex) {
-    if (currentPage != R.id.nav_practice || !studioActive || whiteIndex < 0) return;
-    onMidiNoteOff(60 + semitone, SystemClock.elapsedRealtime());
-  }
-
-  private void playBlackKey(int semitone) {
+  void playBlackKey(int semitone) {
     if (soundOn) audio.note(60 + semitone);
     if (!showingSummary) tvFeedback.setText(R.string.feedback_black_key);
   }
 
-  void setStudioLayout(boolean active) {
-    if (studioActive == active) return;
-    studioActive = active;
-    // Read from the glasses' log before a spoken memo is built: what the device has to record and transcribe with.
-    if (active) log(VoiceMemoProbe.describe(this));
-    pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
-    arranged = false;
-    adapt(root.getWidth(), pages.getHeight() - pages.getPaddingTop() - pages.getPaddingBottom());
-  }
-
   private static final int[] MODE_BUTTON = {R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns, R.id.modeBlack, R.id.modeHold, R.id.modeStaff};
-  private static final int[] STATS_BUTTON = {R.id.statsLetters, R.id.statsFinger, R.id.statsBoth, R.id.statsRuns, R.id.statsBlack, R.id.statsHold, R.id.statsStaff};
   private static final int[] MODE_NAME = {R.string.mode_letters, R.string.mode_finger, R.string.mode_both, R.string.mode_runs, R.string.mode_black, R.string.mode_hold, R.string.mode_staff};
-  private static final int[] MODE_SHORT = {R.string.mode_letters_short, R.string.mode_finger_short, R.string.mode_both_short, R.string.mode_runs, R.string.mode_black_short, R.string.mode_hold_short, R.string.mode_staff_short};
+  static final int[] MODE_SHORT = {R.string.mode_letters_short, R.string.mode_finger_short, R.string.mode_both_short, R.string.mode_runs, R.string.mode_black_short, R.string.mode_hold_short, R.string.mode_staff_short};
 
   private static int indexOf(int[] ids, int id) {
     for (int i = 0; i < ids.length; i++) if (ids[i] == id) return i;
@@ -1119,7 +854,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** StatsStore.LETTERS, FINGER, BOTH, RUNS, BLACK, HOLD or STAFF. */
-  private int mode() {
+  int mode() {
     return lettersOnly ? StatsStore.LETTERS : bothHands ? StatsStore.BOTH : runs ? StatsStore.RUNS : blackKeys ? StatsStore.BLACK : holdPlay ? StatsStore.HOLD : staffNotes ? StatsStore.STAFF : StatsStore.FINGER;
   }
 
@@ -1128,7 +863,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return staffNotes && staffPairs ? StatsStore.STAFF_PAIR : staffNotes && staffBass ? StatsStore.STAFF_BASS : mode();
   }
 
-  private boolean noFinger() { return practiceSettings().noFinger(); }
+  boolean noFinger() { return practiceSettings().noFinger(); }
 
   private PracticeRound.Settings practiceSettings() {
     return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow);
@@ -1144,7 +879,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** Six full labels only fit side by side in a wide window, so they shorten everywhere else. */
-  private void styleModeButtons(MaterialButtonToggleGroup group, int[] ids) {
+  void styleModeButtons(MaterialButtonToggleGroup group, int[] ids) {
     boolean narrow = group.getWidth() > 0 && group.getWidth() < Ui.dp(this, 600);
     for (int i = 0; i < ids.length; i++) {
       MaterialButton b = findViewById(ids[i]);
@@ -1164,8 +899,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     prefs.edit().putInt("mode", m).putBoolean("lettersOnly", lettersOnly).apply();
     practice.onModeChanged(m);
     if (piano != null) piano.setShowBlackLabels(blackKeys);
-    statsMode = m;
-    statsModeGroup.check(STATS_BUTTON[m]);
+    progressPage.selectMode(m);
     applyMode();
     updateStats();
     showPrompt();
@@ -1317,7 +1051,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // ---------------------------------------------------------------- The path through the drills
 
   /** The step the player is on, or {@link LessonPath#STEPS} when every step is done. A step once reached stays reached. */
-  private int pathStep() { return LessonPath.current(prefs.getInt("pathReached", 0)); }
+  int pathStep() { return LessonPath.current(prefs.getInt("pathReached", 0)); }
 
   /**
    * Works out where each step stands against its mark and shows the one to be on. A step reached since
@@ -1354,16 +1088,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, modeLabel(LessonPath.MODE[step])));
   }
 
-  /** What the console's button for the path says, or empty when there is no step to go to. */
-  String studioPathLabel() {
-    int step = pathStep();
-    if (step >= LessonPath.STEPS) return "";
-    int m = LessonPath.MODE[step];
-    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short
-        : m == StatsStore.RHYTHM ? R.string.rhythm_open : MODE_SHORT[m];
-    return getString(R.string.path_next, getString(label));
-  }
-
   /** What a step is still short of, in words. A time is from the prompt appearing, so with the voice on it says so. */
   private String lackText(LessonPath.Standing s) {
     String text;
@@ -1394,7 +1118,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (step >= LessonPath.STEPS || practice.running || pathStanding == null) return;
     int m = LessonPath.MODE[step], hand = pathStanding[step].hand;
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
-    studioReturnToPractice();
+    studioHost.returnToPractice();
     if (m == StatsStore.RHYTHM) {
       // Rhythm has its own card: open it on the metre that is short, at a tempo the mark counts.
       openRhythm();
@@ -1419,7 +1143,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     start();
   }
 
-  private void renderPath() {
+  void renderPath() {
     LinearLayout rows = findViewById(R.id.pathRows);
     rows.removeAllViews();
     if (pathStanding == null) return;
@@ -2236,7 +1960,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvFeedback.setTextColor(positive ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
   }
 
-  private void updateRoundHeader() {
+  void updateRoundHeader() {
     boolean running = practice.running;
     if (isSprint()) {
       int total = sprintTotalSec();
@@ -2389,7 +2113,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     onMidiNoteOff(pitch, at);
   }
 
-  private void onMidiNoteOff(int midiNote, long at) {
+  void onMidiNoteOff(int midiNote, long at) {
     PracticeRound.InputOutcome out = practice.onNoteOff(practiceSettings(), history, midiNote,
         at, SystemClock.elapsedRealtime(), System.currentTimeMillis());
     if (out == null) return;
@@ -2397,7 +2121,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.updateCue();
   }
 
-  private void onInput(String note, int keyIndex, boolean synth, int keyId, int midiNote, long at) {
+  void onInput(String note, int keyIndex, boolean synth, int keyId, int midiNote, long at) {
     onInput(note, keyIndex, synth, keyId, midiNote, 0, at);
   }
 
@@ -2544,7 +2268,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (scored.celebrate) celebrate();
     if (scored.award >= 0 && soundOn) {
       final int chimeKind = scored.award;
-      afterAnswer(() -> studioMilestoneChime(chimeKind), 100L);
+      afterAnswer(() -> studioHost.milestoneChime(chimeKind), 100L);
     }
     updateRoundHeader();
     if (studio != null && scored.celebrate && scored.strikeMidi >= 0) studio.showGuideStrike(scored.strikeMidi, Strike.MILESTONE);
@@ -2819,299 +2543,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // ---------------------------------------------------------------- Progress
 
-  private void setUpProgress() {
-    statsModeGroup.check(STATS_BUTTON[statsMode]);
-    statsModeGroup.addOnButtonCheckedListener((g, id, checked) -> {
-      int m = indexOf(STATS_BUTTON, id);
-      if (checked && m != statsMode) { statsMode = m; renderProgress(); }
-    });
-    trendRecent.setEmptyText(getString(R.string.recent_empty));
-    trendWeekly.setEmptyText(getString(R.string.weekly_empty));
-    trendDays.setEmptyText(getString(R.string.days_empty));
-    LayoutInflater inf = getLayoutInflater();
-    int gap = getResources().getDimensionPixelSize(R.dimen.space_xs);
-    for (int i = 0; i < masteryCells.length; i++) {
-      masteryCells[i] = inf.inflate(R.layout.row_mastery, masteryRows, false);
-      masteryRows.addView(masteryCells[i]);
-    }
-    for (int i = 0; i < 5; i++) fingerCells[i] = addCell(inf, rowFingers, String.valueOf(i + 1), i == 4 ? 0 : gap);
-    btnStatsSync = findViewById(R.id.btnStatsSync);
-    btnStatsSyncNow = findViewById(R.id.btnStatsSyncNow);
-    tvStatsSync = findViewById(R.id.tvStatsSync);
-    statsBackup.bind(btnStatsSync, btnStatsSyncNow, tvStatsSync);
-    btnStatsSync.setOnClickListener(v -> statsBackup.toggle(statsSyncLauncher));
-    btnStatsSyncNow.setOnClickListener(v -> statsBackup.update(true, StatsBackup.REPORT_SYNCED));
-    statsBackup.show();
-    findViewById(R.id.btnSave).setOnClickListener(v -> statsBackup.saveCopy(saveLauncher));
-    findViewById(R.id.btnShare).setOnClickListener(v -> statsBackup.shareFile());
-    findViewById(R.id.btnImport).setOnClickListener(v -> {
-      try { importLauncher.launch(new String[]{"*/*"}); } catch (ActivityNotFoundException e) { snack(getString(R.string.data_no_app)); }
-    });
-    findViewById(R.id.btnCopy).setOnClickListener(v -> statsBackup.copySummary());
-    findViewById(R.id.btnDelete).setOnClickListener(v -> confirmDelete());
-  }
-
-  private View addCell(LayoutInflater inf, LinearLayout row, String name, int endGap) {
-    View cell = inf.inflate(R.layout.cell_speed, row, false);
-    ((TextView) cell.findViewById(R.id.cellName)).setText(name);
-    ((LinearLayout.LayoutParams) cell.getLayoutParams()).setMarginEnd(endGap);
-    row.addView(cell);
-    return cell;
-  }
-
-  private void setCell(View cell, int avgMs) {
-    GradientDrawable bg = new GradientDrawable();
-    bg.setCornerRadius(Ui.dp(this, 14));
-    bg.setColor(avgMs == 0
-        ? Ui.attr(this, com.google.android.material.R.attr.colorSurfaceContainer)
-        : ContextCompat.getColor(this, Ui.tierContainer(Progress.paced(avgMs, statsMode))));
-    cell.setBackground(bg);
-    ((TextView) cell.findViewById(R.id.cellValue)).setText(avgMs == 0 ? getString(R.string.dash) : Ui.secondsShort(avgMs));
-  }
-
   private void updateStats() {
-    List<Rep> mine = StatsStore.forMode(history, mode());
-    recent = new ArrayList<>(mine.subList(Math.max(0, mine.size() - RECENT), mine.size()));
     updateDaily();
     // The Progress screen is rebuilt when it is opened, so there is no need to redraw it on every press.
     if (pageProgress.getVisibility() == View.VISIBLE) renderProgress();
   }
 
-  /** The lesson's five levels, measured across every mode, so the card reads the same whichever tab is open. */
-  private void renderLesson() {
-    LinearLayout rows = findViewById(R.id.lessonRows);
-    rows.removeAllViews();
-    String[] names = getResources().getStringArray(R.array.lesson_names);
-    Progress.Step[] steps = Progress.lesson(history);
-    for (int i = 0; i < steps.length; i++) {
-      Progress.Step s = steps[i];
-      String value = !s.started ? getString(R.string.lesson_not_started)
-          : s.mastered() ? getString(R.string.lesson_mastered)
-          : getResources().getQuantityString(i == 4 ? R.plurals.lesson_runs : R.plurals.lesson_keys, s.total, s.done, s.total);
-      View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
-      ((TextView) row.findViewById(R.id.summaryLabel)).setText(names[i]);
-      TextView v = row.findViewById(R.id.summaryValue);
-      v.setText(value);
-      v.setTextColor(!s.started ? colorOnSurfaceVariant : s.mastered() ? ContextCompat.getColor(this, R.color.tier_fast)
-          : Ui.attr(this, com.google.android.material.R.attr.colorOnSurface));
-      rows.addView(row);
-    }
-  }
+  private void renderProgress() { progressPage.render(); }
 
-  private void renderProgress() {
-    renderLesson();
-    renderPath();
-    List<Rep> mine = StatsStore.forMode(history, statsMode);
-    List<Rep> latest = mine.subList(Math.max(0, mine.size() - RECENT), mine.size());
-    List<Integer> ms = new ArrayList<>();
-    for (Rep r : latest) if (r.correct) ms.add(r.ms);
-
-    long now = System.currentTimeMillis(), week = 7 * 86400000L;
-    int thisWeek = Progress.averageBetween(mine, now - week, Long.MAX_VALUE);
-    int lastWeek = Progress.averageBetween(mine, now - 2 * week, now - week);
-    kpiWeek.setText(thisWeek == 0 ? getString(R.string.dash) : Ui.seconds(thisWeek));
-    kpiWeekNote.setVisibility(thisWeek > 0 && lastWeek > 0 ? View.VISIBLE : View.GONE);
-    if (thisWeek > 0 && lastWeek > 0) {
-      int d = lastWeek - thisWeek;
-      kpiWeekNote.setText(Math.abs(d) < 30 ? getString(R.string.week_level)
-          : getString(d > 0 ? R.string.week_faster : R.string.week_slower, Ui.seconds(Math.abs(d))));
-      kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
-    }
-    kpiAccuracy.setText(latest.isEmpty() ? getString(R.string.dash) : getString(R.string.percent, ms.size() * 100 / latest.size()));
-    tvNextPractice.setText(adviceSentence(Progress.recommend(history, statsMode)));
-    renderWeeklyTrend(mine, now);
-    trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())), statsMode);
-
-    String[] levels = getResources().getStringArray(R.array.level_names);
-    String[] keys = statsMode == StatsStore.BLACK ? StatsStore.BLACK_NOTES : WHITE;
-    for (int i = 0; i < masteryCells.length; i++) {
-      View row = masteryCells[i];
-      if (i >= keys.length) {
-        row.setVisibility(View.GONE);
-        continue;
-      }
-      row.setVisibility(View.VISIBLE);
-      String keyNote = keys[i];
-      Progress.Mastery m = Progress.mastery(mine, keyNote);
-      ((RingView) row.findViewById(R.id.masteryRing)).set(StatsStore.noteDisplay(keyNote), m.fill);
-      ((TextView) row.findViewById(R.id.masteryLevel)).setText(levels[m.level]);
-      TextView detail = row.findViewById(R.id.masteryDetail), next = row.findViewById(R.id.masteryNext);
-      if (m.level == Progress.NEW) {
-        int need = Progress.MIN_SAMPLES - m.correctCount;
-        detail.setText(getResources().getQuantityString(R.plurals.mastery_new, need, need));
-        next.setText("");
-      } else {
-        detail.setText(getString(R.string.mastery_detail, Ui.seconds(m.typicalMs), Ui.seconds(m.bestMs)));
-        next.setText(m.level == Progress.REFLEX ? getString(R.string.mastery_top)
-            : getString(R.string.mastery_next, Ui.seconds(m.toNextMs), levels[m.level + 1]));
-      }
-      row.setContentDescription(StatsStore.noteSpoken(keyNote) + ", " + levels[m.level] + ". " + detail.getText());
-    }
-    for (int f = 1; f <= 5; f++) setCell(fingerCells[f - 1], TrainerAudioStore.avgFinger(latest, f));
-    // Speed by finger means nothing where no finger is asked for, or where it is always the thumb.
-    boolean statsNoFinger = statsMode == StatsStore.LETTERS || statsMode == StatsStore.RUNS || statsMode == StatsStore.BLACK
-        || (statsMode == StatsStore.STAFF && !staffFingers);
-    tvByFinger.setVisibility(statsNoFinger ? View.GONE : View.VISIBLE);
-    rowFingers.setVisibility(statsNoFinger ? View.GONE : View.VISIBLE);
-    tvRecentNote.setVisibility(statsNoFinger ? View.GONE : View.VISIBLE);
-    tvRecentNote.setText(getString(R.string.recent_note, RECENT));
-
-    // Both hands and Runs each have a second measure of their own.
-    boolean statsBoth = statsMode == StatsStore.BOTH, statsRuns = statsMode == StatsStore.RUNS;
-    handsCard.setVisibility(statsBoth || statsRuns ? View.VISIBLE : View.GONE);
-    int good = ContextCompat.getColor(this, R.color.tier_fast), plain = Ui.attr(this, com.google.android.material.R.attr.colorOnSurface);
-    kpiGapNote.setVisibility(View.VISIBLE);
-    if (statsBoth) {
-      int typical = Progress.typicalGap(mine, Progress.GAP_WINDOW), measured = 0, together = 0;
-      for (int i = mine.size() - 1; i >= 0 && measured < Progress.GAP_WINDOW; i--) {
-        Rep r = mine.get(i);
-        if (!r.correct || r.gapMs < 0) continue;
-        measured++;
-        if (r.gapMs <= Progress.TOGETHER_MS) together++;
-      }
-      kpiGapLabel.setText(R.string.kpi_gap);
-      kpiGap.setText(typical < 0 ? getString(R.string.dash) : getString(R.string.gap_ms, typical));
-      kpiGap.setTextColor(typical >= 0 && typical <= Progress.TOGETHER_MS ? good : plain);
-      kpiGapNote.setText(typical < 0 ? getString(R.string.gap_note_empty) : getString(R.string.gap_note, together, measured));
-    } else if (statsRuns) {
-      int typical = Progress.typical(mine, Progress.GAP_WINDOW, r -> r.evenness);
-      int time = Progress.typical(mine, Progress.GAP_WINDOW, r -> r.runMs);
-      kpiGapLabel.setText(R.string.kpi_even);
-      kpiGap.setText(typical < 0 ? getString(R.string.dash) : getString(R.string.percent, typical));
-      kpiGap.setTextColor(typical >= Progress.EVEN_GOOD ? good : plain);
-      kpiGapNote.setText(typical < 0 ? getString(R.string.even_note_empty) : getString(R.string.even_note, Ui.seconds(time)));
-    }
-
-    List<StatsStore.Day> days = StatsStore.days(mine);
-    tvDaysSummary.setText(days.isEmpty()
-        ? getString(R.string.days_none)
-        : getResources().getQuantityString(R.plurals.days_summary, days.size(), mine.size(), days.size()));
-    List<Integer> dayAvg = new ArrayList<>();
-    for (int i = Math.max(0, days.size() - 30); i < days.size(); i++) if (days.get(i).correct > 0) dayAvg.add(days.get(i).avgMs());
-    trendDays.setValues(dayAvg, statsMode);
-
-    dayRows.removeAllViews();
-    LayoutInflater inf = getLayoutInflater();
-    for (int i = days.size() - 1; i >= Math.max(0, days.size() - 7); i--) {
-      StatsStore.Day d = days.get(i);
-      View row = inf.inflate(R.layout.row_day, dayRows, false);
-      ((TextView) row.findViewById(R.id.dayDate)).setText(dayLabel(d.date));
-      ((TextView) row.findViewById(R.id.dayDetail)).setText(getResources().getQuantityString(R.plurals.day_row_detail, d.reps, d.reps, d.accuracy()));
-      TextView avg = row.findViewById(R.id.dayAvg);
-      if (d.correct == 0) { avg.setText(R.string.dash); avg.setTextColor(colorOnSurfaceVariant); }
-      else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(this, Progress.paced(d.avgMs(), statsMode))); }
-      dayRows.addView(row);
-    }
-  }
-
-  private void renderWeeklyTrend(List<Rep> modeReps, long now) {
-    List<Progress.Week> weeks = Progress.weeklyMedians(modeReps, 12);
-    long thisWeekStart = Progress.weekStartMs(now);
-    List<Integer> values = new ArrayList<>(weeks.size());
-    List<String> labels = new ArrayList<>(weeks.size());
-    for (Progress.Week w : weeks) {
-      values.add(w.medianMs);
-      labels.add(weekLabel(w.startMs, thisWeekStart));
-    }
-    trendWeekly.setValues(values, labels, statsMode);
-    if (weeks.isEmpty()) {
-      tvWeeklySummary.setText(R.string.weekly_none);
-      tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
-    } else if (weeks.size() == 1) {
-      Progress.Week only = weeks.get(0);
-      tvWeeklySummary.setText(only.startMs == thisWeekStart
-          ? getString(R.string.weekly_one_current, Ui.seconds(only.medianMs))
-          : getString(R.string.weekly_one_past, weekLabel(only.startMs, -1), Ui.seconds(only.medianMs)));
-      tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
-    } else {
-      int delta = Progress.weekDeltaMs(weeks);
-      Progress.Week first = weeks.get(0), last = weeks.get(weeks.size() - 1);
-      if (Math.abs(delta) < 30) {
-        tvWeeklySummary.setText(getString(R.string.weekly_steady, weeks.size(), Ui.seconds(last.medianMs)));
-        tvWeeklySummary.setTextColor(colorOnSurfaceVariant);
-      } else {
-        tvWeeklySummary.setText(getString(delta > 0 ? R.string.weekly_faster : R.string.weekly_slower,
-            weeks.size(), Ui.seconds(Math.abs(delta)), Ui.seconds(first.medianMs), Ui.seconds(last.medianMs)));
-        tvWeeklySummary.setTextColor(delta > 0 ? ContextCompat.getColor(this, R.color.tier_fast) : colorOnSurfaceVariant);
-      }
-    }
-  }
-
-  private String weekLabel(long startMs, long currentWeekStart) {
-    if (currentWeekStart > 0 && startMs == currentWeekStart) return getString(R.string.week_this_short);
-    return new SimpleDateFormat("MMM d", Locale.getDefault()).format(new Date(startMs));
-  }
-
-  private String modeLabel(int mode) {
-    if (mode == StatsStore.LETTERS) return getString(R.string.mode_letters);
-    if (mode == StatsStore.FINGER) return getString(R.string.mode_finger);
-    if (mode == StatsStore.BOTH) return getString(R.string.mode_both);
-    if (mode == StatsStore.BLACK) return getString(R.string.mode_black);
-    if (mode == StatsStore.HOLD) return getString(R.string.mode_hold);
-    if (mode == StatsStore.STAFF) return getString(R.string.mode_staff);
-    if (mode == StatsStore.STAFF_PAIR) return getString(R.string.mode_staff_pairs);
-    if (mode == StatsStore.STAFF_BASS) return getString(R.string.mode_staff_bass);
-    if (mode == StatsStore.RHYTHM) return getString(R.string.rhythm_open);
-    return getString(R.string.mode_runs);
-  }
-
-  private String adviceSentence(Progress.Advice a) {
-    String hand = getString(a.rightHand ? R.string.hand_right_word : R.string.hand_left_word);
-    String otherHand = getString(a.rightHand ? R.string.hand_left_word : R.string.hand_right_word);
-    switch (a.kind) {
-      case Progress.Advice.START:
-        return getString(R.string.next_practice_start, modeLabel(a.mode));
-      case Progress.Advice.NEXT_HAND:
-        return getString(R.string.next_practice_next_hand, otherHand, modeLabel(a.mode), hand);
-      case Progress.Advice.EVENNESS:
-        return getString(R.string.next_practice_evenness, hand, a.metric, Progress.EVEN_GOOD);
-      case Progress.Advice.HANDS_GAP:
-        return getString(R.string.next_practice_hands_gap, a.metric);
-      case Progress.Advice.ADVANCE:
-        return getString(R.string.next_practice_advance, modeLabel(a.mode), modeLabel(a.nextMode));
-      case Progress.Advice.KEEP_SHARP:
-        return getString(a.mode == StatsStore.BLACK ? R.string.next_practice_black_keep_sharp : R.string.next_practice_keep_sharp);
-      default:
-        boolean hasTime = a.typicalMs > 0;
-        boolean hasMiss = a.missPct >= 15;
-        String shown = StatsStore.noteDisplay(a.note);
-        if (a.mode == StatsStore.LETTERS || a.mode == StatsStore.BLACK) {
-          if (a.hasHand) {
-            if (hasTime && hasMiss) return getString(R.string.next_practice_letter_hand_miss, shown, hand, Ui.seconds(a.typicalMs), a.missPct);
-            if (hasTime) return getString(R.string.next_practice_letter_hand, shown, hand, Ui.seconds(a.typicalMs));
-            return getString(R.string.next_practice_letter_hand_plain, shown, hand);
-          }
-          if (hasTime && hasMiss) return getString(R.string.next_practice_letter_miss, shown, Ui.seconds(a.typicalMs), a.missPct);
-          if (hasTime) return getString(R.string.next_practice_letter, shown, Ui.seconds(a.typicalMs));
-          return getString(R.string.next_practice_letter_plain, shown);
-        }
-        if (a.mode == StatsStore.FINGER || a.mode == StatsStore.HOLD) {
-          if (hasTime && hasMiss) return getString(R.string.next_practice_finger_miss, hand, a.finger, shown, Ui.seconds(a.typicalMs), a.missPct);
-          if (hasTime) return getString(R.string.next_practice_finger, hand, a.finger, shown, Ui.seconds(a.typicalMs));
-          return getString(R.string.next_practice_finger_plain, hand, a.finger, shown);
-        }
-        if (a.mode == StatsStore.BOTH) {
-          if (hasTime && hasMiss) return getString(R.string.next_practice_both_miss, a.finger, shown, Ui.seconds(a.typicalMs), a.missPct);
-          if (hasTime) return getString(R.string.next_practice_both, a.finger, shown, Ui.seconds(a.typicalMs));
-          return getString(R.string.next_practice_both_plain, a.finger, shown);
-        }
-        if (hasTime) return getString(R.string.next_practice_run_start, hand, shown, Ui.seconds(a.typicalMs));
-        return getString(R.string.next_practice_run_start_plain, hand, shown);
-    }
-  }
-
-  private String dayLabel(String isoDay) {
-    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-    long now = System.currentTimeMillis();
-    if (isoDay.equals(iso.format(new Date(now)))) return getString(R.string.day_today);
-    if (isoDay.equals(iso.format(new Date(now - 86400000L)))) return getString(R.string.day_yesterday);
-    try {
-      Date d = iso.parse(isoDay);
-      return d == null ? isoDay : new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(d);
-    } catch (ParseException e) {
-      return isoDay;
-    }
-  }
+  private String modeLabel(int mode) { return ProgressPage.modeLabel(this, mode); }
 
   // ---------------------------------------------------------------- Back up and share
 
@@ -3170,7 +2610,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.heard(msg);
   }
 
-  private static void log(String line) { DiagLog.log("app", line); }
+  static void log(String line) { DiagLog.log("app", line); }
 
   private String versionText() {
     try {
@@ -3219,7 +2659,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private static String yes(boolean b) { return b ? "yes" : "no"; }
 
-  private void showHandsButton() {
+  void showHandsButton() {
     if (btnHands != null) btnHands.setText(hands.getRunning() ? R.string.hands_stop : R.string.hands_start);
     // A wrong hand is said aloud when key sounds or spoken prompts are on.
     if (hands.getRunning() && (soundOn || voiceOn)) ensureTts();
@@ -3352,7 +2792,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void confirmDelete() {
     if (history.isEmpty()) { snack(getString(R.string.data_nothing)); return; }
-    studioPanelNeeded("to confirm deleting the history");
+    studioHost.panelNeeded("to confirm deleting the history");
     new MaterialAlertDialogBuilder(this)
         .setTitle(R.string.delete_title)
         .setMessage(getResources().getQuantityString(R.plurals.delete_body, history.size(), history.size()))
@@ -3416,22 +2856,22 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (studio != null) studio.setLabelsVisible(on);
     });
     if (studio != null) {
-      addSwitch(inf, practice, R.string.pref_auto_enter, R.string.pref_auto_enter_summary, studioAutoEnter(), on -> {
+      addSwitch(inf, practice, R.string.pref_auto_enter, R.string.pref_auto_enter_summary, studioHost.autoEnter(), on -> {
         save("autoEnterStudio", on);
       });
-      addSwitch(inf, practice, R.string.pref_console, R.string.pref_console_summary, studioConsole(), on -> {
+      addSwitch(inf, practice, R.string.pref_console, R.string.pref_console_summary, studioHost.console(), on -> {
         save("spatialConsole", on);
         studio.consoleChanged();
       });
-      rememberKeysSwitch = addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioRememberKeys(), on -> {
+      rememberKeysSwitch = addSwitch(inf, practice, R.string.pref_remember_keys, R.string.pref_remember_keys_summary, studioHost.rememberKeys(), on -> {
         save("rememberKeys", on);
         studio.rememberKeysChanged(on);
       });
-      headLeanSwitch = addSwitch(inf, practice, R.string.pref_head_lean, R.string.pref_head_lean_summary, studioHeadLean(), on -> {
+      headLeanSwitch = addSwitch(inf, practice, R.string.pref_head_lean, R.string.pref_head_lean_summary, studioHost.headLean(), on -> {
         save("headLean", on);
         studio.headLeanChanged(on);
       });
-      masteryGlowSwitch = addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioMasteryGlow(), on -> {
+      masteryGlowSwitch = addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioHost.masteryGlow(), on -> {
         save("masteryGlow", on);
         studio.masteryGlowChanged();
       });
@@ -3513,7 +2953,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     diagRow.findViewById(R.id.btnDiagShare).setOnClickListener(v -> logBackup.share());
     logBackup.show();
     if (studio != null) {
-      addSwitch(inf, diagGroup, R.string.pref_device_questions, R.string.pref_device_questions_summary, studioDeviceQuestions(), on -> {
+      addSwitch(inf, diagGroup, R.string.pref_device_questions, R.string.pref_device_questions_summary, studioHost.deviceQuestions(), on -> {
         save(DeviceQuestions.PREF_ENABLED, on);
         studio.deviceQuestionsChanged(on);
       });
@@ -3525,7 +2965,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ((TextView) findViewById(R.id.tvVersion)).setText(getString(R.string.version_line, version));
   }
 
-  private static int indexOf(int[] values, int value, int fallback) {
+  static int indexOf(int[] values, int value, int fallback) {
     for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
     return fallback;
   }

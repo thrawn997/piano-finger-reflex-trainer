@@ -50,9 +50,9 @@ class PressTimingTest {
       start.performClick()
       clock.idleFor(Duration.ofMillis(300))
       midi.onNoteOn(target(activity), 90, "Test piano")
-      assertEquals(1, activity.studioRoundDone())
+      assertEquals(1, activity.studioHost().roundDone())
       notes.clear()
-      activity.studioMilestoneChime(2)
+      activity.studioHost().milestoneChime(2)
       clock.idleFor(Duration.ofMillis(90)) // The chime has begun, with more notes on the way.
       assertEquals(2, notes.size)
       var unrelated = false
@@ -65,10 +65,10 @@ class PressTimingTest {
       clock.idleFor(Duration.ofMillis(1200))
       assertTrue(unrelated)
       assertTrue(notes.isEmpty())
-      assertTrue(activity.studioRoundRunning())
+      assertTrue(activity.studioHost().roundRunning())
       assertSame(pick, practice(activity).lastPick)
       assertEquals(began, shownAt(activity))
-      assertEquals(0, activity.studioRoundDone())
+      assertEquals(0, activity.studioHost().roundDone())
       start.performClick()
     }
     controller.pause().stop().destroy()
@@ -206,7 +206,7 @@ class PressTimingTest {
     ShadowSystemClock.advanceBy(Duration.ofMillis(400))
     midi.onNoteOn(target(activity), 90, "Test piano")
     clock.idleFor(Duration.ofMillis(600))
-    assertEquals(2, activity.studioRoundDone())
+    assertEquals(2, activity.studioHost().roundDone())
     assertEquals(1, awards().drop(before).size)
     controller.pause().stop()
   }

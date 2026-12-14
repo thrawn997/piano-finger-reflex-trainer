@@ -33,6 +33,7 @@ internal class UserSongsUi @JvmOverloads constructor(
   private val ui: Handler,
   private val store: UserSongStore = UserSongStore(File(activity.filesDir, STORE_DIR)),
 ) {
+  private val host: StudioHost = activity.studioHost()
   private val previewToken = Any()
   private var groupSongs: LinearLayout? = null
   private var statusView: TextView? = null
@@ -117,7 +118,7 @@ internal class UserSongsUi @JvmOverloads constructor(
   /** Plays the opening notes of [chart] through the app synth, stopping any earlier preview. */
   fun previewChart(chart: SongChart) {
     stopPreview()
-    if (!activity.studioSoundOn()) {
+    if (!host.soundOn()) {
       activity.snack(activity.getString(R.string.midi_song_preview_sound_off))
       return
     }
@@ -126,7 +127,7 @@ internal class UserSongsUi @JvmOverloads constructor(
     val baseMidi = if (chart.twoHands) 48 else 60
     val firstEighth = groups[0][0].eighth
     for (note in groups[0]) {
-      activity.studioSongTone(baseMidi + note.semitone)
+      host.songTone(baseMidi + note.semitone)
     }
     val now = SystemClock.uptimeMillis()
     for (i in 1 until groups.size) {
@@ -135,7 +136,7 @@ internal class UserSongsUi @JvmOverloads constructor(
       ui.postAtTime({
         if (!activity.isFinishing && !activity.isDestroyed) {
           for (note in group) {
-            activity.studioSongTone(baseMidi + note.semitone)
+            host.songTone(baseMidi + note.semitone)
           }
         }
       }, previewToken, now + delayMs)
@@ -157,7 +158,7 @@ internal class UserSongsUi @JvmOverloads constructor(
   private fun showImportDialog(bytes: ByteArray, summary: MidiImporter.MidiSummary, defaultTitle: String) {
     stopPreview()
     activeDialog?.dismiss()
-    activity.studioPanelNeeded("to import a MIDI song")
+    host.panelNeeded("to import a MIDI song")
 
     val content = LayoutInflater.from(activity).inflate(R.layout.dialog_midi_import, null)
     val tvInfo = content.findViewById<TextView>(R.id.tvMidiImportInfo)
@@ -298,7 +299,7 @@ internal class UserSongsUi @JvmOverloads constructor(
   private fun confirmDelete(chart: MidiImporter.ImportedChart) {
     stopPreview()
     activeDialog?.dismiss()
-    activity.studioPanelNeeded("to confirm deleting an imported song")
+    host.panelNeeded("to confirm deleting an imported song")
     val dialog = MaterialAlertDialogBuilder(activity)
       .setTitle(R.string.midi_song_delete_title)
       .setMessage(activity.getString(R.string.midi_song_delete_body, chart.title))

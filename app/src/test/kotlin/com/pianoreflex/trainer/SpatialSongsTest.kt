@@ -209,17 +209,17 @@ class SpatialSongsTest {
     getField<SynthEngine>(s.activity, "audio").stop()
     setField(s.activity, "audio", audio)
     val requests = getField<java.util.Queue<*>>(audio, "queue")
-    assertFalse(s.activity.studioKeepBeat())
-    s.activity.studioCountTick(true)
+    assertFalse(s.activity.studioHost().keepBeat())
+    s.activity.studioHost().countTick(true)
     assertEquals(1, requests.size)
     choices.getChildAt(0).performClick()
-    s.activity.studioCountTick(false)
+    s.activity.studioHost().countTick(false)
     assertEquals(1, requests.size)
     choices.getChildAt(2).performClick()
-    assertTrue(s.activity.studioKeepBeat())
+    assertTrue(s.activity.studioHost().keepBeat())
     s.controller.pause().stop().destroy()
     val again = Studio()
-    assertTrue(again.activity.studioKeepBeat())
+    assertTrue(again.activity.studioHost().keepBeat())
     again.controller.pause().stop().destroy()
   }
 
@@ -454,7 +454,7 @@ class SpatialSongsTest {
     // Open, with nothing playing: the wheel, the sign over it, and the first song at the front.
     assertTrue(s.songs.active)
     assertNull(getField<SongRun?>(s.songs, "run"))
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     assertEquals(s.text(R.string.song_browse), s.status)
     assertEquals(s.text(R.string.song_close), s.button.text.toString())
     assertTrue(s.wheel.open && s.sign.isEnabled())
@@ -579,7 +579,7 @@ class SpatialSongsTest {
 
     // A key played at the wheel is not a round's, and not a wrong note of anything.
     s.activity.playStudioKey(4, 2)
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     assertFalse(getField<GltfModelEntity>(s.view, "retry").isEnabled())
 
     // A green button starts the song that is at the front, at that pace. The wheel folds away and the readout takes its place.
@@ -758,7 +758,7 @@ class SpatialSongsTest {
     val game = s.run
     assertEquals(72, game.bpm)
     assertFalse(game.waits)
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     assertTrue(s.readout.contentDescription.contains("Count in"))
     assertSame(getField<GltfModelEntity>(s.studio, "piano"), s.root.parent)
     // On the virtual piano the row of the black keys' notes is two centimetres short of the far end of its
@@ -878,7 +878,7 @@ class SpatialSongsTest {
     s.click(R.id.btnStart)
     assertFalse(s.songs.active)
     assertNull(s.root.parent)
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.controller.pause().stop().destroy()
   }
 

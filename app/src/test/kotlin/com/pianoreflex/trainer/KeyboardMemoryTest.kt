@@ -202,7 +202,7 @@ class KeyboardMemoryTest {
     assertFalse(s.memory.asking)
     assertEquals(s.text(R.string.keys_memory_denied), s.status)
     // The setting says what is so: off, where switching it on asks again.
-    assertFalse(s.activity.studioRememberKeys())
+    assertFalse(s.activity.studioHost().rememberKeys())
     assertTrue(DiagLog.shared().text().contains("permission to know the room again refused\n"))
     // Answered, the console stands in for the window as it does.
     assertFalse(s.window.isEnabled())
@@ -231,7 +231,7 @@ class KeyboardMemoryTest {
     next.activity.onRequestPermissionsResult(again.requestCode, arrayOf(KeyboardMemory.PERMISSION), intArrayOf(PackageManager.PERMISSION_DENIED))
     next.clock.idle()
     assertEquals(next.text(R.string.keys_memory_blocked), next.status)
-    assertFalse(next.activity.studioRememberKeys())
+    assertFalse(next.activity.studioHost().rememberKeys())
     assertTrue(DiagLog.shared().text().contains("refused without the device asking"))
     // And switched off, nothing is asked at all.
     next.close()
@@ -247,7 +247,7 @@ class KeyboardMemoryTest {
     allowed()
     RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit().putString("trying", "asking the device to keep places").commit()
     val s = Studio()
-    assertFalse(s.activity.studioRememberKeys())
+    assertFalse(s.activity.studioHost().rememberKeys())
     assertNull(s.kept.getString("trying", null))
     assertTrue(DiagLog.shared().text().contains("the app closed while asking the device to keep places last time: remembering the keyboard is switched off"))
     s.lineUp(low, high)
@@ -268,7 +268,7 @@ class KeyboardMemoryTest {
     RuntimeEnvironment.getApplication().getSharedPreferences("keys", Context.MODE_PRIVATE).edit()
       .putString("waiting", "the device was looking for the place kept for the keys").commit()
     val s = Studio()
-    assertFalse(s.activity.studioRememberKeys())
+    assertFalse(s.activity.studioHost().rememberKeys())
     assertNull(s.kept.getString("waiting", null))
     assertTrue(s.log.contains("the app closed while the device was looking for the place kept for the keys last time: remembering the keyboard is switched off"))
     // Said where the player is looking, and still said after the studio has said its piece again.
@@ -320,7 +320,7 @@ class KeyboardMemoryTest {
     s.lineUp(low, high)
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
     assertNotNull(s.kept.getString("anchor", null))
-    assertTrue(s.activity.studioRememberKeys())
+    assertTrue(s.activity.studioHost().rememberKeys())
     s.close()
   }
 
@@ -397,14 +397,14 @@ class KeyboardMemoryTest {
     val s = Studio()
     s.lineUp(low, high)
     s.click(R.id.btnStart)
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
     s.pass(KeyboardMemory.BUSY_MS + 500)
     assertEquals(emptyList<FakeRuntimeAnchor>(), s.places)
     assertNull(s.kept.getString("anchor", null))
     // The round over, it is.
     s.click(R.id.btnStart)
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     s.pass(KeyboardMemory.BUSY_MS + 500)
     assertNotNull(s.kept.getString("anchor", null))
     s.close()
@@ -451,11 +451,11 @@ class KeyboardMemoryTest {
     assertFalse(s.own)
     // A round on the studio's keyboard is the player's to finish.
     s.click(R.id.btnStart)
-    assertTrue(s.activity.studioRoundRunning())
+    assertTrue(s.activity.studioHost().roundRunning())
     s.connect("MIDI piano")
     assertFalse(s.own)
     s.click(R.id.btnStart)
-    assertFalse(s.activity.studioRoundRunning())
+    assertFalse(s.activity.studioHost().roundRunning())
     // Out of a round, a keyboard that connects is the one to play.
     s.connect()
     s.connect("MIDI piano")
@@ -527,7 +527,7 @@ class KeyboardMemoryTest {
     reopen()
     s.pass(500)
     val thirdRecalled = s.guide.songSpan()!!
-    val learner = s.activity.handTracker().learner
+    val learner = s.activity.studioHost().handTracker().learner
     learner.forget()
     val whites = intArrayOf(thirdRecalled.first, thirdRecalled.first + 2, thirdRecalled.first + 4, thirdRecalled.last)
     repeat(3) {
