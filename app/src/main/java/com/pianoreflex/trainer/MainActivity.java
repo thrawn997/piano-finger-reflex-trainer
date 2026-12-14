@@ -1276,14 +1276,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String text;
     boolean timed = false;
     switch (s.lack) {
-      case PROMPTS: text = getString(R.string.path_lack_prompts, s.have, s.want); break;
+      case PROMPTS: text = getResources().getQuantityString(R.plurals.path_lack_prompts, s.want, s.have, s.want); break;
       case FIRST_TRY: text = getString(R.string.path_lack_first_try, s.have, s.want); break;
       case MEDIAN: text = getString(R.string.path_lack_median, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
       case SLOWEST: text = getString(R.string.path_lack_slowest, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
       case SLOW_NOTE: text = getString(R.string.path_lack_note, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
       case SLOW_FINGER: text = getString(R.string.path_lack_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
       case GAP: text = getString(R.string.path_lack_gap, s.have, s.want); break;
-      case CLEAN_STARTS: text = getString(R.string.path_lack_starts, s.have, s.want); break;
+      case CLEAN_STARTS: text = getResources().getQuantityString(R.plurals.path_lack_starts, s.want, s.have, s.want); break;
       case EVENNESS: text = getString(R.string.path_lack_even, s.have, s.want); break;
       default: return getString(R.string.path_state_done);
     }

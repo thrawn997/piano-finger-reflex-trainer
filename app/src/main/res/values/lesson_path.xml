@@ -13,14 +13,20 @@
   <string name="path_done_all">Step done — that is every step so far</string>
   <string name="path_voice_next">Step done. Next: %1$s.</string>
   <string name="path_voice_all">Step done. That is every step so far.</string>
-  <string name="path_lack_prompts">%1$d of %2$d prompts</string>
+  <plurals name="path_lack_prompts">
+    <item quantity="one">%1$d of %2$d prompt</item>
+    <item quantity="other">%1$d of %2$d prompts</item>
+  </plurals>
   <string name="path_lack_first_try">%1$d%% right first time, mark %2$d%%</string>
   <string name="path_lack_median">typically %1$s, mark %2$s</string>
   <string name="path_lack_slowest">slowest tenth %1$s, mark %2$s</string>
   <string name="path_lack_note">%1$s typically %2$s, mark %3$s</string>
   <string name="path_lack_finger">finger %1$s typically %2$s, mark %3$s</string>
   <string name="path_lack_gap">hands %1$d ms apart, mark %2$d ms</string>
-  <string name="path_lack_starts">%1$d of %2$d clean starts</string>
+  <plurals name="path_lack_starts">
+    <item quantity="one">%1$d of %2$d clean start</item>
+    <item quantity="other">%1$d of %2$d clean starts</item>
+  </plurals>
   <string name="path_lack_even">runs %1$d%% even, mark %2$d%%</string>
   <string name="path_lack_hand">%1$s, %2$s hand</string>
   <string name="path_clock_voice">%1$s (timed from the prompt, voice included)</string>
