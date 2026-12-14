@@ -38,6 +38,17 @@ A note turns green when it lands within 120 ms of its beat and amber when it doe
 
 Each note played is kept in your history as a `rhythm` row with the tempo, how far it was from the beat, and the written and held lengths.
 
+## Play a written tune
+
+**Tune**, beside **Rhythm** on the Practice page, shows a whole short tune for the right hand on the treble staff: four to eight bars, filled notes for one beat and open notes for two, bar lines, and a finger number over every note. Each tune stays in one hand position, so a finger always means the same key. Step through the tunes with the arrows; some are in 4/4 and some in 3/4.
+
+- **Step by step** waits for each right key, with no clock. A wrong key moves nothing on and leaves that note amber.
+- **With the beat** counts one bar in and clicks every beat at 50 to 84 beats a minute, marks the bar being played, and judges each note against its beat. Start at 50 to 60 and work up.
+
+At the end the card gives the share of right keys, right fingers when the glasses are watching your hands, and with the beat the share within 150 ms of the beat, the two-beat notes held long enough, and how evenly you struck the keys. The mark to aim for is 95% right keys, 90% right fingers and 85% in time, with the beat at 72 to 80, on three different tunes in both metres. Each note played is kept in your history as a `melody` row.
+
+Four of the tunes are old ones long out of copyright, set here in one- and two-beat notes; the others were written for the app. In the spatial studio, open **More** to see the Practice page.
+
 ## Follow the path
 
 Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. At your own piano the console has the same button, marked **Next**.

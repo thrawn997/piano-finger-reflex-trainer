@@ -1,0 +1,1 @@
+**Written tunes.** A new **Tune** button on the Practice page shows a short right-hand tune on the treble staff with finger numbers. Play it step by step, where it waits for each right key, or with the beat against a click, and see your share of right keys, notes in time and notes held.
