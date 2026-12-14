@@ -151,7 +151,7 @@ public class StatsStoreTest {
     assertEquals(2, StatsStore.forMode(back, StatsStore.RUNS).size());
     assertEquals("a run is not a Finger + key rep", 0, StatsStore.forMode(back, StatsStore.FINGER).size());
     String line = java.nio.file.Files.readAllLines(f.toPath()).get(1);
-    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,"));
+    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,,,,,,,,,,"));
   }
 
   @Test public void rowsKeepTheKeyPlayedAndWhichTryItWas() throws Exception {
@@ -160,9 +160,9 @@ public class StatsStoreTest {
     assertTrue(StatsStore.append(f, new Rep(T0, StatsStore.FINGER, true, 2, "C", 700, false, -1, -1, -1, true, "D", 1)));
     assertTrue(StatsStore.append(f, new Rep(T0 + 500, StatsStore.FINGER, true, 2, "C", 1200, true, -1, -1, -1, true, "C", 2)));
     java.util.List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
-    assertTrue(lines.get(0), lines.get(0).endsWith(",evenness_pct,played,attempt"));
-    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1"));
-    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2"));
+    assertTrue(lines.get(0), lines.get(0).contains(",evenness_pct,played,attempt,target_midi,"));
+    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1,,,,,,,,,"));
+    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2,,,,,,,,,"));
     List<Rep> back = StatsStore.load(f);
     assertEquals("D", back.get(0).played);
     assertEquals(1, back.get(0).attempt);
@@ -276,5 +276,155 @@ public class StatsStoreTest {
     assertFalse(StatsStore.saveAll(blocked, replacement));
     assertFalse(new File(blocked.getPath() + ".tmp").exists());
     assertTrue(new File(blocked, "keep.txt").exists());
+  }
+
+  @Test public void thirteenColumnFileFromCurrentVersionImportsUnchangedAndUpgradesCleanly() throws Exception {
+    File f = new File(tmp.getRoot(), "current.csv");
+    String prev = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt\n"
+        + "2026-12-05 09:14:02," + T0 + ",letter,R,0,F,840,1,,,,F,1\n"
+        + "2026-12-05 09:14:05," + (T0 + 3000) + ",finger,R,2,C,1310,0,,,,D,1\n"
+        + "2026-12-06 09:20:11," + (T0 + DAY) + ",both,B,3,G,1420,1,45,,,G,1\n"
+        + "2026-12-06 09:25:40," + (T0 + DAY + 3000) + ",run,L,1,A,980,1,,2310,91,A,2\n"
+        + "2026-12-06 09:30:12," + (T0 + DAY + 6000) + ",black,R,0,F#,1040,1,,,,F#,1\n"
+        + "2026-12-06 09:32:00," + (T0 + DAY + 9000) + ",hold,L,4,E,1120,1,,,,E,1\n"
+        + "2026-12-06 09:35:00," + (T0 + DAY + 12000) + ",staff,R,0,G,1500,1,,,,G,1\n";
+    java.nio.file.Files.write(f.toPath(), prev.getBytes(StandardCharsets.UTF_8));
+    assertTrue(StatsStore.needsUpgrade(f));
+
+    List<Rep> back = StatsStore.load(f);
+    assertEquals(7, back.size());
+    for (Rep r : back) {
+      assertEquals(-1, r.targetMidi);
+      assertEquals(-1, r.playedMidi);
+      assertEquals(0, r.velocity);
+      assertEquals("", r.clef);
+      assertEquals(0, r.bpm);
+      assertEquals(Rep.NO_TIMING, r.beatOffsetMs);
+      assertTrue(Float.isNaN(r.expectedBeats));
+      assertTrue(Float.isNaN(r.heldBeats));
+      assertEquals(Rep.NO_TIMING, r.legatoGapMs);
+    }
+    assertEquals(StatsStore.STAFF, back.get(6).mode());
+    assertEquals("G", back.get(6).note);
+    assertEquals(1500, back.get(6).ms);
+
+    assertTrue(StatsStore.saveAll(f, back));
+    assertFalse(StatsStore.needsUpgrade(f));
+    List<Rep> upgraded = StatsStore.load(f);
+    assertEquals(7, upgraded.size());
+    // Re-importing the old file into the upgraded history adds no duplicates.
+    List<Rep> fromOld = StatsStore.read(new ByteArrayInputStream(prev.getBytes(StandardCharsets.UTF_8)));
+    assertEquals(0, StatsStore.merge(upgraded, fromOld));
+    assertEquals(7, upgraded.size());
+  }
+
+  @Test public void newColumnsRoundTripLosslesslyAndImportIntoSelfWithoutLoss() throws Exception {
+    List<Rep> rows = new ArrayList<>();
+    // Treble staff octave miss with negative beat offset (early) and overlap (negative legato gap).
+    rows.add(new Rep(T0, StatsStore.STAFF, true, 0, "E", 1150, false, -1, -1, -1, true, "E", 1,
+        76, 64, 82, "treble", 72, -35, 1.5f, 1.85f, -1));
+    // Bass clef with zero beat offset, zero held beats, zero legato gap, MIDI 0 and velocity 1.
+    rows.add(new Rep(T0 + 2000, StatsStore.STAFF, false, 3, "C", 980, true, -1, -1, -1, true, "C", 1,
+        48, 48, 1, "BASS", 84, 0, 2f, 0f, 0));
+    // Grand clef with late beat offset (+48 ms), positive legato gap (+24 ms), MIDI 127 and velocity 127.
+    rows.add(new Rep(T0 + 4000, StatsStore.FINGER, true, 5, "G", 760, true, -1, -1, -1, true, "G", 1,
+        0, 127, 127, "grand", 60, 48, 0.5f, 2f, 24));
+    // Regular drill with only played_midi and velocity set; all other new columns empty.
+    rows.add(new Rep(T0 + 6000, StatsStore.LETTERS, true, 0, "F", 840, true, -1, -1, -1, true, "F", 1,
+        -1, 65, 91, "", 0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING));
+
+    java.util.Locale prevLocale = java.util.Locale.getDefault();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try {
+      // Comma-decimal locales must still emit dot decimals so CSV column count never shifts.
+      java.util.Locale.setDefault(java.util.Locale.FRANCE);
+      StatsStore.write(out, rows);
+    } finally {
+      java.util.Locale.setDefault(prevLocale);
+    }
+
+    String csv = out.toString("UTF-8");
+    String[] lines = csv.split("\n");
+    assertEquals(StatsStore.HEADER, lines[0]);
+    assertEquals(22, lines[0].split(",", -1).length);
+    for (int i = 1; i < lines.length; i++) {
+      assertEquals("row " + i + " should have 22 columns: " + lines[i], 22, lines[i].split(",", -1).length);
+    }
+    assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1"));
+    assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0"));
+    assertTrue(lines[3], lines[3].endsWith(",finger,R,5,G,760,1,,,,G,1,0,127,127,grand,60,48,0.5,2,24"));
+    assertTrue(lines[4], lines[4].endsWith(",letter,R,0,F,840,1,,,,F,1,,65,91,,,,,,"));
+
+    List<Rep> back = StatsStore.read(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+    assertEquals(4, back.size());
+
+    Rep r0 = back.get(0);
+    assertEquals(76, r0.targetMidi);
+    assertEquals(64, r0.playedMidi);
+    assertEquals(82, r0.velocity);
+    assertEquals("treble", r0.clef);
+    assertEquals(72, r0.bpm);
+    assertEquals(-35, r0.beatOffsetMs);
+    assertEquals(1.5f, r0.expectedBeats, 0.001f);
+    assertEquals(1.85f, r0.heldBeats, 0.001f);
+    assertEquals(-1, r0.legatoGapMs);
+
+    Rep r1 = back.get(1);
+    assertEquals(48, r1.targetMidi);
+    assertEquals(48, r1.playedMidi);
+    assertEquals(1, r1.velocity);
+    assertEquals("bass", r1.clef);
+    assertEquals(84, r1.bpm);
+    assertEquals(0, r1.beatOffsetMs);
+    assertEquals(2f, r1.expectedBeats, 0.001f);
+    assertEquals(0f, r1.heldBeats, 0.001f);
+    assertEquals(0, r1.legatoGapMs);
+
+    Rep r2 = back.get(2);
+    assertEquals(0, r2.targetMidi);
+    assertEquals(127, r2.playedMidi);
+    assertEquals(127, r2.velocity);
+    assertEquals("grand", r2.clef);
+    assertEquals(60, r2.bpm);
+    assertEquals(48, r2.beatOffsetMs);
+    assertEquals(0.5f, r2.expectedBeats, 0.001f);
+    assertEquals(2f, r2.heldBeats, 0.001f);
+    assertEquals(24, r2.legatoGapMs);
+
+    Rep r3 = back.get(3);
+    assertEquals(-1, r3.targetMidi);
+    assertEquals(65, r3.playedMidi);
+    assertEquals(91, r3.velocity);
+    assertEquals("", r3.clef);
+    assertEquals(0, r3.bpm);
+    assertEquals(Rep.NO_TIMING, r3.beatOffsetMs);
+    assertTrue(Float.isNaN(r3.expectedBeats));
+    assertTrue(Float.isNaN(r3.heldBeats));
+    assertEquals(Rep.NO_TIMING, r3.legatoGapMs);
+
+    // Importing the new file into itself adds nothing and writing again yields the exact same CSV.
+    assertEquals(0, StatsStore.merge(rows, back));
+    ByteArrayOutputStream again = new ByteArrayOutputStream();
+    StatsStore.write(again, back);
+    assertEquals(csv, again.toString("UTF-8"));
+  }
+
+  @Test public void outOfRangeOrMalformedNewColumnsDefaultToEmptyWithoutDroppingTheRow() throws Exception {
+    String csv = StatsStore.HEADER + "\n"
+        + "2026-12-14 10:00:00," + T0 + ",finger,R,2,C,900,1,,,,C,1,128,-5,0,alto,999,bad,-1,-0.5,nope\n";
+    List<Rep> parsed = StatsStore.read(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
+    assertEquals(1, parsed.size());
+    Rep r = parsed.get(0);
+    assertEquals("C", r.note);
+    assertEquals(900, r.ms);
+    assertEquals(-1, r.targetMidi);
+    assertEquals(-1, r.playedMidi);
+    assertEquals(0, r.velocity);
+    assertEquals("", r.clef);
+    assertEquals(0, r.bpm);
+    assertEquals(Rep.NO_TIMING, r.beatOffsetMs);
+    assertTrue(Float.isNaN(r.expectedBeats));
+    assertTrue(Float.isNaN(r.heldBeats));
+    assertEquals(Rep.NO_TIMING, r.legatoGapMs);
   }
 }

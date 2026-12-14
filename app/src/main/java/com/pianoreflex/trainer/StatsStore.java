@@ -25,7 +25,8 @@ import java.util.Set;
 
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
-  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt";
+  public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt,"
+      + "target_midi,played_midi,velocity,clef,bpm,beat_offset_ms,expected_beats,held_beats,legato_gap_ms";
   /** The practice modes, in the order they appear in the mode switcher. */
   public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4, HOLD = 5, STAFF = 6;
   public static final int MODES = 7;
@@ -127,20 +128,70 @@ public class StatsStore {
 
   private static SimpleDateFormat stamp() { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US); }
 
+  /** Normalizes a CSV clef cell to "treble", "bass" or "grand", or empty string if absent/invalid. */
+  static String normalizeClef(String raw) {
+    if (raw == null) return "";
+    String s = raw.trim().toLowerCase(Locale.US);
+    return "treble".equals(s) || "bass".equals(s) || "grand".equals(s) ? s : "";
+  }
+
   static String toLine(Rep r, SimpleDateFormat fmt) {
     return fmt.format(new Date(r.ts)) + "," + r.ts + "," + MODE_WORD[r.mode()] + ","
         + (!r.handKnown ? "" : r.both ? "B" : (r.rightHand ? "R" : "L")) + "," + r.finger + "," + r.note + "," + r.ms + ","
         + (r.correct ? 1 : 0) + "," + optional(r.gapMs) + "," + optional(r.runMs) + "," + optional(r.evenness)
-        + "," + r.played + "," + (r.attempt > 0 ? String.valueOf(r.attempt) : "");
+        + "," + r.played + "," + positive(r.attempt)
+        + "," + optional(r.targetMidi) + "," + optional(r.playedMidi) + "," + positive(r.velocity) + "," + r.clef
+        + "," + positive(r.bpm) + "," + signed(r.beatOffsetMs) + "," + formatBeats(r.expectedBeats)
+        + "," + formatBeats(r.heldBeats) + "," + signed(r.legatoGapMs);
   }
 
   private static String optional(int v) { return v >= 0 ? String.valueOf(v) : ""; }
+  private static String positive(int v) { return v > 0 ? String.valueOf(v) : ""; }
+  private static String signed(int v) { return v != Rep.NO_TIMING ? String.valueOf(v) : ""; }
+
+  static String formatBeats(float v) {
+    if (Float.isNaN(v) || Float.isInfinite(v)) return "";
+    if (v == 0f) return "0";
+    String s = String.format(Locale.US, "%.2f", v);
+    int end = s.length();
+    while (end > 0 && s.charAt(end - 1) == '0') end--;
+    if (end > 0 && s.charAt(end - 1) == '.') end--;
+    return s.substring(0, end);
+  }
 
   /** An optional trailing column: -1 if the row is too short (an older file), the cell is empty, or it isn't a number. */
   private static int column(String[] p, int i, int max) {
     if (p.length <= i || p[i].trim().isEmpty()) return -1;
     try { return Math.max(-1, Math.min(max, Integer.parseInt(p[i].trim()))); }
     catch (NumberFormatException e) { return -1; }
+  }
+
+  /** An optional trailing integer within [min, max]; returns {@code missing} if absent, empty, unparseable or out of range. */
+  private static int ranged(String[] p, int i, int min, int max, int missing) {
+    if (p.length <= i) return missing;
+    String s = p[i].trim();
+    if (s.isEmpty()) return missing;
+    try {
+      int v = Integer.parseInt(s);
+      return v >= min && v <= max ? v : missing;
+    } catch (NumberFormatException e) {
+      return missing;
+    }
+  }
+
+  /** An optional trailing beat count (positive, or non-negative when {@code allowZero}); NaN if absent or invalid. */
+  private static float beats(String[] p, int i, boolean allowZero) {
+    if (p.length <= i) return Float.NaN;
+    String s = p[i].trim();
+    if (s.isEmpty()) return Float.NaN;
+    try {
+      float v = Float.parseFloat(s);
+      if (Float.isNaN(v) || Float.isInfinite(v) || v > 64f) return Float.NaN;
+      if (allowZero ? v < 0f : v <= 0f) return Float.NaN;
+      return v == 0f ? 0f : v;
+    } catch (NumberFormatException e) {
+      return Float.NaN;
+    }
   }
 
   static Rep parseLine(String line) {
@@ -163,7 +214,12 @@ public class StatsStore {
       if (mode == BLACK) finger = 0;
       return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
           column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty(),
-          p.length > 11 ? normalizeNote(p[11]) : null, column(p, 12, 9999));
+          p.length > 11 ? normalizeNote(p[11]) : null, column(p, 12, 9999),
+          ranged(p, 13, 0, 127, -1), ranged(p, 14, 0, 127, -1), ranged(p, 15, 1, 127, 0),
+          p.length > 16 ? normalizeClef(p[16]) : "",
+          ranged(p, 17, 1, 400, 0), ranged(p, 18, -60000, 60000, Rep.NO_TIMING),
+          beats(p, 19, false), beats(p, 20, true),
+          ranged(p, 21, -60000, 60000, Rep.NO_TIMING));
     } catch (NumberFormatException e) {
       return null;
     }

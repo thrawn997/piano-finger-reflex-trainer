@@ -392,10 +392,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         }
         try {
           if (name.contains("#")) {
-            onInput(practice.blackNameForPrompt(note), -1, false, 2000 + note, note, at);
+            onInput(practice.blackNameForPrompt(note), -1, false, 2000 + note, note, vel, at);
           } else {
             // White keys are numbered left to right, so neighbours on the keyboard are neighbours here too.
-            onInput(name, -1, false, 1000 + (note / 12) * 7 + PracticeRound.idxOf(name), note, at);
+            onInput(name, -1, false, 1000 + (note / 12) * 7 + PracticeRound.idxOf(name), note, vel, at);
           }
         } finally {
           practice.holdNumber = 0;
@@ -1569,7 +1569,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void onInput(String note, int keyIndex, boolean synth, int keyId, int midiNote, long at) {
-    PracticeRound.InputOutcome out = practice.onInput(practiceSettings(), history, note, keyIndex, synth, keyId, midiNote,
+    onInput(note, keyIndex, synth, keyId, midiNote, 0, at);
+  }
+
+  private void onInput(String note, int keyIndex, boolean synth, int keyId, int midiNote, int velocity, long at) {
+    PracticeRound.InputOutcome out = practice.onInput(practiceSettings(), history, note, keyIndex, synth, keyId, midiNote, velocity,
         at, SystemClock.elapsedRealtime(), System.currentTimeMillis(),
         studio == null ? null : studio::guideRunNeedsRoom);
     applyOutcome(out);

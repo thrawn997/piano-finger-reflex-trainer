@@ -71,15 +71,52 @@ class StaffDrillTest {
     assertEquals("the same note is still asked for", asked, practice.curMidi)
 
     ShadowSystemClock.advanceBy(Duration.ofMillis(900))
-    midi.onNoteOn(asked, 90, "Test Piano", SystemClock.elapsedRealtime())
+    midi.onNoteOn(asked, 95, "Test Piano", SystemClock.elapsedRealtime())
     clock.idle()
     val history = activity.history()
-    assertTrue(history.last().correct)
-    assertEquals(StatsStore.STAFF, history.last().mode())
+    assertEquals(2, history.size)
+    assertFalse(history[0].correct)
+    assertEquals(asked, history[0].targetMidi)
+    assertEquals(out, history[0].playedMidi)
+    assertEquals(90, history[0].velocity)
+    assertEquals("treble", history[0].clef)
+    assertTrue(history[1].correct)
+    assertEquals(StatsStore.STAFF, history[1].mode())
+    assertEquals(asked, history[1].targetMidi)
+    assertEquals(asked, history[1].playedMidi)
+    assertEquals(95, history[1].velocity)
+    assertEquals("treble", history[1].clef)
 
     activity.findViewById<View>(R.id.btnStart).performClick()
     clock.idle()
     val ended = DiagLog.shared().text().substringAfterLast("staff in the round: ")
     assertTrue(ended, ended.startsWith("1 notes, median ") && ended.contains("0% first try, 1 octave misses"))
+  }
+
+  @Test
+  fun existingNonStaffDrillWritesPlayedMidiAndVelocityThroughMidiListener() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    setField(activity, "roundLength", 2)
+    activity.findViewById<View>(R.id.modeFinger).performClick()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+
+    val practice = getField<PracticeRound>(activity, "practice")
+    val targetMidi = 60 + StatsStore.noteSemitone(practice.curNote)
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    ShadowSystemClock.advanceBy(Duration.ofMillis(700))
+    midi.onNoteOn(targetMidi, 83, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+
+    val saved = activity.history().last()
+    assertTrue(saved.correct)
+    assertEquals(StatsStore.FINGER, saved.mode())
+    assertEquals(-1, saved.targetMidi)
+    assertEquals(targetMidi, saved.playedMidi)
+    assertEquals(83, saved.velocity)
+    assertEquals("", saved.clef)
   }
 }
