@@ -83,6 +83,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Practice state
   /** The figures of the round being played. */
   private final RoundTally round = new RoundTally();
+  /** How much of each reaction time was the prompt being read out: for the log only, and only with the voice on. */
+  private final VoiceTiming voice = new VoiceTiming();
   /** Prompt choice, input rules and scoring for the drill being played. */
   private final PracticeRound practice = new PracticeRound(round, new Random());
   private long sprintEndMs = 0L;
@@ -1172,6 +1174,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       studio.roundEnded(saveRoundLog);
     }
     log(round.endedLine());
+    String heard = voice.endedLine();
+    if (heard != null && voiceOn) log(heard);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (round.done >= Progress.MIN_SAMPLES) {
       if (isSprint()) {
@@ -1318,6 +1322,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ui.removeCallbacks(otherHandHint);
     PracticeRound.PromptChosen chosen = practice.nextPrompt(practiceSettings(), history, SystemClock.elapsedRealtime());
     if (chosen.logLine != null) log(chosen.logLine);
+    voice.prompted(practice.startMs);
     showCard();
     if (practice.running) {
       // The feedback line keeps showing how the last press went, so the new prompt is announced separately.
@@ -1423,6 +1428,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     if (out.buzz) buzz(out.buzzOk);
     if (out.logLine != null) log(out.logLine);
+    if (voiceOn && out.press != null && out.logLine != null) {
+      // The key went down this long after the prompt's clock started: the same clock the voice is timed on.
+      String heard = voice.pressed(practice.startMs + out.press.el, out.press.ok);
+      if (heard != null) log(heard);
+    }
     switch (out.kind) {
       case FREE_PLAY:
         if (!showingSummary) {
@@ -2516,6 +2526,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (status == TextToSpeech.SUCCESS && tts != null) {
         tts.setLanguage(Locale.US);
         tts.setSpeechRate(1.1f);
+        // When each prompt begins and finishes being read out, on the clock the round is timed by.
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+          @Override public void onStart(String id) { if ("prompt".equals(id)) voice.began(SystemClock.elapsedRealtime()); }
+          @Override public void onDone(String id) { if ("prompt".equals(id)) voice.finished(SystemClock.elapsedRealtime()); }
+          @Override public void onError(String id) { if ("prompt".equals(id)) voice.lost(); }
+          @Override public void onStop(String id, boolean interrupted) { if ("prompt".equals(id)) voice.lost(); }
+        });
         ttsOk = true;
       }
       ttsStatus = status == TextToSpeech.SUCCESS ? "ready" : "the device has no voice to offer, code " + status;
