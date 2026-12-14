@@ -1,0 +1,1 @@
+**Rhythm drill.** A new **Rhythm** button on the Practice page shows four bars of written rhythm in 3/4 or 4/4, counts you in with a click at 60 to 84 beats a minute, and tells you what share of your notes landed within 120 ms of the beat and how many two-beat notes you held.

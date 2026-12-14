@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <string name="rhythm_open">Rhythm</string>
+  <string name="rhythm_close">Back to drills</string>
+  <string name="rhythm_three" translatable="false">3/4</string>
+  <string name="rhythm_four" translatable="false">4/4</string>
+  <string name="rhythm_three_description">Three beats in a bar</string>
+  <string name="rhythm_four_description">Four beats in a bar</string>
+  <string name="rhythm_minus" translatable="false">−</string>
+  <string name="rhythm_plus" translatable="false">+</string>
+  <string name="rhythm_slower">Slower</string>
+  <string name="rhythm_faster">Faster</string>
+  <string name="rhythm_tempo" tools:ignore="PluralsCandidate">%1$d bpm</string>
+  <string name="rhythm_start">Start the click</string>
+  <string name="rhythm_stop">Stop</string>
+  <string name="rhythm_count_in">Count in: %1$d</string>
+  <string name="rhythm_hint">Any key will do. After one bar of clicks, play each note on its beat and hold the open notes for two.</string>
+  <string name="rhythm_playing">Filled notes last one beat, open notes two.</string>
+  <string name="rhythm_view_description" tools:ignore="PluralsCandidate">Four bars of %1$d beats: %2$s</string>
+  <string name="rhythm_result">%1$d%% within %2$d ms of the beat · %3$s</string>
+  <string name="rhythm_held" tools:ignore="PluralsCandidate">%1$d of %2$d two-beat notes held</string>
+  <string name="rhythm_typical_late">mostly late, by about %1$d ms</string>
+  <string name="rhythm_typical_early">mostly early, by about %1$d ms</string>
+  <string name="rhythm_mark_met">That is the mark for this metre: %1$d%% in time at %2$d to %3$d bpm.</string>
+  <string name="rhythm_mark_tempo">The mark is %1$d%% in time at %2$d to %3$d bpm.</string>
+  <string name="rhythm_none_played">No key was played. Any key answers: press one on each note.</string>
+  <string name="rhythm_heard">Rhythm: %1$d%% in time</string>
+</resources>

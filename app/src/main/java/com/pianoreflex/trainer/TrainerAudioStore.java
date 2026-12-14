@@ -73,6 +73,7 @@ public class TrainerAudioStore {
       this.mode = mode == StatsStore.BLACK ? StatsStore.BLACK
           : mode == StatsStore.STAFF ? StatsStore.STAFF
           : mode == StatsStore.STAFF_PAIR ? StatsStore.STAFF_PAIR
+          : mode == StatsStore.RHYTHM ? StatsStore.RHYTHM
           : f == 0 ? StatsStore.LETTERS
           : mode == StatsStore.LETTERS ? StatsStore.FINGER
           : mode;
