@@ -14,10 +14,17 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 | Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. If you lose your place, begin the pattern again. |
 | Black keys | Use the named hand to play the sharp or flat shown, in any octave. |
 | Hold &amp; play | On a MIDI keyboard, hold the anchor key down with one finger while answering prompts with the other fingers of the same hand. Lifting the held key counts as a miss. |
+| Staff notes | Play the key the note on the treble staff stands for, with your right hand. The octave counts: middle C is the C on the short line below the staff. |
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
 
 The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
+
+## Read notes from the staff
+
+**Staff notes** shows one note on the treble staff, from middle C up to the A on the short line above the staff, and no letter. Find the key it stands for and play it with your right hand. A key with the right letter in another octave counts as a miss, and the trainer tells you so; any other miss leaves the note there to be read again without giving the answer away.
+
+At your own piano the note is drawn on the card by the keys and no key lights up. With spoken prompts on, the voice names the hand but never the note. **Settings → Finger numbers on staff notes** prints a finger number with each note and checks it as Finger + key does.
 
 ## Follow the path
 
@@ -31,6 +38,7 @@ Each step has a mark, judged on your most recent prompts, so early slow rounds d
 | Finger + key | 90 prompts, 90% right first time, typically 2.5 s or quicker, the slowest tenth within 4.0 s, and no note or finger slower than 3.0 s |
 | Both hands | 35 prompts, 90% right first time, typically 2.5 s or quicker, hands within 100 ms of each other |
 | Runs | The latest run from each of the seven keys clean with each hand, and 80% even |
+| Staff notes (Lesson 2) | 60 notes, 90% right first time, typically 2.2 s or quicker, the slowest tenth within 3.5 s |
 
 Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
 

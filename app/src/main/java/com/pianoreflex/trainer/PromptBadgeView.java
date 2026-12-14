@@ -22,6 +22,8 @@ public class PromptBadgeView extends View {
   private final Path path = new Path(), bright = new Path(), shade = new Path(), spark = new Path();
   private int fillColor;
   private String label = "", letter = "", accidental = "";
+  /** The key to show as a note on the treble staff in place of its letter, or -1 for the letter. */
+  private int staffMidi = -1;
   private float shapeRotation, radius, letterSize, letterX, letterY, accSize, accX, accY;
 
   public PromptBadgeView(Context c) { this(c, null); }
@@ -43,6 +45,13 @@ public class PromptBadgeView extends View {
     letter = pair ? label.substring(0, 1) : label;
     accidental = pair ? label.substring(1) : "";
     layoutText();
+    invalidate();
+  }
+
+  /** Shows a note on the treble staff in place of the letter; -1 goes back to the letter. */
+  public void setStaff(int midi) {
+    if (staffMidi == midi) return;
+    staffMidi = midi;
     invalidate();
   }
 
@@ -139,6 +148,11 @@ public class PromptBadgeView extends View {
 
   @Override protected void onDraw(Canvas c) {
     if (radius <= 1f) return;
+    if (staffMidi >= 0) {
+      float gap = getHeight() / 10f;
+      Staff.draw(c, Staff.Clef.TREBLE, new int[]{staffMidi}, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
+      return;
+    }
     c.save();
     c.translate(getWidth() / 2f, getHeight() / 2f);
     c.save();

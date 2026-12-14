@@ -1,0 +1,157 @@
+package com.pianoreflex.trainer
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+
+/**
+ * Where a white key sits on a staff. Places are counted in steps, one for each line or space, from
+ * the bottom line of the staff upward: 0, 2, 4, 6 and 8 are the five lines and the odd numbers the
+ * spaces between. Middle C (MIDI 60) is one ledger line below the treble staff and one above the bass.
+ */
+object Staff {
+  enum class Clef(val bottomLine: Int) {
+    /** Lines E4 G4 B4 D5 F5. */
+    TREBLE(64),
+    /** Lines G2 B2 D3 F3 A3. */
+    BASS(43),
+    /** The two braced together: a note from middle C up is written on the treble staff, a lower one on the bass. */
+    GRAND(64)
+  }
+
+  /** The treble notes the single-note drill asks for: middle C up to the A one ledger line above. */
+  const val TREBLE_LOW = 60
+  const val TREBLE_HIGH = 81
+
+  private val WHITE = intArrayOf(0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6)
+
+  @JvmStatic fun isWhite(midi: Int) = WHITE[Math.floorMod(midi, 12)] >= 0
+
+  /** White keys counted from far below the keyboard, so that neighbouring white keys differ by one. */
+  private fun whiteNumber(midi: Int) = Math.floorDiv(midi, 12) * 7 + WHITE[Math.floorMod(midi, 12)]
+
+  /** The single staff a note is written on: the clef itself, or for the braced pair the one the note belongs to. */
+  @JvmStatic fun staffOf(clef: Clef, midi: Int) = if (clef != Clef.GRAND) clef else if (midi >= 60) Clef.TREBLE else Clef.BASS
+
+  /** Steps above the bottom line of [clef], which must be a single staff. Negative is below it. Black keys have no place of their own. */
+  @JvmStatic fun step(clef: Clef, midi: Int): Int {
+    require(isWhite(midi)) { "only white keys have a place of their own: $midi" }
+    return whiteNumber(midi) - whiteNumber(clef.bottomLine)
+  }
+
+  @JvmStatic fun onLine(step: Int) = Math.floorMod(step, 2) == 0
+
+  /** The steps at which short ledger lines are drawn for a note at [step]: none inside the staff. */
+  @JvmStatic fun ledgers(step: Int): IntArray = when {
+    step <= -2 -> IntArray(-step / 2) { -2 - 2 * it }
+    step >= 10 -> IntArray((step - 8) / 2) { 10 + 2 * it }
+    else -> IntArray(0)
+  }
+
+  /** The white keys from [low] to [high], both included. */
+  @JvmStatic fun whites(low: Int, high: Int): IntArray = (low..high).filter { isWhite(it) }.toIntArray()
+
+  /** The letter of a white key, C to B. */
+  @JvmStatic fun letter(midi: Int): String = StatsStore.WHITE_NOTES[WHITE[Math.floorMod(midi, 12)]]
+
+  /** A key as it is named in the log: C4 is middle C. */
+  @JvmStatic fun name(midi: Int): String = letter(midi) + (Math.floorDiv(midi, 12) - 1)
+
+  // Made when first drawn with, so that the places above can be worked out where there is no screen.
+  private val ink by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
+  private val path by lazy { Path() }
+  private val oval by lazy { RectF() }
+
+  /**
+   * Draws a staff with [notes] on it, stacked at one place along it. It is drawn for lenses that add
+   * light: solid bright lines and solid noteheads, no shading.
+   *
+   * @param cx the middle of the staff, left to right.
+   * @param middleY the middle line of the staff, or for the braced pair the place of middle C between the two.
+   * @param gap the distance between two lines.
+   * @param width the length of the lines.
+   */
+  @JvmStatic
+  fun draw(c: Canvas, clef: Clef, notes: IntArray, cx: Float, middleY: Float, gap: Float, width: Float, lineColor: Int, noteColor: Int) {
+    val left = cx - width / 2f
+    val staves = if (clef == Clef.GRAND) listOf(Clef.TREBLE, Clef.BASS) else listOf(clef)
+    // Middle C is two steps below the treble staff and two above the bass, so braced they sit three lines' room apart.
+    fun bottomY(staff: Clef) = when {
+      clef != Clef.GRAND -> middleY + 2f * gap
+      staff == Clef.TREBLE -> middleY - gap
+      else -> middleY + 5f * gap
+    }
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.BUTT
+    ink.strokeWidth = gap * .16f
+    ink.color = lineColor
+    for (staff in staves) {
+      val bottom = bottomY(staff)
+      for (line in 0..4) c.drawLine(left, bottom - line * gap, left + width, bottom - line * gap, ink)
+      clef(c, staff, left + gap * 1.5f, bottom, gap, lineColor)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = gap * .16f
+      ink.color = lineColor
+    }
+    if (clef == Clef.GRAND) {
+      ink.strokeWidth = gap * .3f
+      c.drawLine(left, bottomY(Clef.TREBLE) - 4f * gap, left, bottomY(Clef.BASS), ink)
+    }
+    val noteX = cx + width * .14f
+    for (midi in notes) {
+      if (!isWhite(midi)) continue
+      val staff = staffOf(clef, midi)
+      val at = step(staff, midi)
+      val bottom = bottomY(staff)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = gap * .16f
+      ink.color = lineColor
+      for (ledger in ledgers(at)) c.drawLine(noteX - gap * 1.15f, bottom - ledger * gap / 2f, noteX + gap * 1.15f, bottom - ledger * gap / 2f, ink)
+      val y = bottom - at * gap / 2f
+      ink.style = Paint.Style.FILL
+      ink.color = noteColor
+      c.save()
+      c.rotate(-20f, noteX, y)
+      oval.set(noteX - gap * .68f, y - gap * .47f, noteX + gap * .68f, y + gap * .47f)
+      c.drawOval(oval, ink)
+      c.restore()
+    }
+    ink.style = Paint.Style.FILL
+  }
+
+  /** A plain sign for each clef, drawn in strokes so that it does not depend on a music font being on the device. */
+  private fun clef(c: Canvas, staff: Clef, x: Float, bottom: Float, gap: Float, color: Int) {
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.ROUND
+    ink.strokeJoin = Paint.Join.ROUND
+    ink.strokeWidth = gap * .2f
+    ink.color = color
+    path.rewind()
+    if (staff == Clef.TREBLE) {
+      // The curl sits round the second line from the bottom, which is G.
+      val g = bottom - gap
+      path.moveTo(x, g)
+      path.cubicTo(x - gap * .55f, g - gap * .1f, x - gap * .5f, g + gap * .75f, x + gap * .1f, g + gap * .75f)
+      path.cubicTo(x + gap * .95f, g + gap * .75f, x + gap * 1.0f, g - gap * .7f, x + gap * .05f, g - gap * .8f)
+      path.cubicTo(x - gap * 1.1f, g - gap * .9f, x - gap * 1.25f, g + gap * .9f, x - gap * .2f, g + gap * 1.3f)
+      path.cubicTo(x - gap * 1.2f, g + gap * .6f, x - gap * .9f, g - gap * 1.2f, x + gap * .1f, g - gap * 2.3f)
+      path.cubicTo(x + gap * .9f, g - gap * 3.3f, x + gap * .45f, g - gap * 4.6f, x - gap * .1f, g - gap * 4.2f)
+      path.cubicTo(x - gap * .5f, g - gap * 3.8f, x - gap * .2f, g - gap * 1.5f, x + gap * .25f, g + gap * 1.9f)
+      path.cubicTo(x + gap * .35f, g + gap * 2.7f, x - gap * .45f, g + gap * 2.8f, x - gap * .6f, g + gap * 2.2f)
+      c.drawPath(path, ink)
+    } else {
+      // The head sits on the second line from the top, which is F, with a dot either side of it.
+      val f = bottom - 3f * gap
+      path.moveTo(x - gap * .7f, f + gap * .1f)
+      path.cubicTo(x - gap * .8f, f - gap * 1.2f, x + gap * .9f, f - gap * 1.3f, x + gap * .8f, f + gap * .1f)
+      path.cubicTo(x + gap * .7f, f + gap * 1.4f, x - gap * .1f, f + gap * 2.2f, x - gap * .9f, f + gap * 2.7f)
+      c.drawPath(path, ink)
+      ink.style = Paint.Style.FILL
+      c.drawCircle(x - gap * .6f, f, gap * .24f, ink)
+      c.drawCircle(x + gap * 1.45f, f - gap * .5f, gap * .17f, ink)
+      c.drawCircle(x + gap * 1.45f, f + gap * .5f, gap * .17f, ink)
+    }
+    ink.strokeCap = Paint.Cap.BUTT
+  }
+}

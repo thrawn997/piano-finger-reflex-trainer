@@ -39,8 +39,15 @@ final class PracticeRound {
   static final class Settings {
     final int mode, handFilter, roundLength, dailyGoal;
     final boolean weakSpots, repeatAsAsked;
+    /** Staff notes only: whether a finger number is printed with the note, and then checked. */
+    final boolean staffFingers;
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false);
+    }
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers) {
+      this.staffFingers = staffFingers;
       this.mode = mode;
       this.handFilter = handFilter;
       this.roundLength = roundLength;
@@ -54,7 +61,8 @@ final class PracticeRound {
     boolean runs() { return mode == StatsStore.RUNS; }
     boolean blackKeys() { return mode == StatsStore.BLACK; }
     boolean hold() { return mode == StatsStore.HOLD; }
-    boolean noFinger() { return PracticeRound.noFinger(mode); }
+    boolean staff() { return mode == StatsStore.STAFF; }
+    boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffFingers); }
   }
 
   /** Whether a real piano's guide leaves too little room to start a run on {@code whiteKey} in {@code direction}. */
@@ -257,6 +265,11 @@ final class PracticeRound {
   boolean curRight = true;
   int curFinger = 2;
   String curNote = "F";
+  /** Staff notes: the one key the note on the staff stands for, or -1 in the other drills. */
+  int curMidi = -1;
+  /** Staff notes: whether the last key was the right letter in the wrong octave, and how many of those this round. */
+  boolean lastOctaveMiss;
+  int octaveMisses;
   long startMs = 0L;
 
   /** Hands together: the first key of the pair that is down, and when it landed. */
@@ -300,6 +313,7 @@ final class PracticeRound {
     this.rng = rng;
   }
 
+  /** Staff notes has no finger either unless its finger numbers are switched on: ask {@link Settings#noFinger()} where the settings are to hand. */
   static boolean noFinger(int mode) { return mode == StatsStore.LETTERS || mode == StatsStore.BLACK; }
 
   static String holdNoteFor(boolean right, int root, int finger) {
@@ -374,6 +388,8 @@ final class PracticeRound {
     holdNeedAnchor = true;
     clearHoldDown();
     holdDrops = 0;
+    octaveMisses = 0;
+    lastOctaveMiss = false;
     round.reset();
   }
 
@@ -460,8 +476,9 @@ final class PracticeRound {
     }
 
     boolean bothHands = cfg.bothHands(), runs = cfg.runs(), blackKeys = cfg.blackKeys(), lettersOnly = cfg.lettersOnly();
-    boolean noFinger = cfg.noFinger();
-    boolean right = bothHands || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean());
+    boolean noFinger = cfg.noFinger(), staff = cfg.staff();
+    // The treble staff is the right hand's, whichever hands are chosen for the other drills.
+    boolean right = bothHands || staff || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean());
     // A run always starts on the thumb.
     int finger = runs ? 1 : 1 + rng.nextInt(5);
     String note;
@@ -471,7 +488,7 @@ final class PracticeRound {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
       PromptPicker p = picker(cfg.mode, history);
       int only = noFinger ? 0 : 1;
-      PromptPicker.Pick pick = p.pick(bothHands || cfg.handFilter != 2, !bothHands && cfg.handFilter != 1,
+      PromptPicker.Pick pick = p.pick(bothHands || staff || cfg.handFilter != 2, !bothHands && !staff && cfg.handFilter != 1,
           only, noFinger || runs ? only : 5, lastPick, rng);
       right = pick.right;
       if (!noFinger) finger = pick.finger;
@@ -491,12 +508,30 @@ final class PracticeRound {
       }
     } else {
       note = WHITE[rng.nextInt(WHITE.length)];
-      if ((lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
+      if (!staff && (lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
         note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
       }
     }
 
     lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+    if (staff) {
+      // The letter is chosen as in the other drills; which of its places on the staff is then drawn by lot, and never the same place twice running.
+      int low = Staff.TREBLE_LOW + StatsStore.noteSemitone(note), high = low + 12;
+      boolean two = high <= Staff.TREBLE_HIGH;
+      int midi = two && rng.nextBoolean() ? high : low;
+      if (midi == curMidi && two) {
+        midi = midi == low ? high : low;
+      } else if (midi == curMidi) {
+        // B has one place only: another letter takes its turn.
+        note = WHITE[rng.nextInt(6)];
+        midi = Staff.TREBLE_LOW + StatsStore.noteSemitone(note) + (rng.nextBoolean() ? 12 : 0);
+        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+      }
+      curMidi = midi;
+      if (logLine != null) logLine += ", written as " + Staff.name(midi);
+    } else {
+      curMidi = -1;
+    }
     curRight = right;
     curFinger = finger;
     curNote = note;
@@ -512,7 +547,7 @@ final class PracticeRound {
     boolean checkHand = !bothHands;
     boolean askedRight = curRight;
     int askedFinger = noFinger ? 0 : curFinger;
-    boolean rightKey = matchesCurNote(midiNote);
+    boolean rightKey = matchesCurNote(midiNote) && (!cfg.staff() || midiNote == curMidi);
     // Hold & play works from MIDI note-off events with no hand tracking required.
     boolean checked = !runs && !cfg.hold() && rightKey;
     // The right key where one hand is asked for is not scored until the glasses have said which
@@ -535,6 +570,7 @@ final class PracticeRound {
    */
   InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
       int midiNote, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
+    lastOctaveMiss = false;
     boolean playedBlack = StatsStore.isBlackNote(note);
     int semi = StatsStore.noteSemitone(note);
     if (semi < 0) semi = 0;
@@ -582,6 +618,10 @@ final class PracticeRound {
 
     boolean blackKeys = cfg.blackKeys(), bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
     boolean ok = blackKeys ? semi == StatsStore.noteSemitone(curNote) : note.equals(curNote);
+    // On the staff a note is one key, not a letter: the right letter in another octave is a miss of its own kind.
+    // The "I played it" button names no key at all, and is taken at its word.
+    lastOctaveMiss = cfg.staff() && ok && pitch != curMidi && (midiNote >= 0 || keyIndex >= 0);
+    if (lastOctaveMiss) ok = false;
     long sincePress = handledAt - lastPressAt;
     lastPressAt = handledAt;
     if (!ok && !runs && keyId >= 1000 && sincePress >= 0 && sincePress < BRUSHED_MS) {
@@ -591,6 +631,7 @@ final class PracticeRound {
           from + " key " + note + " " + sincePress + " ms after another key, taken as brushed in passing and not scored",
           null, null);
     }
+    if (lastOctaveMiss) octaveMisses++;
 
     int gap = -1;
     boolean leftLed = false;

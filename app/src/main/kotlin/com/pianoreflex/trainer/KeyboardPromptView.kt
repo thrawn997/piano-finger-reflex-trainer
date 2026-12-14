@@ -43,6 +43,8 @@ internal data class KeyboardPrompt(
   val holdNote: String = "",
   val holdFinger: Int = 0,
   val holding: Boolean = false,
+  /** Staff notes: the key to draw as a note on the treble staff in place of [note], or -1. */
+  val staff: Int = -1,
 ) {
   companion object {
     const val LEFT = 0
@@ -193,7 +195,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   fun display(value: KeyboardPrompt) {
     val fresh = prompt != value || notice != null
-    val moved = prompt?.let { it.note != value.note || it.side != value.side || it.finger != value.finger } ?: true
+    val moved = prompt?.let { it.note != value.note || it.side != value.side || it.finger != value.finger || it.staff != value.staff } ?: true
     notice = null
     hold(0)
     if (!fresh) return
@@ -202,7 +204,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     val holdPart = if (value.holdNote.isNotEmpty()) {
       context.getString(if (value.holding) R.string.hold_cue_holding else R.string.hold_cue_press, value.holdNote, value.holdFinger)
     } else ""
-    contentDescription = listOf(value.hand, holdPart, value.note, value.detail).filter { it.isNotEmpty() }.joinToString(", ")
+    contentDescription = listOf(value.hand, holdPart, if (value.staff >= 0) context.getString(R.string.guide_card_staff) else value.note, value.detail)
+      .filter { it.isNotEmpty() }.joinToString(", ")
     if (moved) lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
     invalidate()
   }
@@ -440,7 +443,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
     badge(c, accent) {
-      if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
+      if (cue.staff >= 0) {
+        // White on the dark badge: on lenses that add light the lines have to be solid to be seen at all.
+        val gap = BADGE_R / 4.4f
+        Staff.draw(this, Staff.Clef.TREBLE, intArrayOf(cue.staff), BADGE_X, BADGE_Y, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE)
+      } else if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
         val letter = cue.note.substring(0, 1)
         val acc = cue.note.substring(1)
         ink.typeface = bold
