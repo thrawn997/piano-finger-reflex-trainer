@@ -348,7 +348,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           showCard();
         }
         if (studio != null) studio.midiConnectionChanged(!none);
-        if (hadKeyboard == none && !practice.running && !rhythmOpen && tvFeedback != null) setIdleHint();
+        if (hadKeyboard == none && !practice.running && !rhythmOpen && !melodyOpen && tvFeedback != null) setIdleHint();
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -361,12 +361,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       @Override public void onNoteOff(int note, String dev, long at) {
         if (rhythm != null && rhythm.noteOff(note, at)) return;
+        if (melody != null && melody.noteOff(note, at)) return;
         if (studio != null) studio.triadKey(note, false, at);
         onMidiNoteOff(note, at);
       }
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
         if (rhythm != null && rhythm.noteOn(note, vel, at)) return;
+        if (melody != null && melody.noteOn(note, vel, at)) {
+          if (hands.getRunning()) hands.heard(note);
+          return;
+        }
         if (studio != null && studio.triadKey(note, true, at)) return;
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
@@ -761,6 +766,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnPath = findViewById(R.id.btnPath);
     btnPath.setOnClickListener(v -> goToPathStep());
     setUpRhythm();
+    setUpMelody();
     refreshPath(false);
     btnPlayed.setOnClickListener(v -> onInput(practice.curNote, -1, false, -1));
     btnSkip.setOnClickListener(v -> nextCard());
@@ -769,7 +775,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) {
         int key = piano.consumeLastTouched();
-        if (rhythmScreenKey(key, true, piano.touchedAt())) return;
+        if (rhythmScreenKey(key, true, piano.touchedAt()) || melodyScreenKey(key, true, piano.touchedAt())) return;
         onInput(note, key, true, key, -1, piano.touchedAt());
       }
       @Override public void onWhiteKeyUp(int keyIndex) {
@@ -1451,6 +1457,188 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     updateRoundHeader();
   }
 
+  // ---------------------------------------------------------------- A written tune
+
+  private MelodyDrill melody;
+  private View melodyContent;
+  private MaterialButton btnMelody, btnMelodyStart;
+  private TextView tvMelodyTitle, tvMelodyTempo, tvMelodyResult;
+  private View[] melodyChoices;
+  private int melodyCount;
+  private boolean melodyOpen;
+
+  private void setUpMelody() {
+    melodyContent = findViewById(R.id.melodyContent);
+    btnMelody = findViewById(R.id.btnMelody);
+    btnMelodyStart = findViewById(R.id.btnMelodyStart);
+    tvMelodyTitle = findViewById(R.id.tvMelodyTitle);
+    tvMelodyTempo = findViewById(R.id.tvMelodyTempo);
+    tvMelodyResult = findViewById(R.id.tvMelodyResult);
+    List<Melody> tunes;
+    try (java.io.BufferedReader in = new java.io.BufferedReader(
+        new java.io.InputStreamReader(getAssets().open("melodies.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+      StringBuilder text = new StringBuilder();
+      for (String line = in.readLine(); line != null; line = in.readLine()) text.append(line).append('\n');
+      tunes = Melody.parse(text.toString());
+    } catch (java.io.IOException | IllegalArgumentException e) {
+      log("melody: the tunes could not be read: " + e.getMessage());
+      btnMelody.setVisibility(View.GONE);
+      return;
+    }
+    if (tunes.isEmpty()) { btnMelody.setVisibility(View.GONE); return; }
+    melodyCount = tunes.size();
+    melody = new MelodyDrill(findViewById(R.id.melodyView), tunes, new MelodyDrill.Host() {
+      @Override public void melodyClick(boolean accent) { if (soundOn) audio.woodblock(accent ? 84 : 76); }
+      @Override public void melodyFinger(Melody.Press press, Melody.Note note) {
+        if (!hands.getRunning()) return;
+        hands.press(StatsStore.modeWord(StatsStore.MELODY), "R", note.getFinger(), Staff.letter(note.getMidi()), press.getMidi(), true,
+            verdict -> { if (verdict != null && verdict.sure) press.setFinger(verdict.finger); });
+      }
+      @Override public boolean melodyFingersChecked() { return hands.getRunning(); }
+      @Override public void melodyDone(Melody.Result result, long start, long end) { melodyFinished(result, start); }
+    });
+    melody.set(prefs.getInt("melodyTune", 0), prefs.getBoolean("melodyStepped", true), prefs.getInt("melodyBpm", Melody.DEFAULT_BPM));
+    MaterialButtonToggleGroup way = findViewById(R.id.melodyWay);
+    way.check(melody.getStepped() ? R.id.melodyStep : R.id.melodyBeat);
+    way.addOnButtonCheckedListener((g, id, checked) -> { if (checked) setMelody(melody.getIndex(), id == R.id.melodyStep, melody.getBpm()); });
+    View prev = findViewById(R.id.melodyPrev), next = findViewById(R.id.melodyNext);
+    View slower = findViewById(R.id.melodySlower), faster = findViewById(R.id.melodyFaster);
+    prev.setOnClickListener(v -> setMelody(melody.getIndex() - 1, melody.getStepped(), melody.getBpm()));
+    next.setOnClickListener(v -> setMelody(melody.getIndex() + 1, melody.getStepped(), melody.getBpm()));
+    slower.setOnClickListener(v -> setMelody(melody.getIndex(), melody.getStepped(), melody.getBpm() - Melody.STEP_BPM));
+    faster.setOnClickListener(v -> setMelody(melody.getIndex(), melody.getStepped(), melody.getBpm() + Melody.STEP_BPM));
+    melodyChoices = new View[]{prev, next, slower, faster, findViewById(R.id.melodyStep), findViewById(R.id.melodyBeat)};
+    btnMelody.setOnClickListener(v -> { if (melodyOpen) closeMelody(); else openMelody(); });
+    btnMelodyStart.setOnClickListener(v -> { if (melody.getRunning()) stopMelody(); else startMelody(); });
+    showMelodyChoices();
+  }
+
+  private void setMelody(int index, boolean stepped, int bpm) {
+    if (melody.getRunning()) return;
+    melody.set(index, stepped, bpm);
+    prefs.edit().putInt("melodyTune", melody.getIndex()).putBoolean("melodyStepped", melody.getStepped()).putInt("melodyBpm", melody.getBpm()).apply();
+    showMelodyChoices();
+    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+  }
+
+  private void showMelodyChoices() {
+    Melody m = melody.getMelody();
+    tvMelodyTitle.setText(getString(R.string.melody_title, m.getTitle(), m.getMetre(), melody.getIndex() + 1, melodyCount));
+    tvMelodyTempo.setText(getString(R.string.rhythm_tempo, melody.getBpm()));
+    tvMelodyTempo.setAlpha(melody.getStepped() ? 0.4f : 1f);
+    findViewById(R.id.melodyView).setContentDescription(getString(R.string.melody_view_description, m.getTitle(), m.getBars(), m.getMetre()));
+  }
+
+  private void openMelody() {
+    if (melodyOpen || melody == null) return;
+    if (practice.running) stop();
+    if (rhythmOpen) closeRhythm();
+    melodyOpen = true;
+    showingSummary = false;
+    promptContent.setVisibility(View.GONE);
+    summaryContent.setVisibility(View.GONE);
+    melodyContent.setVisibility(View.VISIBLE);
+    btnMelody.setText(R.string.rhythm_close);
+    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+    log("melody: opened, " + melody.getMelody().getTitle());
+  }
+
+  private void closeMelody() {
+    if (!melodyOpen) return;
+    if (melody.getRunning()) stopMelody();
+    melodyOpen = false;
+    melodyContent.setVisibility(View.GONE);
+    btnMelody.setText(R.string.melody_open);
+    showPrompt();
+  }
+
+  private String melodyWay() {
+    return melody.getStepped() ? "step by step" : "with the beat at " + melody.getBpm() + " bpm";
+  }
+
+  private void startMelody() {
+    Melody m = melody.getMelody();
+    melody.begin();
+    log("melody: started, " + m.getTitle() + ", " + m.getMetre() + "/4, " + melodyWay() + ", " + m.getNotes().size() + " notes"
+        + (hands.getRunning() ? ", fingers looked at" : ", fingers not looked at"));
+    showMelodyRunning(true);
+    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+  }
+
+  private void stopMelody() {
+    melody.cancel();
+    log("melody: stopped before the end, nothing judged");
+    showMelodyRunning(false);
+  }
+
+  private void showMelodyRunning(boolean running) {
+    btnMelodyStart.setText(running ? R.string.rhythm_stop : R.string.melody_start);
+    for (View v : melodyChoices) v.setEnabled(!running);
+  }
+
+  private void melodyFinished(Melody.Result r, long start) {
+    showMelodyRunning(false);
+    Melody m = r.getMelody();
+    long wall = System.currentTimeMillis(), now = SystemClock.elapsedRealtime();
+    long before = start;
+    int number = 0;
+    for (Melody.Judged j : r.getJudged()) {
+      number++;
+      Melody.Note n = j.getNote();
+      Melody.Press press = j.getPress();
+      String where = "melody: note " + number + " " + Staff.name(n.getMidi()) + " (bar " + (n.getBeat() / m.getMetre() + 1) + " beat "
+          + (n.getBeat() % m.getMetre() + 1) + ", finger " + n.getFinger() + ")";
+      if (press == null) { log(where + " not played"); continue; }
+      int off = j.getOffsetMs();
+      String played = SEMI_NAMES[Math.floorMod(press.getMidi(), 12)];
+      log(where + (press.getMidi() == n.getMidi() ? "" : " answered with " + played)
+          + (j.getWrongFirst() > 0 && press.getMidi() == n.getMidi() ? " after " + j.getWrongFirst() + " wrong" : "")
+          + (r.getTimed() ? (off == 0 ? ", on the beat" : ", " + Math.abs(off) + " ms " + (off < 0 ? "early" : "late"))
+              + ", held " + String.format(Locale.US, "%.2f", j.getHeldBeats()) + " beats" : "")
+          + (press.getFinger() > 0 ? ", finger " + press.getFinger() + " seen" : "")
+          + (press.getVelocity() > 0 ? ", struck " + press.getVelocity() : ""));
+      int ms = r.getTimed() ? Math.abs(off) : (int) Math.max(0, Math.min(3600000L, press.getOn() - before));
+      before = press.getOn();
+      Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.MELODY, true, n.getFinger(), Staff.letter(n.getMidi()), ms, j.getRightKey(),
+          -1, -1, -1, true, played, j.getWrongFirst() + 1, n.getMidi(), press.getMidi(), press.getVelocity(), "treble",
+          r.getBpm(), r.getTimed() ? off : Rep.NO_TIMING, n.getBeats(), r.getTimed() ? j.getHeldBeats() : Float.NaN, Rep.NO_TIMING);
+      history.add(rep);
+      persistRecorded(rep);
+    }
+    int even = r.getStrikeEvenness(), fingers = r.getFingerShare();
+    log("melody in the round: " + m.getTitle() + ", " + m.getMetre() + "/4, " + melodyWay() + ", " + r.getNotes() + " notes, "
+        + r.getKeyShare() + "% right keys, "
+        + (fingers < 0 ? "fingers not seen" : fingers + "% right fingers of " + r.getFingersSeen() + " seen") + ", "
+        + (r.getTimed() ? r.getTimeShare() + "% within " + Melody.NEAR_MS + " ms of the beat, " + r.getLongHeld() + " of " + r.getLongNotes()
+            + " two-beat notes held long enough" : "no beat kept so time and held lengths not judged") + ", "
+        + (even < 0 ? "striking not measured" : "striking " + even + "% even")
+        + (r.getTimed() ? ", " + r.getExtras() + " extra presses" + (r.getMark() ? (fingers < 0 ? ", mark met for keys and time, fingers not judged" : ", mark met") : ", mark not met") : ""));
+    StringBuilder text = new StringBuilder(getString(R.string.melody_keys, r.getKeyShare()));
+    if (fingers >= 0) text.append(" · ").append(getString(R.string.melody_fingers, fingers));
+    if (r.getTimed()) {
+      text.append(" · ").append(getString(R.string.melody_time, r.getTimeShare(), Melody.NEAR_MS));
+      text.append(" · ").append(getString(R.string.melody_held, r.getLongHeld(), r.getLongNotes()));
+    }
+    if (even >= 0) text.append(" · ").append(getString(R.string.melody_even, even));
+    text.append("\n").append(r.getMark() ? getString(fingers < 0 ? R.string.melody_mark_met_unseen : R.string.melody_mark_met)
+        : getString(R.string.melody_mark, Melody.MARK_KEYS, Melody.MARK_FINGERS, Melody.MARK_TIME, Melody.MARK_LOW_BPM, Melody.MARK_HIGH_BPM));
+    tvMelodyResult.setText(text);
+    if (studio != null) studio.heard(getString(R.string.melody_heard, r.getKeyShare()));
+  }
+
+  /** A key of the on-screen piano while a tune is being played. */
+  private boolean melodyScreenKey(int keyIndex, boolean down, long at) {
+    if (melody == null || !melody.getRunning() || keyIndex < 0) return false;
+    int pitch = 60 + StatsStore.noteSemitone(WHITE[keyIndex % 7]) + (keyIndex >= 7 ? 12 : 0);
+    if (down) {
+      melody.noteOn(pitch, 0, at);
+      if (soundOn) audio.note(pitch);
+    } else {
+      melody.noteOff(pitch, at);
+    }
+    return true;
+  }
+
   // ---------------------------------------------------------------- Rhythm drill
 
   private RhythmDrill rhythm;
@@ -1502,6 +1690,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void openRhythm() {
     if (rhythmOpen) return;
     if (practice.running) stop();
+    if (melodyOpen) closeMelody();
     rhythmOpen = true;
     showingSummary = false;
     promptContent.setVisibility(View.GONE);
@@ -1610,6 +1799,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void showPrompt() {
     if (rhythmOpen) { closeRhythm(); return; }
+    if (melodyOpen) { closeMelody(); return; }
     showingSummary = false;
     summaryContent.setVisibility(View.GONE);
     promptContent.setVisibility(View.VISIBLE);
@@ -1826,7 +2016,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void onScreenWhiteKeyUp(int keyIndex, long at) {
     if (keyIndex < 0) return;
-    if (rhythmScreenKey(keyIndex, false, at)) return;
+    if (rhythmScreenKey(keyIndex, false, at) || melodyScreenKey(keyIndex, false, at)) return;
     int semi = StatsStore.noteSemitone(WHITE[keyIndex % 7]);
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
     onMidiNoteOff(pitch, at);
@@ -3066,6 +3256,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     pendingSpeak = false;
     if (tts != null) tts.stop();
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
+    if (melody != null && melody.getRunning()) stopMelody();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

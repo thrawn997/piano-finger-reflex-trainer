@@ -139,6 +139,12 @@ object Staff {
     ink.style = Paint.Style.FILL
   }
 
+  /** The clef sign alone, for a view that draws its own staff: [bottom] is the bottom line and [gap] the distance between lines. */
+  @JvmStatic fun sign(c: Canvas, staff: Clef, x: Float, bottom: Float, gap: Float, color: Int) {
+    clef(c, staff, x, bottom, gap, color)
+    ink.style = Paint.Style.FILL
+  }
+
   /** A plain sign for each clef, drawn in strokes so that it does not depend on a music font being on the device. */
   private fun clef(c: Canvas, staff: Clef, x: Float, bottom: Float, gap: Float, color: Int) {
     ink.style = Paint.Style.STROKE
