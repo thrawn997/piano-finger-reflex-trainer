@@ -1,4 +1,16 @@
-<!-- v2.37.0 -->
-Keys drawn at their true size, and the voice timed in the log
+<!-- v2.38.0 -->
+Staff reading, rhythm, tunes and the C major scale, with a path through the lessons
 
-- **Lights sit straighter along the keys.** When you line up a full-sized keyboard, the app now takes its keys to be exactly full size, where before two fingertips could make them up to 3% too narrow or too wide and push the lights a centimetre off by the far end. "Check the picture" also ignores a finger that goes down away from the lit key.
+- **Ask the glasses what they can follow.** A button under Troubleshooting in Settings asks your XR glasses once whether they can follow a QR code or flat surfaces and writes each answer to the diagnostic log.
+- **Staff notes drill.** A new drill shows a note on the treble staff, from middle C to the A above the staff, and asks for that exact key with the right hand: the right letter in another octave is a miss. It joins the path as Lesson 2.
+- **More detail in the history CSV.** Exported and synced history files now record exact MIDI keys and strike strength when playing on a MIDI keyboard, along with columns for clef, tempo, beat timing and note overlap. Older history files still import unchanged.
+- **Staff pairs.** Inside Staff notes, switch to **Pairs** to read two stacked treble notes up to a sixth apart with stacked right-hand finger numbers and strike both exact keys together within 120 ms, on the phone and at your own piano.
+- **Rhythm drill.** A new **Rhythm** button on the Practice page shows four bars of written rhythm in 3/4 or 4/4, counts you in with a click at 60 to 84 beats a minute, and tells you what share of your notes landed within 120 ms of the beat and how many two-beat notes you held.
+- **Written tunes.** A new **Tune** button on the Practice page shows a short right-hand tune on the treble staff with finger numbers. Play it step by step, where it waits for each right key, or with the beat against a click, and see your share of right keys, notes in time and notes held.
+- **Bass staff notes.** Staff notes has a new **Bass** round: one note on the bass staff from G2 to middle C, read with the left hand and judged on the exact key, with a setting to reach down to low C. It joins the path as Lesson 4.
+- **C major scale.** A new **Scale** button on the Practice page runs one octave of C major up and back with either hand, with the standard fingering shown. Each run tells you how even your timing and striking were, how closely one key followed another, and whether the note after each thumb crossing stood out.
+- **A path through the drills.** Practice and the console at your piano now name the step to be on and what it is still short of, with one touch to go to it and begin; the end of a round says when a step is done, and Progress shows the whole path. Nothing is locked.
+- **Scale with both hands.** The Scale drill has two new rounds, **Outward** and **Parallel**, where the hands play together. Each run tells you how far apart the hands landed, which one tends to be first, and how even the steps were.
+- **Loud and soft in the scale.** With one hand, the Scale drill can now ask you to get louder going up and softer coming back, or the other way round, and tells you how much your strike strength rose and fell over each half.
+- **Rhythm on the path.** Rhythm is now a step of the path, for Lesson 3: the path says which metre is still short, and **Go** opens the Rhythm card on it. Rhythm rounds played before this version do not count towards the step, because their metre was not saved.
+- **First run on a phone.** With no keyboard connected and nothing played yet, the hints now say that the on-screen keys will do and where to switch on the letters on the keys.

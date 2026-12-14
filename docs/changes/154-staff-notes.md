@@ -1,1 +1,0 @@
-**Staff notes drill.** A new drill shows a note on the treble staff, from middle C to the A above the staff, and asks for that exact key with the right hand: the right letter in another octave is a miss. It joins the path as Lesson 2.

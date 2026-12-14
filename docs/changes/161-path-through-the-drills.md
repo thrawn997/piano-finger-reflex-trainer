@@ -1,1 +1,0 @@
-**A path through the drills.** Practice and the console at your piano now name the step to be on and what it is still short of, with one touch to go to it and begin; the end of a round says when a step is done, and Progress shows the whole path. Nothing is locked.
