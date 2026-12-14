@@ -7,7 +7,7 @@ import java.util.List;
 public class TrainerAudioStore {
   public static class Rep {
     public final long ts;
-    /** StatsStore.LETTERS, FINGER, BOTH, RUNS or BLACK. */
+    /** StatsStore.LETTERS, FINGER, BOTH, RUNS, BLACK, HOLD or STAFF. */
     public final int mode;
     public final boolean rightHand, correct;
     /** False for a Letters only rep saved before that mode named a hand. */
@@ -41,7 +41,9 @@ public class TrainerAudioStore {
       this.played = played == null ? "" : played;
       this.attempt = Math.max(0, attempt);
       // No finger means Letters only, except in Black keys mode which also names no finger.
+      // Staff notes may or may not print a finger, and is its own drill either way.
       this.mode = mode == StatsStore.BLACK ? StatsStore.BLACK
+          : mode == StatsStore.STAFF ? StatsStore.STAFF
           : f == 0 ? StatsStore.LETTERS
           : mode == StatsStore.LETTERS ? StatsStore.FINGER
           : mode;

@@ -14,15 +14,16 @@ import java.util.List;
  */
 final class LessonPath {
   /** The drill of each step, in order. */
-  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS};
+  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF};
   /** The lesson each step belongs to. */
-  static final int[] LESSON = {1, 1, 1, 1};
+  static final int[] LESSON = {1, 1, 1, 1, 2};
   static final int STEPS = MODE.length;
 
   static final int LETTERS_PROMPTS = 40, LETTERS_FIRST_TRY = 95, LETTERS_MEDIAN_MS = 2000;
   static final int FINGER_PROMPTS = 90, FINGER_FIRST_TRY = 90, FINGER_MEDIAN_MS = 2500, FINGER_SLOWEST_MS = 4000, FINGER_PART_MS = 3000;
   static final int BOTH_PROMPTS = 35, BOTH_FIRST_TRY = 90, BOTH_MEDIAN_MS = 2500, BOTH_GAP_MS = 100;
   static final int RUN_STARTS = 14, RUN_EVENNESS = 80, RUN_WINDOW = 14;
+  static final int STAFF_PROMPTS = 60, STAFF_FIRST_TRY = 90, STAFF_MEDIAN_MS = 2200, STAFF_SLOWEST_MS = 3500;
   /** Right answers needed on one note or finger before its own time is judged. */
   private static final int PART_MIN = 3;
 
@@ -176,9 +177,18 @@ final class LessonPath {
     return met(3);
   }
 
+  /** Reading single notes from the treble staff. A key in the wrong octave is saved as a miss, so it counts against the first-try share. */
+  private static Standing staff(List<Rep> all) {
+    List<Prompt> prompts = prompts(StatsStore.forMode(all, StatsStore.STAFF), STAFF_PROMPTS);
+    Standing lacking = basics(4, prompts, STAFF_PROMPTS, STAFF_FIRST_TRY, STAFF_MEDIAN_MS, 0);
+    if (lacking != null) return lacking;
+    int slowest = at(times(prompts), .9);
+    return slowest > STAFF_SLOWEST_MS ? new Standing(4, Lack.SLOWEST, slowest, STAFF_SLOWEST_MS, 0, "") : met(4);
+  }
+
   /** Where every step stands, from the saved presses. */
   static Standing[] standing(List<Rep> all) {
-    return new Standing[]{letters(all), finger(all), both(all), runs(all)};
+    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all)};
   }
 
   /** The steps whose mark is met now, one bit each, to add to those reached before. */

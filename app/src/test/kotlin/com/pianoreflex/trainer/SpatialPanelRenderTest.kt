@@ -336,6 +336,16 @@ class SpatialPanelRenderTest {
       }
       captures += Capture("prompt-hold-right", renderView(holdPrompt, promptW, promptH))
 
+      for ((name, midi, finger) in listOf(Triple("prompt-staff-middle-c", 60, 0), Triple("prompt-staff-high-a", 81, 0), Triple("prompt-staff-finger", 67, 3))) {
+        val staffPrompt = KeyboardPromptView(activity).apply {
+          display(KeyboardPrompt("", "Right hand", if (finger > 0) "3 · Middle" else "", KeyboardPrompt.RIGHT, finger, if (finger > 0) "Middle" else "", staff = midi))
+          progress(3, 20)
+          result("1.82 s", quick = false)
+          momentum(2, 8)
+        }
+        captures += Capture(name, renderView(staffPrompt, promptW, promptH))
+      }
+
       val blackKeyPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("F\u266F", "Right hand", "", KeyboardPrompt.RIGHT, 0, ""))
         offerHint(true)

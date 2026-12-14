@@ -181,7 +181,7 @@ internal class SpatialDock(
 
   private val modeControls = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
     R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs, R.id.modeBlack to R.string.mode_black,
-    R.id.modeHold to R.string.mode_hold_short)
+    R.id.modeHold to R.string.mode_hold_short, R.id.modeStaff to R.string.mode_staff_short)
     .map { (id, label) -> DockControl(activity.getString(label), button(id), nowhere, DockControl.Look.MODE, { activity.getString(label) }) }
   private val startControl = DockControl("Start", button(R.id.btnStart), nowhere, DockControl.Look.GO)
   private val songsControl = DockControl("Songs", button(R.id.studioSongs), nowhere, DockControl.Look.BRIGHT)
@@ -656,7 +656,7 @@ private val DockPalette = darkColorScheme(
 
 
 /** Small silhouettes read above a real keyboard, even when two accent colours wash out to white. */
-private enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, LENGTH, EXIT, DOCK }
+private enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, LENGTH, EXIT, DOCK }
 
 @Composable
 private fun drillMark(label: String): Mark = when (label) {
@@ -665,6 +665,7 @@ private fun drillMark(label: String): Mark = when (label) {
   stringResource(R.string.mode_runs) -> Mark.RUN
   stringResource(R.string.mode_black) -> Mark.BLACK
   stringResource(R.string.mode_hold_short), stringResource(R.string.mode_hold) -> Mark.HOLD
+  stringResource(R.string.mode_staff_short), stringResource(R.string.mode_staff) -> Mark.STAFF
   else -> Mark.LETTER
 }
 
@@ -724,6 +725,13 @@ private fun DockMark(mark: Mark, ink: Color, edge: Int = 22) {
           drawCircle(ink, 4.6f, Offset(17f, 7f), style = Stroke(1.8f))
           line(17f, 7f, 17f, 14.5f, 3.2f)
           line(3f, 20f, 21f, 20f, 3.2f)
+        }
+        Mark.STAFF -> {
+          // Three lines of a staff with a note sitting on the middle one.
+          line(2f, 6f, 22f, 6f, 1.6f)
+          line(2f, 12f, 22f, 12f, 1.6f)
+          line(2f, 18f, 22f, 18f, 1.6f)
+          drawCircle(ink, 3.6f, Offset(13f, 12f))
         }
         Mark.LENGTH -> {
           drawCircle(ink, 8f, Offset(12f, 14f), style = Stroke(2.3f))

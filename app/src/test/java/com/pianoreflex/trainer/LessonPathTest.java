@@ -25,6 +25,10 @@ public class LessonPathTest {
     all.add(new Rep(at += 3000, StatsStore.FINGER, i % 2 == 0, 1 + i % 5, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
   }
 
+  private void staff(int i, int ms, boolean ok) {
+    all.add(new Rep(at += 3000, StatsStore.STAFF, true, 0, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
+  }
+
   private void both(int i, int ms, int gap) {
     all.add(new Rep(at += 3000, StatsStore.BOTH, true, 1 + i % 5, NOTES[i % 7], ms, true, gap, -1, -1, true, "", 1));
   }
@@ -149,6 +153,24 @@ public class LessonPathTest {
     assertEquals(0, LessonPath.current(0));
     assertEquals("finger passed while letters has not: letters is still the step to be on", 0, LessonPath.current(0b0010));
     assertEquals(2, LessonPath.current(0b0011));
-    assertEquals(LessonPath.STEPS, LessonPath.current(0b1111));
+    assertEquals("reading the staff follows the four drills of the first lesson", 4, LessonPath.current(0b1111));
+    assertEquals(2, LessonPath.LESSON[4]);
+    assertEquals(StatsStore.STAFF, LessonPath.MODE[4]);
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b11111));
+  }
+
+  @Test public void staffNotesIsHeldToItsCountFirstTryMedianAndSlowestTenth() {
+    for (int i = 0; i < 59; i++) staff(i, 2100, true);
+    assertEquals(Lack.PROMPTS, step(4).lack);
+    assertEquals(59, step(4).have);
+    staff(59, 2100, true);
+    assertTrue(step(4).met());
+
+    for (int i = 0; i < 7; i++) staff(i, 3600, true);
+    assertEquals(Lack.SLOWEST, step(4).lack);
+
+    // A key in the wrong octave is saved as a miss: seven of the latest sixty prompts is under nine in ten.
+    for (int i = 0; i < 60; i++) { if (i < 7) staff(i, 2000, false); staff(i, 2000, true); }
+    assertEquals(Lack.FIRST_TRY, step(4).lack);
   }
 }

@@ -452,4 +452,71 @@ public class PracticeRoundTest {
     assertFalse(full.scored.celebrate);
     assertEquals("award momentum full after prompt 2 of the round: A in 300 ms, sound off", full.scored.awardLogLine(false));
   }
+
+  @Test public void aNoteOnTheStaffIsOneKeyAndTheSameLetterAnOctaveOutIsAnOctaveMiss() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(5));
+    List<Rep> history = new ArrayList<>();
+    // Left hand only is chosen for the other drills: the treble staff is still the right hand's.
+    Settings cfg = new Settings(StatsStore.STAFF, 2, 20, 50, false, true, false);
+    assertTrue("no finger is asked for unless the numbers are switched on", cfg.noFinger());
+    assertFalse(new Settings(StatsStore.STAFF, 0, 20, 50, false, true, true).noFinger());
+
+    practice.start();
+    for (int i = 0; i < 200; i++) {
+      int before = practice.curMidi;
+      PracticeRound.PromptChosen chosen = practice.nextPrompt(cfg, history, 1_000L);
+      assertTrue(chosen.right);
+      assertTrue("C4 to A5 only: " + practice.curMidi, practice.curMidi >= 60 && practice.curMidi <= 81 && Staff.isWhite(practice.curMidi));
+      assertEquals("the letter kept is the letter of the key", practice.curNote, Staff.letter(practice.curMidi));
+      assertTrue("never the same place twice running", practice.curMidi != before);
+    }
+
+    practice.curNote = "E";
+    practice.curMidi = 76;
+    // E4 for E5: the right letter, the wrong key.
+    InputOutcome low = practice.onInput(cfg, history, "E", -1, false, 1037, 64, 2_000L, 2_000L, WALL, null);
+    assertEquals(OutcomeKind.SCORED, low.kind);
+    assertFalse(low.flashOk);
+    assertTrue(practice.lastOctaveMiss);
+    assertEquals(1, practice.octaveMisses);
+    assertFalse("it is saved as a miss", history.get(history.size() - 1).correct);
+    assertEquals(StatsStore.STAFF, history.get(history.size() - 1).mode());
+
+    // A different letter is a plain miss, not an octave miss.
+    InputOutcome other = practice.onInput(cfg, history, "G", -1, false, 1046, 79, 2_600L, 2_600L, WALL + 600, null);
+    assertFalse(other.flashOk);
+    assertFalse(practice.lastOctaveMiss);
+    assertEquals(1, practice.octaveMisses);
+
+    InputOutcome right = practice.onInput(cfg, history, "E", -1, false, 1044, 76, 3_400L, 3_400L, WALL + 1400, null);
+    assertTrue(right.flashOk);
+    assertFalse(practice.lastOctaveMiss);
+    Rep saved = history.get(history.size() - 1);
+    assertTrue(saved.correct);
+    assertEquals("the third try at the prompt", 3, saved.attempt);
+    assertEquals(0, saved.finger);
+
+    // The finger check is told the key was right only for the very key, so that a wrong octave is never held for it.
+    practice.nextPrompt(cfg, history, 4_000L);
+    practice.curNote = "C";
+    practice.curMidi = 60;
+    assertFalse(practice.prepareFingerCheck(cfg, 72).rightKey);
+    assertTrue(practice.prepareFingerCheck(cfg, 60).rightKey);
+
+    // The screen's keys run C4 to B5, and stand for those keys.
+    practice.nextPrompt(cfg, history, 5_000L);
+    practice.curNote = "A";
+    practice.curMidi = 81;
+    assertFalse(practice.onInput(cfg, history, "A", 5, true, 5, -1, 5_500L, 5_500L, WALL + 3000, null).flashOk);
+    assertTrue(practice.lastOctaveMiss);
+    assertTrue(practice.onInput(cfg, history, "A", 12, true, 12, -1, 6_200L, 6_200L, WALL + 3700, null).flashOk);
+
+    // "I played it" names no key, so it cannot be in the wrong octave.
+    practice.nextPrompt(cfg, history, 7_000L);
+    practice.curNote = "D";
+    practice.curMidi = 74;
+    assertTrue(practice.onInput(cfg, history, "D", -1, false, -1, -1, 7_900L, 7_900L, WALL + 5000, null).flashOk);
+    assertFalse(practice.lastOctaveMiss);
+  }
 }
