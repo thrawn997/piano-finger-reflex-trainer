@@ -1475,8 +1475,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvMelodyTempo = findViewById(R.id.tvMelodyTempo);
     tvMelodyResult = findViewById(R.id.tvMelodyResult);
     List<Melody> tunes;
-    try (java.io.InputStream in = getAssets().open("melodies.txt")) {
-      tunes = Melody.parse(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+    try (java.io.BufferedReader in = new java.io.BufferedReader(
+        new java.io.InputStreamReader(getAssets().open("melodies.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+      StringBuilder text = new StringBuilder();
+      for (String line = in.readLine(); line != null; line = in.readLine()) text.append(line).append('\n');
+      tunes = Melody.parse(text.toString());
     } catch (java.io.IOException | IllegalArgumentException e) {
       log("melody: the tunes could not be read: " + e.getMessage());
       btnMelody.setVisibility(View.GONE);
