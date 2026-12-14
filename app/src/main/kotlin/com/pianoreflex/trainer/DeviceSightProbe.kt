@@ -13,7 +13,9 @@ import android.hardware.camera2.CameraManager
  * few millimetres off for the eye; finding the keyboard, or a printed mark on it, with the device's own
  * cameras is the other way, and this is the first word on whether that way is open. It only reads what
  * the system lists: nothing is recorded, no permission is asked for, and the device is not asked to
- * follow anything, since asking it from here held the app's main thread in the test runtime.
+ * follow anything, since asking it from here held the app's main thread in the test runtime. Asking
+ * whether the device will follow a QR code or flat surfaces is done only when requested from
+ * Settings, by [DeviceTrackingProbe].
  */
 internal object DeviceSightProbe {
   /** One line: each camera the system lists, and whether the app may use them. */

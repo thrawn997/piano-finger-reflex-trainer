@@ -1,0 +1,1 @@
+**Ask the glasses what they can follow.** A button under Troubleshooting in Settings asks your XR glasses once whether they can follow a QR code or flat surfaces and writes each answer to the diagnostic log.
