@@ -114,4 +114,43 @@ class LessonPathScreenTest {
     assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 4 · "))
     assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 3 rhythm"))
   }
+
+  @Test
+  fun theScaleIsAStepForEachHandThatGoOpensOnThatHand() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = open()
+    getField<android.content.SharedPreferences>(activity, "prefs").edit().putInt("pathReached", 0b11111111).apply()
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+    assertEquals("Lesson 4 · Scale, right hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertEquals("Next: Scale", activity.studioHost().pathLabel())
+
+    val drill = getField<ScaleDrill>(activity, "scale")
+    activity.findViewById<View>(R.id.btnPath).performClick()
+    clock.idle()
+    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.scaleContent).visibility)
+    assertEquals(Scale.Pattern.RIGHT, drill.pattern)
+    assertTrue(DiagLog.shared().text().contains("path: scale card opened for the right hand"))
+
+    // Three even runs played in the drill finish the right hand's step, and the path asks for the left.
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    repeat(3) {
+      activity.findViewById<View>(R.id.btnScaleStart).performClick()
+      var at = android.os.SystemClock.elapsedRealtime() + 1000
+      for (key in Scale.keys(true)) {
+        at += 500
+        midi.onNoteOn(key, 70, "test", at)
+        midi.onNoteOff(key, "test", at + 480)
+      }
+      clock.idleFor(Duration.ofMillis(ScaleDrill.RELEASE_WAIT_MS + 50))
+      // The rows are stamped from the clock, which a test must move on between runs.
+      clock.idleFor(Duration.ofSeconds(10))
+    }
+    assertEquals("Lesson 4 · Scale, left hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 4 scale"))
+    val result = activity.findViewById<TextView>(R.id.tvScaleResult).text.toString()
+    assertTrue(result, result.endsWith("Step done — next: Scale, left hand"))
+    activity.findViewById<View>(R.id.btnPath).performClick()
+    clock.idle()
+    assertEquals(Scale.Pattern.LEFT, drill.pattern)
+  }
 }

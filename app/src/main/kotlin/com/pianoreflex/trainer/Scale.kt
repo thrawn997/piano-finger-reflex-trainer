@@ -17,6 +17,8 @@ object Scale {
 
   /** The mark: timing this even, the crossing notes this near the run's mean strength, and keys this close together. */
   const val MARK_EVENNESS = 85
+  /** Striking at least this even: strike strength varying by a fifth of its mean or less. */
+  const val MARK_STRIKING = 80
   const val MARK_CROSSING_STRENGTH = 15
   const val MARK_GAP_MS = 40
   const val MARK_RUNS = 3
@@ -188,13 +190,32 @@ object Scale {
     val lack: Lack? get() = when {
       !clean -> Lack.FINGER
       timingEvenness < MARK_EVENNESS -> Lack.TIMING
+      strikeEvenness in 0 until MARK_STRIKING -> Lack.STRIKING
       crossingStrength?.let { abs(it) > MARK_CROSSING_STRENGTH } == true -> Lack.CROSSING
       medianGap?.let { it > MARK_GAP_MS } == true -> Lack.DETACHED
       else -> null
     }
   }
 
-  enum class Lack { FINGER, TIMING, CROSSING, DETACHED, APART, SLOW, SHAPE }
+  /**
+   * A finished one-hand run put back together from its saved rows, to be judged as it was when
+   * played. [at] is when each key went down, [gapInto] the saved gap from the key before (null
+   * where it was not heard), and [fingerRight] whether the row was saved as right.
+   */
+  @JvmStatic fun fromRows(right: Boolean, at: LongArray, velocity: IntArray, gapInto: Array<Int?>, fingerRight: BooleanArray): Run {
+    val keys = keys(right)
+    val fingers = fingers(right)
+    val presses = List(NOTES) { i ->
+      Press(at[i], keys[i], velocity[i]).apply {
+        // Any finger but the written one stands for a row saved as wrong.
+        if (!fingerRight[i]) finger = fingers[i] % 5 + 1
+      }
+    }
+    for (i in 1 until NOTES) gapInto[i]?.let { presses[i - 1].off = presses[i].on - it }
+    return Run(right, presses, at[NOTES - 1])
+  }
+
+  enum class Lack { FINGER, TIMING, STRIKING, CROSSING, DETACHED, APART, SLOW, SHAPE }
 
   /** One step with the hands together. On the middle C the thumbs share, the two presses are the same one. */
   class Both(val left: Press, val right: Press) {

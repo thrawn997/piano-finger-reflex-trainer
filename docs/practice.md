@@ -55,7 +55,7 @@ Four of the tunes are old ones long out of copyright, set here in one- and two-b
 
 Press **Start the scale** and play when you are ready. A wrong key ends the run and names the step. With − and + you can have a click at 60 to 80 beats a minute, one note a beat, or none.
 
-After a run played through, the card gives four things: how even the timing was, how evenly the keys were struck, the gap between letting one key go and pressing the next (or by how much they overlapped), and whether the note after each crossing came later or louder than the rest. When the glasses are watching your hands a wrong finger is named by its step as well. The mark to aim for is three clean runs in a row with timing 85% even or better, the crossing notes within 15% of the run's mean strength, and 40 ms or less between keys. Each key of a finished run is kept in your history as a `scale` row.
+After a run played through, the card gives four things: how even the timing was, how evenly the keys were struck, the gap between letting one key go and pressing the next (or by how much they overlapped), and whether the note after each crossing came later or louder than the rest. When the glasses are watching your hands a wrong finger is named by its step as well. The mark to aim for is three clean runs in a row with timing 85% even or better, striking 80% even or better, the crossing notes within 15% of the run's mean strength, and 40 ms or less between keys. Each key of a finished run is kept in your history as a `scale` row.
 
 With one hand you can also shape the run. Tap **Even** to change it to **Louder up**, which asks for each key a little louder up to the top C and softer again coming back, or **Softer up** for the other way round. The result then gives how much the strike strength rose or fell over each half, measured along the whole half so that one thumped note does not count as a rise, with the evenness of the timing. The mark is a change of 20 or more each way with timing still 80% even. This needs a MIDI keyboard, since the keys on screen give no strength.
 
@@ -63,7 +63,7 @@ With one hand you can also shape the run. Tap **Even** to change it to **Louder 
 
 ## Follow the path
 
-Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. At your own piano the console has the same button, marked **Next**.
+Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. For the scale it opens the Scale card on the hand the step is for. At your own piano the console has the same button, marked **Next**.
 
 Each step has a mark, judged on your most recent prompts, so early slow rounds do not count against you:
 
@@ -77,6 +77,7 @@ Each step has a mark, judged on your most recent prompts, so early slow rounds d
 | Staff pairs (Lesson 2) | 30 pairs, 85% right first time, typically 3.0 s or quicker |
 | Rhythm (Lesson 3) | The latest 24 notes in 3/4 and the latest 24 in 4/4, played with the click at 72 to 80, 90% of each within 120 ms of the beat |
 | Bass staff notes (Lesson 4) | 60 notes, 90% right first time, typically 2.5 s or quicker, the slowest tenth within 3.8 s |
+| Scale, right hand, then left hand (Lesson 4) | Three finished runs in a row at the Scale drill's mark |
 
 Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
 

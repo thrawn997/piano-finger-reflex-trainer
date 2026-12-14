@@ -260,7 +260,7 @@ final class StudioBridge implements StudioHost {
     if (step >= LessonPath.STEPS) return "";
     int m = LessonPath.MODE[step];
     int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short
-        : m == StatsStore.RHYTHM ? R.string.rhythm_open : MainActivity.MODE_SHORT[m];
+        : m == StatsStore.RHYTHM ? R.string.rhythm_open : m == StatsStore.SCALE ? R.string.scale_open : MainActivity.MODE_SHORT[m];
     return a.getString(R.string.path_next, a.getString(label));
   }
 
