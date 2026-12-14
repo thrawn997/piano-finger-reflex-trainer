@@ -1664,45 +1664,68 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvScaleResult = findViewById(R.id.tvScaleResult);
     scale = new ScaleDrill(findViewById(R.id.scaleView), new ScaleDrill.Host() {
       @Override public void scaleClick() { if (soundOn) audio.woodblock(76); }
-      @Override public void scaleFinger(Scale.Press press, int step) {
+      @Override public void scaleFinger(Scale.Press press, boolean right, int finger) {
         if (!hands.getRunning()) return;
-        boolean right = scale.getRight();
-        hands.press(StatsStore.modeWord(StatsStore.SCALE), right ? "R" : "L", Scale.fingers(right)[step], Staff.letter(press.getMidi()), press.getMidi(), true,
+        hands.press(StatsStore.modeWord(StatsStore.SCALE), right ? "R" : "L", finger, Staff.letter(press.getMidi()), press.getMidi(), true,
             verdict -> { if (verdict != null && verdict.sure) press.setFinger(verdict.finger); });
       }
       @Override public boolean scaleFingersChecked() { return hands.getRunning(); }
       @Override public void scaleDone(Scale.Run run, int streak) { scaleFinished(run, streak); }
-      @Override public void scaleWrongKey(int step, int played, List<Scale.Press> presses) { scaleEndedOnWrongKey(step, played); }
+      @Override public void scaleTogetherDone(Scale.Together run, int streak) { scaleTogetherFinished(run, streak); }
+      @Override public void scaleWrongKey(int step, int played) { scaleEndedOnWrongKey(step, played); }
     });
-    scale.set(prefs.getBoolean("scaleRight", true), prefs.getInt("scaleBpm", 0));
+    Scale.Pattern[] patterns = Scale.Pattern.values();
+    int[] picks = {R.id.scaleRight, R.id.scaleLeft, R.id.scaleOutward, R.id.scaleParallel};
+    scale.set(patterns[Math.floorMod(prefs.getInt("scalePattern", 0), patterns.length)], prefs.getInt("scaleBpm", 0));
     MaterialButtonToggleGroup hand = findViewById(R.id.scaleHand);
-    hand.check(scale.getRight() ? R.id.scaleRight : R.id.scaleLeft);
-    hand.addOnButtonCheckedListener((g, id, checked) -> { if (checked) setScale(id == R.id.scaleRight, scale.getBpm()); });
+    hand.check(picks[scale.getPattern().ordinal()]);
+    hand.addOnButtonCheckedListener((g, id, checked) -> {
+      if (!checked) return;
+      for (int i = 0; i < picks.length; i++) if (picks[i] == id) setScale(patterns[i], scale.getBpm());
+    });
     View slower = findViewById(R.id.scaleSlower), faster = findViewById(R.id.scaleFaster);
     // Below the slowest click there is none, and from none the next step up is the slowest.
-    slower.setOnClickListener(v -> setScale(scale.getRight(), scale.getBpm() <= Scale.MIN_BPM ? 0 : scale.getBpm() - Scale.STEP_BPM));
-    faster.setOnClickListener(v -> setScale(scale.getRight(), scale.getBpm() == 0 ? Scale.MIN_BPM : scale.getBpm() + Scale.STEP_BPM));
-    scaleChoices = new View[]{slower, faster, findViewById(R.id.scaleRight), findViewById(R.id.scaleLeft)};
+    slower.setOnClickListener(v -> setScale(scale.getPattern(), scale.getPattern().slower(scale.getBpm())));
+    faster.setOnClickListener(v -> setScale(scale.getPattern(), scale.getPattern().faster(scale.getBpm())));
+    scaleChoices = new View[]{slower, faster, findViewById(R.id.scaleRight), findViewById(R.id.scaleLeft),
+        findViewById(R.id.scaleOutward), findViewById(R.id.scaleParallel)};
     btnScale.setOnClickListener(v -> { if (scaleOpen) closeScale(); else openScale(); });
     btnScaleStart.setOnClickListener(v -> { if (scale.getRunning()) stopScale(); else startScale(); });
     showScaleChoices();
   }
 
-  private void setScale(boolean right, int bpm) {
+  private void setScale(Scale.Pattern pattern, int bpm) {
     if (scale.getRunning()) return;
-    scale.set(right, bpm);
-    prefs.edit().putBoolean("scaleRight", scale.getRight()).putInt("scaleBpm", scale.getBpm()).apply();
+    scale.set(pattern, bpm);
+    prefs.edit().putInt("scalePattern", scale.getPattern().ordinal()).putInt("scaleBpm", scale.getBpm()).apply();
     showScaleChoices();
-    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+    tvScaleResult.setText(scaleHint());
+  }
+
+  private int scaleHint() {
+    switch (scale.getPattern()) {
+      case LEFT: return R.string.scale_hint_left;
+      case OUTWARD: return R.string.scale_hint_outward;
+      case PARALLEL: return R.string.scale_hint_parallel;
+      default: return R.string.scale_hint_right;
+    }
+  }
+
+  private static String spaced(int[] numbers) {
+    StringBuilder sb = new StringBuilder();
+    for (int n : numbers) sb.append(sb.length() == 0 ? "" : " ").append(n);
+    return sb.toString();
   }
 
   private void showScaleChoices() {
-    boolean right = scale.getRight();
+    Scale.Pattern pattern = scale.getPattern();
+    boolean right = pattern == Scale.Pattern.RIGHT;
     tvScaleTempo.setText(scale.getBpm() == 0 ? getString(R.string.scale_no_click) : getString(R.string.rhythm_tempo, scale.getBpm()));
-    StringBuilder fingers = new StringBuilder();
-    for (int f : Scale.fingers(right)) fingers.append(fingers.length() == 0 ? "" : " ").append(f);
-    findViewById(R.id.scaleView).setContentDescription(
-        getString(R.string.scale_view_description, getString(right ? R.string.scale_right : R.string.scale_left), fingers));
+    findViewById(R.id.scaleView).setContentDescription(pattern.getTogether()
+        ? getString(R.string.scale_view_description_together,
+            getString(pattern == Scale.Pattern.OUTWARD ? R.string.scale_outward : R.string.scale_parallel),
+            spaced(Scale.fingers(true)), spaced(Scale.leftFingers(pattern)))
+        : getString(R.string.scale_view_description, getString(right ? R.string.scale_right : R.string.scale_left), spaced(Scale.fingers(right))));
   }
 
   private void openScale() {
@@ -1716,7 +1739,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     summaryContent.setVisibility(View.GONE);
     scaleContent.setVisibility(View.VISIBLE);
     btnScale.setText(R.string.rhythm_close);
-    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+    tvScaleResult.setText(scaleHint());
     log("scale: opened");
   }
 
@@ -1730,14 +1753,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private String scaleWay() {
-    return (scale.getRight() ? "right hand" : "left hand") + ", " + (scale.getBpm() == 0 ? "no click" : "click at " + scale.getBpm() + " bpm");
+    String[] names = {"right hand", "left hand", "hands together outward", "hands together in parallel"};
+    return names[scale.getPattern().ordinal()] + ", " + (scale.getBpm() == 0 ? "no click" : "click at " + scale.getBpm() + " bpm");
   }
 
   private void startScale() {
     scale.begin();
     log("scale: started, C major one octave, " + scaleWay() + (hands.getRunning() ? ", fingers checked" : ", fingers not checked"));
     showScaleRunning(true);
-    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+    tvScaleResult.setText(scaleHint());
   }
 
   private void stopScale() {
@@ -1753,7 +1777,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void scaleEndedOnWrongKey(int step, int played) {
     showScaleRunning(false);
-    boolean right = scale.getRight();
+    if (scale.getPattern().getTogether()) {
+      int l = Scale.leftKeys(scale.getPattern())[step], r = Scale.rightKeys()[step];
+      log("scale in the round: " + scaleWay() + ", ended at step " + (step + 1) + " of " + Scale.NOTES + ": " + Staff.name(l)
+          + (l == r ? "" : " with " + Staff.name(r)) + " was wanted, " + Staff.name(played) + " was played. Not a clean run");
+      tvScaleResult.setText(getString(R.string.scale_wrong_keys, step + 1, Staff.name(l), Staff.name(r), Staff.name(played)));
+      if (studio != null) studio.heard(getString(R.string.scale_heard_wrong, step + 1));
+      return;
+    }
+    boolean right = scale.getPattern() == Scale.Pattern.RIGHT;
     int asked = Scale.keys(right)[step], finger = Scale.fingers(right)[step];
     log("scale in the round: " + scaleWay() + ", ended at step " + (step + 1) + " of " + Scale.NOTES + ": " + Staff.name(asked) + " with finger "
         + finger + " was wanted, " + Staff.name(played) + " was played. Not a clean run");
@@ -1820,20 +1852,71 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
   }
 
+  private void scaleTogetherFinished(Scale.Together r, int streak) {
+    showScaleRunning(false);
+    Scale.Pattern pattern = r.getPattern();
+    int[] leftFingers = Scale.leftFingers(pattern), rightFingers = Scale.fingers(true);
+    int timing = r.getTimingEvenness(), gap = r.getMedianGap(), lead = r.getLead(), pace = r.getPace(), wrong = r.getWrongFingerStep();
+    long wall = System.currentTimeMillis(), now = SystemClock.elapsedRealtime();
+    List<Scale.Both> steps = r.getSteps();
+    StringBuilder each = new StringBuilder();
+    for (int i = 0; i < steps.size(); i++) {
+      Scale.Both step = steps.get(i);
+      each.append(i == 0 ? "" : " ").append(step.getShared() ? "-" : String.valueOf(step.getGap()));
+      int ms = i == 0 ? 0 : (int) Math.max(0, Math.min(3600000L, step.getAt() - steps.get(i - 1).getAt()));
+      // One row a hand, with the distance between the hands where Hands Together keeps it. The shared middle C is one row.
+      for (int hand = 0; hand < (step.getShared() ? 1 : 2); hand++) {
+        boolean right = hand == 1 || step.getShared();
+        Scale.Press press = right ? step.getRight() : step.getLeft();
+        int finger = (right ? rightFingers : leftFingers)[i];
+        Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.SCALE, right, finger, Staff.letter(press.getMidi()), ms,
+            press.getFinger() == 0 || press.getFinger() == finger,
+            step.getShared() ? -1 : Math.abs(step.getGap()), -1, -1, true, SEMI_NAMES[Math.floorMod(press.getMidi(), 12)], 1,
+            press.getMidi(), press.getMidi(), press.getVelocity(), press.getMidi() < 60 ? "bass" : "treble",
+            scale.getBpm(), Rep.NO_TIMING, 1f, Float.NaN, Rep.NO_TIMING);
+        history.add(rep);
+        persistRecorded(rep);
+      }
+    }
+    Scale.Lack lack = r.getLack();
+    log("scale: right hand after the left at each step, ms: " + each);
+    String wrongHand = r.getWrongFingerRight() ? "right hand" : "left hand";
+    Scale.Press wrongPress = wrong < 0 ? null : r.getWrongFingerRight() ? steps.get(wrong).getRight() : steps.get(wrong).getLeft();
+    int wrongWanted = wrong < 0 ? 0 : (r.getWrongFingerRight() ? rightFingers : leftFingers)[wrong];
+    log("scale in the round: " + scaleWay() + ", " + r.getDurationMs() + " ms, " + pace + " steps a minute, timing " + timing + "% even, "
+        + "median gap between the hands " + gap + " ms, " + (lead == 0 ? "neither hand first" : lead > 0 ? "left hand first" : "right hand first") + ", "
+        + (r.getFingersSeen() == 0 ? "fingers not seen"
+            : wrong < 0 ? "right fingers on all " + r.getFingersSeen() + " seen"
+            : "wrong finger at step " + (wrong + 1) + " in the " + wrongHand + " (" + Staff.name(wrongPress.getMidi()) + " takes " + wrongWanted + ", "
+                + wrongPress.getFinger() + " seen)")
+        + ", " + (lack == null ? "meets the mark, " + streak + " in a row" : "short of the mark: " + lack.name().toLowerCase(Locale.US)));
+    StringBuilder text = new StringBuilder();
+    if (wrong >= 0) {
+      text.append(getString(R.string.scale_wrong_finger_hand, wrong + 1, Staff.letter(wrongPress.getMidi()),
+          getString(r.getWrongFingerRight() ? R.string.scale_hand_right : R.string.scale_hand_left), wrongWanted, wrongPress.getFinger())).append("\n");
+    }
+    text.append(capitalised(getString(R.string.scale_hands_gap, gap)));
+    if (lead != 0) text.append(", ").append(getString(lead > 0 ? R.string.scale_hands_left_first : R.string.scale_hands_right_first));
+    text.append(" · ").append(getString(R.string.scale_timing, timing)).append(" · ").append(getString(R.string.scale_pace, pace));
+    text.append("\n").append(lack == Scale.Lack.FINGER ? getString(R.string.scale_work_finger)
+        : lack == Scale.Lack.APART ? getString(R.string.scale_work_apart, Scale.MARK_HANDS_GAP_MS)
+        : lack == Scale.Lack.TIMING ? getString(R.string.scale_work_timing_together, Scale.MARK_EVENNESS_TOGETHER)
+        : lack == Scale.Lack.SLOW ? getString(R.string.scale_work_slow, Scale.MARK_PACE)
+        : streak >= pattern.getMarkRuns() ? getString(R.string.scale_mark_met, streak)
+        : getString(R.string.scale_streak, streak, pattern.getMarkRuns()));
+    tvScaleResult.setText(text);
+    if (studio != null) studio.heard(getString(R.string.scale_heard_together, gap));
+  }
+
   private static String capitalised(String s) {
     return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
   }
 
-  /** A key of the on-screen piano while the scale is being played: its octave stands for whichever the hand uses. */
+  /** A key of the on-screen piano while the scale is being played: its octave stands for whichever the hand uses, and for both hands together. */
   private boolean scaleScreenKey(int keyIndex, boolean down, long at) {
     if (scale == null || !scale.getRunning() || keyIndex < 0) return false;
-    int pitch = (scale.getRight() ? 60 : 48) + StatsStore.noteSemitone(WHITE[keyIndex % 7]) + (keyIndex >= 7 ? 12 : 0);
-    if (down) {
-      scale.noteOn(pitch, 0, at);
-      if (soundOn) audio.note(pitch);
-    } else {
-      scale.noteOff(pitch, at);
-    }
+    int pitch = scale.screenKey(keyIndex, down, at);
+    if (down && soundOn) audio.note(pitch);
     return true;
   }
 

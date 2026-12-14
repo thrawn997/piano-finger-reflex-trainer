@@ -105,4 +105,88 @@ class ScaleTest {
     assertEquals(3, r.wrongFingerStep)
     assertEquals(Scale.Lack.FINGER, r.lack)
   }
+
+  /** A run together: [interval] ms a step, the right hand landing [gap] ms after the left at each step. */
+  private fun together(pattern: Scale.Pattern, interval: (Int) -> Long = { 1000L }, gap: (Int) -> Long = { 0L }): Scale.Together {
+    val left = Scale.leftKeys(pattern)
+    val right = Scale.rightKeys()
+    var at = 10_000L
+    val steps = left.indices.map { i ->
+      if (i > 0) at += interval(i)
+      if (left[i] == right[i]) Scale.Press(at, left[i], 70).let { Scale.Both(it, it) }
+      else Scale.Both(Scale.Press(at, left[i], 70), Scale.Press(at + gap(i), right[i], 70))
+    }
+    return Scale.Together(pattern, steps)
+  }
+
+  @Test fun outwardBothThumbsStartOnMiddleCAndTheHandsMirrorEachOther() {
+    val left = Scale.leftKeys(Scale.Pattern.OUTWARD)
+    assertEquals(listOf("C4", "B3", "A3", "G3", "F3", "E3", "D3", "C3", "D3", "E3", "F3", "G3", "A3", "B3", "C4"), left.map { Staff.name(it) })
+    assertArrayEquals("the left hand takes the right hand's fingering", Scale.fingers(true), Scale.leftFingers(Scale.Pattern.OUTWARD))
+    assertEquals("middle C is shared at each end and nowhere else", listOf(0, 14), left.indices.filter { left[it] == Scale.rightKeys()[it] })
+    assertEquals(72, Scale.rightKeys()[7])
+  }
+
+  @Test fun inParallelTheHandsAreAnOctaveApartWithTheirOwnFingerings() {
+    val left = Scale.leftKeys(Scale.Pattern.PARALLEL)
+    assertArrayEquals(Scale.keys(false), left)
+    assertTrue(left.indices.all { Scale.rightKeys()[it] - left[it] == 12 })
+    assertArrayEquals(Scale.fingers(false), Scale.leftFingers(Scale.Pattern.PARALLEL))
+  }
+
+  @Test fun theGapBetweenTheHandsIsMeasuredAtEachStepAndSaysWhichLeads() {
+    val r = together(Scale.Pattern.PARALLEL, gap = { if (it % 2 == 0) 40L else 30L })
+    assertEquals(15, r.gaps.filterNotNull().size)
+    assertEquals(40, r.gaps[0])
+    assertEquals(40, r.medianGap)
+    assertTrue("the left hand lands first", r.lead > 0)
+    assertTrue("the second hand's 10 ms of wobble barely shows: " + r.timingEvenness, r.timingEvenness >= 98)
+    assertEquals(60, r.pace)
+    assertNull(r.lack)
+
+    val rightFirst = together(Scale.Pattern.OUTWARD, gap = { -90L })
+    assertNull("the shared middle C has no gap", rightFirst.gaps[0])
+    assertNull(rightFirst.gaps[14])
+    assertEquals(13, rightFirst.gaps.filterNotNull().size)
+    assertEquals(90, rightFirst.medianGap)
+    assertEquals(-90, rightFirst.lead)
+    assertEquals(Scale.Lack.APART, rightFirst.lack)
+    assertNull("60 ms is the mark itself", together(Scale.Pattern.OUTWARD, gap = { 60L }).lack)
+  }
+
+  @Test fun aRunTogetherCanBeUnevenOrTooSlowForTheMark() {
+    val uneven = together(Scale.Pattern.PARALLEL, interval = { if (it % 3 == 0) 1700L else 900L })
+    assertTrue("" + uneven.timingEvenness, uneven.timingEvenness < Scale.MARK_EVENNESS_TOGETHER)
+    assertEquals(Scale.Lack.TIMING, uneven.lack)
+    val slow = together(Scale.Pattern.PARALLEL, interval = { 1500L })
+    assertEquals(40, slow.pace)
+    assertEquals(Scale.Lack.SLOW, slow.lack)
+    assertNull("50 a minute is the mark itself", together(Scale.Pattern.OUTWARD, interval = { 1200L }).lack)
+  }
+
+  @Test fun aWrongFingerTogetherIsNamedByItsStepAndHand() {
+    val r = together(Scale.Pattern.PARALLEL)
+    r.steps[5].left.finger = 3
+    r.steps[5].right.finger = 3
+    assertEquals(-1, r.wrongFingerStep)
+    assertEquals(2, r.fingersSeen)
+    r.steps[3].left.finger = 1
+    assertEquals(3, r.wrongFingerStep)
+    assertFalse(r.wrongFingerRight)
+    assertEquals(Scale.Lack.FINGER, r.lack)
+  }
+
+  @Test fun theClickForTheHandsTogetherStartsAtFifty() {
+    val p = Scale.Pattern.OUTWARD
+    assertEquals(50, p.faster(0))
+    assertEquals(55, p.faster(50))
+    assertEquals(0, p.slower(50))
+    assertEquals(80, p.faster(80))
+    assertEquals("a solo click of 64 becomes the nearest offered", 65, p.tempo(64))
+    assertEquals(60, Scale.Pattern.RIGHT.tempo(50))
+    assertEquals(60, Scale.Pattern.LEFT.faster(0))
+    assertEquals(64, Scale.Pattern.LEFT.faster(60))
+    assertEquals(2, p.markRuns)
+    assertEquals(3, Scale.Pattern.RIGHT.markRuns)
+  }
 }

@@ -5,24 +5,27 @@ import android.os.Looper
 import android.os.SystemClock
 
 /**
- * One run of the scale at a time: it waits for each key in order, ends at once on a wrong key, and
- * when all fifteen are played hands back the run to be measured. A click is optional, one note a
- * beat. All times are on the [SystemClock.elapsedRealtime] clock.
+ * One run of the scale at a time: it waits for each key in order, or with the hands together for
+ * both keys of each step, ends at once on a wrong key, and when all fifteen steps are played hands
+ * back the run to be measured. A click is optional, one note a beat. All times are on the
+ * [SystemClock.elapsedRealtime] clock.
  */
 class ScaleDrill(private val view: ScaleView, private val host: Host) {
   interface Host {
     fun scaleClick()
     /** A right key was played: have its finger looked at, and set [Scale.Press.finger] if it is seen. */
-    fun scaleFinger(press: Scale.Press, step: Int)
+    fun scaleFinger(press: Scale.Press, right: Boolean, finger: Int)
     /** Whether fingers are being looked at, so the result waits a moment for the last one. */
     fun scaleFingersChecked(): Boolean
-    /** All fifteen keys were played. [streak] counts the runs in a row that met the mark, this one included. */
+    /** All fifteen keys were played by one hand. [streak] counts the runs in a row that met the mark, this one included. */
     fun scaleDone(run: Scale.Run, streak: Int)
-    /** The run ended at [step] on the key [played], after [presses] right ones. */
-    fun scaleWrongKey(step: Int, played: Int, presses: List<Scale.Press>)
+    /** All fifteen steps were played with the hands together. */
+    fun scaleTogetherDone(run: Scale.Together, streak: Int)
+    /** The run ended at [step] on the key [played]. */
+    fun scaleWrongKey(step: Int, played: Int)
   }
 
-  var right = true
+  var pattern = Scale.Pattern.RIGHT
     private set
   /** Beats a minute of the click, or 0 for no click. */
   var bpm = 0
@@ -32,27 +35,32 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     private set
   var position = 0
     private set
-  /** Runs in a row that met the mark with this hand. */
+  /** Runs in a row that met the mark in this pattern. */
   var streak = 0
     private set
 
   private val handler = Handler(Looper.getMainLooper())
   private val token = Any()
   private val presses = ArrayList<Scale.Press>()
+  private val steps = ArrayList<Scale.Both>()
   private val down = HashMap<Int, Scale.Press>()
-  private var keys = Scale.keys(true)
+  private var leftKeys = Scale.keys(false)
+  private var rightKeys = Scale.keys(true)
+  /** With the hands together, the hand that has landed on this step and is waiting for the other. */
+  private var leftDown: Scale.Press? = null
+  private var rightDown: Scale.Press? = null
   private var closing = false
 
-  init { view.show(right) }
+  init { view.show(pattern) }
 
-  /** Chooses the hand and the click. Ignored while a run is being played. */
-  fun set(right: Boolean, bpm: Int) {
+  /** Chooses the pattern and the click. Ignored while a run is being played. */
+  fun set(pattern: Scale.Pattern, bpm: Int) {
     if (running) return
-    if (right != this.right) streak = 0
-    this.right = right
-    this.bpm = if (bpm <= 0) 0 else bpm.coerceIn(Scale.MIN_BPM, Scale.MAX_BPM)
-    keys = Scale.keys(right)
-    view.show(right)
+    if (pattern != this.pattern) streak = 0
+    this.pattern = pattern
+    this.bpm = pattern.tempo(bpm)
+    leftKeys = Scale.leftKeys(pattern)
+    view.show(pattern)
   }
 
   fun begin() {
@@ -61,8 +69,11 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     closing = false
     position = 0
     presses.clear()
+    steps.clear()
     down.clear()
-    view.show(right)
+    leftDown = null
+    rightDown = null
+    view.show(pattern)
     view.at(0)
     if (bpm > 0) after(LEAD_MS) { tick() }
   }
@@ -83,26 +94,37 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     if (!running) return
     running = false
     closing = false
-    view.show(right)
+    view.show(pattern)
   }
 
   /** @return true when the press was the scale's, so nothing else should answer it. */
   fun noteOn(midi: Int, velocity: Int, at: Long): Boolean {
     if (!running) return false
     if (closing) return true
-    if (midi != keys[position]) {
-      handler.removeCallbacksAndMessages(token)
-      running = false
-      streak = 0
-      view.mark(position, ScaleView.OFF)
-      view.at(ScaleView.NONE)
-      host.scaleWrongKey(position, midi, presses.toList())
-      return true
-    }
     val press = Scale.Press(at, midi, velocity)
-    down[midi] = press
-    presses += press
-    host.scaleFinger(press, position)
+    if (pattern.together) {
+      val l = leftKeys[position]
+      val r = rightKeys[position]
+      when {
+        l == r && midi == l -> { leftDown = press; rightDown = press }
+        midi == l && leftDown == null -> { leftDown = press; host.scaleFinger(press, false, Scale.leftFingers(pattern)[position]) }
+        midi == r && rightDown == null -> { rightDown = press; host.scaleFinger(press, true, Scale.fingers(true)[position]) }
+        else -> { wrong(midi); return true }
+      }
+      down[midi] = press
+      val left = leftDown
+      val right = rightDown
+      if (left == null || right == null) return true
+      steps += Scale.Both(left, right)
+      leftDown = null
+      rightDown = null
+    } else {
+      val right = pattern == Scale.Pattern.RIGHT
+      if (midi != (if (right) rightKeys else leftKeys)[position]) { wrong(midi); return true }
+      down[midi] = press
+      presses += press
+      host.scaleFinger(press, right, Scale.fingers(right)[position])
+    }
     view.mark(position, ScaleView.GOOD)
     position++
     if (position < Scale.NOTES) { view.at(position); return true }
@@ -114,16 +136,47 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     return true
   }
 
+  private fun wrong(midi: Int) {
+    handler.removeCallbacksAndMessages(token)
+    running = false
+    streak = 0
+    view.mark(position, ScaleView.OFF)
+    view.at(ScaleView.NONE)
+    host.scaleWrongKey(position, midi)
+  }
+
   fun noteOff(midi: Int, at: Long): Boolean {
     if (!running) return false
     down.remove(midi)?.off = at
     return true
   }
 
+  /**
+   * A key of the on-screen piano, which has one octave: [whiteStep] counts white keys up from its
+   * lowest C. It stands for the playing hand's octave, and with the hands together it plays both
+   * hands' keys of the step at once when it is the right hand's.
+   */
+  fun screenKey(whiteStep: Int, isDown: Boolean, at: Long): Int {
+    val up = Scale.keys(true)[whiteStep % 7] - 60 + 12 * (whiteStep / 7)
+    val pitch = (if (pattern == Scale.Pattern.LEFT) 48 else 60) + up
+    if (!running) return pitch
+    if (!isDown) { noteOff(pitch, at); return pitch }
+    if (pattern.together && !closing && pitch == rightKeys[position] && leftKeys[position] != pitch) noteOn(leftKeys[position], 0, at)
+    if (running) noteOn(pitch, 0, at)
+    return pitch
+  }
+
   private fun conclude() {
     running = false
     closing = false
-    val run = Scale.Run(right, presses.toList(), SystemClock.elapsedRealtime())
+    if (pattern.together) {
+      val run = Scale.Together(pattern, steps.toList())
+      if (run.wrongFingerStep >= 0) view.mark(run.wrongFingerStep, ScaleView.OFF)
+      streak = if (run.lack == null) streak + 1 else 0
+      host.scaleTogetherDone(run, streak)
+      return
+    }
+    val run = Scale.Run(pattern == Scale.Pattern.RIGHT, presses.toList(), SystemClock.elapsedRealtime())
     if (run.wrongFingerStep >= 0) view.mark(run.wrongFingerStep, ScaleView.OFF)
     streak = if (run.lack == null) streak + 1 else 0
     host.scaleDone(run, streak)
