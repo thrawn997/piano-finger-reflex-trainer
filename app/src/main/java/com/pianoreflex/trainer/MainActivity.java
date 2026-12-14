@@ -348,7 +348,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           showCard();
         }
         if (studio != null) studio.midiConnectionChanged(!none);
-        if (hadKeyboard == none && !practice.running && !rhythmOpen && !melodyOpen && tvFeedback != null) setIdleHint();
+        if (hadKeyboard == none && !practice.running && !rhythmOpen && !melodyOpen && !scaleOpen && tvFeedback != null) setIdleHint();
         String joined = String.join(", ", names);
         if (!joined.equals(keyboardsLogged)) { keyboardsLogged = joined; log("keyboards connected now: " + (none ? "none" : joined)); }
         tvMidi.setText(none ? getString(R.string.midi_none) : getString(R.string.keyboard_connected, joined));
@@ -362,6 +362,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public void onNoteOff(int note, String dev, long at) {
         if (rhythm != null && rhythm.noteOff(note, at)) return;
         if (melody != null && melody.noteOff(note, at)) return;
+        if (scale != null && scale.noteOff(note, at)) return;
         if (studio != null) studio.triadKey(note, false, at);
         onMidiNoteOff(note, at);
       }
@@ -369,6 +370,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
         if (rhythm != null && rhythm.noteOn(note, vel, at)) return;
         if (melody != null && melody.noteOn(note, vel, at)) {
+          if (hands.getRunning()) hands.heard(note);
+          return;
+        }
+        if (scale != null && scale.noteOn(note, vel, at)) {
           if (hands.getRunning()) hands.heard(note);
           return;
         }
@@ -767,6 +772,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnPath.setOnClickListener(v -> goToPathStep());
     setUpRhythm();
     setUpMelody();
+    setUpScale();
     refreshPath(false);
     btnPlayed.setOnClickListener(v -> onInput(practice.curNote, -1, false, -1));
     btnSkip.setOnClickListener(v -> nextCard());
@@ -775,7 +781,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) {
         int key = piano.consumeLastTouched();
-        if (rhythmScreenKey(key, true, piano.touchedAt()) || melodyScreenKey(key, true, piano.touchedAt())) return;
+        if (rhythmScreenKey(key, true, piano.touchedAt()) || melodyScreenKey(key, true, piano.touchedAt())
+            || scaleScreenKey(key, true, piano.touchedAt())) return;
         onInput(note, key, true, key, -1, piano.touchedAt());
       }
       @Override public void onWhiteKeyUp(int keyIndex) {
@@ -1533,6 +1540,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (melodyOpen || melody == null) return;
     if (practice.running) stop();
     if (rhythmOpen) closeRhythm();
+    if (scaleOpen) closeScale();
     melodyOpen = true;
     showingSummary = false;
     promptContent.setVisibility(View.GONE);
@@ -1639,6 +1647,196 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return true;
   }
 
+  // ---------------------------------------------------------------- The scale
+
+  private ScaleDrill scale;
+  private View scaleContent;
+  private MaterialButton btnScale, btnScaleStart;
+  private TextView tvScaleTempo, tvScaleResult;
+  private View[] scaleChoices;
+  private boolean scaleOpen;
+
+  private void setUpScale() {
+    scaleContent = findViewById(R.id.scaleContent);
+    btnScale = findViewById(R.id.btnScale);
+    btnScaleStart = findViewById(R.id.btnScaleStart);
+    tvScaleTempo = findViewById(R.id.tvScaleTempo);
+    tvScaleResult = findViewById(R.id.tvScaleResult);
+    scale = new ScaleDrill(findViewById(R.id.scaleView), new ScaleDrill.Host() {
+      @Override public void scaleClick() { if (soundOn) audio.woodblock(76); }
+      @Override public void scaleFinger(Scale.Press press, int step) {
+        if (!hands.getRunning()) return;
+        boolean right = scale.getRight();
+        hands.press(StatsStore.modeWord(StatsStore.SCALE), right ? "R" : "L", Scale.fingers(right)[step], Staff.letter(press.getMidi()), press.getMidi(), true,
+            verdict -> { if (verdict != null && verdict.sure) press.setFinger(verdict.finger); });
+      }
+      @Override public boolean scaleFingersChecked() { return hands.getRunning(); }
+      @Override public void scaleDone(Scale.Run run, int streak) { scaleFinished(run, streak); }
+      @Override public void scaleWrongKey(int step, int played, List<Scale.Press> presses) { scaleEndedOnWrongKey(step, played); }
+    });
+    scale.set(prefs.getBoolean("scaleRight", true), prefs.getInt("scaleBpm", 0));
+    MaterialButtonToggleGroup hand = findViewById(R.id.scaleHand);
+    hand.check(scale.getRight() ? R.id.scaleRight : R.id.scaleLeft);
+    hand.addOnButtonCheckedListener((g, id, checked) -> { if (checked) setScale(id == R.id.scaleRight, scale.getBpm()); });
+    View slower = findViewById(R.id.scaleSlower), faster = findViewById(R.id.scaleFaster);
+    // Below the slowest click there is none, and from none the next step up is the slowest.
+    slower.setOnClickListener(v -> setScale(scale.getRight(), scale.getBpm() <= Scale.MIN_BPM ? 0 : scale.getBpm() - Scale.STEP_BPM));
+    faster.setOnClickListener(v -> setScale(scale.getRight(), scale.getBpm() == 0 ? Scale.MIN_BPM : scale.getBpm() + Scale.STEP_BPM));
+    scaleChoices = new View[]{slower, faster, findViewById(R.id.scaleRight), findViewById(R.id.scaleLeft)};
+    btnScale.setOnClickListener(v -> { if (scaleOpen) closeScale(); else openScale(); });
+    btnScaleStart.setOnClickListener(v -> { if (scale.getRunning()) stopScale(); else startScale(); });
+    showScaleChoices();
+  }
+
+  private void setScale(boolean right, int bpm) {
+    if (scale.getRunning()) return;
+    scale.set(right, bpm);
+    prefs.edit().putBoolean("scaleRight", scale.getRight()).putInt("scaleBpm", scale.getBpm()).apply();
+    showScaleChoices();
+    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+  }
+
+  private void showScaleChoices() {
+    boolean right = scale.getRight();
+    tvScaleTempo.setText(scale.getBpm() == 0 ? getString(R.string.scale_no_click) : getString(R.string.rhythm_tempo, scale.getBpm()));
+    StringBuilder fingers = new StringBuilder();
+    for (int f : Scale.fingers(right)) fingers.append(fingers.length() == 0 ? "" : " ").append(f);
+    findViewById(R.id.scaleView).setContentDescription(
+        getString(R.string.scale_view_description, getString(right ? R.string.scale_right : R.string.scale_left), fingers));
+  }
+
+  private void openScale() {
+    if (scaleOpen) return;
+    if (practice.running) stop();
+    if (rhythmOpen) closeRhythm();
+    if (melodyOpen) closeMelody();
+    scaleOpen = true;
+    showingSummary = false;
+    promptContent.setVisibility(View.GONE);
+    summaryContent.setVisibility(View.GONE);
+    scaleContent.setVisibility(View.VISIBLE);
+    btnScale.setText(R.string.rhythm_close);
+    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+    log("scale: opened");
+  }
+
+  private void closeScale() {
+    if (!scaleOpen) return;
+    if (scale.getRunning()) stopScale();
+    scaleOpen = false;
+    scaleContent.setVisibility(View.GONE);
+    btnScale.setText(R.string.scale_open);
+    showPrompt();
+  }
+
+  private String scaleWay() {
+    return (scale.getRight() ? "right hand" : "left hand") + ", " + (scale.getBpm() == 0 ? "no click" : "click at " + scale.getBpm() + " bpm");
+  }
+
+  private void startScale() {
+    scale.begin();
+    log("scale: started, C major one octave, " + scaleWay() + (hands.getRunning() ? ", fingers checked" : ", fingers not checked"));
+    showScaleRunning(true);
+    tvScaleResult.setText(scale.getRight() ? R.string.scale_hint_right : R.string.scale_hint_left);
+  }
+
+  private void stopScale() {
+    scale.cancel();
+    log("scale: stopped before the end, nothing measured");
+    showScaleRunning(false);
+  }
+
+  private void showScaleRunning(boolean running) {
+    btnScaleStart.setText(running ? R.string.rhythm_stop : R.string.scale_start);
+    for (View v : scaleChoices) v.setEnabled(!running);
+  }
+
+  private void scaleEndedOnWrongKey(int step, int played) {
+    showScaleRunning(false);
+    boolean right = scale.getRight();
+    int asked = Scale.keys(right)[step], finger = Scale.fingers(right)[step];
+    log("scale in the round: " + scaleWay() + ", ended at step " + (step + 1) + " of " + Scale.NOTES + ": " + Staff.name(asked) + " with finger "
+        + finger + " was wanted, " + Staff.name(played) + " was played. Not a clean run");
+    tvScaleResult.setText(getString(R.string.scale_wrong_key, step + 1, Staff.letter(asked), finger, Staff.name(played)));
+    if (studio != null) studio.heard(getString(R.string.scale_heard_wrong, step + 1));
+  }
+
+  private void scaleFinished(Scale.Run r, int streak) {
+    showScaleRunning(false);
+    boolean right = r.getRight();
+    int[] fingers = Scale.fingers(right);
+    List<Integer> gaps = r.getGaps();
+    Integer gap = r.getMedianGap(), crossStrength = r.getCrossingStrength();
+    int timing = r.getTimingEvenness(), striking = r.getStrikeEvenness(), crossTime = r.getCrossingTime(), wrong = r.getWrongFingerStep();
+    long wall = System.currentTimeMillis(), now = SystemClock.elapsedRealtime();
+    List<Scale.Press> presses = r.getPresses();
+    for (int i = 0; i < presses.size(); i++) {
+      Scale.Press press = presses.get(i);
+      boolean ok = press.getFinger() == 0 || press.getFinger() == fingers[i];
+      boolean last = i == presses.size() - 1;
+      int ms = i == 0 ? 0 : (int) Math.max(0, Math.min(3600000L, press.getOn() - presses.get(i - 1).getOn()));
+      // A gap is only known where the key before was heard coming up.
+      int into = i > 0 && presses.get(i - 1).getOff() >= 0 ? gaps.get(i - 1) : Rep.NO_TIMING;
+      Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.SCALE, right, fingers[i], Staff.letter(press.getMidi()), ms, ok,
+          -1, last ? r.getDurationMs() : -1, last ? timing : -1, true, SEMI_NAMES[Math.floorMod(press.getMidi(), 12)], 1,
+          press.getMidi(), press.getMidi(), press.getVelocity(), right ? "treble" : "bass",
+          scale.getBpm(), Rep.NO_TIMING, 1f, Float.NaN, into);
+      history.add(rep);
+      persistRecorded(rep);
+    }
+    Scale.Lack lack = r.getLack();
+    String crossings = (crossTime == 0 ? "crossing notes reached in the same time as the rest"
+            : "crossing notes reached " + Math.abs(crossTime) + "% " + (crossTime > 0 ? "slower" : "quicker") + " than the rest")
+        + (crossStrength == null ? "" : crossStrength == 0 ? " and struck as hard as the run's mean"
+            : " and struck " + Math.abs(crossStrength) + "% " + (crossStrength > 0 ? "harder" : "softer") + " than the run's mean");
+    log("scale in the round: " + scaleWay() + ", " + r.getDurationMs() + " ms, timing " + timing + "% even, "
+        + (striking < 0 ? "striking not measured" : "striking " + striking + "% even") + ", "
+        + (gap == null ? "key releases not heard" : gap < 0 ? "median overlap " + (-gap) + " ms" : "median gap " + gap + " ms") + ", " + crossings + ", "
+        + (r.getFingersSeen() == 0 ? "fingers not seen"
+            : wrong < 0 ? "right fingers on all " + r.getFingersSeen() + " seen"
+            : "wrong finger at step " + (wrong + 1) + " (" + Staff.name(presses.get(wrong).getMidi()) + " takes " + fingers[wrong] + ", "
+                + presses.get(wrong).getFinger() + " seen)")
+        + ", " + (lack == null ? "meets the mark, " + streak + " in a row" : "short of the mark: " + lack.name().toLowerCase(Locale.US)));
+    StringBuilder text = new StringBuilder();
+    if (wrong >= 0) {
+      text.append(getString(R.string.scale_wrong_finger, wrong + 1, Staff.letter(presses.get(wrong).getMidi()), fingers[wrong], presses.get(wrong).getFinger())).append("\n");
+    }
+    text.append(capitalised(getString(R.string.scale_timing, timing)));
+    if (striking >= 0) text.append(" · ").append(getString(R.string.scale_striking, striking));
+    if (gap != null) text.append(" · ").append(gap < 0 ? getString(R.string.scale_overlap, -gap) : getString(R.string.scale_gap, gap));
+    text.append(" · ").append(crossTime == 0 ? getString(R.string.scale_crossing_time_even)
+        : getString(crossTime > 0 ? R.string.scale_crossing_slow : R.string.scale_crossing_quick, Math.abs(crossTime)));
+    if (crossStrength != null) {
+      text.append(' ').append(crossStrength == 0 ? getString(R.string.scale_crossing_same)
+          : getString(crossStrength > 0 ? R.string.scale_crossing_loud : R.string.scale_crossing_soft, Math.abs(crossStrength)));
+    }
+    text.append("\n").append(lack == Scale.Lack.FINGER ? getString(R.string.scale_work_finger)
+        : lack == Scale.Lack.TIMING ? getString(R.string.scale_work_timing, Scale.MARK_EVENNESS)
+        : lack == Scale.Lack.CROSSING ? getString(R.string.scale_work_crossing, Scale.MARK_CROSSING_STRENGTH)
+        : lack == Scale.Lack.DETACHED ? getString(R.string.scale_work_detached, Scale.MARK_GAP_MS)
+        : streak >= Scale.MARK_RUNS ? getString(R.string.scale_mark_met, streak)
+        : getString(R.string.scale_streak, streak, Scale.MARK_RUNS));
+    tvScaleResult.setText(text);
+    if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
+  }
+
+  private static String capitalised(String s) {
+    return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+  }
+
+  /** A key of the on-screen piano while the scale is being played: its octave stands for whichever the hand uses. */
+  private boolean scaleScreenKey(int keyIndex, boolean down, long at) {
+    if (scale == null || !scale.getRunning() || keyIndex < 0) return false;
+    int pitch = (scale.getRight() ? 60 : 48) + StatsStore.noteSemitone(WHITE[keyIndex % 7]) + (keyIndex >= 7 ? 12 : 0);
+    if (down) {
+      scale.noteOn(pitch, 0, at);
+      if (soundOn) audio.note(pitch);
+    } else {
+      scale.noteOff(pitch, at);
+    }
+    return true;
+  }
+
   // ---------------------------------------------------------------- Rhythm drill
 
   private RhythmDrill rhythm;
@@ -1691,6 +1889,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (rhythmOpen) return;
     if (practice.running) stop();
     if (melodyOpen) closeMelody();
+    if (scaleOpen) closeScale();
     rhythmOpen = true;
     showingSummary = false;
     promptContent.setVisibility(View.GONE);
@@ -1800,6 +1999,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void showPrompt() {
     if (rhythmOpen) { closeRhythm(); return; }
     if (melodyOpen) { closeMelody(); return; }
+    if (scaleOpen) { closeScale(); return; }
     showingSummary = false;
     summaryContent.setVisibility(View.GONE);
     promptContent.setVisibility(View.VISIBLE);
@@ -2016,7 +2216,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void onScreenWhiteKeyUp(int keyIndex, long at) {
     if (keyIndex < 0) return;
-    if (rhythmScreenKey(keyIndex, false, at) || melodyScreenKey(keyIndex, false, at)) return;
+    if (rhythmScreenKey(keyIndex, false, at) || melodyScreenKey(keyIndex, false, at) || scaleScreenKey(keyIndex, false, at)) return;
     int semi = StatsStore.noteSemitone(WHITE[keyIndex % 7]);
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
     onMidiNoteOff(pitch, at);
@@ -3257,6 +3457,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (tts != null) tts.stop();
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
     if (melody != null && melody.getRunning()) stopMelody();
+    if (scale != null && scale.getRunning()) stopScale();
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

@@ -1,0 +1,1 @@
+**C major scale.** A new **Scale** button on the Practice page runs one octave of C major up and back with either hand, with the standard fingering shown. Each run tells you how even your timing and striking were, how closely one key followed another, and whether the note after each thumb crossing stood out.

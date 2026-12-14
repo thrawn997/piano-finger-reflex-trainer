@@ -38,8 +38,10 @@ public class StatsStore {
   public static final int STAFF_BASS = 9;
   /** A written tune for the right hand: one row per note played. It has no place in the mode switcher. */
   public static final int MELODY = 10;
-  public static final int ALL_MODES = 11;
-  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff", "staff_pair", "rhythm", "staff_bass", "melody"};
+  /** The scale drill: one row per key of a run that was played through. It has no place in the mode switcher. */
+  public static final int SCALE = 11;
+  public static final int ALL_MODES = 12;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff", "staff_pair", "rhythm", "staff_bass", "melody", "scale"};
   public static final String[] WHITE_NOTES = {"C", "D", "E", "F", "G", "A", "B"};
   /** Sharp and flat prompt spellings for the five black keys, stored in ASCII in history CSVs. */
   public static final String[] BLACK_NOTES = {"C#", "Db", "D#", "Eb", "F#", "Gb", "G#", "Ab", "A#", "Bb"};
@@ -218,6 +220,7 @@ public class StatsStore {
           : "staff_pair".equalsIgnoreCase(word) ? STAFF_PAIR
           : "staff_bass".equalsIgnoreCase(word) ? STAFF_BASS
           : "melody".equalsIgnoreCase(word) ? MELODY
+          : "scale".equalsIgnoreCase(word) ? SCALE
           : "staff".equalsIgnoreCase(word) ? STAFF
           : "rhythm".equalsIgnoreCase(word) ? RHYTHM
           : "run".equalsIgnoreCase(word) ? RUNS
@@ -366,7 +369,7 @@ public class StatsStore {
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
     sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
     sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode", "Staff pairs mode", "Rhythm mode", "Bass staff notes mode", "Tune mode"};
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode", "Staff pairs mode", "Rhythm mode", "Bass staff notes mode", "Tune mode", "Scale mode"};
     for (int m = LETTERS; m < ALL_MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;

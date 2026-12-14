@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <string name="scale_open">Scale</string>
+  <string name="scale_right">Right hand</string>
+  <string name="scale_left">Left hand</string>
+  <string name="scale_slower">Slower click, or none</string>
+  <string name="scale_faster">Faster click</string>
+  <string name="scale_no_click">No click</string>
+  <string name="scale_start">Start the scale</string>
+  <string name="scale_hint_right">C major from middle C up to the next C and back, the top C once. Join the notes, and pass the thumb under after finger 3 on the way up.</string>
+  <string name="scale_hint_left">C major from the C below middle C up to middle C and back, the top C once. Join the notes, and pass finger 3 over the thumb on the way up.</string>
+  <string name="scale_hint">C major, one octave up and back.</string>
+  <string name="scale_view_description">C major one octave up and back, %1$s, fingers %2$s</string>
+  <string name="scale_wrong_key">Step %1$d is %2$s with finger %3$d: %4$s was played. Start again.</string>
+  <string name="scale_wrong_finger">Step %1$d, %2$s, takes finger %3$d: finger %4$d was seen.</string>
+  <string name="scale_timing">timing %1$d%% even</string>
+  <string name="scale_striking">striking %1$d%% even</string>
+  <string name="scale_gap">%1$d ms between keys</string>
+  <string name="scale_overlap">keys overlap by %1$d ms</string>
+  <string name="scale_crossing_slow">the crossings %1$d%% slower</string>
+  <string name="scale_crossing_quick">the crossings %1$d%% quicker</string>
+  <string name="scale_crossing_time_even">the crossings in time</string>
+  <string name="scale_crossing_loud">and %1$d%% louder</string>
+  <string name="scale_crossing_soft">and %1$d%% softer</string>
+  <string name="scale_crossing_same">and as strong as the rest</string>
+  <string name="scale_work_finger">Keep to the written fingers.</string>
+  <string name="scale_work_timing">Even it out: the mark is %1$d%% even timing.</string>
+  <string name="scale_work_crossing">Play the note after each crossing no harder or softer than the rest: the mark is within %1$d%%.</string>
+  <string name="scale_work_detached">Hold each key until the next goes down: the mark is %1$d ms or less between keys.</string>
+  <string name="scale_streak" tools:ignore="PluralsCandidate">%1$d of %2$d clean runs in a row.</string>
+  <string name="scale_mark_met" tools:ignore="PluralsCandidate">%1$d clean runs in a row: that meets the mark for this hand.</string>
+  <string name="scale_heard_clean">Scale: clean run, %1$d%% even</string>
+  <string name="scale_heard">Scale: %1$d%% even</string>
+  <string name="scale_heard_wrong">Scale: wrong key at step %1$d</string>
+</resources>

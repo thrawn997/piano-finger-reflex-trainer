@@ -76,6 +76,7 @@ public class TrainerAudioStore {
           : mode == StatsStore.RHYTHM ? StatsStore.RHYTHM
           : mode == StatsStore.STAFF_BASS ? StatsStore.STAFF_BASS
           : mode == StatsStore.MELODY ? StatsStore.MELODY
+          : mode == StatsStore.SCALE ? StatsStore.SCALE
           : f == 0 ? StatsStore.LETTERS
           : mode == StatsStore.LETTERS ? StatsStore.FINGER
           : mode;
