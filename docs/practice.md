@@ -49,6 +49,14 @@ At the end the card gives the share of right keys, right fingers when the glasse
 
 Four of the tunes are old ones long out of copyright, set here in one- and two-beat notes; the others were written for the app. In the spatial studio, open **More** to see the Practice page.
 
+## Play the C major scale
+
+**Scale**, beside **Tune** on the Practice page, is one octave of C major up and back, fifteen notes with the top C played once. Choose a hand: the right goes from middle C with fingers 1 2 3 1 2 3 4 5 and back 4 3 2 1 3 2 1; the left goes from the C below with 5 4 3 2 1 3 2 1 and back 2 3 1 2 3 4 5. The card shows every key with its finger, and a small arc where the thumb passes under or finger 3 passes over. It needs a MIDI keyboard for the left hand; the keys on screen stand in for either octave.
+
+Press **Start the scale** and play when you are ready. A wrong key ends the run and names the step. With − and + you can have a click at 60 to 80 beats a minute, one note a beat, or none.
+
+After a run played through, the card gives four things: how even the timing was, how evenly the keys were struck, the gap between letting one key go and pressing the next (or by how much they overlapped), and whether the note after each crossing came later or louder than the rest. When the glasses are watching your hands a wrong finger is named by its step as well. The mark to aim for is three clean runs in a row with timing 85% even or better, the crossing notes within 15% of the run's mean strength, and 40 ms or less between keys. Each key of a finished run is kept in your history as a `scale` row.
+
 ## Follow the path
 
 Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. At your own piano the console has the same button, marked **Next**.

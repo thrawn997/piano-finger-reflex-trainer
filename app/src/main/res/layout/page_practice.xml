@@ -153,6 +153,15 @@
           android:layout_marginStart="@dimen/space_sm"
           android:minWidth="0dp"
           android:text="@string/melody_open" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/btnScale"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_sm"
+          android:minWidth="0dp"
+          android:text="@string/scale_open" />
     </LinearLayout>
 
     <com.pianoreflex.trainer.WrappingToggleGroup
@@ -498,6 +507,8 @@
       <include layout="@layout/rhythm_card" />
 
       <include layout="@layout/melody_card" />
+
+      <include layout="@layout/scale_card" />
 
       <com.pianoreflex.trainer.BurstView
           android:id="@+id/burst"
