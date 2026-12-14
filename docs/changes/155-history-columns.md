@@ -1,0 +1,1 @@
+**More detail in the history CSV.** Exported and synced history files now record exact MIDI keys and strike strength when playing on a MIDI keyboard, along with columns for clef, tempo, beat timing and note overlap. Older history files still import unchanged.

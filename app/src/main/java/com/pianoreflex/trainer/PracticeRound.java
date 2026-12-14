@@ -111,18 +111,20 @@ final class PracticeRound {
   /** A key press of a round as it was when the key went down, so that it can be scored a moment later. */
   static final class Press {
     final String note, runExpected;
-    final int keyId, midiNote, el, gap, runMs, even, slowGap, number;
+    final int keyId, midiNote, targetMidi, playedMidi, velocity, el, gap, runMs, even, slowGap, number;
     final boolean ok, leftLed, holdLift;
     final long at;
 
     Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
         boolean leftLed, String runExpected, long at, int number) {
-      this(note, keyId, midiNote, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, false);
+      this(note, keyId, midiNote, -1, midiNote, 0, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, false);
     }
 
-    Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
+    Press(String note, int keyId, int midiNote, int targetMidi, int playedMidi, int velocity, boolean ok, int el, int gap, int runMs, int even, int slowGap,
         boolean leftLed, String runExpected, long at, int number, boolean holdLift) {
-      this.note = note; this.keyId = keyId; this.midiNote = midiNote; this.ok = ok; this.el = el; this.gap = gap;
+      this.note = note; this.keyId = keyId; this.midiNote = midiNote;
+      this.targetMidi = targetMidi; this.playedMidi = playedMidi; this.velocity = velocity;
+      this.ok = ok; this.el = el; this.gap = gap;
       this.runMs = runMs; this.even = even; this.slowGap = slowGap; this.leftLed = leftLed; this.runExpected = runExpected;
       this.at = at; this.number = number; this.holdLift = holdLift;
     }
@@ -570,6 +572,12 @@ final class PracticeRound {
    */
   InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
       int midiNote, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
+    return onInput(cfg, history, note, keyIndex, synth, keyId, midiNote, 0, eventAt, handledAt, nowWallMs, runSpace);
+  }
+
+  /** Overload that also carries hardware MIDI velocity (1..127, or 0 when not from MIDI). */
+  InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
+      int midiNote, int velocity, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
     lastOctaveMiss = false;
     boolean playedBlack = StatsStore.isBlackNote(note);
     int semi = StatsStore.noteSemitone(note);
@@ -695,7 +703,10 @@ final class PracticeRound {
         + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
         + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
         + ", handled " + arrivalDelay + " ms after it arrived";
-    Press press = new Press(note, keyId, midiNote, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber);
+    int targetMidi = cfg.staff() ? curMidi : -1;
+    int playedMidi = midiNote >= 0 ? midiNote : (cfg.staff() && keyIndex >= 0 ? pitch : -1);
+    int vel = midiNote >= 0 && velocity >= 1 && velocity <= 127 ? velocity : 0;
+    Press press = new Press(note, keyId, midiNote, targetMidi, playedMidi, vel, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber, false);
     boolean answerFast = ok && runMs < 0 && Progress.paced(el, cfg.mode) < FAST_MS;
     int answerMs = runMs >= 0 ? runMs : el;
 
@@ -733,7 +744,7 @@ final class PracticeRound {
           true, false, "lifted held key " + holdNote + " (MIDI " + midiNote + ") between prompts", null, null);
     }
     int el = (int) Math.max(80L, Math.min(eventAt, handledAt) - startMs);
-    Press press = new Press(holdNote, keyId, midiNote, false, el, -1, -1, -1, 0, false, null, handledAt, 0, true);
+    Press press = new Press(holdNote, keyId, midiNote, -1, midiNote, 0, false, el, -1, -1, -1, 0, false, null, handledAt, 0, true);
     Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs);
     return new InputOutcome(OutcomeKind.SCORED, holdNote, -1, keyId, midiNote, midiNote, semi, false, false,
         eventAt, false, true, true, false, false, true, false, false, true, false, false, 0,
@@ -790,8 +801,11 @@ final class PracticeRound {
     boolean noFinger = cfg.noFinger();
     Rep recorded = null;
     if (ok || !promptMissed) {
+      String clef = cfg.staff() ? "treble" : "";
       recorded = new Rep(nowWallMs, cfg.mode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
-          true, StatsStore.normalizeNote(note), promptTries + 1);
+          true, StatsStore.normalizeNote(note), promptTries + 1,
+          press.targetMidi, press.playedMidi, press.velocity, clef,
+          0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING);
       history.add(recorded);
     }
     if (ok) {

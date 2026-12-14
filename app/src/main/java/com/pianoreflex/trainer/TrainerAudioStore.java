@@ -6,6 +6,9 @@ import java.util.List;
 
 public class TrainerAudioStore {
   public static class Rep {
+    /** Sentinel for signed millisecond timing columns ({@link #beatOffsetMs}, {@link #legatoGapMs}) when not measured. */
+    public static final int NO_TIMING = Integer.MIN_VALUE;
+
     public final long ts;
     /** StatsStore.LETTERS, FINGER, BOTH, RUNS, BLACK, HOLD or STAFF. */
     public final int mode;
@@ -27,6 +30,24 @@ public class TrainerAudioStore {
     public final String played;
     /** Which try at the prompt this was, 1 for the first, or 0 where that was not saved. A prompt's wrong row is try 1; its right row counts every wrong key before it. */
     public final int attempt;
+    /** Exact MIDI key asked for (0..127), or -1 for drills that ask only for a letter in any octave. */
+    public final int targetMidi;
+    /** Exact MIDI key pressed (0..127), or -1 when not known. */
+    public final int playedMidi;
+    /** How hard the key was struck (1..127), or 0 when not from a MIDI keyboard. */
+    public final int velocity;
+    /** Staff clef ("treble", "bass" or "grand"), or empty for drills without a staff. */
+    public final String clef;
+    /** Metronome tempo in beats per minute (1..400), or 0 when unused. */
+    public final int bpm;
+    /** Signed offset from the beat in ms (early is negative), or {@link #NO_TIMING} when unused. */
+    public final int beatOffsetMs;
+    /** Written duration in beats (positive), or {@link Float#NaN} when unused. */
+    public final float expectedBeats;
+    /** Held duration in beats (non-negative), or {@link Float#NaN} when unused. */
+    public final float heldBeats;
+    /** From the previous key's release to this key's press in ms (negative is an overlap), or {@link #NO_TIMING} when unused. */
+    public final int legatoGapMs;
 
     public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
       this(ts, StatsStore.FINGER, rh, f, n, ms, ok, -1, -1, -1, f != 0);
@@ -38,6 +59,13 @@ public class TrainerAudioStore {
       this(ts, mode, rh, f, n, ms, ok, gapMs, runMs, evenness, handKnown, "", 0);
     }
     public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok, int gapMs, int runMs, int evenness, boolean handKnown, String played, int attempt) {
+      this(ts, mode, rh, f, n, ms, ok, gapMs, runMs, evenness, handKnown, played, attempt,
+          -1, -1, 0, "", 0, NO_TIMING, Float.NaN, Float.NaN, NO_TIMING);
+    }
+    public Rep(long ts, int mode, boolean rh, int f, String n, int ms, boolean ok,
+        int gapMs, int runMs, int evenness, boolean handKnown, String played, int attempt,
+        int targetMidi, int playedMidi, int velocity, String clef,
+        int bpm, int beatOffsetMs, float expectedBeats, float heldBeats, int legatoGapMs) {
       this.played = played == null ? "" : played;
       this.attempt = Math.max(0, attempt);
       // No finger means Letters only, except in Black keys mode which also names no finger.
@@ -54,6 +82,17 @@ public class TrainerAudioStore {
       boolean run = this.mode == StatsStore.RUNS;
       this.runMs = run ? runMs : -1;
       this.evenness = run ? evenness : -1;
+      this.targetMidi = targetMidi >= 0 && targetMidi <= 127 ? targetMidi : -1;
+      this.playedMidi = playedMidi >= 0 && playedMidi <= 127 ? playedMidi : -1;
+      this.velocity = velocity >= 1 && velocity <= 127 ? velocity : 0;
+      this.clef = StatsStore.normalizeClef(clef);
+      this.bpm = bpm >= 1 && bpm <= 400 ? bpm : 0;
+      this.beatOffsetMs = beatOffsetMs >= -60000 && beatOffsetMs <= 60000 ? beatOffsetMs : NO_TIMING;
+      this.expectedBeats = !Float.isNaN(expectedBeats) && !Float.isInfinite(expectedBeats) && expectedBeats > 0f && expectedBeats <= 64f
+          ? expectedBeats : Float.NaN;
+      this.heldBeats = !Float.isNaN(heldBeats) && !Float.isInfinite(heldBeats) && heldBeats >= 0f && heldBeats <= 64f
+          ? (heldBeats == 0f ? 0f : heldBeats) : Float.NaN;
+      this.legatoGapMs = legatoGapMs >= -60000 && legatoGapMs <= 60000 ? legatoGapMs : NO_TIMING;
     }
     public int mode() { return mode; }
   }

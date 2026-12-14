@@ -519,4 +519,88 @@ public class PracticeRoundTest {
     assertTrue(practice.onInput(cfg, history, "D", -1, false, -1, -1, 7_900L, 7_900L, WALL + 5000, null).flashOk);
     assertFalse(practice.lastOctaveMiss);
   }
+
+  @Test public void existingDrillsRecordExactKeysAndVelocityFromMidi() {
+    PracticeRound practice = new PracticeRound(new RoundTally(), new Random(1));
+    List<Rep> history = new ArrayList<>();
+
+    // Finger + key via MIDI: records playedMidi and velocity, leaves targetMidi and clef empty.
+    Settings fingerCfg = finger(20, true);
+    practice.start();
+    practice.curRight = true; practice.curFinger = 3; practice.curNote = "E"; practice.curMidi = -1; practice.startMs = 1_000L;
+    practice.onInput(fingerCfg, history, "E", -1, false, 1037, 64, 93, 1_600L, 1_600L, WALL, null);
+    Rep fingerRep = history.get(history.size() - 1);
+    assertEquals(-1, fingerRep.targetMidi);
+    assertEquals(64, fingerRep.playedMidi);
+    assertEquals(93, fingerRep.velocity);
+    assertEquals("", fingerRep.clef);
+
+    // Held for finger check: playedMidi and velocity survive until the verdict arrives.
+    practice.nextPrompt(fingerCfg, history, 2_000L);
+    practice.curRight = true; practice.curFinger = 2; practice.curNote = "D"; practice.curMidi = -1;
+    FingerCheckPlan plan = practice.prepareFingerCheck(fingerCfg, 62);
+    InputOutcome held = practice.onInput(fingerCfg, history, "D", -1, false, 1036, 62, 77, 2_500L, 2_500L, WALL + 1000, null);
+    practice.holdNumber = 0;
+    assertEquals(OutcomeKind.HELD, held.kind);
+    practice.onFingerVerdict(fingerCfg, history, new FingerJudge.Verdict(true, 2, 10f, 1f),
+        plan.checkHand, plan.askedRight, plan.askedFinger, plan.number, 2_800L, WALL + 1300);
+    Rep heldRep = history.get(history.size() - 1);
+    assertEquals(62, heldRep.playedMidi);
+    assertEquals(77, heldRep.velocity);
+
+    // On-screen tap in a non-staff drill leaves playedMidi and velocity empty.
+    practice.nextPrompt(fingerCfg, history, 3_000L);
+    practice.curRight = true; practice.curFinger = 1; practice.curNote = "C"; practice.curMidi = -1;
+    practice.onInput(fingerCfg, history, "C", 0, true, 0, -1, 0, 3_500L, 3_500L, WALL + 2000, null);
+    Rep screenRep = history.get(history.size() - 1);
+    assertEquals(-1, screenRep.targetMidi);
+    assertEquals(-1, screenRep.playedMidi);
+    assertEquals(0, screenRep.velocity);
+
+    // Black keys via MIDI: records exact MIDI key and velocity.
+    Settings blackCfg = new Settings(StatsStore.BLACK, 0, 20, 50, false, true);
+    practice.stop();
+    practice.start();
+    practice.nextPrompt(blackCfg, history, 4_000L);
+    practice.curRight = true; practice.curFinger = 0; practice.curNote = "F#"; practice.curMidi = -1;
+    practice.onInput(blackCfg, history, "F#", -1, false, 2066, 66, 104, 4_700L, 4_700L, WALL + 3000, null);
+    Rep blackRep = history.get(history.size() - 1);
+    assertEquals(StatsStore.BLACK, blackRep.mode());
+    assertEquals(-1, blackRep.targetMidi);
+    assertEquals(66, blackRep.playedMidi);
+    assertEquals(104, blackRep.velocity);
+
+    // Staff notes via MIDI: records targetMidi, playedMidi, velocity and treble clef for both octave miss and hit.
+    Settings staffCfg = new Settings(StatsStore.STAFF, 0, 20, 50, false, false, false);
+    practice.stop();
+    practice.start();
+    practice.nextPrompt(staffCfg, history, 5_000L);
+    practice.curRight = true; practice.curFinger = 0; practice.curNote = "E"; practice.curMidi = 76;
+    practice.onInput(staffCfg, history, "E", -1, false, 1037, 64, 81, 5_800L, 5_800L, WALL + 4000, null);
+    Rep staffMiss = history.get(history.size() - 1);
+    assertFalse(staffMiss.correct);
+    assertEquals(76, staffMiss.targetMidi);
+    assertEquals(64, staffMiss.playedMidi);
+    assertEquals(81, staffMiss.velocity);
+    assertEquals("treble", staffMiss.clef);
+
+    practice.onInput(staffCfg, history, "E", -1, false, 1044, 76, 88, 6_400L, 6_400L, WALL + 4600, null);
+    Rep staffHit = history.get(history.size() - 1);
+    assertTrue(staffHit.correct);
+    assertEquals(76, staffHit.targetMidi);
+    assertEquals(76, staffHit.playedMidi);
+    assertEquals(88, staffHit.velocity);
+    assertEquals("treble", staffHit.clef);
+
+    // Staff notes on the phone's two-octave keyboard records exact target and played MIDI with empty velocity.
+    practice.nextPrompt(staffCfg, history, 7_000L);
+    practice.curNote = "A"; practice.curMidi = 81;
+    practice.onInput(staffCfg, history, "A", 12, true, 12, -1, 0, 7_600L, 7_600L, WALL + 5600, null);
+    Rep staffScreen = history.get(history.size() - 1);
+    assertTrue(staffScreen.correct);
+    assertEquals(81, staffScreen.targetMidi);
+    assertEquals(81, staffScreen.playedMidi);
+    assertEquals(0, staffScreen.velocity);
+    assertEquals("treble", staffScreen.clef);
+  }
 }
