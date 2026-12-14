@@ -1,10 +1,10 @@
 {
-  "release": "2.36.0",
+  "release": "2.37.0",
   "questions": [
     {
-      "pr": 148,
+      "pr": 152,
       "important": false,
-      "question": "After **Check the picture** finishes, do the key lights now sit under your fingers when you play?"
+      "question": "After lining up and running **Check the picture**, do the key lights sit on the keys at both ends of the keyboard, not just in the middle?"
     }
   ]
 }
