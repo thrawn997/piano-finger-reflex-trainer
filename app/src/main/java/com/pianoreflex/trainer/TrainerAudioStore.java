@@ -78,14 +78,14 @@ public class TrainerAudioStore {
           : mode == StatsStore.RHYTHM ? StatsStore.RHYTHM
           : mode == StatsStore.STAFF_BASS ? StatsStore.STAFF_BASS
           : mode == StatsStore.MELODY ? StatsStore.MELODY
-          : mode == StatsStore.SCALE ? StatsStore.SCALE
+          : mode >= StatsStore.SCALE && mode <= StatsStore.SCALE_SHAPED ? mode
           : f == 0 ? StatsStore.LETTERS
           : mode == StatsStore.LETTERS ? StatsStore.FINGER
           : mode;
       this.ts = ts; rightHand = rh; finger = this.mode == StatsStore.BLACK ? 0 : f; note = n; this.ms = ms; correct = ok;
       both = this.mode == StatsStore.BOTH;
       this.handKnown = handKnown || this.finger != 0;
-      this.gapMs = (both || this.mode == StatsStore.STAFF_PAIR || this.mode == StatsStore.SCALE) ? gapMs : -1;
+      this.gapMs = (both || this.mode == StatsStore.STAFF_PAIR || this.mode == StatsStore.SCALE_OUT || this.mode == StatsStore.SCALE_PAR) ? gapMs : -1;
       boolean run = this.mode == StatsStore.RUNS;
       this.runMs = run ? runMs : -1;
       this.evenness = run ? evenness : -1;

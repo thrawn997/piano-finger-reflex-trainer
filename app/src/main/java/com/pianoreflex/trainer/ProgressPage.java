@@ -322,6 +322,7 @@ final class ProgressPage {
     if (mode == StatsStore.STAFF_PAIR) return ctx.getString(R.string.mode_staff_pairs);
     if (mode == StatsStore.STAFF_BASS) return ctx.getString(R.string.mode_staff_bass);
     if (mode == StatsStore.RHYTHM) return ctx.getString(R.string.rhythm_open);
+    if (mode == StatsStore.SCALE) return ctx.getString(R.string.scale_open);
     return ctx.getString(R.string.mode_runs);
   }
 

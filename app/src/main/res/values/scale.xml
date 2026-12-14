@@ -60,6 +60,10 @@
   <string name="scale_crossing_loud">and %1$d%% louder</string>
   <string name="scale_crossing_soft">and %1$d%% softer</string>
   <string name="scale_crossing_same">and as strong as the rest</string>
+  <string name="scale_work_striking">Strike the keys more alike: the mark is %1$d%% even striking.</string>
+  <string name="path_lack_scale_runs" tools:ignore="PluralsCandidate">%1$d of %2$d runs in a row at the mark</string>
+  <string name="path_scale_right">Scale, right hand</string>
+  <string name="path_scale_left">Scale, left hand</string>
   <string name="scale_work_finger">Keep to the written fingers.</string>
   <string name="scale_work_timing">Even it out: the mark is %1$d%% even timing.</string>
   <string name="scale_work_crossing">Play the note after each crossing no harder or softer than the rest: the mark is within %1$d%%.</string>

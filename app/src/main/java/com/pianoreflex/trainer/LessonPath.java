@@ -14,9 +14,11 @@ import java.util.List;
  */
 final class LessonPath {
   /** The drill of each step, in order. */
-  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR, StatsStore.RHYTHM, StatsStore.STAFF_BASS};
+  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR, StatsStore.RHYTHM, StatsStore.STAFF_BASS, StatsStore.SCALE, StatsStore.SCALE};
   /** The lesson each step belongs to. */
-  static final int[] LESSON = {1, 1, 1, 1, 2, 2, 3, 4};
+  static final int[] LESSON = {1, 1, 1, 1, 2, 2, 3, 4, 4, 4};
+  /** The hand a step is for where the same drill is two steps: 1 the right, 2 the left, else 0. */
+  static final int[] HAND = {0, 0, 0, 0, 0, 0, 0, 0, 1, 2};
   static final int STEPS = MODE.length;
 
   static final int LETTERS_PROMPTS = 40, LETTERS_FIRST_TRY = 95, LETTERS_MEDIAN_MS = 2000;
@@ -33,7 +35,7 @@ final class LessonPath {
   private static final int PART_MIN = 3;
 
   /** What a step is still short of. */
-  enum Lack { NOTHING, PROMPTS, FIRST_TRY, MEDIAN, SLOWEST, SLOW_NOTE, SLOW_FINGER, GAP, CLEAN_STARTS, EVENNESS, RHYTHM_NOTES, RHYTHM_IN_TIME }
+  enum Lack { NOTHING, PROMPTS, FIRST_TRY, MEDIAN, SLOWEST, SLOW_NOTE, SLOW_FINGER, GAP, CLEAN_STARTS, EVENNESS, RHYTHM_NOTES, RHYTHM_IN_TIME, SCALE_RUNS }
 
   /** Where one step stands against its mark. */
   static final class Standing {
@@ -232,9 +234,39 @@ final class LessonPath {
     return met(6);
   }
 
+  /**
+   * The scale with one hand: the latest finished runs in a row that met the drill's mark. A run is
+   * fifteen rows in a row with the hand's keys in order; it is judged again from what was saved. A
+   * run ended by a wrong key was not saved, so it does not break the row of good ones.
+   */
+  private static Standing scale(List<Rep> all, int step, boolean right) {
+    List<Rep> rows = new ArrayList<>();
+    for (Rep r : StatsStore.forMode(all, StatsStore.SCALE)) if (r.rightHand == right) rows.add(r);
+    int[] keys = Scale.keys(right);
+    int n = Scale.NOTES, streak = 0;
+    for (int end = rows.size(); end >= n && streak < Scale.MARK_RUNS; ) {
+      boolean run = true;
+      for (int i = 0; i < n && run; i++) run = rows.get(end - n + i).targetMidi == keys[i];
+      if (!run) { end--; continue; }
+      long[] at = new long[n];
+      int[] velocity = new int[n];
+      Integer[] gap = new Integer[n];
+      boolean[] ok = new boolean[n];
+      for (int i = 0; i < n; i++) {
+        Rep r = rows.get(end - n + i);
+        at[i] = r.ts; velocity[i] = r.velocity; ok[i] = r.correct;
+        gap[i] = r.legatoGapMs == Rep.NO_TIMING ? null : Integer.valueOf(r.legatoGapMs);
+      }
+      if (Scale.fromRows(right, at, velocity, gap, ok).getLack() != null) break;
+      streak++;
+      end -= n;
+    }
+    return streak >= Scale.MARK_RUNS ? met(step) : new Standing(step, Lack.SCALE_RUNS, streak, Scale.MARK_RUNS, 0, "");
+  }
+
   /** Where every step stands, from the saved presses. */
   static Standing[] standing(List<Rep> all) {
-    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all), rhythm(all), staffBass(all)};
+    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all), rhythm(all), staffBass(all), scale(all, 8, true), scale(all, 9, false)};
   }
 
   /** The steps whose mark is met now, one bit each, to add to those reached before. */

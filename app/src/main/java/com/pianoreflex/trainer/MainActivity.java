@@ -1038,7 +1038,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (studio != null) studio.heard(pathDone);
       if (voiceOn && ttsOk && tts != null) {
         int next = pathStep();
-        tts.speak(next >= LessonPath.STEPS ? getString(R.string.path_voice_all) : getString(R.string.path_voice_next, modeLabel(LessonPath.MODE[next])),
+        tts.speak(next >= LessonPath.STEPS ? getString(R.string.path_voice_all) : getString(R.string.path_voice_next, stepLabel(next)),
             TextToSpeech.QUEUE_ADD, null, "path");
       }
     }
@@ -1069,7 +1069,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       int next = LessonPath.current(now);
       if (tell && next != LessonPath.current(before)) {
-        pathDone = next >= LessonPath.STEPS ? getString(R.string.path_done_all) : getString(R.string.path_done_next, modeLabel(LessonPath.MODE[next]));
+        pathDone = next >= LessonPath.STEPS ? getString(R.string.path_done_all) : getString(R.string.path_done_next, stepLabel(next));
       }
     }
     int step = LessonPath.current(now);
@@ -1083,9 +1083,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int step = pathStep();
     boolean done = step >= LessonPath.STEPS;
     tvPath.setText(done ? getString(R.string.path_all_done)
-        : getString(R.string.path_line, LessonPath.LESSON[step], modeLabel(LessonPath.MODE[step]), lackText(pathStanding[step])));
+        : getString(R.string.path_line, LessonPath.LESSON[step], stepLabel(step), lackText(pathStanding[step])));
     btnPath.setVisibility(done || practice.running ? View.GONE : View.VISIBLE);
-    if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, modeLabel(LessonPath.MODE[step])));
+    if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, stepLabel(step)));
+  }
+
+  /** The name of a step: its drill, and the hand where the same drill is a step for each. */
+  private String stepLabel(int step) {
+    int hand = LessonPath.HAND[step];
+    return hand == 0 ? modeLabel(LessonPath.MODE[step]) : getString(hand == 1 ? R.string.path_scale_right : R.string.path_scale_left);
   }
 
   /** What a step is still short of, in words. A time is from the prompt appearing, so with the voice on it says so. */
@@ -1102,6 +1108,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case GAP: text = getString(R.string.path_lack_gap, s.have, s.want); break;
       case CLEAN_STARTS: text = getResources().getQuantityString(R.plurals.path_lack_starts, s.want, s.have, s.want); break;
       case EVENNESS: text = getString(R.string.path_lack_even, s.have, s.want); break;
+      case SCALE_RUNS: text = getString(R.string.path_lack_scale_runs, s.have, s.want); break;
       case RHYTHM_NOTES:
         text = getString(R.string.path_lack_rhythm_notes, s.part, s.have, s.want, Rhythm.MARK_LOW_BPM, Rhythm.MARK_HIGH_BPM);
         break;
@@ -1116,7 +1123,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void goToPathStep() {
     int step = pathStep();
     if (step >= LessonPath.STEPS || practice.running || pathStanding == null) return;
-    int m = LessonPath.MODE[step], hand = pathStanding[step].hand;
+    int m = LessonPath.MODE[step], hand = LessonPath.HAND[step] != 0 ? LessonPath.HAND[step] : pathStanding[step].hand;
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
     studioHost.returnToPractice();
     if (m == StatsStore.RHYTHM) {
@@ -1126,6 +1133,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       int bpm = rhythm.getBpm() < Rhythm.MARK_LOW_BPM || rhythm.getBpm() > Rhythm.MARK_HIGH_BPM ? Rhythm.MARK_LOW_BPM : rhythm.getBpm();
       setRhythm(metre, bpm);
       log("path: rhythm card opened in " + rhythm.getMetre() + "/4 at " + rhythm.getBpm() + " bpm");
+      return;
+    }
+    if (m == StatsStore.SCALE) {
+      // The scale has its own card: open it on the hand the step is for, asked to be played evenly.
+      openScale();
+      scale.set(hand == 2 ? Scale.Pattern.LEFT : Scale.Pattern.RIGHT, scale.getBpm(), Scale.Shape.EVEN);
+      setScale(scale.getPattern(), scale.getBpm());
+      log("path: scale card opened for the " + (hand == 2 ? "left" : "right") + " hand");
       return;
     }
     int uiMode = m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m;
@@ -1151,7 +1166,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     for (int i = 0; i < LessonPath.STEPS; i++) {
       boolean done = (reached & 1 << i) != 0;
       View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
-      ((TextView) row.findViewById(R.id.summaryLabel)).setText(getString(R.string.path_step, LessonPath.LESSON[i], modeLabel(LessonPath.MODE[i])));
+      ((TextView) row.findViewById(R.id.summaryLabel)).setText(getString(R.string.path_step, LessonPath.LESSON[i], stepLabel(i)));
       TextView v = row.findViewById(R.id.summaryValue);
       v.setText(done ? getString(R.string.path_state_done) : lackText(pathStanding[i]));
       v.setTextColor(done ? ContextCompat.getColor(this, R.color.tier_fast)
@@ -1567,7 +1582,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       int ms = i == 0 ? 0 : (int) Math.max(0, Math.min(3600000L, press.getOn() - presses.get(i - 1).getOn()));
       // A gap is only known where the key before was heard coming up.
       int into = i > 0 && presses.get(i - 1).getOff() >= 0 ? gaps.get(i - 1) : Rep.NO_TIMING;
-      Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.SCALE, right, fingers[i], Staff.letter(press.getMidi()), ms, ok,
+      Rep rep = new Rep(wall - (now - press.getOn()), scale.getShape() == Scale.Shape.EVEN ? StatsStore.SCALE : StatsStore.SCALE_SHAPED,
+          right, fingers[i], Staff.letter(press.getMidi()), ms, ok,
           -1, last ? r.getDurationMs() : -1, last ? timing : -1, true, SEMI_NAMES[Math.floorMod(press.getMidi(), 12)], 1,
           press.getMidi(), press.getMidi(), press.getVelocity(), right ? "treble" : "bass",
           scale.getBpm(), Rep.NO_TIMING, 1f, Float.NaN, into);
@@ -1603,12 +1619,20 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     text.append("\n").append(lack == Scale.Lack.FINGER ? getString(R.string.scale_work_finger)
         : lack == Scale.Lack.TIMING ? getString(R.string.scale_work_timing, Scale.MARK_EVENNESS)
+        : lack == Scale.Lack.STRIKING ? getString(R.string.scale_work_striking, Scale.MARK_STRIKING)
         : lack == Scale.Lack.CROSSING ? getString(R.string.scale_work_crossing, Scale.MARK_CROSSING_STRENGTH)
         : lack == Scale.Lack.DETACHED ? getString(R.string.scale_work_detached, Scale.MARK_GAP_MS)
         : streak >= Scale.MARK_RUNS ? getString(R.string.scale_mark_met, streak)
         : getString(R.string.scale_streak, streak, Scale.MARK_RUNS));
     tvScaleResult.setText(text);
     if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
+    // The scale is a step on the path for each hand: a run may have finished it, or changed what it is short of.
+    boolean onStep = pathStep() < LessonPath.STEPS && LessonPath.MODE[pathStep()] == StatsStore.SCALE;
+    refreshPath(onStep);
+    if (pathDone != null) {
+      tvScaleResult.append("\n" + pathDone);
+      if (studio != null) studio.heard(pathDone);
+    }
   }
 
   private String scaleChange(int change, boolean forLog) {
@@ -1669,7 +1693,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         boolean right = hand == 1 || step.getShared();
         Scale.Press press = right ? step.getRight() : step.getLeft();
         int finger = (right ? rightFingers : leftFingers)[i];
-        Rep rep = new Rep(wall - (now - press.getOn()), StatsStore.SCALE, right, finger, Staff.letter(press.getMidi()), ms,
+        Rep rep = new Rep(wall - (now - press.getOn()), pattern == Scale.Pattern.OUTWARD ? StatsStore.SCALE_OUT : StatsStore.SCALE_PAR,
+            right, finger, Staff.letter(press.getMidi()), ms,
             press.getFinger() == 0 || press.getFinger() == finger,
             step.getShared() ? -1 : Math.abs(step.getGap()), -1, -1, true, SEMI_NAMES[Math.floorMod(press.getMidi(), 12)], 1,
             press.getMidi(), press.getMidi(), press.getVelocity(), press.getMidi() < 60 ? "bass" : "treble",

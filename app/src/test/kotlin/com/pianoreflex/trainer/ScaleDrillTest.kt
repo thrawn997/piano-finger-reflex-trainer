@@ -311,7 +311,7 @@ class ScaleDrillTest {
 
     val rows = history.subList(before, history.size).toList()
     assertEquals("two rows a step, and one for each shared middle C", 28, rows.size)
-    assertTrue(rows.all { it.mode() == StatsStore.SCALE && it.correct })
+    assertTrue(rows.all { it.mode() == StatsStore.SCALE_OUT && it.correct })
     assertEquals(-1, rows[0].gapMs)
     assertEquals(60, rows[0].targetMidi)
     assertFalse(rows[1].rightHand)
@@ -415,6 +415,7 @@ class ScaleDrillTest {
       "Going up, strength rose by 28 · coming back, fell by 28 · timing 100% even\nThat meets the mark: 20 or more each way with timing still 80% even.",
       shown(activity))
     assertEquals("the keys are kept as for any finished run", 15, history.size - before)
+    assertTrue("under their own word, so the path does not judge them as even runs", history.subList(before, history.size).all { it.mode() == StatsStore.SCALE_SHAPED })
     assertEquals(78, history[before + 7].velocity)
 
     start(activity)
@@ -452,5 +453,18 @@ class ScaleDrillTest {
     activity.findViewById<View>(R.id.scaleLeft).performClick()
     assertEquals(View.VISIBLE, shape.visibility)
     assertEquals("Even", shape.text.toString())
+  }
+
+  @Test
+  fun unevenStrikingKeepsARunFromTheMark() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnScale).performClick()
+    start(activity)
+    // Loud and soft by turns, with the crossing notes at the run's mean.
+    play(activity, right = true, strength = { if (it == 3 || it == 12) 70 else if (it % 2 == 0) 95 else 45 })
+    assertTrue(lastRound(), lastRound().endsWith("short of the mark: striking"))
+    assertTrue(shown(activity), shown(activity).endsWith("Strike the keys more alike: the mark is 80% even striking."))
   }
 }

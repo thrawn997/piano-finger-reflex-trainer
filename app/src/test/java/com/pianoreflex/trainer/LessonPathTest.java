@@ -53,6 +53,20 @@ public class LessonPathTest {
     all.add(r);
   }
 
+  /** A finished run of the scale as the drill saves it: one row a key, half a second apart, each key let go [gap] ms before the next. */
+  private void scaleRun(boolean right, int mode, int gap, int crossingStrength, int wrongFingerAt) {
+    int[] keys = Scale.keys(right), fingers = Scale.fingers(right), cross = Scale.crossings(right);
+    for (int i = 0; i < keys.length; i++) {
+      boolean crossing = i == cross[0] || i == cross[1];
+      all.add(new Rep(at += 500, mode, right, fingers[i], StatsStore.WHITE_NOTES[(keys[i] % 12 * 7 + 6) / 12], i == 0 ? 0 : 500, i != wrongFingerAt,
+          -1, -1, -1, true, "", 1, keys[i], keys[i], crossing ? crossingStrength : 70, right ? "treble" : "bass",
+          0, Rep.NO_TIMING, 1f, Float.NaN, i == 0 ? Rep.NO_TIMING : gap));
+    }
+    at += 5000;
+  }
+
+  private void scaleRun(boolean right) { scaleRun(right, StatsStore.SCALE, 20, 70, -1); }
+
   private Standing step(int i) { return LessonPath.standing(all)[i]; }
 
   @Test public void aFreshStartPointsAtTheFirstStep() {
@@ -181,7 +195,12 @@ public class LessonPathTest {
     assertEquals("the bass staff follows, in the fourth lesson", 7, LessonPath.current(0b1111111));
     assertEquals(4, LessonPath.LESSON[7]);
     assertEquals(StatsStore.STAFF_BASS, LessonPath.MODE[7]);
-    assertEquals(LessonPath.STEPS, LessonPath.current(0b11111111));
+    assertEquals("then the scale with each hand, also in the fourth lesson", 8, LessonPath.current(0b11111111));
+    assertEquals(StatsStore.SCALE, LessonPath.MODE[8]);
+    assertEquals(1, LessonPath.HAND[8]);
+    assertEquals(2, LessonPath.HAND[9]);
+    assertEquals(4, LessonPath.LESSON[9]);
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b1111111111));
   }
 
   @Test public void bassStaffNotesAreHeldToSixtyNotesNinetyPercentAndTheirOwnTimes() {
@@ -283,5 +302,52 @@ public class LessonPathTest {
     assertEquals("a row written before the column was there", 0, StatsStore.parseLine(old).metre);
     letter(true, 0, 900, true);
     assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(","));
+  }
+
+  @Test public void theScaleNeedsThreeRunsInARowAtTheMarkWithEachHand() {
+    assertEquals(Lack.SCALE_RUNS, step(8).lack);
+    assertEquals(0, step(8).have);
+    assertEquals(3, step(8).want);
+    scaleRun(true);
+    scaleRun(true);
+    assertEquals(2, step(8).have);
+    assertEquals("the right hand's runs say nothing for the left", 0, step(9).have);
+    scaleRun(true);
+    assertTrue(step(8).met());
+
+    // The latest runs decide, and each fault the drill marks breaks the row of good ones.
+    scaleRun(true, StatsStore.SCALE, 200, 70, -1);
+    assertEquals("a detached run", 0, step(8).have);
+    scaleRun(true);
+    assertEquals(1, step(8).have);
+    scaleRun(true, StatsStore.SCALE, 20, 100, -1);
+    assertEquals("a thumped crossing note", 0, step(8).have);
+    scaleRun(true);
+    scaleRun(true, StatsStore.SCALE, 20, 70, 3);
+    assertEquals("a wrong finger", 0, step(8).have);
+    scaleRun(true);
+    scaleRun(true);
+    scaleRun(true);
+    assertTrue(step(8).met());
+
+    // Runs asked to get louder and softer are saved under their own word and are not judged here.
+    scaleRun(true, StatsStore.SCALE_SHAPED, 200, 100, -1);
+    assertTrue(step(8).met());
+
+    for (int i = 0; i < 3; i++) scaleRun(false);
+    assertTrue(step(9).met());
+    assertTrue(step(8).met());
+  }
+
+  @Test public void theRoundsOfTheScaleAreSavedUnderTheirOwnWords() {
+    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+    int[] modes = {StatsStore.SCALE, StatsStore.SCALE_OUT, StatsStore.SCALE_PAR, StatsStore.SCALE_SHAPED};
+    String[] words = {"scale", "scale_out", "scale_par", "scale_shaped"};
+    for (int i = 0; i < modes.length; i++) {
+      Rep r = new Rep(at += 500, modes[i], true, 1, "C", 500, true, 30, -1, -1, true, "C", 1, 60, 60, 70, "treble", 0, Rep.NO_TIMING, 1f, Float.NaN, 20);
+      String line = StatsStore.toLine(r, fmt);
+      assertTrue(line, line.contains("," + words[i] + ","));
+      assertEquals(modes[i], StatsStore.parseLine(line).mode());
+    }
   }
 }
