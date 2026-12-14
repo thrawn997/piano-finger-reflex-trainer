@@ -579,10 +579,19 @@ internal class SpatialSongs(
     button.keepScreenOn = false
     button.setText(R.string.song_close)
     board.browse()
+    // The hub went to the song's own keys while it was played: the wheel is back at its one place.
+    ring.place(board.hubOnStage)
     ring.show(front)
     chosen(false)
     status(R.string.song_browse)
-    DiagLog.log("song", "at the wheel of songs, ${library[front].title} at the front")
+    DiagLog.log("song", "at the wheel of songs, ${library[front].title} at the front" + wheelPlace())
+  }
+
+  /** Where along the keys the wheel stands, for the log: the same whatever song is at the front. */
+  private fun wheelPlace(): String {
+    val at = where ?: return ""
+    val along = at.wheelWhite ?: return ""
+    return String.format(java.util.Locale.US, ", the wheel %.1f white keys up from the lowest C of the keyboard", StudioKeys.whiteIndex(at.base) + along)
   }
 
   /** A song left before its end. */
