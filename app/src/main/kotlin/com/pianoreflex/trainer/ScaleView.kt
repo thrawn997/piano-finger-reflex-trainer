@@ -12,7 +12,7 @@ import kotlin.math.min
 /**
  * The fifteen keys of the scale in a row, each with its letter and its finger. The step to play is
  * lit, a played step turns green or amber, and the two steps where the hand moves are joined to the
- * one before by a small arc.
+ * one before by a small arc. With the hands together there are two rows, the right hand's above.
  */
 class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
   companion object {
@@ -22,7 +22,7 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     const val OFF = 2
   }
 
-  private var right = true
+  private var pattern = Scale.Pattern.RIGHT
   private var marks = IntArray(Scale.NOTES)
   private var step = NONE
 
@@ -35,8 +35,8 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
   private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
-  fun show(right: Boolean) {
-    this.right = right
+  fun show(pattern: Scale.Pattern) {
+    this.pattern = pattern
     marks = IntArray(Scale.NOTES)
     step = NONE
     invalidate()
@@ -62,11 +62,19 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     val h = height.toFloat()
     if (w <= 0f || h <= 0f) return
     val slot = w / Scale.NOTES
-    val size = min(slot * 0.62f, h * 0.3f)
-    val keys = Scale.keys(right)
-    val fingers = Scale.fingers(right)
-    val cross = Scale.crossings(right)
-    val mid = h / 2f
+    if (!pattern.together) {
+      val right = pattern == Scale.Pattern.RIGHT
+      row(c, Scale.keys(right), Scale.fingers(right), Scale.crossings(right), slot, min(slot * 0.62f, h * 0.3f), h / 2f, true)
+      return
+    }
+    val size = min(slot * 0.62f, h * 0.16f)
+    row(c, Scale.rightKeys(), Scale.fingers(true), Scale.crossings(true), slot, size, h * 0.25f, true)
+    val outward = pattern == Scale.Pattern.OUTWARD
+    row(c, Scale.leftKeys(pattern), Scale.leftFingers(pattern), Scale.crossings(outward), slot, size, h * 0.73f, false)
+  }
+
+  /** One hand's row centred on [mid]. Only the upper row draws the box round the step to play, tall enough for both. */
+  private fun row(c: Canvas, keys: IntArray, fingers: IntArray, cross: IntArray, slot: Float, size: Float, mid: Float, upper: Boolean) {
     val letterY = mid - size * 0.25f
     val fingerY = mid + size * 1.05f
     for (i in 0 until Scale.NOTES) {
@@ -77,9 +85,10 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         i == step -> lit
         else -> ink
       }
-      if (i == step) {
+      if (i == step && upper) {
         fill.color = Ui.withAlpha(lit, 0x26)
-        c.drawRoundRect(x - slot * 0.46f, mid - size * 1.45f, x + slot * 0.46f, mid + size * 1.5f, size * 0.25f, size * 0.25f, fill)
+        val bottom = if (pattern.together) height - size * 0.2f else mid + size * 1.5f
+        c.drawRoundRect(x - slot * 0.46f, mid - size * 1.45f, x + slot * 0.46f, bottom, size * 0.25f, size * 0.25f, fill)
       }
       text.color = colour
       text.textSize = size

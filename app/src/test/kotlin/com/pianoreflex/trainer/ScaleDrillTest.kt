@@ -94,7 +94,7 @@ class ScaleDrillTest {
     assertEquals(View.GONE, activity.findViewById<View>(R.id.promptContent).visibility)
     assertEquals("No click", activity.findViewById<TextView>(R.id.tvScaleTempo).text.toString())
     val drill = getField<ScaleDrill>(activity, "scale")
-    assertTrue(drill.right)
+    assertEquals(Scale.Pattern.RIGHT, drill.pattern)
     val view = activity.findViewById<ScaleView>(R.id.scaleView)
     val idle = picture(view, "right-idle")
     val history = getField<MutableList<Rep>>(activity, "history")
@@ -179,7 +179,7 @@ class ScaleDrillTest {
     activity.findViewById<View>(R.id.btnScale).performClick()
     activity.findViewById<View>(R.id.scaleLeft).performClick()
     val drill = getField<ScaleDrill>(activity, "scale")
-    assertFalse(drill.right)
+    assertEquals(Scale.Pattern.LEFT, drill.pattern)
     val view = activity.findViewById<ScaleView>(R.id.scaleView)
     assertTrue(view.contentDescription.toString(), view.contentDescription.toString().endsWith("Left hand, fingers 5 4 3 2 1 3 2 1 2 3 1 2 3 4 5"))
     picture(view, "left-idle")
@@ -248,5 +248,142 @@ class ScaleDrillTest {
     activity.findViewById<View>(R.id.btnRhythm).performClick()
     assertEquals(View.GONE, activity.findViewById<View>(R.id.scaleContent).visibility)
     assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rhythmContent).visibility)
+  }
+
+  /** Plays a run with the hands together: [interval] ms a step, the right hand [gap] ms after the left. */
+  private fun playTogether(activity: MainActivity, pattern: Scale.Pattern, interval: Long = 1000L, gap: Long = 30L) {
+    val midi = keys(activity)
+    val left = Scale.leftKeys(pattern)
+    val right = Scale.rightKeys()
+    var at = SystemClock.elapsedRealtime() + 1000
+    for (i in left.indices) {
+      if (i > 0) at += interval
+      val first = if (gap >= 0) left[i] else right[i]
+      val second = if (gap >= 0) right[i] else left[i]
+      midi.onNoteOn(first, 70, "test", at)
+      if (second != first) midi.onNoteOn(second, 72, "test", at + Math.abs(gap))
+      midi.onNoteOff(first, "test", at + 700)
+      if (second != first) midi.onNoteOff(second, "test", at + 700)
+    }
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ScaleDrill.RELEASE_WAIT_MS + 50))
+  }
+
+  @Test
+  fun outwardTheHandsShareMiddleCAndTwoCloseRunsMeetTheMark() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnScale).performClick()
+    activity.findViewById<View>(R.id.scaleOutward).performClick()
+    val drill = getField<ScaleDrill>(activity, "scale")
+    assertEquals(Scale.Pattern.OUTWARD, drill.pattern)
+    val view = activity.findViewById<ScaleView>(R.id.scaleView)
+    assertTrue(view.contentDescription.toString(), view.contentDescription.toString().contains("Hands together, moving apart"))
+    val idle = picture(view, "outward-idle")
+    val history = getField<MutableList<Rep>>(activity, "history")
+    val before = history.size
+
+    start(activity)
+    assertTrue("the first step is lit", differing(idle, picture(view, "outward-first")) > 20)
+    // One press of middle C is both thumbs, then each step waits for its second hand.
+    val midi = keys(activity)
+    midi.onNoteOn(60, 70, "test", SystemClock.elapsedRealtime())
+    assertEquals(1, drill.position)
+    midi.onNoteOn(59, 70, "test", SystemClock.elapsedRealtime() + 900)
+    assertEquals("the left hand alone does not finish the step", 1, drill.position)
+    midi.onNoteOn(62, 70, "test", SystemClock.elapsedRealtime() + 930)
+    assertEquals(2, drill.position)
+    picture(view, "outward-two-played")
+    activity.findViewById<View>(R.id.btnScaleStart).performClick()
+    assertFalse(drill.running)
+
+    start(activity)
+    playTogether(activity, Scale.Pattern.OUTWARD)
+    assertFalse(drill.running)
+    // The shared middle C at each end has no second hand to wait for, so the first and last steps are 30 ms off the rest.
+    val log = DiagLog.shared().text()
+    assertTrue(log.substringAfterLast("scale: right hand after the left"), log.contains("scale: right hand after the left at each step, ms: - 30 30 30 30 30 30 30 30 30 30 30 30 30 -"))
+    assertEquals(
+      "hands together outward, no click, 14000 ms, 60 steps a minute, timing 99% even, median gap between the hands 30 ms, left hand first, " +
+        "fingers not seen, meets the mark, 1 in a row",
+      lastRound())
+    assertEquals("30 ms between the hands, left first · timing 99% even · 60 steps a minute\n1 of 2 clean runs in a row.", shown(activity))
+
+    val rows = history.subList(before, history.size).toList()
+    assertEquals("two rows a step, and one for each shared middle C", 28, rows.size)
+    assertTrue(rows.all { it.mode() == StatsStore.SCALE && it.correct })
+    assertEquals(-1, rows[0].gapMs)
+    assertEquals(60, rows[0].targetMidi)
+    assertFalse(rows[1].rightHand)
+    assertEquals(59, rows[1].targetMidi)
+    assertEquals("bass", rows[1].clef)
+    assertEquals(2, rows[1].finger)
+    assertTrue(rows[2].rightHand)
+    assertEquals(62, rows[2].targetMidi)
+    assertEquals(30, rows[2].gapMs)
+    assertEquals("from the shared C to the second hand of the next step", 1030, rows[2].ms)
+    val back = StatsStore.parseLine(StatsStore.toLine(rows[2], java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)))!!
+    assertEquals(30, back.gapMs)
+
+    start(activity)
+    playTogether(activity, Scale.Pattern.OUTWARD, gap = -45L)
+    assertTrue(lastRound(), lastRound().contains("median gap between the hands 45 ms, right hand first") && lastRound().endsWith("meets the mark, 2 in a row"))
+    assertTrue(shown(activity), shown(activity).startsWith("45 ms between the hands, right first"))
+    assertTrue(shown(activity), shown(activity).endsWith("2 clean runs in a row: that meets the mark for this hand."))
+  }
+
+  @Test
+  fun inParallelHandsTooFarApartATooSlowRunAndAWrongKeyAreEachSaid() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnScale).performClick()
+    activity.findViewById<View>(R.id.scaleParallel).performClick()
+    val drill = getField<ScaleDrill>(activity, "scale")
+    val view = activity.findViewById<ScaleView>(R.id.scaleView)
+    picture(view, "parallel-idle")
+    val tempo = activity.findViewById<TextView>(R.id.tvScaleTempo)
+    activity.findViewById<View>(R.id.scaleFaster).performClick()
+    assertEquals("50 bpm", tempo.text.toString())
+    activity.findViewById<View>(R.id.scaleFaster).performClick()
+    assertEquals("55 bpm", tempo.text.toString())
+    repeat(2) { activity.findViewById<View>(R.id.scaleSlower).performClick() }
+    assertEquals("No click", tempo.text.toString())
+
+    start(activity)
+    playTogether(activity, Scale.Pattern.PARALLEL, gap = 90L)
+    assertTrue(lastRound(), lastRound().startsWith("hands together in parallel, no click, 14000 ms, 60 steps a minute"))
+    assertTrue(lastRound(), lastRound().contains("median gap between the hands 90 ms, left hand first") && lastRound().endsWith("short of the mark: apart"))
+    assertTrue(shown(activity), shown(activity).endsWith("Land the two hands together: the mark is 60 ms or less between them."))
+    assertEquals(0, drill.streak)
+
+    start(activity)
+    playTogether(activity, Scale.Pattern.PARALLEL, interval = 1500L)
+    assertTrue(lastRound(), lastRound().contains("40 steps a minute") && lastRound().endsWith("short of the mark: slow"))
+    assertTrue(shown(activity), shown(activity).endsWith("Clean. The mark is at 50 steps a minute or quicker."))
+
+    start(activity)
+    val midi = keys(activity)
+    val at = SystemClock.elapsedRealtime()
+    midi.onNoteOn(48, 70, "test", at)
+    midi.onNoteOn(60, 70, "test", at + 20)
+    midi.onNoteOn(50, 70, "test", at + 1000)
+    // The right hand skipped D and went to E.
+    midi.onNoteOn(64, 70, "test", at + 1020)
+    assertFalse(drill.running)
+    assertEquals(ScaleView.OFF, view.markOf(1))
+    assertEquals("Step 2 is D3 in the left hand and D4 in the right: E4 was played. Start again.", shown(activity))
+    assertEquals("hands together in parallel, no click, ended at step 2 of 15: D3 with D4 was wanted, E4 was played. Not a clean run", lastRound())
+
+    // On the screen there is one octave: a key stands for both hands.
+    start(activity)
+    for (step in listOf(0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0)) {
+      val t = SystemClock.elapsedRealtime()
+      drill.screenKey(step, true, t)
+      drill.screenKey(step, false, t + 100)
+      clock.idleFor(Duration.ofMillis(1000))
+    }
+    assertFalse(drill.running)
+    assertTrue(lastRound(), lastRound().contains("median gap between the hands 0 ms, neither hand first") && lastRound().endsWith("meets the mark, 1 in a row"))
   }
 }

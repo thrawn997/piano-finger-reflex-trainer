@@ -83,7 +83,7 @@ public class TrainerAudioStore {
       this.ts = ts; rightHand = rh; finger = this.mode == StatsStore.BLACK ? 0 : f; note = n; this.ms = ms; correct = ok;
       both = this.mode == StatsStore.BOTH;
       this.handKnown = handKnown || this.finger != 0;
-      this.gapMs = (both || this.mode == StatsStore.STAFF_PAIR) ? gapMs : -1;
+      this.gapMs = (both || this.mode == StatsStore.STAFF_PAIR || this.mode == StatsStore.SCALE) ? gapMs : -1;
       boolean run = this.mode == StatsStore.RUNS;
       this.runMs = run ? runMs : -1;
       this.evenness = run ? evenness : -1;

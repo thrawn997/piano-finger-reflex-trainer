@@ -41,6 +41,42 @@ object Scale {
     return (1 until NOTES).filter { abs(f[it] - f[it - 1]) != 1 }.toIntArray()
   }
 
+  /** The ways of playing it: one hand alone, or the two together moving apart from middle C or side by side an octave apart. */
+  enum class Pattern(val together: Boolean) {
+    RIGHT(false), LEFT(false), OUTWARD(true), PARALLEL(true);
+
+    /** Runs in a row that make the mark. */
+    val markRuns: Int get() = if (together) MARK_RUNS_TOGETHER else MARK_RUNS
+    val minBpm: Int get() = if (together) MIN_BPM_TOGETHER else MIN_BPM
+    val stepBpm: Int get() = if (together) STEP_BPM_TOGETHER else STEP_BPM
+
+    /** The click nearest [bpm] that this way of playing offers; 0 is no click. */
+    fun tempo(bpm: Int): Int =
+      if (bpm <= 0) 0 else (minBpm + ((bpm - minBpm).coerceAtLeast(0) + stepBpm / 2) / stepBpm * stepBpm).coerceIn(minBpm, MAX_BPM)
+    fun slower(bpm: Int): Int = if (bpm <= minBpm) 0 else tempo(bpm - stepBpm)
+    fun faster(bpm: Int): Int = if (bpm <= 0) minBpm else tempo(bpm + stepBpm)
+  }
+
+  /** The mark with the hands together: the hands this close, timing this even, at this pace or quicker. */
+  const val MARK_HANDS_GAP_MS = 60
+  const val MARK_EVENNESS_TOGETHER = 80
+  const val MARK_PACE = 50
+  const val MARK_RUNS_TOGETHER = 2
+  const val MIN_BPM_TOGETHER = 50
+  const val STEP_BPM_TOGETHER = 5
+
+  /** The left hand's fifteen keys when the hands play together. Moving outward it starts on middle C, which the right thumb shares, and goes down. */
+  @JvmStatic fun leftKeys(pattern: Pattern): IntArray =
+    if (pattern == Pattern.OUTWARD) IntArray(NOTES) { 60 - WHITE_DOWN[if (it < 8) it else 14 - it] } else keys(false)
+
+  /** The right hand's keys in every pattern it plays in. */
+  @JvmStatic fun rightKeys(): IntArray = keys(true)
+
+  /** The left hand's fingers: moving outward they mirror the right hand's. */
+  @JvmStatic fun leftFingers(pattern: Pattern): IntArray = fingers(pattern == Pattern.OUTWARD)
+
+  private val WHITE_DOWN = intArrayOf(0, 1, 3, 5, 7, 8, 10, 12)
+
   class Press(val on: Long, val midi: Int, val velocity: Int) {
     /** When the key came up, or -1 while it is still down. */
     var off: Long = -1L
@@ -113,5 +149,53 @@ object Scale {
     }
   }
 
-  enum class Lack { FINGER, TIMING, CROSSING, DETACHED }
+  enum class Lack { FINGER, TIMING, CROSSING, DETACHED, APART, SLOW }
+
+  /** One step with the hands together. On the middle C the thumbs share, the two presses are the same one. */
+  class Both(val left: Press, val right: Press) {
+    val shared: Boolean get() = left === right
+    /** When the step was complete: the second hand landing, as Hands Together times it. */
+    val at: Long get() = maxOf(left.on, right.on)
+    /** How long after the left hand the right one landed, in ms: negative when the right hand was first. */
+    val gap: Int get() = (right.on - left.on).toInt()
+  }
+
+  /** A run with the hands together that was played through. */
+  class Together(val pattern: Pattern, val steps: List<Both>) {
+    init { require(pattern.together && steps.size == NOTES) { "a run together is $NOTES steps" } }
+
+    val durationMs: Int get() = (steps.last().at - steps.first().at).toInt()
+    val timingEvenness: Int get() = Progress.evenness(LongArray(NOTES) { steps[it].at })
+    /** Steps a minute over the whole run. */
+    val pace: Int get() = if (durationMs <= 0) 0 else ((NOTES - 1) * 60000.0 / durationMs).roundToInt()
+
+    /** The gap between the hands at each step where each had its own key, signed as [Both.gap]; null on a shared key. */
+    val gaps: List<Int?> get() = steps.map { if (it.shared) null else it.gap }
+    private val known: List<Int> get() = gaps.filterNotNull()
+    /** The median distance between the hands, whichever was first. */
+    val medianGap: Int get() = known.map { abs(it) }.sorted().let { it[it.size / 2] }
+    /** The median signed gap: positive when the left hand tends to land first, negative the right. */
+    val lead: Int get() = known.sorted().let { it[it.size / 2] }
+
+    /** The first step where a finger was seen and was not the written one, or -1. */
+    val wrongFingerStep: Int get() {
+      val l = leftFingers(pattern)
+      val r = fingers(true)
+      return steps.indices.firstOrNull { i ->
+        val s = steps[i]
+        if (s.shared) false else (s.left.finger > 0 && s.left.finger != l[i]) || (s.right.finger > 0 && s.right.finger != r[i])
+      } ?: -1
+    }
+    /** Whether the wrong finger at [wrongFingerStep] was the right hand's. */
+    val wrongFingerRight: Boolean get() = wrongFingerStep.let { it >= 0 && steps[it].right.finger > 0 && steps[it].right.finger != fingers(true)[it] }
+    val fingersSeen: Int get() = steps.sumOf { s -> if (s.shared) 0 else (if (s.left.finger > 0) 1 else 0) + (if (s.right.finger > 0) 1 else 0) }
+
+    val lack: Lack? get() = when {
+      wrongFingerStep >= 0 -> Lack.FINGER
+      medianGap > MARK_HANDS_GAP_MS -> Lack.APART
+      timingEvenness < MARK_EVENNESS_TOGETHER -> Lack.TIMING
+      pace < MARK_PACE -> Lack.SLOW
+      else -> null
+    }
+  }
 }

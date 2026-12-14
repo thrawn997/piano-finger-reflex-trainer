@@ -3,14 +3,35 @@
   <string name="scale_open">Scale</string>
   <string name="scale_right">Right hand</string>
   <string name="scale_left">Left hand</string>
+  <string name="scale_outward">Hands together, moving apart</string>
+  <string name="scale_parallel">Hands together, side by side</string>
+  <string name="scale_pick_right">Right</string>
+  <string name="scale_pick_left">Left</string>
+  <string name="scale_pick_outward">Outward</string>
+  <string name="scale_pick_parallel">Parallel</string>
   <string name="scale_slower">Slower click, or none</string>
   <string name="scale_faster">Faster click</string>
   <string name="scale_no_click">No click</string>
   <string name="scale_start">Start the scale</string>
   <string name="scale_hint_right">C major from middle C up to the next C and back, the top C once. Join the notes, and pass the thumb under after finger 3 on the way up.</string>
   <string name="scale_hint_left">C major from the C below middle C up to middle C and back, the top C once. Join the notes, and pass finger 3 over the thumb on the way up.</string>
+  <string name="scale_hint_outward">Both thumbs on middle C. The hands move apart to the Cs an octave away and come back, with the same fingers in each hand. Land the two keys of each step together.</string>
+  <string name="scale_hint_parallel">Left hand from the C below middle C, right hand from middle C, up an octave and back. Each hand keeps its own fingering. Land the two keys of each step together.</string>
   <string name="scale_hint">C major, one octave up and back.</string>
   <string name="scale_view_description">C major one octave up and back, %1$s, fingers %2$s</string>
+  <string name="scale_view_description_together">C major one octave and back, %1$s, right hand fingers %2$s, left hand fingers %3$s</string>
+  <string name="scale_wrong_keys">Step %1$d is %2$s in the left hand and %3$s in the right: %4$s was played. Start again.</string>
+  <string name="scale_wrong_finger_hand">Step %1$d, %2$s in the %3$s, takes finger %4$d: the glasses saw finger %5$d.</string>
+  <string name="scale_hand_left">left hand</string>
+  <string name="scale_hand_right">right hand</string>
+  <string name="scale_hands_gap">%1$d ms between the hands</string>
+  <string name="scale_hands_left_first">left first</string>
+  <string name="scale_hands_right_first">right first</string>
+  <string name="scale_pace" tools:ignore="PluralsCandidate">%1$d steps a minute</string>
+  <string name="scale_work_apart">Land the two hands together: the mark is %1$d ms or less between them.</string>
+  <string name="scale_work_timing_together">Even it out: the mark is %1$d%% even timing.</string>
+  <string name="scale_work_slow" tools:ignore="PluralsCandidate">Clean. The mark is at %1$d steps a minute or quicker.</string>
+  <string name="scale_heard_together">Scale: hands %1$d ms apart</string>
   <string name="scale_wrong_key">Step %1$d is %2$s with finger %3$d: %4$s was played. Start again.</string>
   <string name="scale_wrong_finger">Step %1$d, %2$s, takes finger %3$d: the glasses saw finger %4$d.</string>
   <string name="scale_timing">timing %1$d%% even</string>
