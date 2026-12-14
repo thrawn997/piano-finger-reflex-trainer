@@ -1651,7 +1651,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private ScaleDrill scale;
   private View scaleContent;
-  private MaterialButton btnScale, btnScaleStart;
+  private MaterialButton btnScale, btnScaleStart, btnScaleShape;
   private TextView tvScaleTempo, tvScaleResult;
   private View[] scaleChoices;
   private boolean scaleOpen;
@@ -1676,7 +1676,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     });
     Scale.Pattern[] patterns = Scale.Pattern.values();
     int[] picks = {R.id.scaleRight, R.id.scaleLeft, R.id.scaleOutward, R.id.scaleParallel};
-    scale.set(patterns[Math.floorMod(prefs.getInt("scalePattern", 0), patterns.length)], prefs.getInt("scaleBpm", 0));
+    Scale.Shape[] shapes = Scale.Shape.values();
+    scale.set(patterns[Math.floorMod(prefs.getInt("scalePattern", 0), patterns.length)], prefs.getInt("scaleBpm", 0),
+        shapes[Math.floorMod(prefs.getInt("scaleShape", 0), shapes.length)]);
+    btnScaleShape = findViewById(R.id.scaleShape);
+    btnScaleShape.setOnClickListener(v -> {
+      if (scale.getRunning()) return;
+      scale.set(scale.getPattern(), scale.getBpm(), shapes[(scale.getShape().ordinal() + 1) % shapes.length]);
+      setScale(scale.getPattern(), scale.getBpm());
+    });
     MaterialButtonToggleGroup hand = findViewById(R.id.scaleHand);
     hand.check(picks[scale.getPattern().ordinal()]);
     hand.addOnButtonCheckedListener((g, id, checked) -> {
@@ -1687,7 +1695,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     // Below the slowest click there is none, and from none the next step up is the slowest.
     slower.setOnClickListener(v -> setScale(scale.getPattern(), scale.getPattern().slower(scale.getBpm())));
     faster.setOnClickListener(v -> setScale(scale.getPattern(), scale.getPattern().faster(scale.getBpm())));
-    scaleChoices = new View[]{slower, faster, findViewById(R.id.scaleRight), findViewById(R.id.scaleLeft),
+    scaleChoices = new View[]{slower, faster, btnScaleShape, findViewById(R.id.scaleRight), findViewById(R.id.scaleLeft),
         findViewById(R.id.scaleOutward), findViewById(R.id.scaleParallel)};
     btnScale.setOnClickListener(v -> { if (scaleOpen) closeScale(); else openScale(); });
     btnScaleStart.setOnClickListener(v -> { if (scale.getRunning()) stopScale(); else startScale(); });
@@ -1696,13 +1704,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void setScale(Scale.Pattern pattern, int bpm) {
     if (scale.getRunning()) return;
-    scale.set(pattern, bpm);
-    prefs.edit().putInt("scalePattern", scale.getPattern().ordinal()).putInt("scaleBpm", scale.getBpm()).apply();
+    scale.set(pattern, bpm, scale.getShape());
+    prefs.edit().putInt("scalePattern", scale.getPattern().ordinal()).putInt("scaleBpm", scale.getBpm())
+        .putInt("scaleShape", scale.getShape().ordinal()).apply();
     showScaleChoices();
     tvScaleResult.setText(scaleHint());
   }
 
   private int scaleHint() {
+    if (scale.getShape() == Scale.Shape.SWELL) return R.string.scale_hint_swell;
+    if (scale.getShape() == Scale.Shape.FADE) return R.string.scale_hint_fade;
     switch (scale.getPattern()) {
       case LEFT: return R.string.scale_hint_left;
       case OUTWARD: return R.string.scale_hint_outward;
@@ -1721,6 +1732,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     Scale.Pattern pattern = scale.getPattern();
     boolean right = pattern == Scale.Pattern.RIGHT;
     tvScaleTempo.setText(scale.getBpm() == 0 ? getString(R.string.scale_no_click) : getString(R.string.rhythm_tempo, scale.getBpm()));
+    Scale.Shape shape = scale.getShape();
+    String shapeName = getString(shape == Scale.Shape.SWELL ? R.string.scale_shape_swell : shape == Scale.Shape.FADE ? R.string.scale_shape_fade
+        : R.string.scale_shape_even);
+    btnScaleShape.setText(shapeName);
+    btnScaleShape.setContentDescription(getString(R.string.scale_shape_description, shapeName));
+    // Loud and soft are shaped by one hand at a time.
+    btnScaleShape.setVisibility(pattern.getTogether() ? View.GONE : View.VISIBLE);
     findViewById(R.id.scaleView).setContentDescription(pattern.getTogether()
         ? getString(R.string.scale_view_description_together,
             getString(pattern == Scale.Pattern.OUTWARD ? R.string.scale_outward : R.string.scale_parallel),
@@ -1754,7 +1772,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private String scaleWay() {
     String[] names = {"right hand", "left hand", "hands together outward", "hands together in parallel"};
-    return names[scale.getPattern().ordinal()] + ", " + (scale.getBpm() == 0 ? "no click" : "click at " + scale.getBpm() + " bpm");
+    Scale.Shape shape = scale.getShape();
+    return names[scale.getPattern().ordinal()] + (shape == Scale.Shape.SWELL ? ", louder going up" : shape == Scale.Shape.FADE ? ", softer going up" : "")
+        + ", " + (scale.getBpm() == 0 ? "no click" : "click at " + scale.getBpm() + " bpm");
   }
 
   private void startScale() {
@@ -1816,6 +1836,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       history.add(rep);
       persistRecorded(rep);
     }
+    if (scale.getShape() != Scale.Shape.EVEN) { scaleShapeFinished(r, streak); return; }
     Scale.Lack lack = r.getLack();
     String crossings = (crossTime == 0 ? "crossing notes reached in the same time as the rest"
             : "crossing notes reached " + Math.abs(crossTime) + "% " + (crossTime > 0 ? "slower" : "quicker") + " than the rest")
@@ -1850,6 +1871,47 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         : getString(R.string.scale_streak, streak, Scale.MARK_RUNS));
     tvScaleResult.setText(text);
     if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
+  }
+
+  private String scaleChange(int change, boolean forLog) {
+    if (Math.abs(change) < Scale.LEVEL) return forLog ? "stayed level (" + (change > 0 ? "+" : "") + change + ")" : getString(R.string.scale_level);
+    return forLog ? (change > 0 ? "rose by " : "fell by ") + Math.abs(change) : getString(change > 0 ? R.string.scale_rose : R.string.scale_fell, Math.abs(change));
+  }
+
+  /** The result of a run that was asked to get louder and softer: the rise and fall over each half, with the timing. */
+  private void scaleShapeFinished(Scale.Run r, int streak) {
+    Scale.Shape shape = scale.getShape();
+    Integer up = r.change(true), back = r.change(false);
+    int timing = r.getTimingEvenness(), wrong = r.getWrongFingerStep();
+    Scale.Lack lack = r.lack(shape);
+    int[] fingers = Scale.fingers(r.getRight());
+    List<Scale.Press> presses = r.getPresses();
+    StringBuilder struck = new StringBuilder();
+    for (Scale.Press p : presses) struck.append(struck.length() == 0 ? "" : " ").append(p.getVelocity());
+    log("scale: struck at each step: " + struck);
+    log("scale in the round: " + scaleWay() + ", " + r.getDurationMs() + " ms, timing " + timing + "% even, "
+        + (up == null ? "strike strength not given so loud and soft not measured"
+            : "going up strength " + scaleChange(up, true) + ", coming back " + scaleChange(back, true)) + ", "
+        + (r.getFingersSeen() == 0 ? "fingers not seen"
+            : wrong < 0 ? "right fingers on all " + r.getFingersSeen() + " seen"
+            : "wrong finger at step " + (wrong + 1) + " (" + Staff.name(presses.get(wrong).getMidi()) + " takes " + fingers[wrong] + ", "
+                + presses.get(wrong).getFinger() + " seen)")
+        + ", " + (lack == null ? "meets the mark" : "short of the mark: " + lack.name().toLowerCase(Locale.US)));
+    StringBuilder text = new StringBuilder();
+    if (wrong >= 0) {
+      text.append(getString(R.string.scale_wrong_finger, wrong + 1, Staff.letter(presses.get(wrong).getMidi()), fingers[wrong], presses.get(wrong).getFinger())).append("\n");
+    }
+    if (up == null) {
+      text.append(getString(R.string.scale_shape_unheard));
+    } else {
+      text.append(getString(R.string.scale_shape_result, scaleChange(up, false), scaleChange(back, false), timing));
+      text.append("\n").append(lack == Scale.Lack.FINGER ? getString(R.string.scale_work_finger)
+          : lack == Scale.Lack.SHAPE ? getString(shape == Scale.Shape.SWELL ? R.string.scale_work_shape_swell : R.string.scale_work_shape_fade, Scale.MARK_SPAN)
+          : lack == Scale.Lack.TIMING ? getString(R.string.scale_work_shape_timing, Scale.MARK_EVENNESS_SHAPED)
+          : getString(R.string.scale_shape_met, Scale.MARK_SPAN, Scale.MARK_EVENNESS_SHAPED));
+    }
+    tvScaleResult.setText(text);
+    if (studio != null && up != null) studio.heard(getString(R.string.scale_heard_shape, scaleChange(up, false), scaleChange(back, false)));
   }
 
   private void scaleTogetherFinished(Scale.Together r, int streak) {

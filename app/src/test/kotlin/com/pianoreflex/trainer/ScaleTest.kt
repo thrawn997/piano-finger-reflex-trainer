@@ -189,4 +189,53 @@ class ScaleTest {
     assertEquals(2, p.markRuns)
     assertEquals(3, Scale.Pattern.RIGHT.markRuns)
   }
+
+  /** Strengths that climb by [step] a key to the top C and come down again from [low]. */
+  private fun swell(low: Int, step: Int): (Int) -> Int = { low + step * (if (it < 8) it else 14 - it) }
+
+  @Test fun aRunThatRisesAndFallsIsMeasuredOverEachHalf() {
+    val r = run(strength = swell(50, 4))
+    assertEquals("C4 at 50 to C5 at 78", 28, r.change(true))
+    assertEquals(-28, r.change(false))
+    assertTrue(r.shaped(Scale.Shape.SWELL))
+    assertFalse("it was asked the other way round", r.shaped(Scale.Shape.FADE))
+    assertNull(r.lack(Scale.Shape.SWELL))
+    assertEquals(Scale.Lack.SHAPE, r.lack(Scale.Shape.FADE))
+    assertEquals("played for evenness the same run is marked on its striking and crossings as before", r.lack, r.lack(Scale.Shape.EVEN))
+
+    val fade = run(right = false, strength = { 90 - 3 * (if (it < 8) it else 14 - it) })
+    assertEquals(-21, fade.change(true))
+    assertEquals(21, fade.change(false))
+    assertNull(fade.lack(Scale.Shape.FADE))
+    assertEquals("19 each way is just short", Scale.Lack.SHAPE, run(strength = { 50 + 19 * (if (it < 8) it else 14 - it) / 7 }).lack(Scale.Shape.SWELL))
+  }
+
+  @Test fun aFlatRunAndARunWithOneAccentAreNotARise() {
+    val flat = run()
+    assertEquals(0, flat.change(true))
+    assertEquals(0, flat.change(false))
+    assertEquals(Scale.Lack.SHAPE, flat.lack(Scale.Shape.SWELL))
+    // Only the top C is thumped: the two ends differ by 40, but no other note is louder than the one before.
+    val accent = run(strength = { if (it == 7) 110 else 70 })
+    assertEquals(0, accent.change(true))
+    assertEquals(0, accent.change(false))
+    assertEquals(Scale.Lack.SHAPE, accent.lack(Scale.Shape.SWELL))
+  }
+
+  @Test fun aRunThatRisesButLosesItsTimingIsShortOnTiming() {
+    val r = run(strength = swell(50, 4), interval = { if (it % 4 == 0) 950L else 500L })
+    assertTrue(r.shaped(Scale.Shape.SWELL))
+    assertTrue("" + r.timingEvenness, r.timingEvenness < Scale.MARK_EVENNESS_SHAPED)
+    assertEquals(Scale.Lack.TIMING, r.lack(Scale.Shape.SWELL))
+    // Detached keys and a strong crossing note are not held against a shaped run.
+    assertNull(run(strength = swell(50, 4), held = 200L).lack(Scale.Shape.SWELL))
+  }
+
+  @Test fun withoutStrengthsAShapedRunCannotBeMeasured() {
+    val keys = Scale.keys(true)
+    val r = Scale.Run(true, keys.indices.map { Scale.Press(1000L + it * 500L, keys[it], 0) }, 9000L)
+    assertNull(r.change(true))
+    assertFalse(r.shaped(Scale.Shape.SWELL))
+    assertEquals(Scale.Lack.SHAPE, r.lack(Scale.Shape.SWELL))
+  }
 }
