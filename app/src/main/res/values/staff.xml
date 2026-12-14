@@ -27,4 +27,13 @@
   <string name="pref_staff_fingers">Finger numbers on staff notes</string>
   <string name="pref_staff_fingers_summary">Print a finger number above each note in Staff notes, and check it as Finger + key does.</string>
   <string name="guide_card_staff">Treble staff</string>
+  <string name="mode_staff_bass">Bass staff notes</string>
+  <string name="mode_staff_bass_short">Bass</string>
+  <string name="staff_round_bass">Bass</string>
+  <string name="hint_idle_staff_bass">Tap Start, then play the key each note on the bass staff stands for, with your left hand. The notes lie below the on-screen keys, so this round needs a MIDI keyboard.</string>
+  <string name="hint_round_start_staff_bass">Left hand: play the key each note stands for. The octave counts.</string>
+  <string name="prompt_description_staff_bass">%1$s, play the note on the bass staff</string>
+  <string name="prompt_description_staff_bass_finger">%1$s, finger %2$d, play the note on the bass staff</string>
+  <string name="pref_staff_low">Bass notes down to low C</string>
+  <string name="pref_staff_low_summary">In the Bass round of Staff notes, reach below the staff to the C two short lines under it.</string>
 </resources>

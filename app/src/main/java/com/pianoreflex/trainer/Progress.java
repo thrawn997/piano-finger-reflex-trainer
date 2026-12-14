@@ -43,7 +43,7 @@ final class Progress {
   /** True for the modes whose prompt names a finger as well as a key, and for a note read from the staff, which takes as long to place. */
   static boolean fingerPaced(int mode) {
     return mode == StatsStore.FINGER || mode == StatsStore.BOTH || mode == StatsStore.HOLD
-        || mode == StatsStore.STAFF || mode == StatsStore.STAFF_PAIR;
+        || mode == StatsStore.STAFF || mode == StatsStore.STAFF_PAIR || mode == StatsStore.STAFF_BASS;
   }
 
   /** A time as it should be judged on the Letters only clock: two thirds of itself in a finger mode. */

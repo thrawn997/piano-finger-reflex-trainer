@@ -49,6 +49,8 @@ internal data class KeyboardPrompt(
   val staffSecond: Int = -1,
   /** Staff pairs: the finger for the upper note (stacked above [finger]), or 0 for a single finger. */
   val secondFinger: Int = 0,
+  /** Staff notes: whether [staff] is written on the bass staff, for the left hand. */
+  val staffBass: Boolean = false,
 ) {
   companion object {
     const val LEFT = 0
@@ -454,7 +456,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         // White on the dark badge: on lenses that add light the lines have to be solid to be seen at all.
         val gap = BADGE_R / 4.4f
         val notes = if (cue.staffSecond >= 0) intArrayOf(cue.staff, cue.staffSecond) else intArrayOf(cue.staff)
-        Staff.draw(this, Staff.Clef.TREBLE, notes, BADGE_X, BADGE_Y, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE)
+        // A bass note under the staff needs room for its ledger lines: the staff moves up in the badge to give it.
+        val lift = if (cue.staffBass && cue.staff < Staff.BASS_LOW) gap * 1.4f else 0f
+        Staff.draw(this, if (cue.staffBass) Staff.Clef.BASS else Staff.Clef.TREBLE, notes, BADGE_X, BADGE_Y - lift, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE)
       } else if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
         val letter = cue.note.substring(0, 1)
         val acc = cue.note.substring(1)

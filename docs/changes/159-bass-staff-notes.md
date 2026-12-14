@@ -1,0 +1,1 @@
+**Bass staff notes.** Staff notes has a new **Bass** round: one note on the bass staff from G2 to middle C, read with the left hand and judged on the exact key, with a setting to reach down to low C. It joins the path as Lesson 4.

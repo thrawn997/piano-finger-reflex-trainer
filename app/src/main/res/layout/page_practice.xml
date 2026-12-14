@@ -255,6 +255,17 @@
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/staff_round_pairs" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/staffBass"
+          style="?attr/materialButtonOutlinedStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:minWidth="0dp"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/staff_round_bass" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <com.google.android.material.card.MaterialCardView

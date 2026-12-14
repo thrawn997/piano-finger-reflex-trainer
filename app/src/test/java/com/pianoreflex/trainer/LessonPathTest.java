@@ -29,6 +29,10 @@ public class LessonPathTest {
     all.add(new Rep(at += 3000, StatsStore.STAFF, true, 0, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
   }
 
+  private void staffBass(int i, int ms, boolean ok) {
+    all.add(new Rep(at += 3000, StatsStore.STAFF_BASS, false, 0, NOTES[i % 7], ms, ok, -1, -1, -1, true, "", 1));
+  }
+
   private void staffPair(int i, int ms, boolean ok, int gap) {
     all.add(new Rep(at += 3000, StatsStore.STAFF_PAIR, true, 1, NOTES[i % 7], ms, ok, gap, -1, -1, true, "", 1));
   }
@@ -163,7 +167,26 @@ public class LessonPathTest {
     assertEquals("stacked staff pairs follow single staff notes", 5, LessonPath.current(0b11111));
     assertEquals(2, LessonPath.LESSON[5]);
     assertEquals(StatsStore.STAFF_PAIR, LessonPath.MODE[5]);
-    assertEquals(LessonPath.STEPS, LessonPath.current(0b111111));
+    assertEquals("the bass staff follows, in the fourth lesson", 6, LessonPath.current(0b111111));
+    assertEquals(4, LessonPath.LESSON[6]);
+    assertEquals(StatsStore.STAFF_BASS, LessonPath.MODE[6]);
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b1111111));
+  }
+
+  @Test public void bassStaffNotesAreHeldToSixtyNotesNinetyPercentAndTheirOwnTimes() {
+    for (int i = 0; i < 59; i++) staffBass(i, 2300, true);
+    assertEquals(Lack.PROMPTS, step(6).lack);
+    assertEquals(59, step(6).have);
+    staffBass(59, 2300, true);
+    assertTrue("60 notes typically 2.3 s is inside the 2.5 s mark", step(6).met());
+    assertFalse("bass notes say nothing about the treble step", step(4).met());
+
+    for (int i = 0; i < 60; i++) staffBass(i, i % 10 < 2 ? 4200 : 2300, true);
+    assertEquals(Lack.SLOWEST, step(6).lack);
+    assertEquals(LessonPath.STAFF_BASS_SLOWEST_MS, step(6).want);
+
+    for (int i = 0; i < 60; i++) staffBass(i, 2300, i % 5 != 0);
+    assertEquals("a wrong octave is a miss and counts against first try", Lack.FIRST_TRY, step(6).lack);
   }
 
   @Test public void staffPairsIsHeldToThirtyPairsEightyFivePercentAndThreeSeconds() {

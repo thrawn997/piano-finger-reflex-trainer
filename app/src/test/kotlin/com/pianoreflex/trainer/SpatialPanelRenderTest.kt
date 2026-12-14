@@ -345,6 +345,15 @@ class SpatialPanelRenderTest {
         }
         captures += Capture(name, renderView(staffPrompt, promptW, promptH))
       }
+      for ((name, midi) in listOf("prompt-bass-low-c" to 36, "prompt-bass-d3" to 50, "prompt-bass-middle-c" to 60)) {
+        val bassPrompt = KeyboardPromptView(activity).apply {
+          display(KeyboardPrompt("", "Left hand", "", KeyboardPrompt.LEFT, staff = midi, staffBass = true))
+          progress(3, 20)
+          result("1.82 s", quick = false)
+          momentum(2, 8)
+        }
+        captures += Capture(name, renderView(bassPrompt, promptW, promptH))
+      }
 
       val blackKeyPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("F\u266F", "Right hand", "", KeyboardPrompt.RIGHT, 0, ""))

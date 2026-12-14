@@ -453,6 +453,68 @@ public class PracticeRoundTest {
     assertEquals("award momentum full after prompt 2 of the round: A in 300 ms, sound off", full.scored.awardLogLine(false));
   }
 
+  @Test public void aBassNoteIsTheLeftHandsAndOneKeyFromG2ToMiddleCOrFromLowC() {
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(9));
+    List<Rep> history = new ArrayList<>();
+    // Right hand only is chosen for the other drills: the bass staff is still the left hand's.
+    Settings cfg = new Settings(StatsStore.STAFF, 1, 20, 50, false, true, false, false, true, false);
+    assertEquals(StatsStore.STAFF_BASS, cfg.historyMode());
+    assertFalse("pairs and bass are different rounds", new Settings(StatsStore.STAFF, 0, 20, 50, false, true, false, true, true, false).staffPairs());
+    assertEquals("bass is a round of Staff notes only", StatsStore.FINGER, new Settings(StatsStore.FINGER, 0, 20, 50, false, true, false, false, true, false).historyMode());
+
+    practice.start();
+    java.util.Set<Integer> seen = new java.util.TreeSet<>();
+    for (int i = 0; i < 300; i++) {
+      int before = practice.curMidi;
+      PracticeRound.PromptChosen chosen = practice.nextPrompt(cfg, history, 1_000L);
+      assertFalse(chosen.right);
+      assertTrue(practice.curBass);
+      assertTrue("G2 to C4 only: " + practice.curMidi, practice.curMidi >= 43 && practice.curMidi <= 60 && Staff.isWhite(practice.curMidi));
+      assertEquals(practice.curNote, Staff.letter(practice.curMidi));
+      assertTrue("never the same place twice running", practice.curMidi != before);
+      seen.add(practice.curMidi);
+    }
+    assertEquals("all eleven white keys come up", 11, seen.size());
+
+    Settings weak = new Settings(StatsStore.STAFF, 1, 20, 50, true, true, false, false, true, true);
+    seen.clear();
+    for (int i = 0; i < 400; i++) {
+      PracticeRound.PromptChosen chosen = practice.nextPrompt(weak, history, 1_000L);
+      assertFalse("the weak-spot picker keeps to the left hand too", chosen.right);
+      assertTrue("C2 to C4 when reaching down: " + practice.curMidi, practice.curMidi >= 36 && practice.curMidi <= 60);
+      seen.add(practice.curMidi);
+    }
+    assertTrue("the low C is reached", seen.contains(36));
+
+    practice.curNote = "D";
+    practice.curMidi = 50;
+    practice.curRight = false;
+    // D4 for D3: the right letter, the wrong key, and above anything the keys at the piano need to show.
+    InputOutcome high = practice.onInput(cfg, history, "D", -1, false, 1036, 62, 70, 2_000L, 2_000L, WALL, null);
+    assertEquals(OutcomeKind.SCORED, high.kind);
+    assertTrue(practice.lastOctaveMiss);
+    assertEquals(1, practice.octaveMisses);
+    Rep miss = history.get(history.size() - 1);
+    assertFalse(miss.correct);
+    assertEquals(StatsStore.STAFF_BASS, miss.mode());
+    assertEquals("bass", miss.clef);
+    assertEquals(50, miss.targetMidi);
+    assertEquals(62, miss.playedMidi);
+    assertFalse(miss.rightHand);
+
+    InputOutcome hit = practice.onInput(cfg, history, "D", -1, false, 1029, 50, 72, 2_600L, 2_600L, WALL + 600, null);
+    assertEquals(OutcomeKind.SCORED, hit.kind);
+    Rep right = history.get(history.size() - 1);
+    assertTrue(right.correct);
+    assertEquals(StatsStore.STAFF_BASS, right.mode());
+    assertEquals("bass", right.clef);
+    assertEquals(50, right.playedMidi);
+    Rep back = StatsStore.parseLine(StatsStore.toLine(right, new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)));
+    assertEquals(StatsStore.STAFF_BASS, back.mode());
+    assertEquals("bass", back.clef);
+  }
+
   @Test public void aNoteOnTheStaffIsOneKeyAndTheSameLetterAnOctaveOutIsAnOctaveMiss() {
     RoundTally tally = new RoundTally();
     PracticeRound practice = new PracticeRound(tally, new Random(5));

@@ -14,9 +14,9 @@ import java.util.List;
  */
 final class LessonPath {
   /** The drill of each step, in order. */
-  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR};
+  static final int[] MODE = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS, StatsStore.STAFF, StatsStore.STAFF_PAIR, StatsStore.STAFF_BASS};
   /** The lesson each step belongs to. */
-  static final int[] LESSON = {1, 1, 1, 1, 2, 2};
+  static final int[] LESSON = {1, 1, 1, 1, 2, 2, 4};
   static final int STEPS = MODE.length;
 
   static final int LETTERS_PROMPTS = 40, LETTERS_FIRST_TRY = 95, LETTERS_MEDIAN_MS = 2000;
@@ -25,6 +25,7 @@ final class LessonPath {
   static final int RUN_STARTS = 14, RUN_EVENNESS = 80, RUN_WINDOW = 14;
   static final int STAFF_PROMPTS = 60, STAFF_FIRST_TRY = 90, STAFF_MEDIAN_MS = 2200, STAFF_SLOWEST_MS = 3500;
   static final int STAFF_PAIR_PROMPTS = 30, STAFF_PAIR_FIRST_TRY = 85, STAFF_PAIR_MEDIAN_MS = 3000;
+  static final int STAFF_BASS_PROMPTS = 60, STAFF_BASS_FIRST_TRY = 90, STAFF_BASS_MEDIAN_MS = 2500, STAFF_BASS_SLOWEST_MS = 3800;
   /** Right answers needed on one note or finger before its own time is judged. */
   private static final int PART_MIN = 3;
 
@@ -194,9 +195,18 @@ final class LessonPath {
     return lacking != null ? lacking : met(5);
   }
 
+  /** Reading single notes from the bass staff with the left hand. A key in the wrong octave is a miss here too. */
+  private static Standing staffBass(List<Rep> all) {
+    List<Prompt> prompts = prompts(StatsStore.forMode(all, StatsStore.STAFF_BASS), STAFF_BASS_PROMPTS);
+    Standing lacking = basics(6, prompts, STAFF_BASS_PROMPTS, STAFF_BASS_FIRST_TRY, STAFF_BASS_MEDIAN_MS, 0);
+    if (lacking != null) return lacking;
+    int slowest = at(times(prompts), .9);
+    return slowest > STAFF_BASS_SLOWEST_MS ? new Standing(6, Lack.SLOWEST, slowest, STAFF_BASS_SLOWEST_MS, 0, "") : met(6);
+  }
+
   /** Where every step stands, from the saved presses. */
   static Standing[] standing(List<Rep> all) {
-    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all)};
+    return new Standing[]{letters(all), finger(all), both(all), runs(all), staff(all), staffPairs(all), staffBass(all)};
   }
 
   /** The steps whose mark is met now, one bit each, to add to those reached before. */

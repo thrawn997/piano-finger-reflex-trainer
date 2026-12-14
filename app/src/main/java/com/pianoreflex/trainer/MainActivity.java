@@ -73,7 +73,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Settings (persisted)
   private int metronome;
-  private boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  private boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private final SynthEngine audio = new SynthEngine();
   private int handFilter;
   /** Keys per round; 0 means practise until Stop, negative means a timed sprint of -roundLength seconds. */
@@ -294,6 +294,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     repeatAsAsked = prefs.getBoolean("repeatAsAsked", true);
     staffFingers = prefs.getBoolean("staffFingers", false);
     staffPairs = prefs.getBoolean("staffPairs", false);
+    staffBass = prefs.getBoolean("staffBass", false) && !staffPairs;
+    staffLow = prefs.getBoolean("staffLow", false);
     handFilter = prefs.getInt("handFilter", 0);
     roundLength = prefs.getInt("roundLength", 20);
     dailyGoal = prefs.getInt("dailyGoal", 50);
@@ -748,9 +750,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       int m = indexOf(MODE_BUTTON, id);
       if (checked && m != mode()) setMode(m);
     });
-    staffRoundGroup.check(staffPairs ? R.id.staffPairs : R.id.staffSingle);
+    staffRoundGroup.check(staffRoundButton());
     staffRoundGroup.addOnButtonCheckedListener((g, id, checked) -> {
-      if (checked) setStaffPairs(id == R.id.staffPairs);
+      if (checked) setStaffRound(id == R.id.staffPairs, id == R.id.staffBass);
     });
     modeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(modeGroup, MODE_BUTTON); });
     statsModeGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) styleModeButtons(statsModeGroup, STATS_BUTTON); });
@@ -905,7 +907,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger);
+          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false);
     }
     int finger = runs ? PracticeRound.RUN_FINGER[practice.runStep] : practice.curFinger;
     String fingerName = fingerNames[finger - 1];
@@ -913,7 +915,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return new KeyboardPrompt(note, hand, detail, bothHands ? KeyboardPrompt.BOTH : practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
         noFinger() ? 0 : finger, noFinger() ? "" : fingerName, runs ? practice.runStep : 0, runs ? PracticeRound.RUN_OFFSET.length : 0,
         holdPlay ? StatsStore.noteDisplay(practice.holdNote) : "", holdPlay ? practice.holdFinger : 0, holdPlay && practice.holdDown,
-        staffNotes ? practice.curMidi : -1, -1, 0);
+        staffNotes ? practice.curMidi : -1, -1, 0, staffNotes && practice.curBass);
   }
 
   int studioRoundDone() { return round.done; }
@@ -1110,13 +1112,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** History mode word index for the currently selected drill (distinguishing Staff pairs from single Staff notes). */
   private int activeHistoryMode() {
-    return staffNotes && staffPairs ? StatsStore.STAFF_PAIR : mode();
+    return staffNotes && staffPairs ? StatsStore.STAFF_PAIR : staffNotes && staffBass ? StatsStore.STAFF_BASS : mode();
   }
 
   private boolean noFinger() { return practiceSettings().noFinger(); }
 
   private PracticeRound.Settings practiceSettings() {
-    return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs);
+    return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow);
   }
 
   private void setModeFlags(int m) {
@@ -1160,13 +1162,23 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     resetRound();
   }
 
-  private void setStaffPairs(boolean pairs) {
-    if (staffPairs == pairs) return;
+  private int staffRoundButton() { return staffPairs ? R.id.staffPairs : staffBass ? R.id.staffBass : R.id.staffSingle; }
+
+  private void setStaffPairs(boolean pairs) { setStaffRound(pairs, false); }
+
+  /** Which round Staff notes gives: single treble notes, treble pairs, or single bass notes for the left hand. */
+  private void setStaffRound(boolean pairs, boolean bass) {
+    bass = bass && !pairs;
+    if (staffPairs == pairs && staffBass == bass) return;
     if (practice.running && staffNotes) stop();
     staffPairs = pairs;
+    staffBass = bass;
     save("staffPairs", pairs);
-    if (staffRoundGroup != null) staffRoundGroup.check(pairs ? R.id.staffPairs : R.id.staffSingle);
+    save("staffBass", bass);
+    if (staffRoundGroup != null) staffRoundGroup.check(staffRoundButton());
+    if (!pairs) practice.previewStaff(bass);
     if (staffNotes) {
+      log("staff: round is now " + (pairs ? "treble pairs" : bass ? "bass notes for the left hand" + (staffLow ? ", down to C2" : "") : "treble notes"));
       applyMode();
       showPrompt();
       showCard();
@@ -1210,7 +1222,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     styleStartButton();
     say(getString(bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs
         : blackKeys ? R.string.hint_round_start_black : holdPlay ? R.string.hint_round_start_hold
-        : staffNotes ? (staffPairs ? R.string.hint_round_start_staff_pairs : R.string.hint_round_start_staff)
+        : staffNotes ? (staffPairs ? R.string.hint_round_start_staff_pairs : staffBass ? R.string.hint_round_start_staff_bass : R.string.hint_round_start_staff)
         : newcomer() ? R.string.hint_round_start_first : R.string.hint_round_start), false);
     nextCard();
     if (studio != null) {
@@ -1334,7 +1346,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int step = pathStep();
     if (step >= LessonPath.STEPS) return "";
     int m = LessonPath.MODE[step];
-    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : MODE_SHORT[m];
+    int label = m == StatsStore.STAFF_PAIR ? R.string.mode_staff_pairs_short : m == StatsStore.STAFF_BASS ? R.string.mode_staff_bass_short : MODE_SHORT[m];
     return getString(R.string.path_next, getString(label));
   }
 
@@ -1365,10 +1377,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int m = LessonPath.MODE[step], hand = pathStanding[step].hand;
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
     studioReturnToPractice();
-    int uiMode = m == StatsStore.STAFF_PAIR ? StatsStore.STAFF : m;
+    int uiMode = m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m;
     if (uiMode != mode()) modeGroup.check(MODE_BUTTON[uiMode]);
-    if (m == StatsStore.STAFF_PAIR) setStaffPairs(true);
-    else if (m == StatsStore.STAFF) setStaffPairs(false);
+    if (uiMode == StatsStore.STAFF) setStaffRound(m == StatsStore.STAFF_PAIR, m == StatsStore.STAFF_BASS);
     if (m != StatsStore.BOTH && hand != handFilter) {
       if (handsChoices != null && handsChoices.getChildCount() > hand) {
         handsChoices.check(handsChoices.getChildAt(hand).getId());
@@ -1427,11 +1438,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           + (prompts == 0 ? 0 : firstTry * 100 / prompts) + "% first try" + gapPart
           + ", " + practice.pairOneKeyMisses + " one-key misses, " + practice.pairApartMisses + " apart misses";
     }
-    if (times.isEmpty()) return "staff in the round: no note read, " + practice.octaveMisses + " octave misses";
+    String staffWord = targetMode == StatsStore.STAFF_BASS ? "bass staff in the round: " : "staff in the round: ";
+    if (times.isEmpty()) return staffWord + "no note read, " + practice.octaveMisses + " octave misses";
     int median = times.get(times.size() / 2), slowest = times.get(Math.max(0, (int) Math.ceil(.9 * times.size()) - 1));
-    return "staff in the round: " + prompts + " notes, median " + median + " ms, slowest tenth " + slowest + " ms, "
+    return staffWord + prompts + " notes, median " + median + " ms, slowest tenth " + slowest + " ms, "
         + (prompts == 0 ? 0 : firstTry * 100 / prompts) + "% first try, " + practice.octaveMisses + " octave misses"
-        + (staffFingers ? ", finger numbers on" : "");
+        + (staffFingers ? ", finger numbers on" : "") + (targetMode == StatsStore.STAFF_BASS && staffLow ? ", down to C2" : "");
   }
 
   private void resetRound() {
@@ -1638,7 +1650,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (next == StatsStore.FINGER) say(getString(R.string.hint_next_finger), true);
     else if (next == StatsStore.BOTH) say(getString(R.string.hint_next_both), true);
     else if (next == StatsStore.RUNS) say(getString(R.string.hint_next_runs), true);
-    else say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? R.string.hint_idle_staff_pairs : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
+    else say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? R.string.hint_idle_staff_pairs : staffBass ? R.string.hint_idle_staff_bass : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
   }
 
   /** The mode to move on to, or -1 if this one still needs work or the next has already been started. */
@@ -1740,14 +1752,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     StaffPair pair = pairMode ? practice.curPair : null;
     badge.setLabel(StatsStore.noteDisplay(curNote));
     if (pair != null) badge.setStaffPair(pair.lowMidi, pair.highMidi);
-    else badge.setStaff(staffNotes ? practice.curMidi : -1);
+    else badge.setStaff(staffNotes ? practice.curMidi : -1, practice.curBass);
     badge.setColors(accent, onAccent);
     String hand = getString(bothHands ? R.string.hand_both : curRight ? R.string.hand_right : R.string.hand_left);
     String spoken = StatsStore.noteSpoken(curNote);
     badge.setContentDescription(pair != null
         ? getString(R.string.prompt_description_staff_pairs, hand, pair.lowFinger, pair.highFinger)
         : staffNotes
-        ? (noFinger() ? getString(R.string.prompt_description_staff, hand) : getString(R.string.prompt_description_staff_finger, hand, curFinger))
+        ? (noFinger() ? getString(practice.curBass ? R.string.prompt_description_staff_bass : R.string.prompt_description_staff, hand)
+            : getString(practice.curBass ? R.string.prompt_description_staff_bass_finger : R.string.prompt_description_staff_finger, hand, curFinger))
         : noFinger()
         ? getString(R.string.prompt_description_letters, hand, spoken)
         : runs ? getString(curRight ? R.string.prompt_description_run_up : R.string.prompt_description_run_down, hand, spoken)
@@ -2480,6 +2493,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (mode == StatsStore.HOLD) return getString(R.string.mode_hold);
     if (mode == StatsStore.STAFF) return getString(R.string.mode_staff);
     if (mode == StatsStore.STAFF_PAIR) return getString(R.string.mode_staff_pairs);
+    if (mode == StatsStore.STAFF_BASS) return getString(R.string.mode_staff_bass);
     return getString(R.string.mode_runs);
   }
 
@@ -2829,6 +2843,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           }
         });
     addSwitch(inf, practice, R.string.pref_weak, R.string.pref_weak_summary, weakSpots, on -> { weakSpots = on; save("weakSpots", on); });
+    addSwitch(inf, practice, R.string.pref_staff_low, R.string.pref_staff_low_summary, staffLow, on -> {
+      if (MainActivity.this.practice.running && staffNotes && staffBass) stop();
+      staffLow = on; save("staffLow", on);
+    });
     addSwitch(inf, practice, R.string.pref_staff_fingers, R.string.pref_staff_fingers_summary, staffFingers, on -> {
       if (MainActivity.this.practice.running && staffNotes) stop();
       staffFingers = on; save("staffFingers", on);

@@ -94,6 +94,66 @@ class StaffDrillTest {
   }
 
   @Test
+  fun theBassRoundIsChosenBesideTheTrebleOneAndReadsWithTheLeftHand() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    setField(activity, "roundLength", 3)
+    activity.findViewById<View>(R.id.modeStaff).performClick()
+    clock.idle()
+    assertTrue(activity.findViewById<View>(R.id.staffBass).isShown)
+    activity.findViewById<View>(R.id.staffBass).performClick()
+    clock.idle()
+    val practice = getField<PracticeRound>(activity, "practice")
+    assertTrue("the card between rounds is already on the bass staff", getField<Boolean>(activity.findViewById<View>(R.id.badge), "staffBass"))
+    assertEquals("Left hand", activity.findViewById<TextView>(R.id.tvHand).text.toString())
+
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    val asked = practice.curMidi
+    assertTrue(asked in Staff.BASS_LOW..Staff.BASS_HIGH)
+    val card = activity.studioKeyboardPrompt()!!
+    assertEquals(asked, card.staff)
+    assertTrue(card.staffBass)
+    assertEquals("", card.note)
+    assertEquals(KeyboardPrompt.LEFT, card.side)
+    assertEquals(GuideCue.Clear, activity.studioGuideCue())
+    val badge = activity.findViewById<View>(R.id.badge)
+    assertTrue(getField<Boolean>(badge, "staffBass"))
+    assertTrue(badge.contentDescription.toString(), badge.contentDescription.toString().endsWith("play the note on the bass staff"))
+
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    // The same letter an octave up: a key the on-screen keyboard has, and still a miss.
+    ShadowSystemClock.advanceBy(Duration.ofMillis(900))
+    midi.onNoteOn(asked + 12, 90, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    assertTrue(activity.findViewById<TextView>(R.id.tvFeedback).text.toString().contains("another octave"))
+    assertEquals(asked, practice.curMidi)
+    // The exact key, well below the two octaves measured at the piano.
+    ShadowSystemClock.advanceBy(Duration.ofMillis(900))
+    midi.onNoteOn(asked, 95, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    val history = activity.history()
+    assertEquals(2, history.size)
+    assertFalse(history[0].correct)
+    assertTrue(history[1].correct)
+    assertTrue(history.all { it.mode() == StatsStore.STAFF_BASS && it.clef == "bass" && !it.rightHand && it.targetMidi == asked })
+
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    val log = DiagLog.shared().text()
+    assertTrue(log.contains("staff: round is now bass notes for the left hand"))
+    val ended = log.substringAfterLast("bass staff in the round: ")
+    assertTrue(ended, ended.startsWith("1 notes, median ") && ended.contains("0% first try, 1 octave misses"))
+
+    // Back to the treble round: the right hand's again.
+    activity.findViewById<View>(R.id.staffSingle).performClick()
+    clock.idle()
+    assertFalse(getField<Boolean>(activity.findViewById<View>(R.id.badge), "staffBass"))
+    assertEquals("Right hand", activity.findViewById<TextView>(R.id.tvHand).text.toString())
+  }
+
+  @Test
   fun existingNonStaffDrillWritesPlayedMidiAndVelocityThroughMidiListener() {
     val clock = shadowOf(Looper.getMainLooper())
     val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
