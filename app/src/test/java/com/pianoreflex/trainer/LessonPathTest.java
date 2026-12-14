@@ -45,6 +45,14 @@ public class LessonPathTest {
     all.add(new Rep(at += 9000, StatsStore.RUNS, right, 1, note, 1500, clean, -1, 4000, evenness, true, "", 1));
   }
 
+  /** One note of a rhythm round: in time or not, in a metre (0 for a row from before the metre was kept) at a tempo. */
+  private void rhythm(int metre, int bpm, boolean inTime) {
+    Rep r = new Rep(at += 800, StatsStore.RHYTHM, true, 0, "C", inTime ? 40 : 200, inTime, -1, -1, -1, false, "C", 1,
+        -1, 60, 70, "", bpm, inTime ? 40 : 200, 1f, 1f, Rep.NO_TIMING);
+    r.metre = metre;
+    all.add(r);
+  }
+
   private Standing step(int i) { return LessonPath.standing(all)[i]; }
 
   @Test public void aFreshStartPointsAtTheFirstStep() {
@@ -167,26 +175,29 @@ public class LessonPathTest {
     assertEquals("stacked staff pairs follow single staff notes", 5, LessonPath.current(0b11111));
     assertEquals(2, LessonPath.LESSON[5]);
     assertEquals(StatsStore.STAFF_PAIR, LessonPath.MODE[5]);
-    assertEquals("the bass staff follows, in the fourth lesson", 6, LessonPath.current(0b111111));
-    assertEquals(4, LessonPath.LESSON[6]);
-    assertEquals(StatsStore.STAFF_BASS, LessonPath.MODE[6]);
-    assertEquals(LessonPath.STEPS, LessonPath.current(0b1111111));
+    assertEquals("rhythm follows, in the third lesson", 6, LessonPath.current(0b111111));
+    assertEquals(3, LessonPath.LESSON[6]);
+    assertEquals(StatsStore.RHYTHM, LessonPath.MODE[6]);
+    assertEquals("the bass staff follows, in the fourth lesson", 7, LessonPath.current(0b1111111));
+    assertEquals(4, LessonPath.LESSON[7]);
+    assertEquals(StatsStore.STAFF_BASS, LessonPath.MODE[7]);
+    assertEquals(LessonPath.STEPS, LessonPath.current(0b11111111));
   }
 
   @Test public void bassStaffNotesAreHeldToSixtyNotesNinetyPercentAndTheirOwnTimes() {
     for (int i = 0; i < 59; i++) staffBass(i, 2300, true);
-    assertEquals(Lack.PROMPTS, step(6).lack);
-    assertEquals(59, step(6).have);
+    assertEquals(Lack.PROMPTS, step(7).lack);
+    assertEquals(59, step(7).have);
     staffBass(59, 2300, true);
-    assertTrue("60 notes typically 2.3 s is inside the 2.5 s mark", step(6).met());
+    assertTrue("60 notes typically 2.3 s is inside the 2.5 s mark", step(7).met());
     assertFalse("bass notes say nothing about the treble step", step(4).met());
 
     for (int i = 0; i < 60; i++) staffBass(i, i % 10 < 2 ? 4200 : 2300, true);
-    assertEquals(Lack.SLOWEST, step(6).lack);
-    assertEquals(LessonPath.STAFF_BASS_SLOWEST_MS, step(6).want);
+    assertEquals(Lack.SLOWEST, step(7).lack);
+    assertEquals(LessonPath.STAFF_BASS_SLOWEST_MS, step(7).want);
 
     for (int i = 0; i < 60; i++) staffBass(i, 2300, i % 5 != 0);
-    assertEquals("a wrong octave is a miss and counts against first try", Lack.FIRST_TRY, step(6).lack);
+    assertEquals("a wrong octave is a miss and counts against first try", Lack.FIRST_TRY, step(7).lack);
   }
 
   @Test public void staffPairsIsHeldToThirtyPairsEightyFivePercentAndThreeSeconds() {
@@ -225,5 +236,52 @@ public class LessonPathTest {
     // A key in the wrong octave is saved as a miss: seven of the latest sixty prompts is under nine in ten.
     for (int i = 0; i < 60; i++) { if (i < 7) staff(i, 2000, false); staff(i, 2000, true); }
     assertEquals(Lack.FIRST_TRY, step(4).lack);
+  }
+
+  @Test public void rhythmNeedsBothMetresInTimeAtTheMarksTempo() {
+    assertEquals(Lack.RHYTHM_NOTES, step(6).lack);
+    assertEquals("three in a bar is asked for first", 3, step(6).metre);
+    assertEquals("3/4", step(6).part);
+    assertEquals(0, step(6).have);
+    assertEquals(LessonPath.RHYTHM_NOTES, step(6).want);
+
+    for (int i = 0; i < 24; i++) rhythm(3, 60, true);
+    assertEquals("a click slower than the mark's tempo does not count", 0, step(6).have);
+    for (int i = 0; i < 24; i++) rhythm(0, 76, true);
+    assertEquals("rows from before the metre was kept count for neither", 0, step(6).have);
+    for (int i = 0; i < 23; i++) rhythm(3, 72, true);
+    assertEquals(23, step(6).have);
+    rhythm(3, 80, true);
+    assertEquals("3/4 is done, so 4/4 is what is short", 4, step(6).metre);
+    assertEquals(Lack.RHYTHM_NOTES, step(6).lack);
+
+    for (int i = 0; i < 24; i++) rhythm(4, 76, i % 8 != 0);
+    assertEquals(Lack.RHYTHM_IN_TIME, step(6).lack);
+    assertEquals("21 of 24", 87, step(6).have);
+    assertEquals(90, step(6).want);
+    assertEquals("4/4", step(6).part);
+    assertFalse(step(6).met());
+
+    for (int i = 0; i < 24; i++) rhythm(4, 76, i != 0 && i != 12);
+    assertTrue("22 of 24 is 91%", step(6).met());
+    assertFalse("rhythm says nothing about the bass step", step(7).met());
+
+    // The latest notes decide: a later ragged round in three opens the step's standing again.
+    for (int i = 0; i < 24; i++) rhythm(3, 72, i % 2 == 0);
+    assertEquals(Lack.RHYTHM_IN_TIME, step(6).lack);
+    assertEquals(3, step(6).metre);
+  }
+
+  @Test public void theMetreOfARhythmRowIsKeptInTheFile() {
+    rhythm(3, 72, true);
+    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+    String line = StatsStore.toLine(all.get(0), fmt);
+    assertTrue(line, line.endsWith(",3"));
+    assertEquals(3, StatsStore.parseLine(line).metre);
+    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre"));
+    String old = line.substring(0, line.lastIndexOf(','));
+    assertEquals("a row written before the column was there", 0, StatsStore.parseLine(old).metre);
+    letter(true, 0, 900, true);
+    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(","));
   }
 }

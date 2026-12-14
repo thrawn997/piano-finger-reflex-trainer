@@ -26,7 +26,7 @@ import java.util.Set;
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
   public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt,"
-      + "target_midi,played_midi,velocity,clef,bpm,beat_offset_ms,expected_beats,held_beats,legato_gap_ms";
+      + "target_midi,played_midi,velocity,clef,bpm,beat_offset_ms,expected_beats,held_beats,legato_gap_ms,metre";
   /** The practice modes, in the order they appear in the mode switcher. */
   public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4, HOLD = 5, STAFF = 6;
   public static final int MODES = 7;
@@ -153,7 +153,7 @@ public class StatsStore {
         + "," + r.played + "," + positive(r.attempt)
         + "," + optional(r.targetMidi) + "," + optional(r.playedMidi) + "," + positive(r.velocity) + "," + r.clef
         + "," + positive(r.bpm) + "," + signed(r.beatOffsetMs) + "," + formatBeats(r.expectedBeats)
-        + "," + formatBeats(r.heldBeats) + "," + signed(r.legatoGapMs);
+        + "," + formatBeats(r.heldBeats) + "," + signed(r.legatoGapMs) + "," + positive(r.metre);
   }
 
   private static String optional(int v) { return v >= 0 ? String.valueOf(v) : ""; }
@@ -229,7 +229,7 @@ public class StatsStore {
       // Rhythm takes any key, so a black one is a fair row there.
       if (mode != RHYTHM && (mode == BLACK) != blackNote) return null;
       if (mode == BLACK) finger = 0;
-      return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
+      Rep rep = new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
           column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty(),
           p.length > 11 ? normalizeNote(p[11]) : null, column(p, 12, 9999),
           ranged(p, 13, 0, 127, -1), ranged(p, 14, 0, 127, -1), ranged(p, 15, 1, 127, 0),
@@ -237,6 +237,8 @@ public class StatsStore {
           ranged(p, 17, 1, 400, 0), ranged(p, 18, -60000, 60000, Rep.NO_TIMING),
           beats(p, 19, false), beats(p, 20, true),
           ranged(p, 21, -60000, 60000, Rep.NO_TIMING));
+      rep.metre = ranged(p, 22, 2, 12, 0);
+      return rep;
     } catch (NumberFormatException e) {
       return null;
     }

@@ -63,7 +63,7 @@ With one hand you can also shape the run. Tap **Even** to change it to **Louder 
 
 ## Follow the path
 
-Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. At your own piano the console has the same button, marked **Next**.
+Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. At your own piano the console has the same button, marked **Next**.
 
 Each step has a mark, judged on your most recent prompts, so early slow rounds do not count against you:
 
@@ -75,6 +75,7 @@ Each step has a mark, judged on your most recent prompts, so early slow rounds d
 | Runs | The latest run from each of the seven keys clean with each hand, and 80% even |
 | Staff notes (Lesson 2) | 60 notes, 90% right first time, typically 2.2 s or quicker, the slowest tenth within 3.5 s |
 | Staff pairs (Lesson 2) | 30 pairs, 85% right first time, typically 3.0 s or quicker |
+| Rhythm (Lesson 3) | The latest 24 notes in 3/4 and the latest 24 in 4/4, played with the click at 72 to 80, 90% of each within 120 ms of the beat |
 | Bass staff notes (Lesson 4) | 60 notes, 90% right first time, typically 2.5 s or quicker, the slowest tenth within 3.8 s |
 
 Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.

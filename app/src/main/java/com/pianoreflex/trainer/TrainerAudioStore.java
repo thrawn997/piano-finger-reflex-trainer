@@ -48,6 +48,8 @@ public class TrainerAudioStore {
     public final float heldBeats;
     /** From the previous key's release to this key's press in ms (negative is an overlap), or {@link #NO_TIMING} when unused. */
     public final int legatoGapMs;
+    /** Beats in a bar for a row of the Rhythm drill, or 0 where it was not recorded. Set once, right after the row is made. */
+    public int metre;
 
     public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
       this(ts, StatsStore.FINGER, rh, f, n, ms, ok, -1, -1, -1, f != 0);

@@ -24,5 +24,7 @@
   <string name="rhythm_mark_met">That is the mark for this metre: %1$d%% in time at %2$d to %3$d bpm.</string>
   <string name="rhythm_mark_tempo">The mark is %1$d%% in time at %2$d to %3$d bpm.</string>
   <string name="rhythm_none_played">No key was played. Any key answers: press one on each note.</string>
+  <string name="path_lack_rhythm_notes" tools:ignore="PluralsCandidate">in %1$s, %2$d of %3$d notes with the click at %4$d to %5$d</string>
+  <string name="path_lack_rhythm_time">in %1$s, %2$d%% in time, the mark is %3$d%%</string>
   <string name="rhythm_heard">Rhythm: %1$d%% in time</string>
 </resources>
