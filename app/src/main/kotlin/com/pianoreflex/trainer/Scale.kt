@@ -77,6 +77,15 @@ object Scale {
 
   private val WHITE_DOWN = intArrayOf(0, 1, 3, 5, 7, 8, 10, 12)
 
+  /** How loud the run is asked to be: all alike, louder to the top and softer back, or the other way round. */
+  enum class Shape { EVEN, SWELL, FADE }
+
+  /** The mark for a shaped run: strength changing by this much over each half, with timing still this even. */
+  const val MARK_SPAN = 20
+  const val MARK_EVENNESS_SHAPED = 80
+  /** A change smaller than this is called level. */
+  const val LEVEL = 3
+
   class Press(val on: Long, val midi: Int, val velocity: Int) {
     /** When the key came up, or -1 while it is still down. */
     var off: Long = -1L
@@ -139,6 +148,42 @@ object Scale {
     val fingersSeen: Int get() = presses.count { it.finger > 0 }
     val clean: Boolean get() = wrongFingerStep < 0
 
+    /**
+     * How much strike strength changed over the eight notes going up, or the eight coming back:
+     * positive is getting louder. Null when strength was not given. It is the typical change from
+     * one note to a later one (the median over every pair) carried across the half, so a single
+     * thumped note, even the top one, is not taken for a rise.
+     */
+    fun change(up: Boolean): Int? {
+      if (strengths.size < NOTES) return null
+      val v = (if (up) presses.subList(0, 8) else presses.subList(7, NOTES)).map { it.velocity.toDouble() }
+      val slopes = ArrayList<Double>()
+      for (a in v.indices) for (b in a + 1 until v.size) slopes += (v[b] - v[a]) / (b - a)
+      slopes.sort()
+      val median = (slopes[slopes.size / 2] + slopes[(slopes.size - 1) / 2]) / 2
+      return (median * (v.size - 1)).roundToInt()
+    }
+
+    /** Whether each half changed the way [shape] asks by at least [MARK_SPAN]. */
+    fun shaped(shape: Shape): Boolean {
+      val up = change(true) ?: return false
+      val back = change(false) ?: return false
+      return when (shape) {
+        Shape.SWELL -> up >= MARK_SPAN && back <= -MARK_SPAN
+        Shape.FADE -> up <= -MARK_SPAN && back >= MARK_SPAN
+        Shape.EVEN -> true
+      }
+    }
+
+    /** What keeps a run played to [shape] from its mark, or null. A shaped run is not asked to keep its crossings level. */
+    fun lack(shape: Shape): Lack? = when {
+      shape == Shape.EVEN -> lack
+      !clean -> Lack.FINGER
+      !shaped(shape) -> Lack.SHAPE
+      timingEvenness < MARK_EVENNESS_SHAPED -> Lack.TIMING
+      else -> null
+    }
+
     /** What keeps this run from the mark, in the order it would be worked on, or null when nothing does. */
     val lack: Lack? get() = when {
       !clean -> Lack.FINGER
@@ -149,7 +194,7 @@ object Scale {
     }
   }
 
-  enum class Lack { FINGER, TIMING, CROSSING, DETACHED, APART, SLOW }
+  enum class Lack { FINGER, TIMING, CROSSING, DETACHED, APART, SLOW, SHAPE }
 
   /** One step with the hands together. On the middle C the thumbs share, the two presses are the same one. */
   class Both(val left: Press, val right: Press) {

@@ -87,6 +87,16 @@
         android:minWidth="48dp"
         android:contentDescription="@string/scale_faster"
         android:text="@string/rhythm_plus" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/scaleShape"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_sm"
+        android:minWidth="0dp"
+        android:paddingHorizontal="10dp"
+        android:text="@string/scale_shape_even" />
   </LinearLayout>
 
   <com.pianoreflex.trainer.ScaleView

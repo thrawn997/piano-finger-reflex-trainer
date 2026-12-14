@@ -386,4 +386,71 @@ class ScaleDrillTest {
     assertFalse(drill.running)
     assertTrue(lastRound(), lastRound().contains("median gap between the hands 0 ms, neither hand first") && lastRound().endsWith("meets the mark, 1 in a row"))
   }
+
+  @Test
+  fun aRunCanBeAskedToGetLouderGoingUpOrSofter() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnScale).performClick()
+    val drill = getField<ScaleDrill>(activity, "scale")
+    val shape = activity.findViewById<TextView>(R.id.scaleShape)
+    assertEquals("Even", shape.text.toString())
+    shape.performClick()
+    assertEquals("Louder up", shape.text.toString())
+    assertEquals(Scale.Shape.SWELL, drill.shape)
+    assertTrue(shown(activity), shown(activity).startsWith("Start softly, get louder"))
+    val history = getField<MutableList<Rep>>(activity, "history")
+    val before = history.size
+    val swell: (Int) -> Int = { 50 + 4 * (if (it < 8) it else 14 - it) }
+
+    start(activity)
+    play(activity, right = true, strength = swell)
+    val log = DiagLog.shared().text()
+    assertTrue(log.contains("scale: struck at each step: 50 54 58 62 66 70 74 78 74 70 66 62 58 54 50"))
+    assertEquals(
+      "right hand, louder going up, no click, 7000 ms, timing 100% even, going up strength rose by 28, coming back fell by 28, fingers not seen, meets the mark",
+      lastRound())
+    assertEquals(
+      "Going up, strength rose by 28 · coming back, fell by 28 · timing 100% even\nThat meets the mark: 20 or more each way with timing still 80% even.",
+      shown(activity))
+    assertEquals("the keys are kept as for any finished run", 15, history.size - before)
+    assertEquals(78, history[before + 7].velocity)
+
+    start(activity)
+    play(activity, right = true)
+    assertTrue(lastRound(), lastRound().contains("going up strength stayed level (0), coming back stayed level (0)") && lastRound().endsWith("short of the mark: shape"))
+    assertTrue(shown(activity), shown(activity).startsWith("Going up, strength stayed level · coming back, stayed level"))
+    assertTrue(shown(activity), shown(activity).endsWith("The mark is a rise of 20 or more going up and a fall of 20 or more coming back."))
+
+    start(activity)
+    play(activity, right = true, strength = swell, interval = { if (it % 4 == 0) 950L else 500L })
+    assertTrue(lastRound(), lastRound().contains("rose by 28") && lastRound().endsWith("short of the mark: timing"))
+    assertTrue(shown(activity), shown(activity).endsWith("The loud and soft are there. Keep the timing 80% even while you shape it."))
+
+    // The other way round, and the on-screen keys, which give no strength.
+    shape.performClick()
+    assertEquals("Softer up", shape.text.toString())
+    start(activity)
+    play(activity, right = true, strength = swell)
+    assertTrue(lastRound(), lastRound().startsWith("right hand, softer going up,") && lastRound().endsWith("short of the mark: shape"))
+    assertTrue(shown(activity), shown(activity).endsWith("The mark is a fall of 20 or more going up and a rise of 20 or more coming back."))
+    start(activity)
+    for (step in listOf(0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0)) {
+      val t = SystemClock.elapsedRealtime()
+      drill.screenKey(step, true, t)
+      drill.screenKey(step, false, t + 100)
+      clock.idleFor(Duration.ofMillis(500))
+    }
+    assertTrue(lastRound(), lastRound().contains("strike strength not given so loud and soft not measured"))
+    assertEquals("The keys gave no strike strength, so loud and soft could not be measured. This round needs a MIDI keyboard.", shown(activity))
+
+    // With the hands together the choice is put away and the run is judged as before.
+    activity.findViewById<View>(R.id.scaleParallel).performClick()
+    assertEquals(View.GONE, shape.visibility)
+    assertEquals(Scale.Shape.EVEN, drill.shape)
+    activity.findViewById<View>(R.id.scaleLeft).performClick()
+    assertEquals(View.VISIBLE, shape.visibility)
+    assertEquals("Even", shape.text.toString())
+  }
 }

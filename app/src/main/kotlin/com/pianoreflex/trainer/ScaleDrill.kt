@@ -27,6 +27,9 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
 
   var pattern = Scale.Pattern.RIGHT
     private set
+  /** How loud the run is asked to be. The hands together are always asked for an even run. */
+  var shape = Scale.Shape.EVEN
+    private set
   /** Beats a minute of the click, or 0 for no click. */
   var bpm = 0
     private set
@@ -54,10 +57,12 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
   init { view.show(pattern) }
 
   /** Chooses the pattern and the click. Ignored while a run is being played. */
-  fun set(pattern: Scale.Pattern, bpm: Int) {
+  fun set(pattern: Scale.Pattern, bpm: Int, shape: Scale.Shape = this.shape) {
     if (running) return
-    if (pattern != this.pattern) streak = 0
+    val asked = if (pattern.together) Scale.Shape.EVEN else shape
+    if (pattern != this.pattern || asked != this.shape) streak = 0
     this.pattern = pattern
+    this.shape = asked
     this.bpm = pattern.tempo(bpm)
     leftKeys = Scale.leftKeys(pattern)
     view.show(pattern)
@@ -178,7 +183,7 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     }
     val run = Scale.Run(pattern == Scale.Pattern.RIGHT, presses.toList(), SystemClock.elapsedRealtime())
     if (run.wrongFingerStep >= 0) view.mark(run.wrongFingerStep, ScaleView.OFF)
-    streak = if (run.lack == null) streak + 1 else 0
+    streak = if (run.lack(shape) == null) streak + 1 else 0
     host.scaleDone(run, streak)
   }
 
