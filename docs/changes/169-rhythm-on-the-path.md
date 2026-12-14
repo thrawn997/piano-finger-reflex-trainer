@@ -1,1 +1,0 @@
-**Rhythm on the path.** Rhythm is now a step of the path, for Lesson 3: the path says which metre is still short, and **Go** opens the Rhythm card on it. Rhythm rounds played before this version do not count towards the step, because their metre was not saved.

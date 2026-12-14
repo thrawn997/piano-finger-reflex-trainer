@@ -1,1 +1,0 @@
-**Loud and soft in the scale.** With one hand, the Scale drill can now ask you to get louder going up and softer coming back, or the other way round, and tells you how much your strike strength rose and fell over each half.

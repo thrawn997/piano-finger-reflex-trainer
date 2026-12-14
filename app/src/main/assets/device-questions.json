@@ -1,10 +1,30 @@
 {
-  "release": "2.37.0",
+  "release": "2.38.0",
   "questions": [
     {
-      "pr": 152,
+      "pr": 166,
+      "important": true,
+      "question": "On the card by the keys, can you tell which line or space the note sits on at a glance?"
+    },
+    {
+      "pr": 164,
       "important": false,
-      "question": "After lining up and running **Check the picture**, do the key lights sit on the keys at both ends of the keyboard, not just in the middle?"
+      "question": "Is the \"Next\" pill on the console easy to read and to tap, without getting in the way of moving the console by its handle?"
+    },
+    {
+      "pr": 170,
+      "important": false,
+      "question": "With More open, can you read the written rhythm and follow the lit beat while you play?"
+    },
+    {
+      "pr": 172,
+      "important": false,
+      "question": "On the card at the keys, can you tell a bass note on a line from one in a space at a glance?"
+    },
+    {
+      "pr": 173,
+      "important": false,
+      "question": "With More open, can you read the tune's notes and finger numbers well enough to play from them?"
     }
   ]
 }

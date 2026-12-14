@@ -1,1 +1,0 @@
-**Scale with both hands.** The Scale drill has two new rounds, **Outward** and **Parallel**, where the hands play together. Each run tells you how far apart the hands landed, which one tends to be first, and how even the steps were.
