@@ -32,8 +32,10 @@ public class StatsStore {
   public static final int MODES = 7;
   /** Sub-rounds saved in history under their own mode word while sharing a drill in the mode switcher. */
   public static final int STAFF_PAIR = 7;
-  public static final int ALL_MODES = 8;
-  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff", "staff_pair"};
+  /** The Rhythm drill: one row per note played, any key, judged against the click. It has no place in the mode switcher. */
+  public static final int RHYTHM = 8;
+  public static final int ALL_MODES = 9;
+  private static final String[] MODE_WORD = {"letter", "finger", "both", "run", "black", "hold", "staff", "staff_pair", "rhythm"};
   public static final String[] WHITE_NOTES = {"C", "D", "E", "F", "G", "A", "B"};
   /** Sharp and flat prompt spellings for the five black keys, stored in ASCII in history CSVs. */
   public static final String[] BLACK_NOTES = {"C#", "Db", "D#", "Eb", "F#", "Gb", "G#", "Ab", "A#", "Bb"};
@@ -211,10 +213,12 @@ public class StatsStore {
           : "hold".equalsIgnoreCase(word) ? HOLD
           : "staff_pair".equalsIgnoreCase(word) ? STAFF_PAIR
           : "staff".equalsIgnoreCase(word) ? STAFF
+          : "rhythm".equalsIgnoreCase(word) ? RHYTHM
           : "run".equalsIgnoreCase(word) ? RUNS
           : "both".equalsIgnoreCase(word) || "B".equalsIgnoreCase(hand) ? BOTH
           : FINGER;
-      if ((mode == BLACK) != blackNote) return null;
+      // Rhythm takes any key, so a black one is a fair row there.
+      if (mode != RHYTHM && (mode == BLACK) != blackNote) return null;
       if (mode == BLACK) finger = 0;
       return new Rep(ts, mode, !"L".equalsIgnoreCase(hand), finger, note, ms, "1".equals(p[7].trim()),
           column(p, 8, 60000), column(p, 9, 600000), column(p, 10, 100), !hand.isEmpty(),
@@ -356,7 +360,7 @@ public class StatsStore {
     sb.append("and hands_gap_ms is how far apart the two hands landed.\n");
     sb.append("In Runs mode one hand plays five neighbouring white keys out and back from the prompted key (fingers 1 2 3 4 5 4 3 2 1): ");
     sb.append("reaction time is to the first note, run_ms is first note to last, and evenness_pct is how evenly spaced the nine notes were (100 = perfectly even).\n");
-    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode", "Staff pairs mode"};
+    String[] title = {"Letters Only mode", "Finger + Key mode", "Hands Together mode", "Runs mode", "Black Keys mode", "Hold & play mode", "Staff notes mode", "Staff pairs mode", "Rhythm mode"};
     for (int m = LETTERS; m < ALL_MODES; m++) {
       List<Rep> reps = forMode(all, m);
       if (reps.isEmpty()) continue;

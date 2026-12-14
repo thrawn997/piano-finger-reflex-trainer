@@ -1,0 +1,120 @@
+package com.pianoreflex.trainer
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import java.util.Random
+import kotlin.math.abs
+
+/**
+ * Runs the Rhythm drill: a bar of count-in, a click on every beat of a four-bar phrase, and every key
+ * press set against the beat it answers. All times are on the [SystemClock.elapsedRealtime] clock.
+ */
+class RhythmDrill(private val view: RhythmView, private val host: Host, private val rnd: Random = Random()) {
+  interface Host {
+    /** A beat is due: sound the click. */
+    fun rhythmClick(accent: Boolean)
+    /** The phrase has been played through. [start] is when its first beat fell and [end] when it was judged. */
+    fun rhythmDone(result: Rhythm.Result, start: Long, end: Long)
+  }
+
+  var metre = 4
+    private set
+  var bpm = Rhythm.DEFAULT_BPM
+    private set
+  var running = false
+    private set
+  var phrase: Rhythm.Phrase = Rhythm.phrase(metre, rnd)
+    private set
+  /** When the first beat of the phrase falls. */
+  var start = 0L
+    private set
+
+  private val handler = Handler(Looper.getMainLooper())
+  private val token = Any()
+  private val presses = ArrayList<Rhythm.Press>()
+  private val down = HashMap<Int, Rhythm.Press>()
+  private var played = false
+
+  init { view.show(phrase) }
+
+  /** Sets the metre and tempo for the next phrase. Ignored while one is being played. */
+  fun set(metre: Int, bpm: Int) {
+    if (running) return
+    val m = if (metre == 3) 3 else 4
+    this.bpm = Rhythm.tempo(bpm)
+    if (m != this.metre) { this.metre = m; fresh() }
+  }
+
+  private fun fresh() {
+    phrase = Rhythm.phrase(metre, rnd)
+    played = false
+    view.show(phrase)
+  }
+
+  fun begin() {
+    if (running) return
+    if (played) fresh() else view.show(phrase)
+    played = true
+    running = true
+    presses.clear()
+    down.clear()
+    val now = SystemClock.elapsedRealtime()
+    start = now + LEAD_MS + (metre * Rhythm.beatMs(bpm)).toLong()
+    val up = SystemClock.uptimeMillis()
+    for (b in -metre..phrase.beats) {
+      handler.postAtTime({ tick(b) }, token, up + (Rhythm.beatAt(start, bpm, b) - now))
+    }
+  }
+
+  /** Stops without judging. */
+  fun cancel() {
+    handler.removeCallbacksAndMessages(token)
+    if (!running) return
+    running = false
+    view.show(phrase)
+  }
+
+  private fun tick(beat: Int) {
+    if (!running) return
+    if (beat >= phrase.beats) { finish(); return }
+    host.rhythmClick(Math.floorMod(beat, metre) == 0)
+    view.beat(beat, if (beat < 0) view.context.getString(R.string.rhythm_count_in, beat + metre + 1) else "")
+  }
+
+  private fun finish() {
+    running = false
+    val end = SystemClock.elapsedRealtime()
+    val result = Rhythm.judge(phrase, bpm, start, presses, end)
+    view.beat(RhythmView.NO_BEAT, "")
+    for ((i, j) in result.judged.withIndex()) {
+      view.mark(i, if (j.press == null) RhythmView.UNPLAYED else if (j.near) RhythmView.IN_TIME else RhythmView.OFF_TIME)
+    }
+    host.rhythmDone(result, start, end)
+  }
+
+  /** @return true when the press was the drill's, so nothing else should answer it. */
+  fun noteOn(midi: Int, velocity: Int, at: Long): Boolean {
+    if (!running) return false
+    val press = Rhythm.Press(at, midi, velocity)
+    presses += press
+    down[midi] = press
+    val i = Rhythm.nearest(phrase, bpm, start, at)
+    if (i >= 0 && view.markOf(i) == RhythmView.UNPLAYED) {
+      val offset = at - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
+      view.mark(i, if (abs(offset) <= Rhythm.NEAR_MS) RhythmView.IN_TIME else RhythmView.OFF_TIME)
+    }
+    return true
+  }
+
+  fun noteOff(midi: Int, at: Long): Boolean {
+    if (!running) return false
+    down.remove(midi)?.off = at
+    return true
+  }
+
+  companion object {
+    /** A breath between the tap on Start and the first click of the count-in. */
+    const val LEAD_MS = 400L
+  }
+}

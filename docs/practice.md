@@ -28,6 +28,14 @@ Switch to **Pairs** inside Staff notes to practise two stacked white-key notes n
 
 At your own piano the note (or pair) is drawn on the card by the keys and no key lights up. With spoken prompts on, the voice names the hand (and fingers) but never the notes. **Settings → Finger numbers on staff notes** prints a finger number with each single note and checks it as Finger + key does; pairs always show both finger numbers.
 
+## Keep time with the click
+
+**Rhythm**, beside the path line on the Practice page, swaps the prompt card for four bars of written rhythm. Choose three or four beats in a bar and a tempo from 60 to 84 beats a minute, then tap **Start the click**. After one bar of clicks to count you in, play each note on its beat: a filled note lasts one beat and an open note two, so hold those down. Any key answers, and which one does not matter. In the spatial studio, open **More** to see the Practice page.
+
+A note turns green when it lands within 120 ms of its beat and amber when it does not. When the four bars are over, the card gives the share played in time, counting a note left out or a press where nothing is written against you, and how many two-beat notes were held for at least a beat and a half. If you were steadily early or late it says by about how much; a steady lag can be the sound or the Bluetooth link and not your hands. The mark to aim for is 90% in time at 72 to 80 beats a minute, in both metres. Held lengths need a MIDI keyboard to be worth reading.
+
+Each note played is kept in your history as a `rhythm` row with the tempo, how far it was from the beat, and the written and held lengths.
+
 ## Follow the path
 
 Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. At your own piano the console has the same button, marked **Next**.
