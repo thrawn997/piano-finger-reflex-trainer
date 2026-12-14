@@ -1,0 +1,1 @@
+**Staff pairs.** Inside Staff notes, switch to **Pairs** to read two stacked treble notes up to a sixth apart with stacked right-hand finger numbers and strike both exact keys together within 120 ms, on the phone and at your own piano.

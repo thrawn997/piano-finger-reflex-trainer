@@ -21,7 +21,7 @@ public class HandsView extends View {
   private final int palm, idle, palmStroke, idleStroke, idleText, right, left, onRight, onLeft, ink, heldFill, onHeld;
   private final String rightLabel, leftLabel;
   private boolean curRight = true, both = false;
-  private int curFinger = 2, heldFinger = 0;
+  private int curFinger = 2, secondFinger = 0, heldFinger = 0;
 
   public HandsView(Context c) { this(c, null); }
 
@@ -50,12 +50,17 @@ public class HandsView extends View {
 
   /** @param bothHands highlights the finger on both hands, for Hands together prompts. */
   public void setActive(boolean rightHand, boolean bothHands, int finger) {
-    setActive(rightHand, bothHands, finger, 0);
+    setActive(rightHand, bothHands, finger, 0, 0);
   }
 
   /** Highlights [finger] as the target to strike and optionally [heldFinger] as the key held down. */
   public void setActive(boolean rightHand, boolean bothHands, int finger, int heldFinger) {
-    curRight = rightHand; both = bothHands; curFinger = finger; this.heldFinger = heldFinger;
+    setActive(rightHand, bothHands, finger, heldFinger, 0);
+  }
+
+  /** Highlights [finger] (and optional [secondFinger] for a two-note pair) and optionally [heldFinger] held down. */
+  public void setActive(boolean rightHand, boolean bothHands, int finger, int heldFinger, int secondFinger) {
+    curRight = rightHand; both = bothHands; curFinger = finger; this.heldFinger = heldFinger; this.secondFinger = secondFinger;
     invalidate();
   }
 
@@ -79,7 +84,7 @@ public class HandsView extends View {
     ring.setColor(activeHand ? Ui.withAlpha(accent, 165) : palmStroke);
     c.drawRoundRect(rf, 16 * s, 16 * s, ring);
     for (int f = 1; f <= 5; f++) {
-      boolean active = activeHand && f == curFinger;
+      boolean active = activeHand && (f == curFinger || (secondFinger > 0 && f == secondFinger));
       boolean held = activeHand && !both && heldFinger > 0 && f == heldFinger && !active;
       float fx = cx + (isRight ? RIGHT_DX[f - 1] : -RIGHT_DX[f - 1]) * s;
       float top = palmTop - FINGER_H[f - 1] * s + 10 * s;

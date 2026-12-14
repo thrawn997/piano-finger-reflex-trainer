@@ -41,13 +41,20 @@ final class PracticeRound {
     final boolean weakSpots, repeatAsAsked;
     /** Staff notes only: whether a finger number is printed with the note, and then checked. */
     final boolean staffFingers;
+    /** Staff notes only: two stacked white-key notes played together instead of one note at a time. */
+    final boolean staffPairs;
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
-      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false);
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false, false);
     }
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers) {
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, false);
+    }
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers, boolean staffPairs) {
       this.staffFingers = staffFingers;
+      this.staffPairs = staffPairs;
       this.mode = mode;
       this.handFilter = handFilter;
       this.roundLength = roundLength;
@@ -62,7 +69,9 @@ final class PracticeRound {
     boolean blackKeys() { return mode == StatsStore.BLACK; }
     boolean hold() { return mode == StatsStore.HOLD; }
     boolean staff() { return mode == StatsStore.STAFF; }
-    boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffFingers); }
+    boolean staffPairs() { return staff() && staffPairs; }
+    int historyMode() { return staffPairs() ? StatsStore.STAFF_PAIR : mode; }
+    boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffPairs && !staffFingers); }
   }
 
   /** Whether a real piano's guide leaves too little room to start a run on {@code whiteKey} in {@code direction}. */
@@ -111,22 +120,31 @@ final class PracticeRound {
   /** A key press of a round as it was when the key went down, so that it can be scored a moment later. */
   static final class Press {
     final String note, runExpected;
-    final int keyId, midiNote, targetMidi, playedMidi, velocity, el, gap, runMs, even, slowGap, number;
+    final int keyId, midiNote, targetMidi, playedMidi, velocity, el, gap, runMs, even, slowGap, number, pairSecondMidi;
     final boolean ok, leftLed, holdLift;
     final long at;
+    final StaffPairJudge.Verdict pairVerdict;
+    final int[] pairPlayedNotes;
 
     Press(String note, int keyId, int midiNote, boolean ok, int el, int gap, int runMs, int even, int slowGap,
         boolean leftLed, String runExpected, long at, int number) {
-      this(note, keyId, midiNote, -1, midiNote, 0, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, false);
+      this(note, keyId, midiNote, -1, midiNote, 0, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, false, null, null, -1);
     }
 
     Press(String note, int keyId, int midiNote, int targetMidi, int playedMidi, int velocity, boolean ok, int el, int gap, int runMs, int even, int slowGap,
         boolean leftLed, String runExpected, long at, int number, boolean holdLift) {
+      this(note, keyId, midiNote, targetMidi, playedMidi, velocity, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, at, number, holdLift, null, null, -1);
+    }
+
+    Press(String note, int keyId, int midiNote, int targetMidi, int playedMidi, int velocity, boolean ok, int el, int gap, int runMs, int even, int slowGap,
+        boolean leftLed, String runExpected, long at, int number, boolean holdLift,
+        StaffPairJudge.Verdict pairVerdict, int[] pairPlayedNotes, int pairSecondMidi) {
       this.note = note; this.keyId = keyId; this.midiNote = midiNote;
       this.targetMidi = targetMidi; this.playedMidi = playedMidi; this.velocity = velocity;
       this.ok = ok; this.el = el; this.gap = gap;
       this.runMs = runMs; this.even = even; this.slowGap = slowGap; this.leftLed = leftLed; this.runExpected = runExpected;
       this.at = at; this.number = number; this.holdLift = holdLift;
+      this.pairVerdict = pairVerdict; this.pairPlayedNotes = pairPlayedNotes; this.pairSecondMidi = pairSecondMidi;
     }
   }
 
@@ -139,6 +157,7 @@ final class PracticeRound {
     RUN_NO_ROOM_GUIDE,
     RUN_NO_ROOM_SCREEN,
     RUN_STEP,
+    PAIR_STEP,
     HOLD_ENGAGED,
     HOLD_NEED_ANCHOR,
     HOLD_LIFTED_BETWEEN,
@@ -187,6 +206,8 @@ final class PracticeRound {
     WRONG_BOTH,
     WRONG_RUN,
     WRONG_FINGER,
+    STAFF_PAIR_ONE_KEY,
+    STAFF_PAIR_APART,
     HOLD_LIFTED,
     GOAL,
     LEVEL_UP,
@@ -269,9 +290,14 @@ final class PracticeRound {
   String curNote = "F";
   /** Staff notes: the one key the note on the staff stands for, or -1 in the other drills. */
   int curMidi = -1;
+  /** Staff pairs: two stacked treble notes played together, and their release-based judge. */
+  StaffPair curPair = StaffPairs.preview();
+  final StaffPairJudge pairJudge = new StaffPairJudge();
   /** Staff notes: whether the last key was the right letter in the wrong octave, and how many of those this round. */
   boolean lastOctaveMiss;
-  int octaveMisses;
+  int octaveMisses, pairOneKeyMisses, pairApartMisses;
+  String lastPairPlayed = "";
+  private int pairHoldToken, pairExpectedVerdicts, pairReceivedVerdicts, pairPendingFault, pairFaultAskedFinger;
   long startMs = 0L;
 
   /** Hands together: the first key of the pair that is down, and when it landed. */
@@ -385,13 +411,26 @@ final class PracticeRound {
 
   boolean hasHeld() { return held != null; }
 
+  private void resetPairVerdicts() {
+    pairHoldToken = 0;
+    pairExpectedVerdicts = 0;
+    pairReceivedVerdicts = 0;
+    pairPendingFault = AS_ASKED;
+    pairFaultAskedFinger = 0;
+  }
+
   void start() {
     running = true;
     holdNeedAnchor = true;
     clearHoldDown();
     holdDrops = 0;
     octaveMisses = 0;
+    pairOneKeyMisses = 0;
+    pairApartMisses = 0;
     lastOctaveMiss = false;
+    lastPairPlayed = "";
+    pairJudge.reset(null, 0L);
+    resetPairVerdicts();
     round.reset();
   }
 
@@ -403,7 +442,10 @@ final class PracticeRound {
     Press waiting = held;
     held = null;
     if (waiting == null) return null;
-    return score(cfg, history, waiting, AS_ASKED, nowElapsedMs, nowWallMs);
+    int f = cfg.staffPairs() ? pairPendingFault : AS_ASKED;
+    int faultFinger = cfg.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
+    resetPairVerdicts();
+    return score(cfg, history, waiting, f, nowElapsedMs, nowWallMs, faultFinger);
   }
 
   void stop() {
@@ -411,6 +453,8 @@ final class PracticeRound {
     awaiting = false;
     firstKey = NO_KEY;
     runStep = 0;
+    pairJudge.reset(null, 0L);
+    resetPairVerdicts();
     clearHoldDown();
   }
 
@@ -422,6 +466,23 @@ final class PracticeRound {
     runStep = 0;
     promptMissed = false;
     promptTries = 0;
+    resetPairVerdicts();
+
+    if (cfg.staffPairs()) {
+      curPair = StaffPairs.pick(running ? curPair : null, rng);
+      curRight = true;
+      curFinger = curPair.lowFinger;
+      curNote = curPair.getLowLetter();
+      curMidi = curPair.lowMidi;
+      startMs = nowElapsedMs;
+      pairJudge.reset(curPair, startMs);
+      lastPick = new PromptPicker.Pick(true, curPair.lowFinger, idxOf(curNote), "");
+      String logLine = running
+          ? "prompt chosen: right " + curPair.getFingersLabel() + " on " + curPair.getLabel()
+          : null;
+      return new PromptChosen(true, curPair.lowFinger, curNote, logLine);
+    }
+    pairJudge.reset(null, nowElapsedMs);
 
     if (cfg.hold()) {
       boolean freshAnchor = holdNeedAnchor || !running;
@@ -543,6 +604,25 @@ final class PracticeRound {
 
   /** Prepares the finger check for a MIDI note arriving while a round is actively awaiting an answer. */
   FingerCheckPlan prepareFingerCheck(Settings cfg, int midiNote) {
+    if (cfg.staffPairs()) {
+      boolean rightKey = curPair != null && curPair.contains(midiNote);
+      int askedFinger = curPair != null ? curPair.fingerFor(midiNote) : 0;
+      boolean checked = rightKey;
+      boolean wait = checked && cfg.repeatAsAsked && turnedDown < TURN_DOWN_MAX;
+      String logLine = null;
+      if (checked && cfg.repeatAsAsked && turnedDown >= TURN_DOWN_MAX) {
+        logLine = "this note has been turned down " + turnedDown + " times for the hand or finger, so this press is taken as played whatever the finger check makes of it";
+      }
+      int number = 0;
+      if (wait) {
+        if (pairExpectedVerdicts == 0) pairHoldToken = ++holds;
+        pairExpectedVerdicts++;
+        number = pairHoldToken;
+      }
+      holdNumber = number;
+      String askedNote = Staff.isWhite(midiNote) ? Staff.letter(midiNote) : curNote;
+      return new FingerCheckPlan("R", askedFinger, askedNote, true, true, askedFinger, rightKey, checked, wait, number, logLine);
+    }
     boolean bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
     int finger = noFinger ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
     // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
@@ -603,6 +683,25 @@ final class PracticeRound {
     // The press is timed from when it reached the device, not from when the main thread got round to it.
     long pressedAt = Math.min(eventAt, handledAt);
     long arrivalDelay = handledAt - pressedAt;
+    if (cfg.staffPairs()) {
+      // "I played it" has no key at all and is taken at its word.
+      if (midiNote < 0 && keyIndex < 0) {
+        int el = (int) Math.max(80L, pressedAt - startMs);
+        String logLine = "staff pair: " + curPair.getLabel() + " (" + curPair.getFingersLabel() + "), marked played, " + el + " ms";
+        Press press = new Press(curPair.getLowLetter(), -1, -1, curPair.lowMidi, -1, 0, true, el, -1, -1, -1, 0,
+            false, null, handledAt, 0, false, StaffPairJudge.Verdict.RIGHT, null, curPair.highMidi);
+        Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, curPair.lowFinger);
+        return new InputOutcome(OutcomeKind.SCORED, curPair.getLowLetter(), -1, -1, -1, curPair.lowMidi, semi, false, false,
+            eventAt, false, false, false, true, false, false, false, false, true, true,
+            Progress.paced(el, StatsStore.STAFF_PAIR) < FAST_MS, el, true, true, logLine, press, scored);
+      }
+      int keyMidi = midiNote >= 0 ? midiNote : pitch;
+      int vel = midiNote >= 0 && velocity >= 1 && velocity <= 127 ? velocity : 0;
+      pairJudge.key(keyMidi, vel, true, pressedAt);
+      return new InputOutcome(OutcomeKind.PAIR_STEP, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+          eventAt, synth, false, true, true, true, keyId >= 1000, false, false, false, false, false, 0,
+          false, false, null, null, null);
+    }
     if (cfg.hold() && midiNote >= 0) {
       if (!holdDown) {
         if (note.equals(holdNote)) {
@@ -726,8 +825,60 @@ final class PracticeRound {
         true, ok, answerFast, answerMs, true, ok, logLine, press, scored);
   }
 
-  /** Detects lifting the held anchor key during Hold & play and counts mid-prompt lifts as a miss. */
+  /** Detects key release for Staff pairs (judged on release like Triads) and Hold & play anchor lifts. */
   InputOutcome onNoteOff(Settings cfg, List<Rep> history, int midiNote, long eventAt, long handledAt, long nowWallMs) {
+    if (cfg.staffPairs()) {
+      if (!running || awaiting || curPair == null) return null;
+      long releasedAt = Math.min(eventAt, handledAt);
+      StaffPairJudge.Answer answer = pairJudge.key(midiNote, 0, false, releasedAt);
+      if (answer == null) return null;
+      lastOctaveMiss = answer.verdict == StaffPairJudge.Verdict.WRONG_OCTAVE;
+      if (lastOctaveMiss) octaveMisses++;
+      if (answer.verdict == StaffPairJudge.Verdict.ONE_KEY) pairOneKeyMisses++;
+      if (answer.verdict == StaffPairJudge.Verdict.APART) pairApartMisses++;
+      lastPairPlayed = StaffPairs.describeKeys(answer.notes);
+      String verdictWord = answer.verdict == StaffPairJudge.Verdict.RIGHT ? "right"
+          : answer.verdict == StaffPairJudge.Verdict.ONE_KEY ? "one key alone"
+          : answer.verdict == StaffPairJudge.Verdict.APART ? "too far apart"
+          : answer.verdict == StaffPairJudge.Verdict.WRONG_OCTAVE ? "wrong octave"
+          : "wrong key";
+      String logLine = "staff pair: " + curPair.getLabel() + " (" + curPair.getFingersLabel() + "), played "
+          + lastPairPlayed + ", " + verdictWord + ", " + answer.reactionMs + " ms"
+          + (answer.gapMs >= 0 ? ", gap " + answer.gapMs + " ms" : "");
+      int el = (int) Math.min(3600000L, answer.reactionMs);
+      int lastMidi = answer.lastMidi;
+      String lastLetter = Staff.isWhite(lastMidi) ? Staff.letter(lastMidi) : curPair.getLowLetter();
+      int semi = Math.max(0, StatsStore.noteSemitone(lastLetter));
+      int keyId = answer.lastVelocity > 0 ? 1000 + (lastMidi / 12) * 7 + idxOf(lastLetter) : -1;
+      boolean fromMidi = answer.lastVelocity > 0;
+      int token = answer.getOk() && pairExpectedVerdicts > 0 ? pairHoldToken : 0;
+      Press press = new Press(lastLetter, keyId, fromMidi ? lastMidi : -1, curPair.lowMidi, lastMidi, answer.lastVelocity,
+          answer.getOk(), el, answer.gapMs, -1, -1, 0, false, null, handledAt, token, false,
+          answer.verdict, answer.notes, curPair.highMidi);
+      boolean answerFast = answer.getOk() && Progress.paced(el, StatsStore.STAFF_PAIR) < FAST_MS;
+      if (answer.getOk() && pairExpectedVerdicts > 0) {
+        if (pairPendingFault != AS_ASKED || pairReceivedVerdicts >= pairExpectedVerdicts) {
+          int f = pairPendingFault;
+          int faultFinger = pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curPair.lowFinger;
+          resetPairVerdicts();
+          Scored scored = score(cfg, history, press, f, handledAt, nowWallMs, faultFinger);
+          boolean ok = scored.ok;
+          return new InputOutcome(OutcomeKind.SCORED, lastLetter, -1, keyId, fromMidi ? lastMidi : -1, lastMidi, semi,
+              false, false, eventAt, false, !ok, true, ok, false, fromMidi, false, false,
+              true, ok, ok && answerFast, el, true, ok, logLine, press, scored);
+        }
+        awaiting = true;
+        held = press;
+        return new InputOutcome(OutcomeKind.HELD, lastLetter, -1, keyId, fromMidi ? lastMidi : -1, lastMidi, semi,
+            false, false, eventAt, false, false, true, true, true, fromMidi, false, false,
+            true, true, answerFast, el, true, true, logLine, press, null);
+      }
+      resetPairVerdicts();
+      Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, curPair.lowFinger);
+      return new InputOutcome(OutcomeKind.SCORED, lastLetter, -1, keyId, fromMidi ? lastMidi : -1, lastMidi, semi,
+          false, false, eventAt, false, !answer.getOk(), true, answer.getOk(), false, fromMidi, false, false,
+          true, answer.getOk(), answerFast, el, true, answer.getOk(), logLine, press, scored);
+    }
     if (!running || !cfg.hold() || !holdDown || midiNote != holdMidi) return null;
     if (cfg.roundLength > 0 && round.done >= cfg.roundLength) {
       clearHoldDown();
@@ -759,11 +910,30 @@ final class PracticeRound {
    */
   FingerResult onFingerVerdict(Settings cfg, List<Rep> history, FingerJudge.Verdict v, boolean checkHand,
       boolean askedRight, int askedFinger, int number, long nowElapsedMs, long nowWallMs) {
-    Press press = number != 0 && held != null && held.number == number ? held : null;
     int f = fault(v, checkHand, askedRight, askedFinger);
+    if (cfg.staffPairs() && number != 0 && number == pairHoldToken) {
+      pairReceivedVerdicts++;
+      if (f != AS_ASKED && (pairPendingFault == AS_ASKED || f == WRONG_HAND)) {
+        pairPendingFault = f;
+        pairFaultAskedFinger = askedFinger;
+      }
+      if (held != null && held.number == number) {
+        if (f != AS_ASKED || pairReceivedVerdicts >= pairExpectedVerdicts) {
+          Press press = held;
+          held = null;
+          int finalFault = pairPendingFault;
+          int faultFinger = pairFaultAskedFinger > 0 ? pairFaultAskedFinger : askedFinger;
+          resetPairVerdicts();
+          Scored scored = score(cfg, history, press, finalFault, nowElapsedMs, nowWallMs, faultFinger);
+          return new FingerResult(scored, finalFault, finalFault != AS_ASKED);
+        }
+      }
+      return new FingerResult(null, f, false);
+    }
+    Press press = number != 0 && held != null && held.number == number ? held : null;
     if (press == null) return new FingerResult(null, f, false);
     held = null;
-    Scored scored = score(cfg, history, press, f, nowElapsedMs, nowWallMs);
+    Scored scored = score(cfg, history, press, f, nowElapsedMs, nowWallMs, curFinger);
     return new FingerResult(scored, f, f != AS_ASKED);
   }
 
@@ -772,8 +942,15 @@ final class PracticeRound {
     Press press = held;
     if (press == null) return null;
     held = null;
+    int f = cfg.staffPairs() ? pairPendingFault : AS_ASKED;
+    int faultFinger = cfg.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
+    resetPairVerdicts();
     if (!running) return null;
-    return score(cfg, history, press, AS_ASKED, nowElapsedMs, nowWallMs);
+    return score(cfg, history, press, f, nowElapsedMs, nowWallMs, faultFinger);
+  }
+
+  private Scored score(Settings cfg, List<Rep> history, Press press, int fault, long nowElapsedMs, long nowWallMs) {
+    return score(cfg, history, press, fault, nowElapsedMs, nowWallMs, curFinger);
   }
 
   /**
@@ -781,28 +958,29 @@ final class PracticeRound {
    * and timing follow. {@code fault} is what the finger check had against a right key; such a press is
    * wrong like a wrong note, and leaves the prompt up to be played again.
    */
-  private Scored score(Settings cfg, List<Rep> history, Press press, int fault, long nowElapsedMs, long nowWallMs) {
+  private Scored score(Settings cfg, List<Rep> history, Press press, int fault, long nowElapsedMs, long nowWallMs, int faultFinger) {
     String note = press.note;
     int keyId = press.keyId, el = press.el, gap = press.gap, runMs = press.runMs, even = press.even;
+    int recMode = cfg.historyMode();
     int strikeMidi = press.midiNote >= 0 ? press.midiNote
         : keyId >= 1000 && keyId < 2000 ? StudioKeys.semitoneOfWhite(keyId - 1000) : -1;
     boolean ok = press.ok && fault == AS_ASKED;
     boolean heldConfirmedStrike = ok && press.number != 0 && running && strikeMidi >= 0;
 
     // Where this key stood before the press, so the feedback can say how the press compares.
-    List<Rep> before = StatsStore.forMode(history, cfg.mode);
+    List<Rep> before = StatsStore.forMode(history, recMode);
     int baseline = Progress.baseline(before, curNote);
     Progress.Mastery was = Progress.mastery(before, curNote);
     int todayBefore = Progress.correctOn(history, Progress.dayKey(nowWallMs));
 
     // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
-    PromptPicker learnt = picker(cfg.mode, history);
+    PromptPicker learnt = picker(recMode, history);
     int key = keyIndex(cfg.mode, curNote);
     boolean noFinger = cfg.noFinger();
     Rep recorded = null;
     if (ok || !promptMissed) {
       String clef = cfg.staff() ? "treble" : "";
-      recorded = new Rep(nowWallMs, cfg.mode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
+      recorded = new Rep(nowWallMs, recMode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
           true, StatsStore.normalizeNote(note), promptTries + 1,
           press.targetMidi, press.playedMidi, press.velocity, clef,
           0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING);
@@ -814,9 +992,9 @@ final class PracticeRound {
       promptMissed = true;
       promptTries++;
     }
-    Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, cfg.mode), curNote);
+    Progress.Mastery now = Progress.mastery(StatsStore.forMode(history, recMode), curNote);
     int momentumBefore = round.momentum;
-    round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, cfg.mode));
+    round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, recMode));
 
     if (!ok) {
       round.missed(key);
@@ -827,6 +1005,10 @@ final class PracticeRound {
         turnedDown++;
         awaiting = false;
         feedback = fault == WRONG_HAND ? FeedbackKind.AGAIN_HAND : FeedbackKind.AGAIN_FINGER;
+      } else if (press.pairVerdict == StaffPairJudge.Verdict.ONE_KEY) {
+        feedback = FeedbackKind.STAFF_PAIR_ONE_KEY;
+      } else if (press.pairVerdict == StaffPairJudge.Verdict.APART) {
+        feedback = FeedbackKind.STAFF_PAIR_APART;
       } else if (press.holdLift) {
         feedback = FeedbackKind.HOLD_LIFTED;
       } else if (noFinger) {
@@ -840,7 +1022,7 @@ final class PracticeRound {
       } else {
         feedback = FeedbackKind.WRONG_FINGER;
       }
-      return new Scored(press, fault, cfg.mode, strikeMidi, false, curNote, curRight, curFinger, recorded,
+      return new Scored(press, fault, recMode, strikeMidi, false, curNote, curRight, faultFinger, recorded,
           feedback, false, Progress.NEW, 0, AWARD_NONE, false, false, round.done, false, 0L);
     }
 
@@ -880,7 +1062,7 @@ final class PracticeRound {
     } else if (runMs >= 0) {
       feedback = FeedbackKind.RUN_UNEVEN;
       positive = false;
-    } else if (gap > Progress.TOGETHER_MS) {
+    } else if (!cfg.staffPairs() && gap > Progress.TOGETHER_MS) {
       feedback = FeedbackKind.HANDS_APART;
       positive = false;
     } else if (gap >= 0 && baseline > 0 && Math.abs(baseline - el) < 100) {
@@ -894,7 +1076,7 @@ final class PracticeRound {
       positive = true;
     } else if (baseline == 0) {
       feedback = FeedbackKind.CORRECT_FIRST;
-      positive = Progress.paced(el, cfg.mode) < FAST_MS;
+      positive = Progress.paced(el, recMode) < FAST_MS;
     } else if (baseline - el >= 100) {
       feedback = FeedbackKind.FASTER;
       positive = true;
@@ -915,7 +1097,7 @@ final class PracticeRound {
     long since = Math.max(0L, nowElapsedMs - press.at);
     long nextDelayMs = Math.max(0L, (roundOver ? 900L : cfg.runs() ? 800L : 460L) - since);
 
-    return new Scored(press, fault, cfg.mode, strikeMidi, true, curNote, curRight, curFinger, recorded,
+    return new Scored(press, fault, recMode, strikeMidi, true, curNote, curRight, curFinger, recorded,
         feedback, positive, newLevel, baselineDelta, award, celebrate, heldConfirmedStrike, round.done, roundOver, nextDelayMs);
   }
 

@@ -254,8 +254,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
     override fun onKeyUp(semitone: Int) {
       val key = keys[semitone] ?: return
+      val wasTapped = key.tapped
       key.tapped = false
       if (!key.pinched) rise(key)
+      if (wasTapped) activity.releaseStudioKey(semitone, StudioKeys.whiteIndex(semitone))
     }
   }
 
@@ -932,8 +934,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           activity.playStudioKey(semitone, StudioKeys.whiteIndex(semitone))
         }
         InputEvent.Action.UP, InputEvent.Action.CANCEL -> {
+          val wasPinched = key.pinched
           key.pinched = false
           if (!key.tapped) rise(key)
+          if (wasPinched) activity.releaseStudioKey(semitone, StudioKeys.whiteIndex(semitone))
         }
         // A small lift shows which key the pointer is on before the pinch.
         InputEvent.Action.HOVER_ENTER -> if (idle(key)) pose(key, key.hover)
@@ -1155,6 +1159,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun masteryGlowChanged() {
     guide?.updateMastery()
+  }
+
+  /** Brief caution on the card at the keys (e.g. why a staff pair missed). */
+  fun guideCaution(text: String) {
+    guide?.caution(text)
+    dock?.notAsAsked(text, false)
   }
 
   /** The right key was played with the hand that was not asked for. */

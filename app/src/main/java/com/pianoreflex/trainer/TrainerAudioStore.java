@@ -72,13 +72,14 @@ public class TrainerAudioStore {
       // Staff notes may or may not print a finger, and is its own drill either way.
       this.mode = mode == StatsStore.BLACK ? StatsStore.BLACK
           : mode == StatsStore.STAFF ? StatsStore.STAFF
+          : mode == StatsStore.STAFF_PAIR ? StatsStore.STAFF_PAIR
           : f == 0 ? StatsStore.LETTERS
           : mode == StatsStore.LETTERS ? StatsStore.FINGER
           : mode;
       this.ts = ts; rightHand = rh; finger = this.mode == StatsStore.BLACK ? 0 : f; note = n; this.ms = ms; correct = ok;
       both = this.mode == StatsStore.BOTH;
       this.handKnown = handKnown || this.finger != 0;
-      this.gapMs = both ? gapMs : -1;
+      this.gapMs = (both || this.mode == StatsStore.STAFF_PAIR) ? gapMs : -1;
       boolean run = this.mode == StatsStore.RUNS;
       this.runMs = run ? runMs : -1;
       this.evenness = run ? evenness : -1;

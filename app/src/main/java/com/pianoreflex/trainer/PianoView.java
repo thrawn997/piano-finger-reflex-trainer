@@ -37,6 +37,8 @@ public class PianoView extends View {
     void onWhiteKey(String note);
     /** @param semitone distance above the keyboard's lowest C, 1 for the first C sharp */
     void onBlackKey(int semitone);
+    /** Called when a white key (index 0..13) is released on the on-screen keyboard. */
+    default void onWhiteKeyUp(int keyIndex) {}
   }
 
   private static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
@@ -336,12 +338,22 @@ public class PianoView extends View {
         }
         break;
       }
-      case MotionEvent.ACTION_POINTER_UP:
-        held.delete(e.getPointerId(e.getActionIndex()));
+      case MotionEvent.ACTION_POINTER_UP: {
+        int pid = e.getPointerId(e.getActionIndex());
+        int upKey = held.get(pid, -1);
+        held.delete(pid);
+        if (upKey >= 0 && upKey < KEYS && listener != null) listener.onWhiteKeyUp(upKey);
         invalidate();
         break;
+      }
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_CANCEL:
+        if (listener != null) {
+          for (int idx = 0; idx < held.size(); idx++) {
+            int upKey = held.valueAt(idx);
+            if (upKey >= 0 && upKey < KEYS) listener.onWhiteKeyUp(upKey);
+          }
+        }
         held.clear();
         invalidate();
         break;

@@ -41,7 +41,10 @@ final class Progress {
   private static final int[] BOUND_FINGER = {5250, 3000, 1800, 1200, 750};
 
   /** True for the modes whose prompt names a finger as well as a key, and for a note read from the staff, which takes as long to place. */
-  static boolean fingerPaced(int mode) { return mode == StatsStore.FINGER || mode == StatsStore.BOTH || mode == StatsStore.HOLD || mode == StatsStore.STAFF; }
+  static boolean fingerPaced(int mode) {
+    return mode == StatsStore.FINGER || mode == StatsStore.BOTH || mode == StatsStore.HOLD
+        || mode == StatsStore.STAFF || mode == StatsStore.STAFF_PAIR;
+  }
 
   /** A time as it should be judged on the Letters only clock: two thirds of itself in a finger mode. */
   static int paced(int ms, int mode) { return fingerPaced(mode) ? ms * 2 / 3 : ms; }

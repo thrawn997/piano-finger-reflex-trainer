@@ -24,7 +24,9 @@ The trainer brings less familiar notes back for another try. If you’d prefer e
 
 **Staff notes** shows one note on the treble staff, from middle C up to the A on the short line above the staff, and no letter. Find the key it stands for and play it with your right hand. A key with the right letter in another octave counts as a miss, and the trainer tells you so; any other miss leaves the note there to be read again without giving the answer away.
 
-At your own piano the note is drawn on the card by the keys and no key lights up. With spoken prompts on, the voice names the hand but never the note. **Settings → Finger numbers on staff notes** prints a finger number with each note and checks it as Finger + key does.
+Switch to **Pairs** inside Staff notes to practise two stacked white-key notes no more than a sixth apart (such as C4+E4, D4+A4 or G4+C5), with the two right-hand finger numbers stacked the same way. Both exact keys must go down together within 120 ms; playing one right key alone or striking the two too far apart counts as a miss that says which.
+
+At your own piano the note (or pair) is drawn on the card by the keys and no key lights up. With spoken prompts on, the voice names the hand (and fingers) but never the notes. **Settings → Finger numbers on staff notes** prints a finger number with each single note and checks it as Finger + key does; pairs always show both finger numbers.
 
 ## Follow the path
 
@@ -39,6 +41,7 @@ Each step has a mark, judged on your most recent prompts, so early slow rounds d
 | Both hands | 35 prompts, 90% right first time, typically 2.5 s or quicker, hands within 100 ms of each other |
 | Runs | The latest run from each of the seven keys clean with each hand, and 80% even |
 | Staff notes (Lesson 2) | 60 notes, 90% right first time, typically 2.2 s or quicker, the slowest tenth within 3.5 s |
+| Staff pairs (Lesson 2) | 30 pairs, 85% right first time, typically 3.0 s or quicker |
 
 Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
 
