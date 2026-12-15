@@ -101,4 +101,11 @@ class SongLaneTest {
     near(Vector3(2.25f * pitch, .0045f + .100f, -.195f), SongLane.hub(.002f, .030f))
     near(SongLane.hub(.002f, .030f), lane.at(1f).translation)
   }
+
+  @Test fun wheelStandsOverTheMiddleOfTheKeysWhereverTheSongStarts() {
+    // Keys lined up from white 21 to 35: the middle is white 28, from whichever C a song is laid out.
+    assertEquals(7f, SongPlacement.wheelWhite(21, 35, 21), 0f)
+    assertEquals(0f, SongPlacement.wheelWhite(21, 35, 28), 0f)
+    assertEquals(21 + SongPlacement.wheelWhite(21, 35, 21), 28 + SongPlacement.wheelWhite(21, 35, 28), 0f)
+  }
 }

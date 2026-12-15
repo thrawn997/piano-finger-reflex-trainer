@@ -53,7 +53,12 @@ import kotlin.math.sin
  */
 internal data class SongPlacement(val parent: Entity, val origin: Pose, val scale: Float, val base: Int, val risePerKey: Float,
   val midiRange: IntRange, val gate: Float, val blackUp: Float, val adjustable: Boolean, val shape: KeyShape = KeyShape.PIANO,
-  val whiteUp: Float = blackUp) {
+  val whiteUp: Float = blackUp,
+  /**
+   * Where the wheel of songs stands, in white keys from the C the song starts on: over the middle of the
+   * keys that were lined up, wherever on them this song is played. Null where the stage does not move.
+   */
+  val wheelWhite: Float? = null) {
   /** How far along the keys a key is where its notes land, in white keys from the middle of the C the song starts on. */
   fun across(midi: Int) = shape.tail(midi - base)
 
@@ -145,8 +150,14 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
       val pose = Pose(at, span.plane)
       return SongPlacement(scene.activitySpace, pose, scale, base,
         (high.tip.y - low.tip.y) / (span.last - span.first) / scale, range, GATE, .012f / scale, true,
-        whiteUp = 0f)
+        whiteUp = 0f, wheelWhite = wheelWhite(span.first, span.last, startWhite))
     }
+
+    /**
+     * The middle of the keys lined up, [first] to [last], counted in white keys from the one a song starts
+     * on. The wheel stands there, so that it stays put while the songs on it are played in different places.
+     */
+    fun wheelWhite(first: Int, last: Int, startWhite: Int) = (first + last) / 2f - startWhite
 
     fun virtual(board: Entity): SongPlacement {
       val scale = StudioKeys.PITCH / KeyboardSpan.FULL_SIZE_PITCH
@@ -1041,11 +1052,17 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /** Where the hub is on the [stage], in metres: the song cards go round this. */
   val hubOnStage get() = hubAt * placement.scale
 
-  private fun hubCenter() = if (activeTwoHands) TWO_HAND_CENTER_WHITE else SongLane.HUB_WHITE
+  /** A song is being played, and the hub is over its keys; otherwise the wheel is up, at its own place. */
+  private var playing = false
+
+  private fun hubCenter(where: SongPlacement = placement) = when {
+    playing -> if (activeTwoHands) TWO_HAND_CENTER_WHITE else SongLane.HUB_WHITE
+    else -> where.wheelWhite ?: if (activeTwoHands) TWO_HAND_CENTER_WHITE else SongLane.HUB_WHITE
+  }
   private fun cueCenter() = if (activeTwoHands) TWO_HAND_CENTER_WHITE else CUE_WHITE
 
   private fun positionStagePanels(where: SongPlacement) {
-    hubAt = SongLane.hub(rise, where.gate, hubCenter())
+    hubAt = SongLane.hub(rise, where.gate, hubCenter(where))
     hub.setPose(Pose(hubAt, Quaternion.fromAxisAngle(Vector3.Up, turned)))
     val scale = where.scale
     val level = where.blackUp * scale
@@ -1055,7 +1072,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       (cueWhite * rise + where.blackUp) * scale + CUE_UP,
       -(line + SongLane.HUB_BACK * scale + CUE_BACK)), facing(where.adjustable)))
     // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the hit line.
-    card.setPose(Pose(Vector3(hubAt.x * scale, hubCenter() * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
+    card.setPose(Pose(Vector3(hubAt.x * scale, hubCenter(where) * rise * scale + level + RESULT_UP, -(line + RESULT_BACK)), facing(where.adjustable)))
   }
 
   /** Puts the runway on the keys, with nothing of any song on it yet. */
@@ -1066,6 +1083,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     card.setEnabled(false)
     shown = null
     activeTwoHands = false
+    playing = false
     lanes = emptyMap()
     strung = false
     clear()
@@ -1294,6 +1312,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     if (parallel) prepareParallel()
     this.parallel = parallel
     activeTwoHands = chart.spanTwoOctaves
+    playing = true
     positionStagePanels(placement)
     hub.setEnabled(!parallel)
     strung = !parallel
@@ -1316,9 +1335,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   /** Back to choosing: the keys of the chosen melody stay laid out, and everything of the song that was played goes. */
   fun browse() {
     parallel = false
-    if (activeTwoHands) {
-      activeTwoHands = false
-      positionStagePanels(placement)
+    val wide = activeTwoHands
+    val moved = wide || playing
+    activeTwoHands = false
+    playing = false
+    if (moved) positionStagePanels(placement)
+    if (wide) {
       val current = shown
       if (current != null) {
         shown = null

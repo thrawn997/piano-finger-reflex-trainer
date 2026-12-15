@@ -1302,9 +1302,10 @@ class SpatialSongsTest {
     for ((index, at) in listOf(.4034f, 1.5966f, 3.3549f, 4.5f, 5.6451f).withIndex())
       assertEquals(-.50f - at * pitch, inRoom(s.outlines[index]).z, .0001f)
     for (outline in s.outlines) assertEquals(.10f - .080f - SongPlacement.BLACK_BACK, inRoom(outline).x, .0005f)
-    assertEquals(-.50f - 2.25f * pitch, inRoom(s.hub).z, .0005f)
-    // The board climbs a centimetre over its seven keys, and the hub is over the third of them.
-    assertEquals(.802f + .100f + 2.25f * .01f / 7, inRoom(s.hub).y, .0005f)
+    // At the wheel the hub is over the middle of the keys lined up, whichever of them the song is played on.
+    assertEquals(-.50f - 3.5f * pitch, inRoom(s.hub).z, .0005f)
+    // The board climbs a centimetre over its seven keys, and the hub is over the middle of them.
+    assertEquals(.802f + .100f + 3.5f * .01f / 7, inRoom(s.hub).y, .0005f)
     // The sign and the cards are in the same place, in plain metres.
     near(s.view.hubOnStage, s.hub.getPose().translation, .0001f)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[0].getPose().translation)

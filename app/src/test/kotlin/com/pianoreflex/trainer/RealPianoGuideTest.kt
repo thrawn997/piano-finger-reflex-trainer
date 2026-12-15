@@ -1490,6 +1490,17 @@ class RealPianoGuideTest {
     val placement = SongPlacement.physical(session, measured, SongHand.RIGHT)
     assertEquals(measured.plane, placement.origin.rotation)
     assertTrue(DiagLog.shared().text().contains("3-point with MIDI 54, black 79 mm back +30 mm up"))
+
+    // The wheel of songs stands over the same key whichever octave, hand or width the song at the front is played in.
+    fun wheelAt(at: SongPlacement) = at.origin.translation +
+      at.origin.rotation * Vector3(at.wheelWhite!! * KeyboardSpan.FULL_SIZE_PITCH * at.scale, 0f, 0f)
+    val right = wheelAt(placement)
+    val left = SongPlacement.physical(session, measured, SongHand.LEFT)
+    val wide = SongPlacement.physical(session, measured, SongHand.NONE, twoHands = true)
+    assertNotEquals(placement.base, left.base)
+    assertEquals(0f, (wheelAt(left) - right).length, .001f)
+    assertEquals(0f, (wheelAt(wide) - right).length, .001f)
+    assertEquals(0f, (wheelAt(wide.nudged(.05f, .01f)) - wheelAt(placement.nudged(.05f, .01f))).length, .001f)
     controller.pause().stop().destroy()
   }
 
