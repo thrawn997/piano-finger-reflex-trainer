@@ -210,6 +210,24 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun dockWithNoKeysLinedUpLeavesTheConsoleWhereThePlayerPutIt() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val dock = s.dock!!
+    // The player has pulled the console near: with no keys lined up there is no piano to dock it over.
+    val near = Pose(Vector3(-.08f, .01f, 1f), s.console.getPose().rotation)
+    s.console.setPose(near)
+    org.robolectric.util.ReflectionHelpers.setField(dock, "byHand", true)
+    s.pass(SpatialDock.TAP_GAP_MS)
+    org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(dock, "dockHome")
+    s.clock.idle()
+    assertEquals(near.translation, s.console.getPose().translation)
+    assertEquals(s.text(R.string.dock_needs_keys), dock.face.status)
+    assertTrue(dock.face.canDock)
+    assertTrue(DiagLog.shared().text().contains("Dock tapped with no keys lined up: the console stays where it was put"))
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun moreUnfurlsCompactWindowAboveMiniDockEvenBeforeAlignmentAndFoldPutsItAway() {
     val s = Studio()
     s.click(R.id.studioInstrument)

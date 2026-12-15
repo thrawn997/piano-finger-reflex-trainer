@@ -387,6 +387,14 @@ internal class SpatialDock(
 
   private fun dockHome() {
     if (!shown || !byHand || !takeTap()) return
+    if (keys() == null && !atKeys) {
+      // Docking stands the console over the piano. With no keys lined up there is no piano to stand it
+      // over, and its own place is where the app's window opened, well out of reach: it stays in hand.
+      host.uiTick(1)
+      DiagLog.log("studio", "Dock tapped with no keys lined up: the console stays where it was put")
+      say(activity.getString(R.string.dock_needs_keys))
+      return
+    }
     host.uiTick(3)
     home()
     onDocked()
