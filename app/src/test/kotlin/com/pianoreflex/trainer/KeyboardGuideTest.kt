@@ -451,4 +451,24 @@ class KeyboardGuideTest {
     assertEquals(.80f + KeyboardSpan.BLACK_STEP_UP + .018f, fSharpMarker.y, .0002f)
     assertEquals(-.50f - KeyboardSpan.BLACK_FRONT_DEPTH, fSharpMarker.z, .0002f)
   }
+
+  @Test fun aHandAtRestInViewIsNotTakenForTheOneOnTheFirstC() {
+    val pitch = KeyboardSpan.FULL_SIZE_PITCH
+    // The right index finger holds each C in turn; the left hand rests in the lap, lower and nearer.
+    val onC3 = GuidePoint(48, Vector3(0f, .80f, -.50f))
+    val lap = GuidePoint(48, Vector3(-.20f, .62f, -.30f))
+    val onC5 = GuidePoint(72, Vector3(14 * pitch, .80f, -.50f))
+    val lapLater = GuidePoint(72, Vector3(-.20f, .62f, -.30f))
+    // The lower hand was guessed for the first C: the second C puts that right.
+    val pair = KeyboardSpan.pair(listOf(lap, onC3), listOf(lapLater, onC5))!!
+    assertSame(onC3, pair.first)
+    assertSame(onC5, pair.second)
+    assertEquals(1f, pair.third.keyScale, .001f)
+    // Left on the lower C and right on the higher, each hand staying where it was: still those two.
+    val stayed = KeyboardSpan.pair(listOf(onC3), listOf(GuidePoint(72, onC3.tip), onC5))!!
+    assertSame(onC5, stayed.second)
+    // Nothing that measures as keys: no pair, and the log says how far apart they were.
+    assertNull(KeyboardSpan.pair(listOf(lap), listOf(lapLater)))
+    assertTrue(KeyboardSpan.spacing(listOf(lap), listOf(onC5)).contains("mm a key"))
+  }
 }
