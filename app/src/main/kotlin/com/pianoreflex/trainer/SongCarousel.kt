@@ -327,6 +327,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun turn(by: Int)
     /** Every song at once, to go straight to one. */
     fun choose()
+    /** Only songs of one kind on the wheel, or with [SongCategory.ALL] every song again. */
+    fun kind(category: SongCategory)
     /** Pins or unpins the song currently at the front of the wheel. */
     fun toggleFavorite()
     fun play(pace: SongPace)
@@ -349,7 +351,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     fun resetAdjust()
   }
 
-  private enum class Page { MAIN, OPTIONS, ADJUST }
+  private enum class Page { MAIN, OPTIONS, ADJUST, KINDS }
 
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shape = Path()
@@ -378,12 +380,47 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val paces = SongPace.values().mapIndexed { i, pace ->
     target(R.string.song_play, 72f + i * 140f, 6f, 206f + i * 140f, 78f) { listener.play(pace) }
   }
-  val all = target(R.string.song_all, 6f, 86f, 118f, 126f) { listener.choose() }
-  val favorite = target(R.string.song_favorite, 124f, 86f, 184f, 126f) { listener.toggleFavorite() }
-  val part = target(R.string.song_whole, 190f, 86f, 294f, 126f) { listener.part() }
-  val listen = target(R.string.song_listen, 300f, 86f, 374f, 126f) { listener.listen() }
-  val options = target(R.string.song_options, 380f, 86f, 476f, 126f) { page(Page.OPTIONS) }
-  val close = target(R.string.song_close, 482f, 86f, 554f, 126f) { listener.close() }
+  // Which kind of song the wheel turns through comes first: it decides what the arrows bring round.
+  val kinds = target(R.string.song_kinds, 6f, 86f, 102f, 126f) {
+    kindCounts = counts()
+    describeKinds()
+    page(Page.KINDS)
+  }
+  val all = target(R.string.song_all, 108f, 86f, 168f, 126f) { listener.choose() }
+  val favorite = target(R.string.song_favorite, 174f, 86f, 234f, 126f) { listener.toggleFavorite() }
+  val part = target(R.string.song_whole, 240f, 86f, 328f, 126f) { listener.part() }
+  val listen = target(R.string.song_listen, 334f, 86f, 402f, 126f) { listener.listen() }
+  val options = target(R.string.song_options, 408f, 86f, 486f, 126f) { page(Page.OPTIONS) }
+  val close = target(R.string.song_close, 492f, 86f, 554f, 126f) { listener.close() }
+  /** How many songs there are of each kind: asked for when the page of kinds is opened, not before. */
+  var counts: () -> Map<SongCategory, Int> = { emptyMap() }
+  private var kindCounts = emptyMap<SongCategory, Int>()
+  /** The kind of song the wheel is turning through. */
+  var kind = SongCategory.ALL
+    set(value) {
+      field = value
+      kinds.contentDescription = context.getString(R.string.song_kinds) + ": " + context.getString(value.label)
+      invalidate()
+    }
+  /** Each kind of song has a place to tap: five tiles over four pills, and the way back beside those. */
+  val kindTiles: Map<SongCategory, View> = KIND_ORDER.withIndex().associate { (i, category) ->
+    val upper = i < 5
+    val column = if (upper) i else i - 5
+    val left = 6f + column * 110f
+    category to target(category.label, left, if (upper) 6f else 86f, if (upper && column == 4) 554f else left + 104f, if (upper) 78f else 126f) {
+      if ((kindCounts[category] ?: 0) > 0) {
+        listener.kind(category)
+        page(Page.MAIN)
+      }
+    }
+  }
+  val kindsDone = target(R.string.song_adjust_done, 446f, 86f, 554f, 126f) { page(Page.MAIN) }
+
+  private fun describeKinds() {
+    for ((category, view) in kindTiles) {
+      view.contentDescription = context.getString(R.string.song_kind_count, context.getString(category.label), kindCounts[category] ?: 0)
+    }
+  }
   val player = target(R.string.song_you_play, 6f, 6f, 140f, 78f) { listener.cyclePlayer() }
   private var playerLine: String? = null
   val fingers = target(R.string.song_fingers, 6f, 6f, 186f, 78f) { listener.fingers() }
@@ -400,7 +437,8 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
   val reset = target(R.string.song_adjust_reset, 354f, 86f, 448f, 126f) { listener.resetAdjust() }
   val adjusted = target(R.string.song_adjust_done, 454f, 86f, 554f, 126f) { page(Page.MAIN) }
   private val pages = mapOf(
-    Page.MAIN to paces + listOf(previous, next, all, favorite, part, listen, options, close),
+    Page.MAIN to paces + listOf(previous, next, kinds, all, favorite, part, listen, options, close),
+    Page.KINDS to kindTiles.values + kindsDone,
     Page.OPTIONS to listOf(player, fingers, path, speed, adjust, keyMap, repeatMode, done),
     Page.ADJUST to listOf(further, nearer, left, right, reset, adjusted))
 
@@ -620,7 +658,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
           drawLine(-2.6f, -6f, -2.6f, 1f, glyph)
           drawLine(2.6f, -6f, 2.6f, 1f, glyph)
         }
-        done, adjusted -> {
+        done, adjusted, kindsDone -> {
           drawLine(-7f, 0f, -2f, 5f, glyph)
           drawLine(-2f, 5f, 7f, -5f, glyph)
         }
@@ -750,11 +788,38 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
         if (adjustable) button(canvas, adjust, context.getString(R.string.song_adjust))
         button(canvas, done, context.getString(R.string.song_adjust_done), GO, GREEN)
       }
+      Page.KINDS -> {
+        for ((category, view) in kindTiles) {
+          val count = kindCounts[category] ?: 0
+          val chosen = category == kind
+          val label = context.getString(category.label)
+          // A kind with no songs in it is there to be seen, and takes no tap.
+          val colour = if (count == 0) ColorUtils.setAlphaComponent(QUIET, 110) else if (chosen) GO else QUIET
+          if (places.getValue(view).top < SEAM) {
+            val at = edge(canvas, view, colour, if (chosen) GREEN else PANEL)
+            ink.textAlign = Paint.Align.CENTER
+            ink.typeface = bold
+            ink.color = if (count == 0) QUIET else Color.WHITE
+            fit(label, 21f, at.width() - 14f)
+            canvas.drawText(label, at.centerX(), at.top + 33f, ink)
+            ink.typeface = medium
+            ink.color = if (count == 0) QUIET else BRIGHT
+            ink.textSize = 17f
+            canvas.drawText(count.toString(), at.centerX(), at.top + 58f, ink)
+          } else {
+            button(canvas, view, "$label $count", colour, if (chosen) GREEN else PANEL)
+          }
+        }
+        button(canvas, kindsDone, context.getString(R.string.song_adjust_done), GO, GREEN)
+      }
       Page.MAIN -> {
         browse(canvas, previous, -1)
         browse(canvas, next, 1)
         for (i in paces.indices) pace(canvas, i, paces[i])
-        button(canvas, all, context.getString(R.string.song_all), BRIGHT, BLUE)
+        button(canvas, kinds, context.getString(if (kind == SongCategory.ALL) R.string.song_kinds else kind.label), if (kind == SongCategory.ALL) BRIGHT else GO,
+          if (kind == SongCategory.ALL) BLUE else GREEN)
+        // Every song at once is a list, and its mark says so by itself now that the kinds are named beside it.
+        edge(canvas, all, BRIGHT, BLUE).let { symbol(canvas, all, it.centerX(), it.centerY(), BRIGHT) }
         val star = edge(canvas, favorite, if (favorited) STAR_GOLD else QUIET, if (favorited) AMBER else PANEL)
         drawStar(canvas, ink, shape, star.centerX(), star.centerY(), 11.5f, filled = favorited,
           fillColor = STAR_GOLD, strokeColor = QUIET, glowAlpha = 60)
@@ -778,6 +843,9 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     private const val EDGE = 6f
     /** For this long after the page is turned, nothing on the new one is taken to have been tapped. */
     const val PAGE_GUARD_MS = 350L
+    /** The kinds of song in the order of their places: the five most asked for on the tiles, the rest under them. */
+    val KIND_ORDER = listOf(SongCategory.ALL, SongCategory.FAVORITES, SongCategory.TWO_HANDS, SongCategory.STARTER, SongCategory.MY_MIDI,
+      SongCategory.CALM, SongCategory.GROOVE_FOLK, SongCategory.CLASSICAL, SongCategory.ORIGINALS)
     private val BRIGHT = Color.rgb(126, 222, 255)
     private val QUIET = Color.rgb(189, 196, 241)
     private val GO = Color.rgb(96, 232, 176)
@@ -807,6 +875,61 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   listener: SongDeck.Listener, private val stars: (SongChart) -> Int, pick: (Int) -> Unit, listed: (Int) -> Unit) {
   private val songs get() = catalog.songs
   private var order = songs.indices.toList()
+  /** The kind of song the wheel turns through: every song, or only those of one kind. */
+  var kind = SongCategory.ALL
+    private set
+
+  /** Every song in the order of the wheel: those played lately first. */
+  private fun everySong() = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
+
+  private fun ofKind(which: SongCategory): List<Int> {
+    if (which == SongCategory.ALL) return everySong()
+    val favorites = history.favoriteIds.toSet()
+    return everySong().filter { catalog.inCategory(it, which, favorites) }
+  }
+
+  /** The wheel's songs afresh: of the kind it is narrowed to, or of every kind where [keep] is not of that kind or none are. */
+  private fun reorder(keep: Int?) {
+    order = ofKind(kind)
+    if (order.isEmpty() || keep != null && keep !in order) {
+      kind = SongCategory.ALL
+      order = everySong()
+    }
+    deck.kind = kind
+  }
+
+  /**
+   * The kind of song the wheel was turning through last time. Returns the song to open with: [front] if
+   * it is of that kind, or else the first song of the kind; and [front] with every song on the wheel when
+   * there are none of the kind any more.
+   */
+  fun remember(which: SongCategory, front: Int): Int {
+    val list = ofKind(which)
+    if (list.isEmpty()) return front
+    kind = which
+    return if (front in list) front else list.first()
+  }
+
+  /**
+   * Narrows the wheel to songs of one kind, or widens it to all of them. The song at the front stays there
+   * if it is of that kind, and otherwise the first of them comes to the front. Returns how many songs the
+   * wheel now holds, or 0 with nothing changed when there are none of that kind.
+   */
+  fun narrow(to: SongCategory): Int {
+    val list = ofKind(to)
+    if (list.isEmpty()) return 0
+    val front = chosen
+    kind = to
+    order = list
+    deck.kind = kind
+    target = order.indexOf(front).coerceAtLeast(0)
+    position = target.toFloat()
+    if (open && !listing) {
+      lay()
+      mark()
+    }
+    return order.size
+  }
   // At most four cards enter the visible arc. Reuse these surfaces even as the library grows.
   private val cards = List(5) { SongCard(context, songs.first()) }
   private val panels = cards.mapIndexed { i, card ->
@@ -823,7 +946,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song card ${i + 1}", parent = stage)
       .apply { rounded(CARD_WIDTH * SongCard.ROUND / SongCard.W); setEnabled(false) }
   }
-  val deck = SongDeck(context, listener)
+  val deck = SongDeck(context, listener).also { made -> made.counts = { SongCategory.values().associateWith { ofKind(it).size } } }
   private val sign = PanelEntity.create(session, deck, FloatSize2d(DECK_WIDTH, DECK_WIDTH * SongDeck.H / SongDeck.W), "Songs", parent = stage)
     .apply { rounded(DECK_WIDTH * SongDeck.ROUND / SongDeck.W); setEnabled(false) }
   /** Every song at once. It takes the place of the wheel and its console while it is up. */
@@ -842,7 +965,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     private set
 
   /** The song at the front, or the one coming to it. */
-  val chosen get() = order[Math.floorMod(target, songs.size)]
+  val chosen get() = order[Math.floorMod(target, order.size)]
   val turning get() = position != target.toFloat()
 
   /** Sets the wheel about the hub, given where that is on the stage. */
@@ -858,7 +981,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   /** Opens the wheel with a song at the front. */
   fun show(index: Int) {
     DiagLog.log("song", "studio artwork on ${cards.size} reusable song cards")
-    order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
+    reorder(index)
     target = order.indexOf(index).coerceAtLeast(0)
     position = target.toFloat()
     open = true
@@ -875,10 +998,10 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     if (catalog === updated) return
     val currentId = songs.getOrNull(chosen)?.id
     catalog = updated
-    order = (history.recentIds.mapNotNull(catalog::indexOf) + songs.indices).distinct()
     val nextIdx = focusIndex?.takeIf { it in songs.indices }
       ?: currentId?.let(catalog::indexOf)
       ?: 0
+    reorder(nextIdx)
     target = order.indexOf(nextIdx).coerceAtLeast(0)
     position = target.toFloat()
     index.updateCatalog(updated)
@@ -929,13 +1052,33 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** Brings a song round to the front, the short way. */
   fun choose(index: Int) {
+    if (index !in songs.indices) return
+    if (index !in order) {
+      // A song of another kind was asked for, from the list or by what comes next: the wheel holds every song again.
+      val front = chosen
+      kind = SongCategory.ALL
+      order = everySong()
+      deck.kind = kind
+      target = order.indexOf(front).coerceAtLeast(0)
+      position = target.toFloat()
+    }
     val slot = order.indexOf(index)
-    if (slot < 0) return
-    turn(offset(slot.toFloat(), Math.floorMod(target, songs.size).toFloat()).roundToInt())
+    turn(offset(slot.toFloat(), Math.floorMod(target, order.size).toFloat()).roundToInt())
   }
 
-  fun refreshFavorites() = cards.forEachIndexed { slot, card ->
-    if (panels[slot].isEnabled()) card.favorite = history.isFavorite(card.chart.id)
+  fun refreshFavorites() {
+    if (kind == SongCategory.FAVORITES) {
+      // The favourites are what the wheel is turning through: one fewer, or one more, and it is laid afresh.
+      val front = chosen
+      val slot = Math.floorMod(target, order.size)
+      reorder(null)
+      target = order.indexOf(front).takeIf { it >= 0 } ?: slot.coerceAtMost(order.lastIndex)
+      position = target.toFloat()
+      if (open && !listing) lay()
+    }
+    cards.forEachIndexed { slot, card ->
+      if (panels[slot].isEnabled()) card.favorite = history.isFavorite(card.chart.id)
+    }
   }
 
   private fun mark() = cards.forEachIndexed { slot, card ->
@@ -946,7 +1089,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** How many cards round from [from] a card is, the short way: negative to the left. */
   private fun offset(card: Float, from: Float): Float {
-    val n = songs.size
+    val n = order.size
     return ((card - from) % n + n * 1.5f) % n - n * .5f
   }
 
@@ -968,9 +1111,10 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       val slot = Math.floorMod(place, cards.size)
       val panel = panels[slot]
       val round = (place - position) * STEP
-      val seen = !listing && abs(round) <= SEEN
+      // With fewer songs than places on the arc, each is there once: none comes round to stand at both sides.
+      val seen = !listing && abs(round) <= SEEN && shownOnce(place - center, order.size)
       if (seen) {
-        val index = order[Math.floorMod(place, songs.size)]
+        val index = order[Math.floorMod(place, order.size)]
         cards[slot].chart = songs[index]
         cards[slot].stars = stars(songs[index])
         cards[slot].favorite = history.isFavorite(songs[index].id)
@@ -989,6 +1133,9 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
 
   companion object {
+    /** Whether the place [steps] round from the front has a card of its own on a wheel of [songs] songs. */
+    fun shownOnce(steps: Int, songs: Int) = steps >= -((songs - 1) / 2) && steps <= songs / 2
+
     const val CARD_WIDTH = .096f
     const val DECK_WIDTH = .280f
     const val INDEX_WIDTH = .360f
