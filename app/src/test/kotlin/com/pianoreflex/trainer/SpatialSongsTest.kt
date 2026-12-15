@@ -629,15 +629,87 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun aKindPickedOnTheWheelNarrowsItToSongsOfThatKindAndIsRemembered() {
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    val catalog = SongCatalog(SongChart.library)
+    val twoHands = SongChart.library.indices.filter { catalog.inCategory(it, SongCategory.TWO_HANDS) }
+    assertTrue(twoHands.size in 5 until SongChart.library.size)
+    assertEquals(SongCategory.ALL, s.wheel.kind)
+
+    // Kinds turns the console to the kinds of song, each with how many there are of it.
+    s.turnPage(s.deck.kinds)
+    val tiles = s.deck.kindTiles
+    assertEquals(SongCategory.values().toSet(), tiles.keys)
+    assertTrue(tiles.values.all { it.visibility == View.VISIBLE })
+    assertEquals(View.GONE, s.deck.previous.visibility)
+    assertEquals("Two Hands, ${twoHands.size}".lowercase(), tiles.getValue(SongCategory.TWO_HANDS).contentDescription.toString().lowercase())
+    val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
+    val shown = (tiles.values + s.deck.kindsDone).map { places.getValue(it) }
+    for (a in shown) for (b in shown) if (a !== b) assertFalse("$a over $b", android.graphics.RectF.intersects(a, b))
+
+    // No song is a favourite yet: that kind is there to be seen and takes no tap.
+    s.turnPage(tiles.getValue(SongCategory.FAVORITES))
+    assertEquals(SongCategory.ALL, s.wheel.kind)
+    assertEquals(View.VISIBLE, tiles.getValue(SongCategory.FAVORITES).visibility)
+
+    // A kind with songs in it narrows the wheel to them and goes back to the page a song is started from.
+    s.turnPage(tiles.getValue(SongCategory.TWO_HANDS))
+    assertEquals(SongCategory.TWO_HANDS, s.wheel.kind)
+    assertEquals(View.VISIBLE, s.deck.previous.visibility)
+    assertTrue(s.deck.kinds.contentDescription.toString().endsWith(s.activity.getString(R.string.song_two_hands)))
+    assertTrue(DiagLog.shared().text().contains("the wheel turns through ${s.activity.getString(R.string.song_two_hands)}: ${twoHands.size} songs"))
+    val round = mutableListOf<Int>()
+    repeat(twoHands.size) {
+      round += s.wheel.chosen
+      s.settle()
+      assertTrue(s.visibleSongs().all { it in twoHands })
+      s.deck.next.performClick()
+    }
+    // All the way round is every song of the kind, each once, and then the first again.
+    assertEquals(twoHands.toSet(), round.toSet())
+    assertEquals(twoHands.size, round.size)
+    assertEquals(round.first(), s.wheel.chosen)
+
+    // Every song at once is still a tap away, and a song of another kind picked there widens the wheel again.
+    s.turnPage(s.deck.all)
+    assertTrue(s.wheel.listing)
+    s.wheel.unlist()
+    val other = SongChart.library.indices.first { it !in twoHands }
+    s.wheel.choose(other)
+    assertEquals(SongCategory.ALL, s.wheel.kind)
+    assertEquals(other, s.wheel.chosen)
+
+    // The kind is kept from one day to the next.
+    s.turnPage(s.deck.kinds)
+    s.turnPage(s.deck.kindTiles.getValue(SongCategory.TWO_HANDS))
+    s.controller.pause().stop().destroy()
+    val again = Studio()
+    again.click(R.id.studioSongs)
+    assertEquals(SongCategory.TWO_HANDS, again.wheel.kind)
+    assertTrue(again.wheel.chosen in twoHands)
+    again.controller.pause().stop().destroy()
+  }
+
+  @Test fun aWheelOfAFewSongsShowsEachOfThemOnce() {
+    // One song stands alone at the front; two, three and four have no song at both sides at once.
+    assertEquals(listOf(0), (-2..2).filter { SongCarousel.shownOnce(it, 1) })
+    assertEquals(listOf(0, 1), (-2..2).filter { SongCarousel.shownOnce(it, 2) })
+    assertEquals(listOf(-1, 0, 1), (-2..2).filter { SongCarousel.shownOnce(it, 3) })
+    assertEquals(listOf(-1, 0, 1, 2), (-2..2).filter { SongCarousel.shownOnce(it, 4) })
+    assertEquals(listOf(-2, -1, 0, 1, 2), (-2..2).filter { SongCarousel.shownOnce(it, 5) })
+    assertEquals(listOf(-2, -1, 0, 1, 2), (-2..2).filter { SongCarousel.shownOnce(it, 60) })
+  }
+
   @Test fun theSignsPlacesToTapDoNotOverlapAndTheHandForFingerNumbersGoesRound() {
     val s = Studio()
     s.click(R.id.studioSongs)
     val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
     val visible = places.filterKeys { it.visibility == View.VISIBLE }
-    // An arrow at each end, the three ways to play the song between them, and under those All songs, Favorite,
+    // An arrow at each end, the three ways to play the song between them, and under those Kinds, All songs, Favorite,
     // Listen, Options and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
-    assertEquals(10, visible.size)
-    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.all, s.deck.favorite, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
+    assertEquals(11, visible.size)
+    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.kinds, s.deck.all, s.deck.favorite, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
     // The arrows are the outermost things on the console, one under each card at the side of the wheel.
     assertTrue(visible.all { (view, at) -> view === s.deck.previous || at.left > places.getValue(s.deck.previous).right - 1f || at.top > places.getValue(s.deck.previous).bottom })
     assertTrue(places.getValue(s.deck.next).right > SongDeck.W - 10f && places.getValue(s.deck.previous).left < 10f)

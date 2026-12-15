@@ -11,6 +11,7 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.xr.runtime.Session
@@ -428,6 +429,8 @@ internal class SpatialSongs(
           try {
             wheel = SongCarousel(activity, session, runway!!.stage, catalog, history, sign, { mostStars(it) }, { pick(it) }) { listed(it) }.apply {
               index.onFavorite = { song, added -> favoriteChanged(song, added) }
+              // The kind of song the wheel was turning through last time, if there are still songs of it.
+              settings.getString("kind", null)?.let { name -> SongCategory.values().firstOrNull { it.name == name } }?.let { front = remember(it, front) }
             }
             DiagLog.log("song", "the wheel of ${library.size} songs and its sign are made")
           } catch (e: RuntimeException) {
@@ -702,6 +705,17 @@ internal class SpatialSongs(
       tuneAt = 0
       wheel?.list()
       DiagLog.log("song", "every song listed in place of the wheel")
+    }
+    override fun kind(category: SongCategory) {
+      if (!browsing) return
+      val ring = wheel ?: return
+      val held = ring.narrow(category)
+      if (held == 0) return
+      settings.edit { putString("kind", category.name) }
+      host.uiTick(2)
+      tuneAt = 0
+      chosen(true)
+      DiagLog.log("song", "the wheel turns through ${activity.getString(category.label)}: $held songs, ${library[front].title} at the front")
     }
     override fun toggleFavorite() {
       if (!browsing) return
