@@ -619,7 +619,9 @@ internal class SongDeck(context: Context, private val listener: Listener) : View
     }
     val room = at.width() - 12f
     ink.textSize = 14.5f
-    val inset = if (view !== part && ink.measureText(label) + 22f <= room) 22f else 0f
+    // A button with no mark of its own has its words in the middle.
+    val marked = view !== part && view !== kinds && view !in kindTiles.values
+    val inset = if (marked && ink.measureText(label) + 22f <= room) 22f else 0f
     fit(label, 19f, room - inset)
     if (inset > 0f) {
       val x = at.centerX() - (ink.measureText(label) + inset) / 2f + 8f

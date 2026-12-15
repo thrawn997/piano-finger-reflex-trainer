@@ -559,6 +559,14 @@ class SpatialPanelRenderTest {
         "Whole song", "Fingers: right hand", "Parallel lanes", "Practice speed: 75%", true,
         "Hit line 85 mm up the keys", SongRepeat.ONCE, favorited = true)
       captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+      // The kinds of song to turn the wheel through: one chosen, one with no songs in it.
+      deck.counts = { SongCategory.values().associateWith { if (it == SongCategory.MY_MIDI) 0 else 12 + it.ordinal * 7 } }
+      deck.kind = SongCategory.TWO_HANDS
+      captures += Capture("song-deck-kind", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+      android.os.SystemClock.sleep(SongDeck.PAGE_GUARD_MS)
+      deck.kinds.performClick()
+      assertEquals(View.VISIBLE, deck.kindsDone.visibility)
+      captures += Capture("song-deck-kinds", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
     }
 
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)
