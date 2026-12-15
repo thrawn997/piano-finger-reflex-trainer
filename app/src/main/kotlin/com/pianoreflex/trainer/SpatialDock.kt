@@ -217,7 +217,7 @@ internal class SpatialDock(
 
   private fun makeComposePanel(width: Float, height: Float, units: Float, name: String, pose: Pose, parent: Entity, cornerRadius: Float,
     content: @Composable () -> Unit): PanelEntity {
-    val host = FrameLayout(activity).apply {
+    val host = WatchedFrame(activity, "the console's panel \"$name\"").apply {
       setBackgroundColor(AndroidColor.TRANSPARENT)
       layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
       setViewTreeLifecycleOwner(activity)

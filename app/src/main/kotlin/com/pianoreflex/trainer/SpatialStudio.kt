@@ -70,7 +70,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private val instrument = activity.findViewById<Button>(R.id.studioInstrument)
   private val reach = activity.findViewById<Button>(R.id.studioReach)
   private val status = activity.findViewById<TextView>(R.id.studioStatus)
-  val statsHost = FrameLayout(activity)
+  val statsHost: FrameLayout = WatchedFrame(activity, "the statistics panel")
 
   private var session: Session? = null
   private var statsPanel: PanelEntity? = null
@@ -923,6 +923,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     keys[semitone] = key
     entity.contentDescription = name(semitone)
     val attached = entity.addComponent(InteractableComponent.create(current, ContextCompat.getMainExecutor(activity)) { event ->
+      // A key of the virtual keyboard that is put away is shown to no one, but the device's pointer may still find it.
+      if (event.action == InputEvent.Action.HOVER_ENTER || event.action == InputEvent.Action.DOWN) {
+        PointerWatch.over(if (virtualVisible) "a key of the virtual keyboard" else "a key of the virtual keyboard, which is put away")
+      }
       if (closed || !virtualVisible) return@create
       when (event.action) {
         InputEvent.Action.DOWN -> {
