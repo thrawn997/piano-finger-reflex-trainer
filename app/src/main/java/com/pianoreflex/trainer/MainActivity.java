@@ -837,6 +837,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     showHandsButton();
   }
 
+  /** The device's pointer on the app's own window: the log says so when it is there while a real piano is played. */
+  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+    PointerWatch.over("the app's own window", event);
+    return super.dispatchGenericMotionEvent(event);
+  }
+
   void playStudioKey(int semitone, int whiteIndex) { studioHost.dispatchKey(semitone, whiteIndex); }
 
   void playBlackKey(int semitone) {

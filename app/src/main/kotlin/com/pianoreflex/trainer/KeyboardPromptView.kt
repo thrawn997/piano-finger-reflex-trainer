@@ -74,6 +74,11 @@ internal data class KeyboardNotice(val badge: Badge, val title: String, val deta
  * from the colour alone before any word.
  */
 internal class KeyboardPromptView(context: Context) : View(context) {
+  override fun dispatchHoverEvent(event: android.view.MotionEvent): Boolean {
+    PointerWatch.over("the card at the keys", event)
+    return super.dispatchHoverEvent(event)
+  }
+
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val shape = Path()

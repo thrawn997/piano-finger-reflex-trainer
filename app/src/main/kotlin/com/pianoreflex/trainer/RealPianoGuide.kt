@@ -777,6 +777,7 @@ internal class RealPianoGuide(
 
   /** Calibration consumes MIDI only while explicitly armed, or for two Cs held at once, and between rounds. */
   fun acceptMidi(midi: Int): Boolean {
+    PointerWatch.key()
     picture?.let {
       pictureKey(it, midi)
       return true
