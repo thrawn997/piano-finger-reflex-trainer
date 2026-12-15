@@ -1,4 +1,20 @@
 {
-  "release": "2.39.0",
-  "questions": []
+  "release": "2.40.0",
+  "questions": [
+    {
+      "pr": 186,
+      "important": false,
+      "question": "Does the song wheel stay in one place as you turn through songs?"
+    },
+    {
+      "pr": 187,
+      "important": false,
+      "question": "Does lining up one C at a time (first C, then the second) now work?"
+    },
+    {
+      "pr": 192,
+      "important": false,
+      "question": "Can you get to the songs you want from the wheel with the Kinds button?"
+    }
+  ]
 }
