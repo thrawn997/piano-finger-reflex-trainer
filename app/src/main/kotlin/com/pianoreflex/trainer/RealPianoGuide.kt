@@ -62,6 +62,11 @@ internal class RealPianoGuide(
   private var visible = false
   private var aligning = false
   private var low: GuidePoint? = null
+  /**
+   * Where the other index fingertip was while the first C was held, when both hands were in view. Which of
+   * the two was on the key is a guess until the second C is held: the pair that measures as a keyboard is it.
+   */
+  private var lowOther: GuidePoint? = null
   private var pendingHigh: GuidePoint? = null
   private var pendingSpan: KeyboardSpan? = null
   private var span: KeyboardSpan? = null
@@ -551,8 +556,10 @@ internal class RealPianoGuide(
     notice(KeyboardNotice.Badge.THREE, R.string.guide_card_third, R.string.guide_card_third_detail, tone)
 
   /** One step of lining up: the full sentence on the status line, the short form on the card and aloud. */
-  private fun step(status: Int, short: KeyboardNotice, skippable: Boolean = false) {
+  private fun step(status: Int, short: KeyboardNotice, skippable: Boolean = false, why: String = "") {
     setMessage(status)
+    // Every card of lining up one key at a time is in the log with what led to it: a press turned down says why.
+    if (why.isNotEmpty()) DiagLog.log("studio", "lining up one key at a time: \"${short.title}\", $why")
     try {
       cardView().apply {
         offerHint(false)
@@ -803,16 +810,17 @@ internal class RealPianoGuide(
       capture?.cancel()
       cardView?.hold(0)
       when {
-        low == null -> step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
-        secondC == null -> step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
-        else -> step(R.string.guide_retry_third, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_black_spacing_detail, retry), skippable = true)
+        low == null -> step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry), why = "MIDI $midi came while the first C was being held")
+        secondC == null -> step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry), why = "MIDI $midi came while the second C was being held")
+        else -> step(R.string.guide_retry_third, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_black_spacing_detail, retry), skippable = true, why = "MIDI $midi came while the black key was being held")
       }
       return true
     }
     if (secondC != null) {
       val first = low!!
       if (midi !in (first.midi + 1) until secondC.midi || !KeyShape.isBlack(midi - first.midi)) {
-        step(R.string.guide_third, notice(KeyboardNotice.Badge.THREE, R.string.guide_card_not_black, R.string.guide_card_third_detail, retry), skippable = true)
+        step(R.string.guide_third, notice(KeyboardNotice.Badge.THREE, R.string.guide_card_not_black, R.string.guide_card_third_detail, retry), skippable = true,
+          why = "MIDI $midi is not a black key between MIDI ${first.midi} and ${secondC.midi}")
         return true
       }
       val started = SystemClock.uptimeMillis()
@@ -860,12 +868,13 @@ internal class RealPianoGuide(
       return true
     }
     if (midi % 12 != 0 || low?.let { midi <= it.midi } == true) {
-      if (low == null) step(R.string.guide_first, notice(KeyboardNotice.Badge.ONE, R.string.guide_card_not_c, R.string.guide_card_first_detail, retry))
-      else step(R.string.guide_second, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_not_higher, R.string.guide_card_second_detail, retry))
+      if (low == null) step(R.string.guide_first, notice(KeyboardNotice.Badge.ONE, R.string.guide_card_not_c, R.string.guide_card_first_detail, retry), why = "MIDI $midi is not a C")
+      else step(R.string.guide_second, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_not_higher, R.string.guide_card_second_detail, retry), why = "MIDI $midi is not a C above the first, MIDI ${low?.midi}")
       return true
     }
     if (low?.let { midi - it.midi > 24 } == true) {
-      step(R.string.guide_too_wide, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_too_wide, R.string.guide_card_too_wide_detail, retry))
+      step(R.string.guide_too_wide, notice(KeyboardNotice.Badge.TWO, R.string.guide_card_too_wide, R.string.guide_card_too_wide_detail, retry),
+        why = "MIDI $midi is more than two octaves above the first, MIDI ${low?.midi}")
       return true
     }
     val started = SystemClock.uptimeMillis()
@@ -881,17 +890,25 @@ internal class RealPianoGuide(
         delay(SAMPLE_MS)
       }
       cardView?.hold(0)
-      val picked = pickHold(holds[0].center(), holds[1].center(), midi)
+      val left = holds[0].center()
+      val right = holds[1].center()
+      val picked = pickHold(left, right, midi)
       if (picked == null) {
-        if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
-        else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry))
+        val unseen = "no index fingertip was seen holding still on MIDI $midi"
+        if (low == null) step(R.string.guide_retry_first, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry), why = unseen)
+        else step(R.string.guide_retry_second, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_retry, R.string.guide_card_retry_detail, retry), why = unseen)
         return@launch
       }
-      val (point, pickedSide) = picked
+      val pickedSide = picked.second
       val first = low
-      val played = GuidePoint(midi, point)
       if (first == null) {
+        val point = picked.first
+        val played = GuidePoint(midi, point)
         low = played
+        // With both hands in view, which fingertip was on the key is settled by the second C.
+        lowOther = (if (pickedSide == 0) right else left)?.let { GuidePoint(midi, it) }
+        heldWith = "MIDI $midi caught under the ${if (pickedSide == 0) "left" else "right"} index fingertip at " + at(point) +
+          (lowOther?.let { ", the other hand's at " + at(it.tip) + " kept in case" } ?: "")
         restartTimeout()
         // The first pointer goes up at once: proof the key was caught, and where.
         try {
@@ -904,7 +921,7 @@ internal class RealPianoGuide(
           DiagLog.log("studio", "could not mark the first C: $e")
         }
         host.chime(1)
-        step(R.string.guide_second, secondStep(KeyboardNotice.Tone.GOOD))
+        step(R.string.guide_second, secondStep(KeyboardNotice.Tone.GOOD), why = heldWith)
         if (cardNear == null) {
           // The finger was not seen on its way to the key, so the card has had nowhere to be until now.
           try {
@@ -918,11 +935,29 @@ internal class RealPianoGuide(
         cardView?.right()
         return@launch
       }
-      val measured = KeyboardSpan.measure(first, played)
-      if (measured == null) {
-        step(R.string.guide_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_spacing, R.string.guide_card_spacing_detail, retry))
+      // Either hand may hold either C, and a hand at rest in view is not taken for the one on the key.
+      val firsts = listOfNotNull(first, lowOther)
+      val seconds = listOfNotNull(picked.first, if (pickedSide == 0) right else left).map { GuidePoint(midi, it) }
+      val pair = KeyboardSpan.pair(firsts, seconds)
+      if (pair == null) {
+        step(R.string.guide_spacing, notice(KeyboardNotice.Badge.RETRY, R.string.guide_card_spacing, R.string.guide_card_spacing_detail, retry),
+          why = "MIDI ${first.midi} to $midi does not measure as keys: " + KeyboardSpan.spacing(firsts, seconds))
         return@launch
       }
+      val (from, played, measured) = pair
+      val point = played.tip
+      if (from !== first) {
+        // The other hand was the one on the first C after all: its pointer goes there.
+        low = from
+        try {
+          pointer(0).setPose(session.scene.perceptionSpace.transformPoseTo(Pose(KeyboardSpan.markerAbove(from.tip)), session.scene.activitySpace))
+        } catch (e: RuntimeException) {
+          DiagLog.log("studio", "could not move the mark of the first C: $e")
+        }
+      }
+      lowOther = null
+      heldWith = "MIDI $midi caught at " + at(point) + (if (from !== first) ", with the first C taken from the other hand at " + at(from.tip) else "") +
+        ", keys at %.3f of full size".format(java.util.Locale.US, measured.keyScale)
       pendingHigh = played
       pendingSpan = measured
       restartTimeout()
@@ -936,11 +971,16 @@ internal class RealPianoGuide(
         DiagLog.log("studio", "could not mark the second C: $e")
       }
       host.chime(1)
-      step(R.string.guide_third, thirdStep(KeyboardNotice.Tone.GOOD), skippable = true)
+      step(R.string.guide_third, thirdStep(KeyboardNotice.Tone.GOOD), skippable = true, why = heldWith)
       cardView?.right()
     }
     return true
   }
+
+  /** What the last hold caught, for the log. */
+  private var heldWith = ""
+
+  private fun at(point: Vector3) = "%.3f %.3f %.3f m".format(java.util.Locale.US, point.x, point.y, point.z)
 
   /** Completes manual alignment with the two Cs already captured, skipping the optional third black-key point. */
   private fun finishTwoPoint() {
@@ -967,6 +1007,7 @@ internal class RealPianoGuide(
       tooFarNoted = false
       manualOffsetNoted = false
       low = null
+      lowOther = null
       pendingHigh = null
       pendingSpan = null
       // The hands are followed in the same space the two Cs were measured in, so the hand over a key can be named.
@@ -1023,6 +1064,7 @@ internal class RealPianoGuide(
       tooFarNoted = false
       manualOffsetNoted = false
       low = null
+      lowOther = null
       pendingHigh = null
       pendingSpan = null
       pointer((measured.last - measured.first) / 7)
@@ -1724,6 +1766,7 @@ internal class RealPianoGuide(
     drawnAt = null
     audition = null
     low = null
+    lowOther = null
     pendingHigh = null
     pendingSpan = null
     if (span != null && learnt == null && !recalled) host.keyLine(null)

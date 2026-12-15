@@ -316,6 +316,23 @@ internal class KeyboardSpan private constructor(
     }
 
     /**
+     * The first C and the second, out of where each may have been held: with both hands in view, either
+     * index fingertip may have been the one on the key, and a hand at rest is not it. The pair that
+     * measures as a keyboard is taken, and of several the one nearest to keys of full size; the earlier
+     * of [firsts] and of [seconds] wins a tie. Null when no pair measures as keys.
+     */
+    fun pair(firsts: List<GuidePoint>, seconds: List<GuidePoint>): Triple<GuidePoint, GuidePoint, KeyboardSpan>? =
+      firsts.flatMap { a -> seconds.mapNotNull { b -> measure(a, b)?.let { Triple(a, b, it) } } }
+        .minByOrNull { abs(it.third.keyScale - 1f) }
+
+    /** How far apart each first and second fingertip were, for the log when none of them measures as keys. */
+    fun spacing(firsts: List<GuidePoint>, seconds: List<GuidePoint>): String = firsts.flatMap { a -> seconds.map { b ->
+      val delta = b.tip - a.tip
+      val steps = ((b.midi - a.midi) / 12 * 7).coerceAtLeast(1)
+      "%.1f mm a key and %+.0f mm up".format(java.util.Locale.US, hypot(delta.x, delta.z) / steps * 1000f, delta.y * 1000f)
+    } }.joinToString("; ") + ", where keys are 14 to 31 mm apart"
+
+    /**
      * Three-point calibration: checks the two measured Cs against the front tip of a black key between
      * them. Applies a soft-deadzone depth correction so large front/back white-key touch offsets are
      * pulled back onto the keys without disturbing an already-good two-C line across different keyboard
