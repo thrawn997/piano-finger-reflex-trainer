@@ -79,6 +79,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     return super.dispatchHoverEvent(event)
   }
 
+  /** The device's white dot has no business on the card while the hands are on the keys under it. */
+  override fun onResolvePointerIcon(event: android.view.MotionEvent, pointerIndex: Int): android.view.PointerIcon? =
+    PointerWatch.iconWhilePlaying(context, "the card at the keys") ?: super.onResolvePointerIcon(event, pointerIndex)
+
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val shape = Path()
