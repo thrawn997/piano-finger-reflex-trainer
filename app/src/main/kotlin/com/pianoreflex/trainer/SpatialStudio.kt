@@ -651,6 +651,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (virtual) roundInput?.let { it.used = true; if (placed) it.placed = true }
     if (was != inStudio) {
       log(if (inStudio) "in the studio" else "out of the studio")
+      if (inStudio) headLean.quietUntil = SystemClock.uptimeMillis() + PianoStrikeEffects.QUIET_MS
       status.removeCallbacks(settled)
       // Left with the app still running, the studio did not close it. In it, that is known a little later.
       if (inStudio) status.postDelayed(settled, SETTLE_MS) else host.unsettled(false)
