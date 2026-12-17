@@ -1,20 +1,15 @@
 {
-  "release": "2.40.0",
+  "release": "2.41.0",
   "questions": [
     {
-      "pr": 186,
+      "pr": 196,
       "important": false,
-      "question": "Does the song wheel stay in one place as you turn through songs?"
+      "question": "Can you tell from the console at the piano which lesson and step you are on and what is still needed?"
     },
     {
-      "pr": 187,
+      "pr": 197,
       "important": false,
-      "question": "Does lining up one C at a time (first C, then the second) now work?"
-    },
-    {
-      "pr": 192,
-      "important": false,
-      "question": "Can you get to the songs you want from the wheel with the Kinds button?"
+      "question": "While you play, are the white pointer dots gone from around the keys?"
     }
   ]
 }

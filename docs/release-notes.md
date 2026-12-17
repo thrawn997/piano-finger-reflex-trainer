@@ -1,7 +1,6 @@
-<!-- v2.40.0 -->
-A song wheel that stays put, with kinds of song to pick on it
+<!-- v2.41.0 -->
+See where you are on the path at the piano
 
-- The wheel of songs now stays over the middle of your keys instead of sliding left or right with each song's octave.
-- The song wheel has a Kinds button: pick two hands, favourites, starter, calm and so on, and the wheel turns through only those songs. The list of every song is still there beside it.
-- Lining the note guide up one C at a time no longer mistakes a hand resting in view for the one on the key, and the log now says why a press was turned down.
-- Tapping Dock before the keys are lined up no longer sends the console far across the room: it stays where you put it and says to line up the keys first.
+- The card at the keys asks the glasses to draw no pointer dot on it while you are playing.
+- At the piano the console now says where you are on the path: the lesson on the step button, and under the status the lesson, the step out of how many, and what is still needed to move on.
+- Keys remembered from last time are put back level when the glasses bring their place back tilted.
