@@ -475,7 +475,9 @@ class KeyboardMemoryTest {
     s.memory.keep(tilted)
     s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
     val saved = s.kept.getString("span", null)!!
-    assertEquals(9, saved.split(',').size)
+    // The two Cs, the tilt of the plane, and how the keys rose from one C to the other.
+    assertEquals(10, saved.split(',').size)
+    assertEquals(0f, saved.split(',')[9].toFloat(), 1e-6f)
 
     s.guide.clear()
     s.memory.close()
@@ -675,5 +677,28 @@ class KeyboardMemoryTest {
     assertNull(getField<KeyboardSpan?>(s.memory, "recalledSpan"))
     assertTrue(s.memory.reportLine()!!.startsWith("Room memory (last 4 sessions, 1 recalled): "))
     s.close()
+  }
+
+  @Test fun keysBroughtBackTiltedAreLaidAsTheyWereKeptAboutTheirMiddle() {
+    // As a log from the glasses had them: two Cs a third of a metre apart, the higher 34 mm above the lower.
+    val low = GuidePoint(48, Vector3(2.076f, -.697f, 1.693f))
+    val high = GuidePoint(72, Vector3(2.259f, -.663f, 1.965f))
+    val length = (high.tip - low.tip).length
+    // Kept before the rise was written down: they slope more than a keyboard does, and are laid level.
+    val (a, b) = KeyboardMemory.levelled(low, high, Float.NaN)
+    assertEquals(a.tip.y, b.tip.y, 1e-5f)
+    assertEquals("no further apart", length, (b.tip - a.tip).length, 1e-4f)
+    assertEquals("about their middle", 0f, ((a.tip + b.tip) * .5f - (low.tip + high.tip) * .5f).length, 1e-5f)
+    assertEquals("not turned", 0f, KeyboardMemory.turn(low.tip, high.tip, a.tip, b.tip), .01f)
+    // Kept rising 6 mm, as a keyboard on a stand may: back to that, not to level.
+    val (c, d) = KeyboardMemory.levelled(low, high, .006f)
+    assertEquals(.006f, d.tip.y - c.tip.y, 1e-5f)
+    assertEquals(length, (d.tip - c.tip).length, 1e-4f)
+    // A slope a keyboard can have, with nothing written down, is left alone; so is a rise within a few millimetres of the one kept.
+    val gentle = GuidePoint(72, Vector3(2.259f, -.690f, 1.965f))
+    assertEquals(low to gentle, KeyboardMemory.levelled(low, gentle, Float.NaN))
+    assertEquals(low to gentle, KeyboardMemory.levelled(low, gentle, .006f))
+    // A line turned a quarter of the way round the upright is 90 degrees off, whichever way it rises.
+    assertEquals(90f, kotlin.math.abs(KeyboardMemory.turn(Vector3(0f, 0f, 0f), Vector3(0f, .1f, 1f), Vector3(0f, 0f, 0f), Vector3(1f, 0f, 0f))), .01f)
   }
 }
