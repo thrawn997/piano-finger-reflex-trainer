@@ -161,15 +161,16 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     try { place?.detach() } catch (ignored: Throwable) { }
   }
 
-  private data class StoredSpan(val id: UUID, val low: GuidePoint, val high: GuidePoint, val pitchDeg: Float)
+  /** [rise] is how far the higher C stood above the lower when the keys were kept, in metres; NaN where that was not written down. */
+  private data class StoredSpan(val id: UUID, val low: GuidePoint, val high: GuidePoint, val pitchDeg: Float, val rise: Float = Float.NaN)
 
   private fun stored(): StoredSpan? {
     val id = try { prefs.getString(ANCHOR, null)?.let(UUID::fromString) } catch (e: IllegalArgumentException) { null } ?: return null
     val parts = prefs.getString(SPAN, null)?.split(',')?.map { it.toFloatOrNull() ?: return null } ?: return null
-    if ((parts.size != 8 && parts.size != 9) || parts.any { !it.isFinite() }) return null
-    val pitch = if (parts.size == 9) parts[8] else 0f
+    if (parts.size !in 8..10 || parts.any { !it.isFinite() }) return null
+    val pitch = if (parts.size >= 9) parts[8] else 0f
     return StoredSpan(id, GuidePoint(parts[0].toInt(), Vector3(parts[1], parts[2], parts[3])),
-      GuidePoint(parts[4].toInt(), Vector3(parts[5], parts[6], parts[7])), pitch)
+      GuidePoint(parts[4].toInt(), Vector3(parts[5], parts[6], parts[7])), pitch, if (parts.size == 10) parts[9] else Float.NaN)
   }
 
   /**
@@ -267,7 +268,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       recordSession("gone")
       return
     }
-    val (id, low, high, pitchDeg) = kept
+    val (id, low, high, pitchDeg, keptRise) = kept
     finding = activity.lifecycleScope.launch {
       try {
         val place = guarded("asking the device for the place kept for the keys") {
@@ -294,8 +295,14 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
           recordSession("not_found")
           return@launch
         }
-        val first = GuidePoint(low.midi, pose.transformPoint(low.tip))
-        val second = GuidePoint(high.midi, pose.transformPoint(high.tip))
+        val came = GuidePoint(low.midi, pose.transformPoint(low.tip)) to GuidePoint(high.midi, pose.transformPoint(high.tip))
+        // The device brings a place back turned a little, and a turn that is not about the upright tips the keys.
+        // Which way is up it does know: the keys go back to rising as they did when they were kept.
+        val (first, second) = levelled(came.first, came.second, keptRise)
+        if (sound(first.tip) && sound(second.tip) && first.tip != came.first.tip) {
+          log(String.format(Locale.US, "the place kept for the keys brought them back rising %+.0f mm from one C to the other, where %s: levelled about their middle",
+            (came.second.tip.y - came.first.tip.y) * 1000, if (keptRise.isNaN()) "keys lie level" else String.format(Locale.US, "they were kept rising %+.0f mm", keptRise * 1000)))
+        }
         if (!sound(first.tip) || !sound(second.tip)) {
           log("the place kept for the keys was found after ${SystemClock.uptimeMillis() - began} ms, but where it puts them makes no sense: the keys are lined up afresh")
           recordSession("bad_pose")
@@ -369,9 +376,13 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
       else -> ""
     }
     val byPart = if (howPhrase.isEmpty()) "" else " $howPhrase"
+    val (wasLow, wasHigh) = recalled.ends
+    val (nowLow, nowHigh) = span.ends
     log(String.format(Locale.US,
-      "the remembered keys were %d mm out when corrected%s (along %+d mm, up %+d mm, back %+d mm at centre)",
-      off.totalMm, byPart, off.alongMm, off.upMm, off.backMm))
+      "the remembered keys were %d mm out when corrected%s (along %+d mm, up %+d mm, back %+d mm at centre), turned %+.1f degrees from where they are now; " +
+        "they rose %+.0f mm from one C to the other and now rise %+.0f mm",
+      off.totalMm, byPart, off.alongMm, off.upMm, off.backMm, turn(wasLow.tip, wasHigh.tip, nowLow.tip, nowHigh.tip),
+      (wasHigh.tip.y - wasLow.tip.y) * 1000, (nowHigh.tip.y - nowLow.tip.y) * 1000))
     lastCorrectedSpan = span
     activeSessionAt?.let { updateSessionCorrection(it, off.totalMm, how) }
   }
@@ -492,7 +503,9 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     val b = from.transformPoint(high.tip)
     if (!sound(a) || !sound(b)) return
     val values = mutableListOf(low.midi.toFloat(), a.x, a.y, a.z, high.midi.toFloat(), b.x, b.y, b.z)
-    if (span.pitchDeg != 0f) values.add(span.pitchDeg)
+    // How the keys rise from one C to the other is known whichever way the device later turns the place.
+    values.add(span.pitchDeg)
+    values.add(high.tip.y - low.tip.y)
     prefs.edit().putString(ANCHOR, id.toString())
       .putString(SPAN, values.joinToString(",") { it.toString() })
       .putLong(AT, System.currentTimeMillis()).apply()
@@ -655,6 +668,37 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     private const val WAITING = "waiting"
     private const val DROP = "drop"
     private const val SESSIONS = "sessions"
+
+    /**
+     * Two Cs brought back by the device, put back to rising [rise] metres from the lower to the higher,
+     * about their middle and no further apart than they were. Where [rise] was never written down they
+     * are laid level if they slope more than a keyboard on a stand does, and otherwise left alone.
+     */
+    internal fun levelled(low: GuidePoint, high: GuidePoint, rise: Float): Pair<GuidePoint, GuidePoint> {
+      val line = high.tip - low.tip
+      val want = if (rise.isFinite()) rise else if (kotlin.math.abs(line.y) > line.length * MAX_SLOPE) 0f else return low to high
+      val flat = kotlin.math.hypot(line.x, line.z)
+      if (kotlin.math.abs(line.y - want) < LEVEL_M || flat < 1e-4f || kotlin.math.abs(want) >= line.length) return low to high
+      val run = kotlin.math.sqrt(line.length * line.length - want * want) / flat
+      val half = Vector3(line.x * run, want, line.z * run) * .5f
+      val middle = (low.tip + high.tip) * .5f
+      return GuidePoint(low.midi, middle - half) to GuidePoint(high.midi, middle + half)
+    }
+
+    /** How far the line from [wasLow] to [wasHigh] is turned about the upright from the one from [nowLow] to [nowHigh], in degrees. */
+    internal fun turn(wasLow: Vector3, wasHigh: Vector3, nowLow: Vector3, nowHigh: Vector3): Float {
+      val was = kotlin.math.atan2(wasHigh.z - wasLow.z, wasHigh.x - wasLow.x)
+      val now = kotlin.math.atan2(nowHigh.z - nowLow.z, nowHigh.x - nowLow.x)
+      var by = Math.toDegrees((was - now).toDouble()).toFloat()
+      while (by > 180f) by -= 360f
+      while (by < -180f) by += 360f
+      return by
+    }
+
+    /** Keys kept before their rise was written down are levelled only when they slope more than this: about three degrees. */
+    internal const val MAX_SLOPE = .05f
+    /** A rise is not put right for less than this. */
+    internal const val LEVEL_M = .003f
 
     internal fun drift(recalled: KeyboardSpan, corrected: KeyboardSpan): Drift? {
       val overlapLow = maxOf(recalled.first, corrected.first)
