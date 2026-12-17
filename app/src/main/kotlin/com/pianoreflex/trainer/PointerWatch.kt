@@ -18,6 +18,7 @@ internal object PointerWatch {
   private var saidAt = 0L
   private var said = false
   private val counts = LinkedHashMap<String, Int>()
+  private val hidden = HashSet<String>()
 
   /** The pointer is on the surface called [what]. */
   @JvmStatic @JvmOverloads fun over(what: String, now: Long = SystemClock.uptimeMillis()) {
@@ -37,6 +38,19 @@ internal object PointerWatch {
   @JvmStatic @JvmOverloads fun key(now: Long = SystemClock.uptimeMillis()) {
     keyAt = now
     check(now, false)
+  }
+
+  /** Whether the keys are being played: one was within the last [PLAYING_MS]. */
+  @JvmStatic @JvmOverloads fun playing(now: Long = SystemClock.uptimeMillis()) = keyAt != 0L && now - keyAt in 0..PLAYING_MS
+
+  /**
+   * The pointer a surface that is only read while playing should ask for: none while the keys are played,
+   * and the device's own (null) otherwise. The log says so the first time each surface asks for none.
+   */
+  fun iconWhilePlaying(context: Context, what: String, now: Long = SystemClock.uptimeMillis()): android.view.PointerIcon? {
+    if (!playing(now)) return null
+    if (hidden.add(what)) DiagLog.log("studio", "$what asks for no pointer while the keys are played")
+    return android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
   }
 
   private fun check(now: Long, moved: Boolean) {
@@ -59,12 +73,15 @@ internal object PointerWatch {
     saidAt = 0L
     said = false
     counts.clear()
+    hidden.clear()
   }
 
   /** The pointer and a key are of one moment when no further apart than this. */
   const val NEAR_MS = 1500L
   /** The log is told no more often than this. */
   const val GAP_MS = 10_000L
+  /** The keys count as being played for this long after one. */
+  const val PLAYING_MS = 4000L
 }
 
 /** The root of a panel made of other views, which says when the device's pointer is on it. */
