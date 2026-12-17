@@ -3,10 +3,11 @@
   <string name="path_title">Your path</string>
   <string name="path_body">The drills in order, each with a mark to reach, judged on your most recent prompts. Nothing is locked: the path only points.</string>
   <string name="path_step">Lesson %1$d · %2$s</string>
-  <string name="path_line">Lesson %1$d · %2$s — %3$s</string>
+  <string name="path_line">Lesson %1$s, step %4$s of %5$s · %2$s — %3$s</string>
   <string name="path_go">Go</string>
   <string name="path_go_description">Start the step you are on: %1$s</string>
-  <string name="path_next">Next: %1$s</string>
+  <string name="path_pill">Lesson %1$d\n%2$s</string>
+  <string name="path_journey">Lesson %1$s, step %2$s of %3$s. To move on: %4$s</string>
   <string name="path_all_done">Every step so far is done.</string>
   <string name="path_state_done">Done</string>
   <string name="path_done_next">Step done — next: %1$s</string>

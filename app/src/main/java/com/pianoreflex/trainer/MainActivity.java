@@ -1036,10 +1036,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       int queue = SystemClock.uptimeMillis() - saidAt < SAID_MS ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
       tts.speak(getString(R.string.voice_round_done), queue, null, "done");
     }
-    if (pathDone == null && studio != null && pathStep() < LessonPath.STEPS && activeHistoryMode() == LessonPath.MODE[pathStep()] && round.done >= Progress.MIN_SAMPLES) {
-      // A round on the step that did not finish it: the console says what is still short.
-      studio.heard(tvPath.getText().toString());
-    }
     if (pathDone != null) {
       if (studio != null) studio.heard(pathDone);
       if (voiceOn && ttsOk && tts != null) {
@@ -1089,9 +1085,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int step = pathStep();
     boolean done = step >= LessonPath.STEPS;
     tvPath.setText(done ? getString(R.string.path_all_done)
-        : getString(R.string.path_line, LessonPath.LESSON[step], stepLabel(step), lackText(pathStanding[step])));
+        : getString(R.string.path_line, String.valueOf(LessonPath.LESSON[step]), stepLabel(step), lackText(pathStanding[step]),
+            String.valueOf(step + 1), String.valueOf(LessonPath.STEPS)));
     btnPath.setVisibility(done || practice.running ? View.GONE : View.VISIBLE);
     if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, stepLabel(step)));
+  }
+
+  /** Where the player is and what the step is still short of, for the console at the piano. Empty when every step is done. */
+  String pathJourney() {
+    int step = pathStep();
+    if (step >= LessonPath.STEPS || pathStanding == null) return "";
+    return getString(R.string.path_journey, String.valueOf(LessonPath.LESSON[step]), String.valueOf(step + 1), String.valueOf(LessonPath.STEPS),
+        lackText(pathStanding[step]));
   }
 
   /** The name of a step: its drill, and the hand where the same drill is a step for each. */

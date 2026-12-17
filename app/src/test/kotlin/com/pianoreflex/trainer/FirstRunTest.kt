@@ -32,7 +32,7 @@ class FirstRunTest {
     assertEquals("the first drill is the first step", StatsStore.LETTERS, callInstanceMethod<Int>(activity, "mode"))
     val hint = activity.findViewById<TextView>(R.id.tvFeedback)
     assertEquals("No piano needed to begin. Tap Start, then tap the key you see on the keyboard below.", hint.text.toString())
-    assertTrue("the path names where to begin", activity.findViewById<TextView>(R.id.tvPath).text.startsWith("Lesson 1 · Letters only"))
+    assertTrue("the path names where to begin", activity.findViewById<TextView>(R.id.tvPath).text.startsWith("Lesson 1, step 1 of 10 · Letters only"))
     for (id in intArrayOf(R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns)) {
       assertTrue("the drills are on the first page", activity.findViewById<View>(id).isShown)
     }

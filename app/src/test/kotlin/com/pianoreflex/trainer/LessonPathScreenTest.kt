@@ -42,9 +42,10 @@ class LessonPathScreenTest {
     val clock = shadowOf(Looper.getMainLooper())
     var activity = open()
     val go = activity.findViewById<View>(R.id.btnPath)
-    assertEquals("Lesson 1 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
+    assertEquals("Lesson 1, step 1 of 10 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
     assertEquals(View.VISIBLE, go.visibility)
-    assertEquals("Next: Letters", activity.studioHost().pathLabel())
+    assertEquals("Lesson 1\nLetters", activity.studioHost().pathLabel())
+    assertEquals("Lesson 1, step 1 of 10. To move on: 0 of 40 prompts, right hand", activity.studioHost().pathJourney())
 
     // Wander off to another drill, then come back with one touch.
     activity.findViewById<View>(R.id.modeRuns).performClick()
@@ -69,14 +70,14 @@ class LessonPathScreenTest {
       history.add(Rep(at, StatsStore.LETTERS, i % 2 == 0, 0, StatsStore.WHITE_NOTES[i % 7], 1700, true, -1, -1, -1, true, "", 1))
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
-    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1 · Finger + key — "))
+    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1, step 2 of 10 · Finger + key — "))
     assertEquals("Step done — next: Finger + key", getField<String>(activity, "pathDone"))
     assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 1 letter"))
 
     // It stays moved when the app is opened again, even before the saved presses say so.
     activity = open()
-    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1 · Finger + key — "))
-    assertEquals("Next: Finger", activity.studioHost().pathLabel())
+    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1, step 2 of 10 · Finger + key — "))
+    assertEquals("Lesson 1\nFinger", activity.studioHost().pathLabel())
   }
 
   @Test
@@ -92,8 +93,8 @@ class LessonPathScreenTest {
       history.add(Rep(at, StatsStore.RHYTHM, true, 0, "C", 30, true, -1, -1, -1, false, "C", 1, -1, 60, 70, "", 76, 30, 1f, 1f, Rep.NO_TIMING).apply { metre = 3 })
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
-    assertEquals("Lesson 3 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
-    assertEquals("Next: Rhythm", activity.studioHost().pathLabel())
+    assertEquals("Lesson 3, step 7 of 10 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
+    assertEquals("Lesson 3\nRhythm", activity.studioHost().pathLabel())
 
     val drill = getField<RhythmDrill>(activity, "rhythm")
     callInstanceMethod<Unit>(activity, "setRhythm", ClassParameter.from(Int::class.javaPrimitiveType, 3), ClassParameter.from(Int::class.javaPrimitiveType, 60))
@@ -111,7 +112,7 @@ class LessonPathScreenTest {
       history.add(Rep(at, StatsStore.RHYTHM, true, 0, "C", 30, true, -1, -1, -1, false, "C", 1, -1, 60, 70, "", 72, 30, 1f, 1f, Rep.NO_TIMING).apply { metre = 4 })
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
-    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 4 · "))
+    assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 4, step "))
     assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 3 rhythm"))
   }
 
@@ -121,8 +122,8 @@ class LessonPathScreenTest {
     val activity = open()
     getField<android.content.SharedPreferences>(activity, "prefs").edit().putInt("pathReached", 0b11111111).apply()
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
-    assertEquals("Lesson 4 · Scale, right hand — 0 of 3 runs in a row at the mark", activity.pathText())
-    assertEquals("Next: Scale", activity.studioHost().pathLabel())
+    assertEquals("Lesson 4, step 9 of 10 · Scale, right hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertEquals("Lesson 4\nScale", activity.studioHost().pathLabel())
 
     val drill = getField<ScaleDrill>(activity, "scale")
     activity.findViewById<View>(R.id.btnPath).performClick()
@@ -145,7 +146,7 @@ class LessonPathScreenTest {
       // The rows are stamped from the clock, which a test must move on between runs.
       clock.idleFor(Duration.ofSeconds(10))
     }
-    assertEquals("Lesson 4 · Scale, left hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertEquals("Lesson 4, step 10 of 10 · Scale, left hand — 0 of 3 runs in a row at the mark", activity.pathText())
     assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 4 scale"))
     val result = activity.findViewById<TextView>(R.id.tvScaleResult).text.toString()
     assertTrue(result, result.endsWith("Step done — next: Scale, left hand"))

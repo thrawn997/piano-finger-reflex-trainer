@@ -48,7 +48,10 @@ interface StudioHost {
   void playKey(int semitone, int whiteIndex);
   void releaseKey(int semitone, int whiteIndex);
   void setLayout(boolean active);
+  /** The lesson of the step to be on, and under it the drill. Empty when every step is done. */
   String pathLabel();
+  /** Where the player is on the path and what is still needed to move on, in one line. */
+  String pathJourney();
   void updateLogCopy();
   void syncStatsCopy();
 }
