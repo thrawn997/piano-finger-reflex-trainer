@@ -647,7 +647,11 @@ class GuideAtTheKeysTest {
       pass(100)
       val studio = getField<SpatialStudio>(activity, "studio")
       val lean = getField<HeadLean>(studio, "headLean")
+      // Coming into the studio is busy enough: the device is asked for the head once that has settled.
+      assertEquals("waiting while the studio settles", lean.state)
+      pass(PianoStrikeEffects.QUIET_MS)
       assertEquals("following", lean.state)
+      assertTrue(DiagLog.shared().text().contains("the head: asking the device to say where it is"))
       val stand = span()!!.standPose.translation
       var t = 10_000L
       repeat(200) { t += 40L; lean.head(stand + Vector3(0f, .80f, .40f), t) }

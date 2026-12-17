@@ -18,6 +18,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +86,12 @@ internal class HeadLean(
   /** True while the system permission prompt for head tracking is up so lifecycle guards know why we paused. */
   var asking = false
     private set
+  /**
+   * The device is not asked to follow the head before this, by the clock since start-up. Coming into the
+   * studio the console, the guide and the place kept for the keys all arrive within a second, and the
+   * app has closed with a native abort in that second. Asking the device for one more thing can wait.
+   */
+  var quietUntil = 0L
   var state = "not asked for"
     private set
 
@@ -155,8 +162,16 @@ internal class HeadLean(
     val current = session() ?: return
     job = activity.lifecycleScope.launch {
       try {
+        val wait = quietUntil - SystemClock.uptimeMillis()
+        if (wait > 0) {
+          state = "waiting while the studio settles"
+          log("the head: not asked for for another $wait ms, while the studio settles")
+          delay(wait)
+        }
         // Added to whatever else the device has been asked for: the hands and the places it keeps stay as they are.
         if (current.config.deviceTracking != DeviceTrackingMode.SPATIAL) {
+          // Said before it is asked: a log that ends here ended in the asking.
+          log("the head: asking the device to say where it is")
           val answer = current.configure(Config.Builder(current.config).setDeviceTracking(DeviceTrackingMode.SPATIAL).build())
           if (answer !is SessionConfigureSuccess) {
             state = "the device answered " + answer.javaClass.simpleName
