@@ -2492,4 +2492,165 @@ class SpatialSongsTest {
     assertEquals("all 3 keys of the left-hand chord (C#, E, G#) must glow at once", 3, litLeft)
     s.controller.pause().stop().destroy()
   }
+
+  @Test fun hoveringOrSelectingARowInTheStudioListPreviewsWithoutChoosingAndStopsOnCloseScrollOrPick() {
+    val s = Studio()
+    val audio = SynthEngine()
+    getField<SynthEngine>(s.activity, "audio").stop()
+    setField(s.activity, "audio", audio)
+    val requests = getField<java.util.Queue<*>>(audio, "queue")
+    fun pianoMidis(): List<Int> = requests
+      .filter { getField<Synth.Kind>(it, "kind") == Synth.Kind.PIANO }
+      .map { getField<Int>(it, "midi") }
+
+    s.click(R.id.studioSongs)
+    s.own()
+    s.turnPage(s.deck.all)
+    s.clock.idle()
+    requests.clear()
+
+    val index = s.wheel.index
+    assertTrue(s.wheel.listing)
+    assertEquals(0, s.wheel.chosen)
+    val eliseRow = (0 until index.grid.count).first { (index.grid.getItemAtPosition(it) as SongChart).id == "fur-elise" }
+    val odeRow = (0 until index.grid.count).first { (index.grid.getItemAtPosition(it) as SongChart).id == "ode-to-joy" }
+    val odeIdx = SongChart.library.indexOfFirst { it.id == "ode-to-joy" }
+    val eliseView = index.grid.adapter.getView(eliseRow, null, index.grid)
+    val odeView = index.grid.adapter.getView(odeRow, null, index.grid)
+
+    fun hover(view: View, action: Int) {
+      val event = android.view.MotionEvent.obtain(0, 0, action, 10f, 10f, 0)
+      view.onHoverEvent(event)
+      event.recycle()
+    }
+
+    // Leaving a row before the hover pause finishes cancels the preview cleanly.
+    hover(eliseView, android.view.MotionEvent.ACTION_HOVER_ENTER)
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TUNE_WAIT_MS - 100)
+    hover(eliseView, android.view.MotionEvent.ACTION_HOVER_EXIT)
+    s.advanceTo(SystemClock.elapsedRealtime() + 600)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Hovering a row for a moment plays its opening notes without choosing it or closing the list.
+    hover(eliseView, android.view.MotionEvent.ACTION_HOVER_ENTER)
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TUNE_WAIT_MS + 10)
+    assertTrue(s.wheel.listing)
+    assertEquals(0, s.wheel.chosen)
+    assertEquals(listOf(72), pianoMidis())
+    assertTrue(DiagLog.shared().text().contains("previewing Für Elise from the list"))
+    assertEquals(s.text(R.string.song_stop_short),
+      index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<android.widget.TextView>(R.id.songPreview).text.toString())
+    s.advanceTo(SystemClock.elapsedRealtime() + 300)
+    assertEquals(listOf(72, 71), pianoMidis())
+
+    // Hovering another row stops the first preview immediately and starts the second after the dwell.
+    requests.clear()
+    hover(odeView, android.view.MotionEvent.ACTION_HOVER_ENTER)
+    s.advanceTo(SystemClock.elapsedRealtime() + 200)
+    assertTrue(pianoMidis().isEmpty())
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TUNE_WAIT_MS)
+    assertEquals(listOf(64), pianoMidis())
+
+    // Scrolling the list stops any active preview immediately.
+    requests.clear()
+    val scroller = getField<android.widget.AbsListView.OnScrollListener>(index.grid, "mOnScrollListener")
+    scroller.onScrollStateChanged(index.grid, android.widget.AbsListView.OnScrollListener.SCROLL_STATE_TOUCH_SCROLL)
+    scroller.onScrollStateChanged(index.grid, android.widget.AbsListView.OnScrollListener.SCROLL_STATE_IDLE)
+    s.advanceTo(SystemClock.elapsedRealtime() + 1000)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Tapping Hear starts immediately without choosing, and tapping Stop ends it immediately.
+    s.own()
+    index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<View>(R.id.songPreview).performClick()
+    assertTrue(s.wheel.listing)
+    assertEquals(listOf(72), pianoMidis())
+    s.own()
+    index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<View>(R.id.songPreview).performClick()
+    requests.clear()
+    s.advanceTo(SystemClock.elapsedRealtime() + 1000)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Closing the list stops the active preview immediately.
+    s.own()
+    requests.clear()
+    index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<View>(R.id.songPreview).performClick()
+    assertEquals(listOf(72), pianoMidis())
+    s.own()
+    index.close.performClick()
+    requests.clear()
+    assertFalse(s.wheel.listing)
+    s.advanceTo(SystemClock.elapsedRealtime() + 2000)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Choosing a song from the list stops the row preview and puts the chosen song at the front.
+    s.own()
+    s.turnPage(s.deck.all)
+    s.clock.idle()
+    s.own()
+    index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<View>(R.id.songPreview).performClick()
+    s.own()
+    s.select(index, odeIdx)
+    s.clock.idle()
+    requests.clear()
+    assertFalse(s.wheel.listing)
+    assertEquals(odeIdx, s.wheel.chosen)
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TUNE_WAIT_MS - 50)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Keyboard/D-pad row selection also previews after a moment, and filtering stops it cleanly.
+    s.own()
+    s.turnPage(s.deck.all)
+    s.clock.idle()
+    requests.clear()
+    index.grid.onItemSelectedListener!!.onItemSelected(index.grid, eliseView, eliseRow, index.grid.adapter.getItemId(eliseRow))
+    s.advanceTo(SystemClock.elapsedRealtime() + SpatialSongs.TUNE_WAIT_MS + 10)
+    assertEquals(listOf(72), pianoMidis())
+    s.own()
+    index.categories.getValue(SongCategory.TWO_HANDS).performClick()
+    requests.clear()
+    s.advanceTo(SystemClock.elapsedRealtime() + 1000)
+    assertTrue(pianoMidis().isEmpty())
+
+    // Scroll position change alone (without touch state callback) also stops an active preview.
+    s.own()
+    index.categories.getValue(SongCategory.ALL).performClick()
+    s.own()
+    index.grid.adapter.getView(eliseRow, null, index.grid).findViewById<View>(R.id.songPreview).performClick()
+    requests.clear()
+    scroller.onScroll(index.grid, 0, 5, index.grid.count)
+    scroller.onScroll(index.grid, 1, 5, index.grid.count)
+    s.advanceTo(SystemClock.elapsedRealtime() + 1000)
+    assertTrue(pianoMidis().isEmpty())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun fallbackSongDialogPreviewPlaysOnHearAndStopsOnDismiss() {
+    val s = Studio()
+    val audio = SynthEngine()
+    getField<SynthEngine>(s.activity, "audio").stop()
+    setField(s.activity, "audio", audio)
+    val requests = getField<java.util.Queue<*>>(audio, "queue")
+    fun pianoMidis(): List<Int> = requests
+      .filter { getField<Synth.Kind>(it, "kind") == Synth.Kind.PIANO }
+      .map { getField<Int>(it, "midi") }
+
+    setField(s.songs, "noWheel", true)
+    s.click(R.id.studioSongs)
+    val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+    val browser = dialog.findViewById<SongBrowser>(R.id.songBrowser)!!
+    s.clock.idle()
+    requests.clear()
+
+    val eliseRow = (0 until browser.grid.count).first { (browser.grid.getItemAtPosition(it) as SongChart).id == "fur-elise" }
+    browser.grid.adapter.getView(eliseRow, null, browser.grid).findViewById<View>(R.id.songPreview).performClick()
+    s.clock.idle()
+    assertTrue(dialog.isShowing)
+    assertEquals(listOf(72), pianoMidis())
+
+    requests.clear()
+    dialog.dismiss()
+    s.advanceTo(SystemClock.elapsedRealtime() + 2000)
+    assertTrue(pianoMidis().isEmpty())
+    s.controller.pause().stop().destroy()
+  }
 }

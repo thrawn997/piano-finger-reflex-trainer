@@ -1015,7 +1015,11 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
   /** Folds the wheel away while a song is played. */
   fun fold() {
-    if (listing) index.hideKeyboard()
+    if (listing) {
+      index.onPreviewStop?.invoke()
+      index.setPreviewing(null)
+      index.hideKeyboard()
+    }
     open = false
     listing = false
     panels.forEach { it.setEnabled(false) }
@@ -1038,6 +1042,8 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   /** Back from the list to the wheel as it was. */
   fun unlist() {
     if (!listing) return
+    index.onPreviewStop?.invoke()
+    index.setPreviewing(null)
     index.hideKeyboard()
     listing = false
     list.setEnabled(false)

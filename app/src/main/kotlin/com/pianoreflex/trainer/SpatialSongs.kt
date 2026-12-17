@@ -108,9 +108,11 @@ internal class SpatialSongs(
   private var displayedCount = -1
   /** When a key was last played in this song, or when it began. */
   private var lastPress = 0L
-  /** When the next note of the tune at the front of the wheel is to sound, or 0 when none is. */
+  /** When the next note of the tune at the front of the wheel or list preview is to sound, or 0 when none is. */
   private var tuneAt = 0L
   private var tuneNote = 0
+  private var listPreview: SongChart? = null
+  private var dialogPreview: Runnable? = null
 
   private val originChanged = Runnable {
     try { runway?.refreshPhysicalOrigin() }
@@ -193,19 +195,29 @@ internal class SpatialSongs(
 
   private fun pickSong() {
     reloadUserSongs()
-    tuneAt = 0
+    stopListPreview()
     host.panelNeeded("for the plain list of songs")
+    var pickerRef: SongBrowser? = null
     val picker = SongBrowser(activity, catalog, history, ::mostStars, false, { index ->
+      stopListPreview(pickerRef)
       dialog?.dismiss()
       front = index
       part = -1
       pickTempo(library[index])
-    }) { dialog?.dismiss() }.apply {
+    }) {
+      stopListPreview(pickerRef)
+      dialog?.dismiss()
+    }.apply {
       onFavorite = { song, added -> DiagLog.log("song", "${song.title} ${if (added) "added to" else "removed from"} favorites") }
+      onPreview = { song, immediate -> previewFromList(song, immediate, this) }
+      onPreviewHoverExit = { song -> cancelPendingListPreview(song, this) }
+      onPreviewStop = { stopListPreview(this) }
     }
+    pickerRef = picker
     dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.song_choose).setView(picker).create().also {
       it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
         android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+      it.setOnDismissListener { stopListPreview(picker) }
       it.show()
       picker.show(front)
     }
@@ -388,7 +400,7 @@ internal class SpatialSongs(
     finished = false
     armed = false
     listening = false
-    tuneAt = 0
+    stopListPreview()
     active = true
     onActive(true)
     button.setText(if (song == null) R.string.song_close else R.string.song_stop)
@@ -429,6 +441,9 @@ internal class SpatialSongs(
           try {
             wheel = SongCarousel(activity, session, runway!!.stage, catalog, history, sign, { mostStars(it) }, { pick(it) }) { listed(it) }.apply {
               index.onFavorite = { song, added -> favoriteChanged(song, added) }
+              index.onPreview = { song, immediate -> previewFromList(song, immediate, index) }
+              index.onPreviewHoverExit = { song -> cancelPendingListPreview(song, index) }
+              index.onPreviewStop = { stopListPreview(index) }
               // The kind of song the wheel was turning through last time, if there are still songs of it.
               settings.getString("kind", null)?.let { name -> SongCategory.values().firstOrNull { it.name == name } }?.let { front = remember(it, front) }
             }
@@ -511,7 +526,7 @@ internal class SpatialSongs(
     shownHand = hand
     weakPart = null
     finished = false
-    tuneAt = 0
+    stopListPreview()
     front = library.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
     part = if (chart.whole != null) chart.part else -1
     if (!repeated) {
@@ -702,7 +717,7 @@ internal class SpatialSongs(
     }
     override fun choose() {
       if (!browsing) return
-      tuneAt = 0
+      stopListPreview()
       wheel?.list()
       DiagLog.log("song", "every song listed in place of the wheel")
     }
@@ -754,6 +769,7 @@ internal class SpatialSongs(
   private fun listed(index: Int) {
     val ring = wheel ?: return
     if (!browsing || !ring.listing) return
+    stopListPreview(ring.index)
     val filter = ring.index.category
     ring.show(index)
     runway?.hurry(SystemClock.elapsedRealtime())
@@ -942,26 +958,110 @@ internal class SpatialSongs(
     clock.postFrameCallback(this)
   }
 
-  /** The opening two bars of the song at the front of the wheel, a beat at a time, the hub swelling with each. */
-  private fun tune(now: Long) {
-    if (tuneAt == 0L || now < tuneAt) return
-    val ring = wheel
-    if (ring == null || !browsing) { tuneAt = 0; return }
-    if (ring.turning) { tuneAt = now + TUNE_WAIT_MS; return }
-    val chart = chosenChart()
+  private fun stopListPreview(browser: SongBrowser? = wheel?.index) {
+    dialogPreview?.let { button.removeCallbacks(it) }
+    dialogPreview = null
+    listPreview = null
+    tuneAt = 0L
+    tuneNote = 0
+    browser?.setPreviewing(null)
+  }
+
+  private fun cancelPendingListPreview(song: SongChart, browser: SongBrowser? = wheel?.index) {
+    if (listPreview?.id == song.id && tuneNote == 0) stopListPreview(browser)
+  }
+
+  private fun previewFromList(chart: SongChart, immediate: Boolean, browser: SongBrowser) {
+    val activeNow = listPreview?.id == chart.id && (tuneAt != 0L || dialogPreview != null)
+    if (immediate && activeNow && tuneNote > 0) {
+      stopListPreview(browser)
+      return
+    }
+    if (!immediate && activeNow) return
+    stopListPreview(browser)
+    listPreview = chart
+    tuneNote = 0
+    if (active && wheel?.listing == true) {
+      val now = SystemClock.elapsedRealtime()
+      tuneAt = if (immediate) now else now + TUNE_WAIT_MS
+      if (immediate) {
+        browser.setPreviewing(chart.id)
+        tune(now)
+      }
+      return
+    }
+    val delay = if (immediate) 0L else TUNE_WAIT_MS
+    if (immediate) browser.setPreviewing(chart.id)
+    val task = object : Runnable {
+      override fun run() {
+        if (dialog?.isShowing != true || listPreview !== chart) {
+          stopListPreview(browser)
+          return
+        }
+        if (tuneNote == 0) {
+          browser.setPreviewing(chart.id)
+          DiagLog.log("song", "previewing ${chart.title} from the list")
+        }
+        val nextDelay = playPreviewStep(chart, if (chart.twoHands) 48 else 60)
+        if (nextDelay == 0L) stopListPreview(browser) else button.postDelayed(this, nextDelay)
+      }
+    }
+    dialogPreview = task
+    if (delay == 0L) task.run() else button.postDelayed(task, delay)
+  }
+
+  /**
+   * Sounds the next chord or note group of [chart] at [tuneNote] from [base], returning the delay in ms
+   * until the following group within its opening two bars, or 0 when the preview has ended.
+   */
+  private fun playPreviewStep(chart: SongChart, base: Int): Long {
     val previewEnd = chart.pickup + chart.barUnits * 2
-    val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
-    if (note == null) { tuneAt = 0; return }
+    val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd } ?: return 0L
     val eighth = note.eighth
-    val base = where?.base ?: 60
     while (true) {
       val current = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth == eighth } ?: break
       host.songTone(base + current.semitone)
       tuneNote++
     }
-    runway?.swell(now)
-    val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd }
-    tuneAt = if (after == null) 0 else now + (chart.timeFor(after.eighth) - chart.timeFor(eighth)).coerceAtLeast(1L)
+    val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd } ?: return 0L
+    return (chart.timeFor(after.eighth) - chart.timeFor(eighth)).coerceAtLeast(1L)
+  }
+
+  /** The opening two bars of the song at the front of the wheel or hovered/selected in the list. */
+  private fun tune(now: Long) {
+    if (tuneAt == 0L || now < tuneAt) return
+    val ring = wheel
+    if (ring == null || !browsing) {
+      stopListPreview(ring?.index)
+      return
+    }
+    val queued = listPreview
+    if (queued != null) {
+      if (!ring.listing) {
+        stopListPreview(ring.index)
+        return
+      }
+      if (tuneNote == 0) {
+        ring.index.setPreviewing(queued.id)
+        DiagLog.log("song", "previewing ${queued.title} from the list")
+      }
+      val base = if (queued.twoHands) 48 else where?.base ?: 60
+      val delay = playPreviewStep(queued, base)
+      if (delay == 0L) stopListPreview(ring.index) else tuneAt = now + delay
+      return
+    }
+    if (ring.listing) {
+      tuneAt = 0
+      return
+    }
+    if (ring.turning) {
+      tuneAt = now + TUNE_WAIT_MS
+      return
+    }
+    val prevNote = tuneNote
+    val delay = playPreviewStep(chosenChart(), where?.base ?: 60)
+    if (tuneNote > prevNote) runway?.swell(now)
+    tuneAt = if (delay == 0L) 0 else now + delay
   }
 
   /** Listening: each note is sounded for the player as it lands, and its key marked. */
@@ -1188,6 +1288,7 @@ internal class SpatialSongs(
     listening = false
     active = false
     showing = false
+    stopListPreview()
     tuneAt = 0
     button.keepScreenOn = false
     button.setText(R.string.song_open)
