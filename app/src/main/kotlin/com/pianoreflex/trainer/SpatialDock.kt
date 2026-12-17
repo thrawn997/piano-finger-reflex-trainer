@@ -139,7 +139,9 @@ internal data class DockFace(
   val handsLabel: String = "",
   val handsUsable: Boolean = true,
   /** The step of the path to be on: one touch goes to its drill and begins a round. Not shown while a round runs or when every step is done. */
-  val path: DockButton = DockButton("Path", "", DockControl.Look.BRIGHT, false, false, false, false)
+  val path: DockButton = DockButton("Path", "", DockControl.Look.BRIGHT, false, false, false, false),
+  /** Where the player is on the path and what is still needed to move on. Shown under the status whenever [path] is. */
+  val journey: String = ""
 )
 
 internal interface StudioConsole {
@@ -196,6 +198,7 @@ internal class SpatialDock(
   private val byName = controls.associateBy { it.name }
 
   private var status = ""
+  private var journeySaid = ""
   private var modeOpen = false
   private var put: Pose? = null
   private var putScale = 1f
@@ -434,6 +437,11 @@ internal class SpatialDock(
     val menu = menuOpen()
     if (menu || running) modeOpen = false
     val guideLabel = guideControl.text.let { raw -> shortGuideLabel(raw) }
+    val journey = host.pathJourney()
+    if (journey != journeySaid && pathControl.shown) {
+      journeySaid = journey
+      if (journey.isNotEmpty()) DiagLog.log("studio", "the console says where the player is on the path: $journey")
+    }
     return DockFace(
       status = status,
       activeMode = activeMode,
@@ -452,7 +460,8 @@ internal class SpatialDock(
       lengthUsable = !running,
       handsLabel = handsText(),
       handsUsable = !running && !host.bothHandsMode(),
-      path = of(pathControl)
+      path = of(pathControl),
+      journey = journey
     )
   }
 
@@ -653,6 +662,8 @@ internal class SpatialDock(
 private val BRIGHT = Color(126, 222, 255)
 private val QUIET = Color(189, 196, 241)
 private val GO = Color(96, 232, 176)
+/** The longest line about the path that fits the console on one line, in characters: a longer one takes a second line from the status. */
+private const val JOURNEY_ONE_LINE = 72
 private val GOLD = Color(255, 201, 71)
 private val DARK = Color(SongLandscape.INK)
 
@@ -857,8 +868,15 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
                 horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = GO)
                 Spacer(Modifier.width(4.dp))
-                Text(face.path.text, color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                  softWrap = false, overflow = TextOverflow.Ellipsis)
+                // The lesson over the drill: which lesson this is has to be readable without opening anything.
+                Column(horizontalAlignment = Alignment.Start) {
+                  val lines = face.path.text.split('\n')
+                  if (lines.size > 1) {
+                    Text(lines[0], color = GO, fontSize = 12.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                  }
+                  Text(lines.last(), color = Color.White, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
               }
             }
           }
@@ -879,15 +897,27 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             }
           }
         }
-        Box(Modifier.fillMaxWidth().height(62.dp), contentAlignment = Alignment.Center) {
-          Text(
+        // Under the status, where the player is on the path and what is still needed: there whenever the step is offered.
+        val journey = if (face.path.shown && face.path.text.isNotEmpty() && face.journey != face.status) face.journey else ""
+        Column(Modifier.fillMaxWidth().height(62.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+          if (face.status.isNotEmpty()) Text(
             face.status,
             color = Color(228, 237, 255),
             fontSize = 16.5.sp,
             lineHeight = 19.5.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
-            maxLines = 3,
+            maxLines = if (journey.isEmpty()) 3 else if (journey.length > JOURNEY_ONE_LINE) 1 else 2,
+            overflow = TextOverflow.Ellipsis
+          )
+          if (journey.isNotEmpty()) Text(
+            journey,
+            color = GO,
+            fontSize = 15.5.sp,
+            lineHeight = 19.5.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = if (journey.length > JOURNEY_ONE_LINE) 2 else 1,
             overflow = TextOverflow.Ellipsis
           )
         }

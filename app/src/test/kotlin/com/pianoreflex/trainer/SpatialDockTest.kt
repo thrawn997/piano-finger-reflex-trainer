@@ -751,6 +751,9 @@ class SpatialDockTest {
     // 1. Main DockPanel: shortest drill name ("Runs") with Dock pill visible, longest drill name ("Finger + key")
     //    with longest guide label ("Remove guide"), and active round ("Stop").
     val baseFace = s.dock!!.face.copy(canDock = true)
+    assertEquals("the pill names the lesson over the drill", "Lesson 1\nLetters", baseFace.path.text)
+    assertTrue("the console says where the player is and what is needed: ${baseFace.journey}",
+      baseFace.journey.startsWith("Lesson 1, step 1 of 10. To move on: "))
     val panelCases = listOf(
       "Runs" to baseFace.copy(activeMode = s.text(R.string.mode_runs)),
       "Finger+Remove" to baseFace.copy(activeMode = s.text(R.string.mode_finger),
