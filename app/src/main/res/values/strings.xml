@@ -433,6 +433,8 @@
   </string-array>
   <string name="pref_sound">Key sounds</string>
   <string name="pref_sound_summary">Plays a tone when you tap the on-screen keys.</string>
+  <string name="pref_midi_sound">Play app piano for MIDI keyboard</string>
+  <string name="pref_midi_sound_summary">Sound your MIDI keyboard through the app piano with touch dynamics and sustain pedal. Leave off if your keyboard has its own speakers.</string>
   <string name="pref_timing">Timing offset</string>
   <string name="timing_summary_off">0 ms (off) — shift beat timing if Bluetooth or your keyboard lags.</string>
   <string name="timing_summary_late">+%1$d ms — presses are shifted %1$d ms earlier against the beat.</string>

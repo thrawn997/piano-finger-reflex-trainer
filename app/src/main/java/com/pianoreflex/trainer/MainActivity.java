@@ -73,7 +73,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Settings (persisted)
   int metronome;
   int timingOffsetMs;
-  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, midiSoundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  private boolean midiSustainDown;
   final SynthEngine audio = new SynthEngine();
   int handFilter;
   /** Keys per round; 0 means practise until Stop, negative means a timed sprint of -roundLength seconds. */
@@ -287,6 +288,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (savedMode < 0 || savedMode >= StatsStore.MODES) savedMode = StatsStore.LETTERS;
     setModeFlags(savedMode);
     soundOn = prefs.getBoolean("soundOn", true);
+    midiSoundOn = prefs.getBoolean("midiSoundOn", false);
     metronome = prefs.getInt("songMetronome", 1);
     if (metronome < 0 || metronome > 2) metronome = 1;
     timingOffsetMs = TimingCalibration.clamp(prefs.getInt(TimingCalibration.PREF_KEY, 0));
@@ -357,6 +359,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         boolean none = names.isEmpty();
         boolean hadKeyboard = studioMidiConnected;
         studioMidiConnected = !none;
+        if (none) {
+          midiSustainDown = false;
+          if (midiSoundOn) audio.sustain(false);
+        }
         if (none && practice.holdDown) {
           practice.clearHoldDown();
           showCard();
@@ -373,7 +379,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         tvMidiLog.setText(getString(R.string.midi_details, lines));
         tvMidiLog.setVisibility(View.VISIBLE);
       }
+      @Override public void onSustain(boolean down, String dev, long at) {
+        midiSustainDown = down;
+        if (midiSoundOn) audio.sustain(down);
+      }
       @Override public void onNoteOff(int note, String dev, long at) {
+        if (midiSoundOn) audio.noteOff(note);
         if (rhythm != null && rhythm.noteOff(note, at)) return;
         if (melody != null && melody.noteOff(note, at)) return;
         if (scale != null && scale.noteOff(note, at)) return;
@@ -385,6 +396,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           onCalibrationTap(at);
           return;
         }
+        if (midiSoundOn) audio.noteOn(note, vel);
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
         if (rhythm != null && rhythm.noteOn(note, vel, at)) return;
         if (melody != null && melody.noteOn(note, vel, at)) {
@@ -2937,7 +2949,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     LinearLayout feedback = findViewById(R.id.groupFeedback);
     addSwitch(inf, feedback, R.string.pref_sound, R.string.pref_sound_summary, soundOn, on -> {
       soundOn = on; save("soundOn", on);
-      if (on) audio.start(this); else audio.stop();
+      if (soundOn || midiSoundOn) audio.start(this); else audio.stop();
+    });
+    addSwitch(inf, feedback, R.string.pref_midi_sound, R.string.pref_midi_sound_summary, midiSoundOn, on -> {
+      midiSoundOn = on; save("midiSoundOn", on);
+      if (soundOn || midiSoundOn) audio.start(this); else audio.stop();
+      if (on) {
+        if (midiSustainDown) audio.sustain(true);
+      } else {
+        audio.sustain(false);
+      }
+      log("MIDI keyboard app piano switched " + (on ? "on" : "off"));
     });
     if (studio != null) {
       addChoice(inf, feedback, R.string.pref_metronome, R.string.pref_metronome_summary,
@@ -3275,7 +3297,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
     }
     // Open the audio stream before the first key press, so even that one sounds without delay.
-    if (soundOn) audio.start(this);
+    if (soundOn || midiSoundOn) audio.start(this);
     refreshAudioRoute();
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
     windowInfo.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), onWindowLayout);
@@ -3299,6 +3321,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (melody != null && melody.getRunning()) stopMelody();
     if (scale != null && scale.getRunning()) stopScale();
     cancelTimingCalibration(true);
+    midiSustainDown = false;
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

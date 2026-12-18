@@ -19,11 +19,31 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * milliseconds of audio.
  */
 final class SynthEngine {
+  enum Action { NOTE_ON, NOTE_OFF, SUSTAIN }
+
   private static final class Request {
+    final Action action;
     final int midi;
     final Synth.Kind kind;
+    final int velocity;
+    final boolean sustainDown;
     final long at = System.nanoTime();
-    Request(int midi, Synth.Kind kind) { this.midi = midi; this.kind = kind; }
+
+    Request(int midi, Synth.Kind kind, int velocity) {
+      this.action = Action.NOTE_ON;
+      this.midi = midi;
+      this.kind = kind;
+      this.velocity = velocity;
+      this.sustainDown = false;
+    }
+
+    Request(Action action, int midi, boolean sustainDown) {
+      this.action = action;
+      this.midi = midi;
+      this.kind = null;
+      this.velocity = 0;
+      this.sustainDown = sustainDown;
+    }
   }
 
   private final ConcurrentLinkedQueue<Request> queue = new ConcurrentLinkedQueue<>();
@@ -51,10 +71,24 @@ final class SynthEngine {
   }
 
   private void enqueue(int midi, Synth.Kind kind) {
-    queue.add(new Request(midi, kind));
+    enqueue(midi, kind, Synth.DEFAULT_VELOCITY);
   }
 
-  void note(int midi) { enqueue(midi, Synth.Kind.PIANO); }
+  private void enqueue(int midi, Synth.Kind kind, int velocity) {
+    queue.add(new Request(midi, kind, velocity));
+  }
+
+  /** Plays a fire-and-forget piano note at the default reference velocity. */
+  void note(int midi) { enqueue(midi, Synth.Kind.PIANO, Synth.DEFAULT_VELOCITY); }
+
+  /** Plays a velocity-sensitive piano note (MIDI velocity 1..127) that can be damped with {@link #noteOff}. */
+  void noteOn(int midi, int velocity) { enqueue(midi, Synth.Kind.PIANO, clamp(velocity, 1, 127)); }
+
+  /** Smoothly damps an active piano note, or holds it if the sustain pedal is down. */
+  void noteOff(int midi) { queue.add(new Request(Action.NOTE_OFF, midi, false)); }
+
+  /** Updates the piano damper/sustain pedal state (MIDI CC 64). */
+  void sustain(boolean down) { queue.add(new Request(Action.SUSTAIN, -1, down)); }
 
   void miss(int midi) { enqueue(midi, Synth.Kind.MISS); }
 
@@ -104,8 +138,14 @@ final class SynthEngine {
         if (closing && synth.silent()) break;
         Request request;
         while (!closing && (request = queue.poll()) != null) {
-          timing.record(request.at, System.nanoTime(), written, stamped ? stamp.framePosition : -1, stamp.nanoTime);
-          synth.noteOn(request.midi, request.kind);
+          if (request.action == Action.NOTE_ON) {
+            timing.record(request.at, System.nanoTime(), written, stamped ? stamp.framePosition : -1, stamp.nanoTime);
+            synth.noteOn(request.midi, request.kind, request.velocity);
+          } else if (request.action == Action.NOTE_OFF) {
+            synth.noteOff(request.midi);
+          } else if (request.action == Action.SUSTAIN) {
+            synth.sustain(request.sustainDown);
+          }
         }
         synth.renderStereo(mix, burst);
         for (int i = 0; i < mix.length; i++) pcm[i] = (short) (mix[i] * 32767f);

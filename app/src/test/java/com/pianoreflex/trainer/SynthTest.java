@@ -218,4 +218,180 @@ public class SynthTest {
       assertTrue(kinds[i] + " finishes cleanly", s.silent());
     }
   }
+
+  private static double rms(float[] a, int from, int to) {
+    double sum = 0;
+    for (int i = from; i < to; i++) sum += (double) a[i] * a[i];
+    return Math.sqrt(sum / Math.max(1, to - from));
+  }
+
+  @Test public void velocityScalesLoudnessMonotonicallyWithoutClippingAtMax() {
+    int[] velocities = {20, 64, 96, 127};
+    float prevPeak = 0f;
+    double prevRms = 0;
+    float firstPeak = 0f, maxPeak = 0f;
+    for (int vel : velocities) {
+      Synth s = new Synth(RATE);
+      s.noteOn(60, vel);
+      float[][] lr = renderStereo(s, 0.25);
+      float pk = Math.max(peak(lr[0], 0, lr[0].length), peak(lr[1], 0, lr[1].length));
+      double r = rms(lr[0], 0, lr[0].length);
+      float step = Math.max(biggestStep(lr[0]), biggestStep(lr[1]));
+      assertTrue("vel " + vel + " audible", pk > 0.01f);
+      assertTrue("vel " + vel + " louder than previous (" + pk + " vs " + prevPeak + ")", pk > prevPeak);
+      assertTrue("vel " + vel + " higher RMS than previous (" + r + " vs " + prevRms + ")", r > prevRms);
+      assertTrue("vel " + vel + " click-free onset (step " + step + ")", step < 0.15f);
+      if (vel == 20) firstPeak = pk;
+      if (vel == 127) {
+        maxPeak = pk;
+        // A single velocity-127 strike should stay cleanly below the soft limiter knee (0.6).
+        assertTrue("vel 127 unclipped stereo peak " + pk, pk < 0.6f);
+      }
+      prevPeak = pk;
+      prevRms = r;
+    }
+    assertTrue("wide dynamic range (" + maxPeak + " vs " + firstPeak + ")", maxPeak > firstPeak * 3.0f);
+
+    // Even a full 12-voice fortissimo chord stays bounded and out-of-range velocities clamp safely.
+    Synth chord = new Synth(RATE);
+    for (int n = 48; n < 48 + Synth.VOICES; n++) chord.noteOn(n, 127);
+    float[][] lrChord = renderStereo(chord, 0.2);
+    assertTrue(peak(lrChord[0], 0, lrChord[0].length) <= 1f);
+    assertTrue(peak(lrChord[1], 0, lrChord[1].length) <= 1f);
+
+    Synth clamped = new Synth(RATE);
+    clamped.noteOn(60, 0);
+    clamped.noteOn(64, 200);
+    float[] a = render(clamped, 0.1);
+    assertTrue(peak(a, 0, a.length) > 0.01f && peak(a, 0, a.length) <= 1f);
+  }
+
+  @Test public void softStrikesAreWarmerWithLessUpperHarmonicEnergy() {
+    Synth soft = new Synth(RATE);
+    soft.noteOn(69, 25); // A4 = 440 Hz
+    float[] softAudio = render(soft, 0.35);
+
+    Synth loud = new Synth(RATE);
+    loud.noteOn(69, 127);
+    float[] loudAudio = render(loud, 0.35);
+
+    // Account for string stiffness stretching f_k = k * f0 * sqrt(1 + 0.0003 * k^2).
+    double f1 = 440.0 * Math.sqrt(1.0003);
+    double f2 = 2 * 440.0 * Math.sqrt(1.0012);
+    double f3 = 3 * 440.0 * Math.sqrt(1.0027);
+    double f4 = 4 * 440.0 * Math.sqrt(1.0048);
+
+    double softF1 = strength(softAudio, f1), loudF1 = strength(loudAudio, f1);
+    double softH2 = strength(softAudio, f2) / softF1, loudH2 = strength(loudAudio, f2) / loudF1;
+    double softH3 = strength(softAudio, f3) / softF1, loudH3 = strength(loudAudio, f3) / loudF1;
+    double softH4 = strength(softAudio, f4) / softF1, loudH4 = strength(loudAudio, f4) / loudF1;
+
+    assertTrue("2nd harmonic ratio brighter at ff (" + loudH2 + " vs " + softH2 + ")", loudH2 > softH2 * 2.0);
+    assertTrue("3rd harmonic ratio much brighter at ff (" + loudH3 + " vs " + softH3 + ")", loudH3 > softH3 * 4.0);
+    assertTrue("4th harmonic ratio dramatically brighter at ff (" + loudH4 + " vs " + softH4 + ")", loudH4 > softH4 * 8.0);
+  }
+
+  @Test public void keyReleaseDampsSmoothlyWithoutClicking() {
+    Synth damped = new Synth(RATE);
+    damped.noteOn(60, 100);
+    float[] before = render(damped, 0.15);
+    damped.noteOff(60);
+    float[] after = render(damped, 1.5);
+
+    Synth held = new Synth(RATE);
+    held.noteOn(60, 100);
+    render(held, 0.15);
+    float[] heldAfter = render(held, 1.5);
+
+    float[] joined = new float[before.length + after.length];
+    System.arraycopy(before, 0, joined, 0, before.length);
+    System.arraycopy(after, 0, joined, before.length, after.length);
+    assertTrue("click-free release step " + biggestStep(joined), biggestStep(joined) < 0.12f);
+
+    // 250..400 ms after release the damped note has died away while the held note is still singing.
+    float dampedTail = peak(after, RATE / 4, RATE * 2 / 5);
+    float heldTail = peak(heldAfter, RATE / 4, RATE * 2 / 5);
+    assertTrue("held note still ringing (" + heldTail + ")", heldTail > 0.05f);
+    assertTrue("damped note quieted (" + dampedTail + " vs " + heldTail + ")", dampedTail < heldTail * 0.15f);
+    assertTrue("damped voice and reverb finish cleanly", damped.silent());
+    assertFalse("held note is still ringing", held.silent());
+  }
+
+  @Test public void sustainPedalHoldsReleasedKeysAndDampsWhenLifted() {
+    Synth s = new Synth(RATE);
+    Synth ref = new Synth(RATE);
+    s.sustain(true);
+    s.noteOn(60, 100);
+    ref.noteOn(60, 100);
+    float[] a = render(s, 0.1);
+    render(ref, 0.1);
+
+    // Releasing C4 while sustain is down keeps it ringing identically to an unreleased note.
+    s.noteOff(60);
+    float[] sustained = render(s, 0.5);
+    float[] unreleased = render(ref, 0.5);
+    assertEquals("pedal holds released key at full natural sustain",
+        energy(unreleased), energy(sustained), energy(unreleased) * 0.02);
+
+    // Press and hold E4 while pedal is still down, then lift the pedal: C4 damps while held E4 keeps ringing.
+    s.noteOn(64, 100);
+    float[] both = render(s, 0.1);
+    s.sustain(false);
+    float[] afterPedalUp = render(s, 0.6);
+
+    float[] tail = new float[RATE * 3 / 10];
+    System.arraycopy(afterPedalUp, RATE / 4, tail, 0, tail.length);
+    double c4 = strength(tail, 261.63);
+    double e4 = strength(tail, 329.63);
+    assertTrue("held E4 keeps ringing after pedal lifts (" + e4 + ")", e4 > 0.01);
+    assertTrue("released C4 damped after pedal lifts (" + c4 + " vs " + e4 + ")", c4 < e4 * 0.15);
+
+    // Finally release E4: everything damps smoothly to silence without clicks.
+    s.noteOff(64);
+    float[] finish = render(s, 1.5);
+    assertTrue("all voices finish cleanly after final release", s.silent());
+
+    int total = a.length + sustained.length + both.length + afterPedalUp.length + finish.length;
+    float[] all = new float[total];
+    int pos = 0;
+    for (float[] chunk : new float[][]{a, sustained, both, afterPedalUp, finish}) {
+      System.arraycopy(chunk, 0, all, pos, chunk.length);
+      pos += chunk.length;
+    }
+    assertTrue("click-free across pedal hold and lift (step " + biggestStep(all) + ")", biggestStep(all) < 0.15f);
+  }
+
+  @Test public void restrikingASustainedKeyKeepsTheNewHeldVoiceWhenPedalLifts() {
+    Synth s = new Synth(RATE);
+    s.sustain(true);
+    s.noteOn(60, 100);
+    render(s, 0.1);
+    s.noteOff(60);
+    render(s, 0.1);
+    // Re-strike C4 and hold the key down as the pedal lifts: the new strike must stay ringing.
+    s.noteOn(60, 100);
+    render(s, 0.1);
+    s.sustain(false);
+    float[] tail = render(s, 0.4);
+    assertTrue("re-struck held key keeps ringing after pedal lift", peak(tail, RATE / 4, tail.length) > 0.04f);
+  }
+
+  @Test public void allOffClearsSustainPedalState() {
+    Synth s = new Synth(RATE);
+    s.sustain(true);
+    assertTrue(s.isSustaining());
+    s.noteOn(60, 100);
+    s.noteOff(60);
+    s.allOff();
+    render(s, 0.1);
+    assertFalse("allOff clears sustain pedal", s.isSustaining());
+    assertTrue("allOff silences synth", s.silent());
+
+    // Subsequent release damps normally instead of remaining stuck sustained.
+    s.noteOn(60, 100);
+    render(s, 0.1);
+    s.noteOff(60);
+    render(s, 1.5);
+    assertTrue("subsequent noteOff damps cleanly", s.silent());
+  }
 }

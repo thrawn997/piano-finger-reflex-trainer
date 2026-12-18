@@ -6,10 +6,16 @@ package com.pianoreflex.trainer;
  * repeating the status byte (running status), with or without a timestamp in between.
  */
 final class BleMidi {
+  /** Standard MIDI damper / sustain pedal controller number. */
+  static final int CC_SUSTAIN = 64;
+
   interface NoteSink { void noteOn(int note, int velocity); }
 
   /** As {@link NoteSink}, with the keyboard's clock reading for the note: milliseconds, counting to 8192 and round again. */
   interface TimedNoteSink { void noteOn(int note, int velocity, int stamp); }
+
+  /** Receives sustain pedal changes (CC 64: down at >= 64, up at < 64) with the keyboard's clock reading. */
+  interface ControlSink { void sustain(boolean down, int stamp); }
 
   /** Notes further apart than this cannot have waited for the same radio slot, so such a reading is not believed. */
   static final int MAX_SPREAD_MS = 200;
@@ -34,6 +40,14 @@ final class BleMidi {
 
   /** The triad drill needs releases too. Both encodings of a release have zero strength here. */
   static int parseKeys(byte[] packet, int length, TimedNoteSink sink) {
+    return parseKeys(packet, length, sink, null);
+  }
+
+  /**
+   * Parses key presses, key releases (velocity 0), and sustain pedal control changes (CC 64) in
+   * packet order, returning the keyboard's clock reading of the packet's last message, or -1.
+   */
+  static int parseKeys(byte[] packet, int length, TimedNoteSink sink, ControlSink control) {
     if (packet == null || length < 3 || (packet[0] & 0x80) == 0) return -1;
     int status = 0, need = 0, have = 0, first = 0;
     // The header carries the upper six bits of the clock once; each message brings the lower seven.
@@ -67,7 +81,11 @@ final class BleMidi {
         if (need == 2 && have == 0) { first = b; have = 1; noteStamp = stamp; continue; }
         have = 0;
         int kind = status & 0xF0;
-        if (kind == 0x90 || kind == 0x80) sink.noteOn(first, kind == 0x80 ? 0 : b, noteStamp);
+        if (kind == 0x90 || kind == 0x80) {
+          if (sink != null) sink.noteOn(first, kind == 0x80 ? 0 : b, noteStamp);
+        } else if (kind == 0xB0 && first == CC_SUSTAIN) {
+          if (control != null) control.sustain(b >= 64, noteStamp);
+        }
       }
     }
     return stamp;
