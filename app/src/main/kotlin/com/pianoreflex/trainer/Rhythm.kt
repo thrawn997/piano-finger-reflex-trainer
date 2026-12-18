@@ -106,11 +106,12 @@ object Rhythm {
   }
 
   /** The note a press at this time answers, or -1 when it is more than half a beat from every note's start. */
-  fun nearest(phrase: Phrase, bpm: Int, start: Long, on: Long): Int {
+  fun nearest(phrase: Phrase, bpm: Int, start: Long, on: Long, offsetMs: Int = 0): Int {
+    val adjusted = on - offsetMs
     var best = -1
     var bestGap = beatMs(bpm) / 2
     for ((i, n) in phrase.notes.withIndex()) {
-      val gap = abs(on - beatAt(start, bpm, n.beat)).toDouble()
+      val gap = abs(adjusted - beatAt(start, bpm, n.beat)).toDouble()
       if (gap <= bestGap) { best = i; bestGap = gap }
     }
     return best
@@ -118,19 +119,21 @@ object Rhythm {
 
   /**
    * Sets each press against the note it answers. Of two presses for one note the nearer stands and the
-   * other is an extra. A key still down at the end is held until then.
+   * other is an extra. A key still down at the end is held until then. [offsetMs] shifts press arrival
+   * times earlier (positive when audio or Bluetooth lags) without changing held note lengths.
    */
-  fun judge(phrase: Phrase, bpm: Int, start: Long, presses: List<Press>, end: Long): Result {
+  fun judge(phrase: Phrase, bpm: Int, start: Long, presses: List<Press>, end: Long, offsetMs: Int = 0): Result {
     val beat = beatMs(bpm)
     val taken = arrayOfNulls<Press>(phrase.notes.size)
     val extras = ArrayList<Press>()
     for (p in presses.sortedBy { it.on }) {
-      val i = nearest(phrase, bpm, start, p.on)
+      val adjusted = p.on - offsetMs
+      val i = nearest(phrase, bpm, start, p.on, offsetMs)
       if (i < 0) { extras += p; continue }
       val at = beatAt(start, bpm, phrase.notes[i].beat)
       val had = taken[i]
       if (had == null) taken[i] = p
-      else if (abs(p.on - at) < abs(had.on - at)) { extras += had; taken[i] = p }
+      else if (abs(adjusted - at) < abs(had.on - offsetMs - at)) { extras += had; taken[i] = p }
       else extras += p
     }
     val judged = phrase.notes.mapIndexed { i, n ->
@@ -138,7 +141,7 @@ object Rhythm {
       if (p == null) Judged(n, null, 0, 0f)
       else {
         val up = if (p.off >= p.on) p.off else maxOf(end, p.on)
-        Judged(n, p, (p.on - beatAt(start, bpm, n.beat)).toInt(), ((up - p.on) / beat).toFloat())
+        Judged(n, p, (p.on - offsetMs - beatAt(start, bpm, n.beat)).toInt(), ((up - p.on) / beat).toFloat())
       }
     }
     return Result(phrase.metre, bpm, judged, extras)

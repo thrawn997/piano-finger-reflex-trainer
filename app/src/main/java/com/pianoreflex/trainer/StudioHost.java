@@ -45,6 +45,8 @@ interface StudioHost {
   void startHands();
   void songTone(int midi);
   boolean soundOn();
+  /** Calibrated audio/MIDI lag in ms for timed song playback (0 when off). */
+  default int timingOffsetMs() { return 0; }
   void playKey(int semitone, int whiteIndex);
   void releaseKey(int semitone, int whiteIndex);
   void setLayout(boolean active);

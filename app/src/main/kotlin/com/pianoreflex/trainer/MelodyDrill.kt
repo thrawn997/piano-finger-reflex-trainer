@@ -18,6 +18,8 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     /** Whether fingers are being looked at, so the result waits a moment for the last one. */
     fun melodyFingersChecked(): Boolean
     fun melodyDone(result: Melody.Result, start: Long, end: Long)
+    /** Calibrated audio/MIDI lag in ms (used only in timed "with the beat" mode). */
+    fun timingOffsetMs(): Int = 0
   }
 
   var index = 0
@@ -41,6 +43,7 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
   private val presses = ArrayList<Melody.Press>()
   private val down = HashMap<Int, Melody.Press>()
   private var wrong = IntArray(0)
+  private var activeOffsetMs = 0
 
   init { view.show(melody) }
 
@@ -56,6 +59,7 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
   fun begin() {
     if (running) return
     running = true
+    activeOffsetMs = if (stepped) 0 else TimingCalibration.clamp(host.timingOffsetMs())
     presses.clear()
     down.clear()
     view.show(melody)
@@ -100,7 +104,8 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     val end = SystemClock.elapsedRealtime()
     view.at(MelodyView.NONE, MelodyView.NONE, "")
     val conclude = Runnable {
-      val result = if (stepped) Melody.judgeStepped(melody, presses.toList(), wrong) else Melody.judgeTimed(melody, bpm, start, presses, end)
+      val result = if (stepped) Melody.judgeStepped(melody, presses.toList(), wrong)
+        else Melody.judgeTimed(melody, bpm, start, presses, end, activeOffsetMs)
       if (!stepped) {
         for ((i, j) in result.judged.withIndex()) {
           view.mark(i, if (j.press == null) MelodyView.UNPLAYED else if (j.rightKey && j.inTime) MelodyView.GOOD else MelodyView.OFF)
@@ -133,13 +138,13 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
       return true
     }
     presses += press
-    val i = Melody.nearest(m, bpm, start, at)
+    val i = Melody.nearest(m, bpm, start, at, activeOffsetMs)
     if (i >= 0) {
       val asked = m.notes[i]
       val right = midi == asked.midi
       if (right) host.melodyFinger(press, asked)
       if (view.markOf(i) == MelodyView.UNPLAYED) {
-        val near = abs(at - Rhythm.beatAt(start, bpm, asked.beat)) <= Melody.NEAR_MS
+        val near = abs(at - activeOffsetMs - Rhythm.beatAt(start, bpm, asked.beat)) <= Melody.NEAR_MS
         view.mark(i, if (right && near) MelodyView.GOOD else MelodyView.OFF)
       }
     }

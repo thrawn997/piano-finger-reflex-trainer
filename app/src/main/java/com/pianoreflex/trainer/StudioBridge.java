@@ -222,6 +222,8 @@ final class StudioBridge implements StudioHost {
 
   @Override public boolean soundOn() { return a.soundOn; }
 
+  @Override public int timingOffsetMs() { return a.timingOffsetMs; }
+
   @Override public void playKey(int semitone, int whiteIndex) { a.playStudioKey(semitone, whiteIndex); }
 
   void dispatchKey(int semitone, int whiteIndex) {

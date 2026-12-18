@@ -150,11 +150,12 @@ class Melody(val title: String, val metre: Int, val notes: List<Note>) {
     }
 
     /** The note a press at this time answers, or -1 when it is more than half a beat from every note's start. */
-    fun nearest(melody: Melody, bpm: Int, start: Long, on: Long): Int {
+    fun nearest(melody: Melody, bpm: Int, start: Long, on: Long, offsetMs: Int = 0): Int {
+      val adjusted = on - offsetMs
       var best = -1
       var bestGap = Rhythm.beatMs(bpm) / 2
       for ((i, n) in melody.notes.withIndex()) {
-        val gap = abs(on - Rhythm.beatAt(start, bpm, n.beat)).toDouble()
+        val gap = abs(adjusted - Rhythm.beatAt(start, bpm, n.beat)).toDouble()
         if (gap <= bestGap) { best = i; bestGap = gap }
       }
       return best
@@ -163,20 +164,23 @@ class Melody(val title: String, val metre: Int, val notes: List<Note>) {
     /**
      * A playing with the beat: each press is set against the note whose start it is nearest. Of two
      * presses for one note the right key stands over a wrong one, and then the nearer in time.
+     * [offsetMs] shifts press arrival times earlier without changing held note lengths.
      */
-    fun judgeTimed(melody: Melody, bpm: Int, start: Long, presses: List<Press>, end: Long): Result {
+    fun judgeTimed(melody: Melody, bpm: Int, start: Long, presses: List<Press>, end: Long, offsetMs: Int = 0): Result {
       val beat = Rhythm.beatMs(bpm)
       val taken = arrayOfNulls<Press>(melody.notes.size)
       var extras = 0
       for (p in presses.sortedBy { it.on }) {
-        val i = nearest(melody, bpm, start, p.on)
+        val adjusted = p.on - offsetMs
+        val i = nearest(melody, bpm, start, p.on, offsetMs)
         if (i < 0) { extras++; continue }
         val note = melody.notes[i]
         val at = Rhythm.beatAt(start, bpm, note.beat)
         val had = taken[i]
         if (had == null) { taken[i] = p; continue }
         extras++
-        val better = if ((p.midi == note.midi) != (had.midi == note.midi)) p.midi == note.midi else abs(p.on - at) < abs(had.on - at)
+        val better = if ((p.midi == note.midi) != (had.midi == note.midi)) p.midi == note.midi
+          else abs(adjusted - at) < abs(had.on - offsetMs - at)
         if (better) taken[i] = p
       }
       val judged = melody.notes.mapIndexed { i, n ->
@@ -184,7 +188,7 @@ class Melody(val title: String, val metre: Int, val notes: List<Note>) {
         if (p == null) Judged(n, null, 0, 0f, 0)
         else {
           val up = if (p.off >= p.on) p.off else maxOf(end, p.on)
-          Judged(n, p, (p.on - Rhythm.beatAt(start, bpm, n.beat)).toInt(), ((up - p.on) / beat).toFloat(), if (p.midi == n.midi) 0 else 1)
+          Judged(n, p, (p.on - offsetMs - Rhythm.beatAt(start, bpm, n.beat)).toInt(), ((up - p.on) / beat).toFloat(), if (p.midi == n.midi) 0 else 1)
         }
       }
       return Result(melody, bpm, judged, extras)
