@@ -94,4 +94,44 @@ public class BleMidiTest {
     assertEquals("cut off mid-note", "", notes(HEADER, TIME, 0x90, 60));
     assertEquals("data with no status", "", notes(HEADER, TIME, 60, 100));
   }
+
+  /** All key and sustain events in one packet in exact arrival order. */
+  private static String events(int... bytes) {
+    byte[] packet = new byte[bytes.length];
+    for (int i = 0; i < bytes.length; i++) packet[i] = (byte) bytes[i];
+    List<String> out = new ArrayList<>();
+    int last = BleMidi.parseKeys(packet, packet.length,
+        (note, velocity, stamp) -> out.add((velocity == 0 ? "off:" : "on:") + note + "/" + velocity + "@" + stamp),
+        (down, stamp) -> out.add("sus:" + (down ? "down" : "up") + "@" + stamp));
+    out.add("last " + last);
+    return String.join(" ", out);
+  }
+
+  @Test public void sustainPedalControlChangeParsesThresholdAndAnyChannel() {
+    assertEquals("CC 64 at 127 is sustain down", "sus:down@5 last 5",
+        events(HEADER, TIME, 0xB0, 64, 127));
+    assertEquals("CC 64 at exact threshold 64 is sustain down", "sus:down@5 last 5",
+        events(HEADER, TIME, 0xB4, 64, 64));
+    assertEquals("CC 64 at 63 is sustain up", "sus:up@5 last 5",
+        events(HEADER, TIME, 0xBF, 64, 63));
+    assertEquals("CC 64 at 0 is sustain up", "sus:up@5 last 5",
+        events(HEADER, TIME, 0xB0, 64, 0));
+    assertEquals("other CCs are ignored", "last 5",
+        events(HEADER, TIME, 0xB0, 1, 127, TIME, 0xB0, 7, 100, TIME, 0xB0, 67, 127));
+  }
+
+  @Test public void sustainPedalAndNotesPreservePacketOrderAndRunningStatus() {
+    assertEquals("interleaved pedal and notes keep exact order",
+        "sus:down@5 on:60/95@8 off:60/0@12 sus:up@15 last 15",
+        events(HEADER, 0x85, 0xB0, 64, 127, 0x88, 0x90, 60, 95, 0x8C, 0x80, 60, 64, 0x8F, 0xB0, 64, 0));
+    assertEquals("running status on CC without repeated timestamp",
+        "sus:down@5 sus:up@5 last 5",
+        events(HEADER, TIME, 0xB0, 64, 127, 64, 0));
+    assertEquals("running status on CC with timestamp and non-64 CC in between",
+        "sus:down@5 sus:up@14 last 14",
+        events(HEADER, 0x85, 0xB0, 64, 127, 0x89, 1, 80, 0x8E, 64, 0));
+    assertEquals("clock tick inside CC 64 keeps its timestamp",
+        "sus:down@5 last 9",
+        events(HEADER, 0x85, 0xB0, 64, 0x89, 0xF8, 127));
+  }
 }

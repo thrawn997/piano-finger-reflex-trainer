@@ -14,6 +14,8 @@ import java.util.Arrays;
  */
 final class Synth {
   static final int VOICES = 12;
+  /** Reference MIDI velocity for fire-and-forget piano notes (on-screen taps, previews, accompaniment). */
+  static final int DEFAULT_VELOCITY = 96;
 
   enum Kind {
     PIANO,
@@ -38,6 +40,7 @@ final class Synth {
   private final Voice[] voices = new Voice[VOICES];
   private final HallReverb reverb;
   private long clock;
+  private boolean sustainPedal;
   private boolean reverbActive;
   private boolean reverbReleasing;
   private float reverbFade = 1f;
@@ -63,17 +66,31 @@ final class Synth {
     noteOn(midi, miss ? Kind.MISS : Kind.PIANO);
   }
 
+  /** Starts a velocity-sensitive piano note (MIDI velocity 1..127). */
+  void noteOn(int midi, int velocity) {
+    noteOn(midi, Kind.PIANO, velocity);
+  }
+
   /** Starts a synthesized sound of the given timbre at the requested MIDI pitch. */
   void noteOn(int midi, Kind kind) {
-    Voice free = null, oldest = null;
+    noteOn(midi, kind, DEFAULT_VELOCITY);
+  }
+
+  /** Starts a synthesized sound of the given timbre and MIDI velocity (1..127 for {@link Kind#PIANO}). */
+  void noteOn(int midi, Kind kind, int velocity) {
+    int vel = clampVelocity(velocity);
+    Voice free = null, oldestReleasing = null, oldest = null;
     for (Voice v : voices) {
       if (!v.active) { if (free == null) free = v; continue; }
       // The same key/kind struck again: fade the old strike quickly rather than stacking the two.
       if (v.midi == midi && v.kind == kind) v.release();
+      if (v.releasing || v.damping) {
+        if (oldestReleasing == null || v.started < oldestReleasing.started) oldestReleasing = v;
+      }
       if (oldest == null || v.started < oldest.started) oldest = v;
     }
-    if (free != null) free.start(midi, kind, clock);
-    else oldest.restartAfterFade(midi, kind);
+    if (free != null) free.start(midi, kind, vel, clock);
+    else (oldestReleasing != null ? oldestReleasing : oldest).restartAfterFade(midi, kind, vel);
     if (reverbSendFor(kind) > 0f) {
       if (reverbReleasing) {
         reverb.clear();
@@ -85,10 +102,62 @@ final class Synth {
     }
   }
 
+  /**
+   * Releases a piano key: damps its string smoothly if the sustain pedal is up, or holds it ringing
+   * until the pedal is lifted. Fire-and-forget notes that never receive {@code noteOff} ring out naturally.
+   */
+  void noteOff(int midi) {
+    for (Voice v : voices) {
+      if (!v.active) continue;
+      if (v.kind == Kind.PIANO && v.midi == midi && !v.releasing && !v.damping) {
+        if (sustainPedal) v.sustained = true;
+        else v.damp();
+      }
+      if (v.pending && v.pendingKind == Kind.PIANO && v.pendingMidi == midi) {
+        if (sustainPedal) v.pendingSustained = true;
+        else v.pendingDamp = true;
+      }
+    }
+  }
+
+  /** Sets the damper/sustain pedal state (MIDI CC 64: down at >= 64, up at < 64). */
+  void sustain(boolean down) {
+    if (sustainPedal == down) return;
+    sustainPedal = down;
+    if (!down) {
+      for (Voice v : voices) {
+        if (!v.active) continue;
+        if (v.sustained && !v.releasing && !v.damping) {
+          v.sustained = false;
+          v.damp();
+        }
+        if (v.pending && v.pendingSustained) {
+          v.pendingSustained = false;
+          v.pendingDamp = true;
+        }
+      }
+    }
+  }
+
+  boolean isSustaining() { return sustainPedal; }
+
   /** Fades everything out over a few milliseconds (used when the app goes to the background). */
   void allOff() {
-    for (Voice v : voices) if (v.active) { v.pending = false; v.release(); }
+    sustainPedal = false;
+    for (Voice v : voices) {
+      if (v.active) {
+        v.pending = false;
+        v.pendingSustained = false;
+        v.pendingDamp = false;
+        v.sustained = false;
+        v.release();
+      }
+    }
     if (reverbActive) reverbReleasing = true;
+  }
+
+  private static int clampVelocity(int velocity) {
+    return Math.max(1, Math.min(127, velocity));
   }
 
   boolean silent() {
@@ -195,7 +264,10 @@ final class Synth {
 
   private final class Voice {
     boolean active, pending;
+    boolean sustained, damping;
+    boolean pendingSustained, pendingDamp;
     int midi, pendingMidi;
+    int pendingVelocity = DEFAULT_VELOCITY;
     Kind kind = Kind.PIANO, pendingKind = Kind.PIANO;
     long started;
 
@@ -210,9 +282,11 @@ final class Synth {
     private boolean releasing;
     private double fade, fadeStep;
 
-    void start(int midi, Kind kind, long now) {
+    void start(int midi, Kind kind, int velocity, long now) {
       this.midi = midi; this.kind = kind; started = now;
       active = true; pending = false; releasing = false; fade = 1;
+      sustained = false; damping = false;
+      pendingSustained = false; pendingDamp = false;
       attack = 0;
       double pan = panFor(midi, kind);
       double angle = (pan + 1.0) * (Math.PI / 4.0);
@@ -277,16 +351,21 @@ final class Synth {
           break;
 
         case PIANO:
-        default:
+        default: {
+          double v = clampVelocity(velocity) / 127.0;
           // Higher notes die away sooner, as they do on a piano.
           double base = 1.6 * Math.pow(2.0, (midi - 60) / 24.0);
           slowest = base;
+          // Soft strikes excite mostly the fundamental (warm felt contact); hard strikes brighten upper partials.
+          double rolloff = 0.22 + 0.80 * Math.pow(v, 1.1);
+          double tilt = 1.0;
           for (int k = 1; k <= HARMONIC.length; k++) {
             // Real strings are slightly stiff, which stretches the upper harmonics a touch sharp.
             double f = k * f0 * Math.sqrt(1 + 0.0003 * k * k);
             if (f > sampleRate * 0.45) break;
             double rate = base * (1 + 0.6 * (k - 1));
-            double amp = HARMONIC[k - 1];
+            double amp = HARMONIC[k - 1] * tilt;
+            tilt *= rolloff;
             if (k <= TWINS) {
               // The twin is quieter and dies sooner: a bright start that settles into a plain tail.
               total += add(f, amp * 0.8, rate);
@@ -295,13 +374,18 @@ final class Synth {
               total += add(f, amp, rate);
             }
           }
-          // Subtle felt-hammer strike warmth: two fast-damped woody partials that vanish in ~20 ms.
-          if (f0 * 2.45 < sampleRate * 0.42) add(f0 * 2.45, 0.07, 135.0);
-          if (f0 * 3.72 < sampleRate * 0.42) add(f0 * 3.72, 0.04, 180.0);
-          attackStep = 1.0 / (0.003 * sampleRate);
+          // Felt-hammer strike transient scales strongly with velocity: pillowy at pp, crisp at ff.
+          double hammer = 0.15 + 1.35 * v * v;
+          if (f0 * 2.45 < sampleRate * 0.42) add(f0 * 2.45, 0.07 * hammer, 135.0);
+          if (f0 * 3.72 < sampleRate * 0.42) add(f0 * 3.72, 0.04 * hammer, 180.0);
+          double attackSec = 0.006 - 0.004 * v;
+          attackStep = 1.0 / (attackSec * sampleRate);
+          // Perceptual velocity curve (~24 dB range) so soft notes stay clear on small speakers without clipping at 127.
+          double velGain = 0.06 + 0.94 * Math.pow(v, 1.75);
           // The ear hears high notes as louder, so ease them back a little.
-          gain = 0.42 / total * Math.pow(2.0, -(midi - 60) / 36.0);
+          gain = 0.62 * velGain / total * Math.pow(2.0, -(midi - 60) / 36.0);
           break;
+        }
       }
       env = 1;
       envStep = Math.exp(-slowest / sampleRate);
@@ -315,15 +399,33 @@ final class Synth {
       return amp;
     }
 
+    /** Smooth acoustic felt-damper release: accelerates string decay continuously without clicks. */
+    void damp() {
+      if (damping || releasing) return;
+      damping = true;
+      sustained = false;
+      double rate = 28.0 * Math.pow(2.0, (midi - 60) / 36.0);
+      rate = Math.max(18.0, Math.min(50.0, rate));
+      for (int k = 0; k < oscCount; k++) {
+        // Felt dampers hush upper partials slightly faster than the fundamental, warming the release.
+        double extra = Math.exp(-rate * (1.0 + 0.12 * k) / sampleRate);
+        stepRe[k] *= extra;
+        stepIm[k] *= extra;
+      }
+      envStep *= Math.exp(-rate / sampleRate);
+    }
+
     void release() {
       if (releasing) return;
       releasing = true;
+      sustained = false;
       fadeStep = 1.0 / (0.006 * sampleRate);
     }
 
     /** Every voice is busy: fade this one out, then reuse it for the new note. */
-    void restartAfterFade(int midi, Kind kind) {
-      pending = true; pendingMidi = midi; pendingKind = kind;
+    void restartAfterFade(int midi, Kind kind, int velocity) {
+      pending = true; pendingMidi = midi; pendingKind = kind; pendingVelocity = velocity;
+      pendingSustained = false; pendingDamp = false;
       release();
     }
 
@@ -361,8 +463,15 @@ final class Synth {
     }
 
     private void finish() {
-      if (pending) start(pendingMidi, pendingKind, clock);
-      else active = false;
+      if (pending) {
+        boolean dampNow = pendingDamp;
+        boolean susNow = pendingSustained;
+        start(pendingMidi, pendingKind, pendingVelocity, clock);
+        if (dampNow) damp();
+        else if (susNow) sustained = true;
+      } else {
+        active = false;
+      }
     }
   }
 

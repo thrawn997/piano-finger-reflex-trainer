@@ -25,6 +25,7 @@ public class NativeMidiController {
     /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
     void onNoteOn(int midiNote, int velocity, String deviceName, long at);
     default void onNoteOff(int midiNote, String deviceName, long at) {}
+    default void onSustain(boolean down, String deviceName, long at) {}
     default void onNoteOn(int midiNote, int velocity, String deviceName) {
       onNoteOn(midiNote, velocity, deviceName, SystemClock.elapsedRealtime());
     }
@@ -176,6 +177,9 @@ public class NativeMidiController {
         DiagLog.log("midi", name + ": note " + note + " at strength " + velocity + (closed ? ", ignored, the app is closing" : ""));
         if (!closed) listener.onNoteOn(note, velocity, name, at);
       }
+      @Override public void onSustain(BleMidiLink l, boolean down, long at) {
+        if (!closed) listener.onSustain(down, name, at);
+      }
       @Override public void onDetail(String line) { detail(line); }
     });
     links.put(address, link);
@@ -286,6 +290,11 @@ public class NativeMidiController {
     links.clear();
   }
 
+  /** Package-private test hook for feeding raw MIDI byte chunks through {@link StreamParser}. */
+  MidiReceiver createTestParser(String name) {
+    return new StreamParser(new Opened(name, null, Collections.emptyList(), null));
+  }
+
   private class StreamParser extends MidiReceiver {
     private final Opened entry;
     private int status = 0, expected = 0, d1 = 0, idx = 0;
@@ -324,20 +333,27 @@ public class NativeMidiController {
           if (idx == 0) { d1 = b; idx = 1; }
           else {
             idx = 0;
-            if ((status & 0xF0) == 0x80 || ((status & 0xF0) == 0x90 && b == 0)) {
+            int hi = status & 0xF0;
+            if (hi == 0x80 || (hi == 0x90 && b == 0)) {
               final int note = d1;
               urgent.post(() -> {
                 if (!closed && !linked(entry.address)) listener.onNoteOff(note, entry.name, at);
               });
-            } else if ((status & 0xF0) == 0x90) {
+            } else if (hi == 0x90) {
               final int note = d1, vel = b;
               urgent.post(() -> {
+                if (closed) return;
                 if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }
                 // The same press also arrives over the app's own connection; count it once.
                 boolean twice = linked(entry.address);
                 DiagLog.log("midi", entry.name + ": note " + note + " at strength " + vel + " through the system"
                     + (twice ? ", not counted, it also came directly" : ""));
                 if (!twice) listener.onNoteOn(note, vel, entry.name, at);
+              });
+            } else if (hi == 0xB0 && d1 == BleMidi.CC_SUSTAIN) {
+              final boolean down = b >= 64;
+              urgent.post(() -> {
+                if (!closed && !linked(entry.address)) listener.onSustain(down, entry.name, at);
               });
             }
           }

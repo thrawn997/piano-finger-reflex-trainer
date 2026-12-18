@@ -45,6 +45,7 @@ final class BleMidiLink {
     /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
     default void onNoteOff(BleMidiLink link, int note, long at) {}
     void onNoteOn(BleMidiLink link, int note, int velocity, long at);
+    default void onSustain(BleMidiLink link, boolean down, long at) {}
     void onDetail(String line);
   }
 
@@ -420,18 +421,28 @@ final class BleMidiLink {
       main.post(() -> { if (!closed) events.onDetail(name + ": first data " + hex.toString().trim()); });
     }
     int before = notes;
+    final int EVENT_NOTE = 0, EVENT_SUSTAIN = 1;
     java.util.ArrayList<int[]> heard = new java.util.ArrayList<>(2);
-    int last = BleMidi.parseKeys(value, value.length, (note, velocity, stamp) -> heard.add(new int[]{note, velocity, stamp}));
+    int last = BleMidi.parseKeys(value, value.length,
+        (note, velocity, stamp) -> heard.add(new int[]{EVENT_NOTE, note, velocity, stamp}),
+        (down, stamp) -> heard.add(new int[]{EVENT_SUSTAIN, down ? 1 : 0, 0, stamp}));
     for (int[] one : heard) {
-      if (one[1] > 0) notes++;
-      final int note = one[0], velocity = one[1];
-      // Notes that waited for the same radio slot arrive together. The keyboard's clock says how far apart they were played.
-      final long played = at - BleMidi.earlier(one[2], last);
-      urgent.post(() -> {
-        if (closed) return;
-        if (velocity == 0) events.onNoteOff(this, note, played);
-        else events.onNoteOn(this, note, velocity, played);
-      });
+      // Events that waited for the same radio slot arrive together. The keyboard's clock says how far apart they were played.
+      final long played = at - BleMidi.earlier(one[3], last);
+      if (one[0] == EVENT_SUSTAIN) {
+        final boolean down = one[1] != 0;
+        urgent.post(() -> {
+          if (!closed) events.onSustain(this, down, played);
+        });
+      } else {
+        if (one[2] > 0) notes++;
+        final int note = one[1], velocity = one[2];
+        urgent.post(() -> {
+          if (closed) return;
+          if (velocity == 0) events.onNoteOff(this, note, played);
+          else events.onNoteOn(this, note, velocity, played);
+        });
+      }
     }
     // The first packets are kept whole. After that only the ones with a key press in them, so a
     // keyboard that sends a steady stream of timing data can't push everything else out of the record.

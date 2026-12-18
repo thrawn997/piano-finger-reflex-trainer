@@ -2653,4 +2653,50 @@ class SpatialSongsTest {
     assertTrue(pianoMidis().isEmpty())
     s.controller.pause().stop().destroy()
   }
+
+  @Test fun midiMonitorSoundsHardwareMidiPressesDuringSongsOnlyWhenEnabled() {
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.RIGHT, SongPace.STEP)
+    val audio = SynthEngine()
+    getField<SynthEngine>(s.activity, "audio").stop()
+    setField(s.activity, "audio", audio)
+    val requests = getField<java.util.Queue<*>>(audio, "queue")
+
+    val firstNote = s.run.baseMidi + s.run.chart.notes[0].semitone
+    val secondNote = s.run.baseMidi + s.run.chart.notes[1].semitone
+
+    // Default off: hardware MIDI key press in Songs does not fire app piano monitor notes.
+    requests.clear()
+    s.midi.onNoteOn(firstNote, 84, "Speaker Piano", s.run.due[0])
+    s.midi.onNoteOff(firstNote, "Speaker Piano", s.run.due[0] + 100)
+    assertTrue(
+      "no MIDI monitor output while switch is off",
+      requests.none { getField<SynthEngine.Action>(it, "action") == SynthEngine.Action.NOTE_ON && getField<Synth.Kind?>(it, "kind") == Synth.Kind.PIANO },
+    )
+    assertTrue(
+      "no note-off damping queued while switch is off",
+      requests.none { getField<SynthEngine.Action>(it, "action") == SynthEngine.Action.NOTE_OFF },
+    )
+
+    // Enabled: hardware MIDI key press in Songs queues velocity-sensitive piano NOTE_ON and NOTE_OFF.
+    setField(s.activity, "midiSoundOn", true)
+    requests.clear()
+    s.midi.onNoteOn(secondNote, 112, "KeyStep", s.run.due[1])
+    s.midi.onNoteOff(secondNote, "KeyStep", s.run.due[1] + 100)
+    val onReq = requests.firstOrNull {
+      getField<SynthEngine.Action>(it, "action") == SynthEngine.Action.NOTE_ON &&
+        getField<Synth.Kind?>(it, "kind") == Synth.Kind.PIANO
+    }
+    assertNotNull("hardware MIDI press in Songs sounds app piano when enabled", onReq)
+    assertEquals(secondNote, getField<Int>(onReq, "midi"))
+    assertEquals(112, getField<Int>(onReq, "velocity"))
+    assertTrue(
+      "hardware MIDI release in Songs damps note",
+      requests.any {
+        getField<SynthEngine.Action>(it, "action") == SynthEngine.Action.NOTE_OFF &&
+          getField<Int>(it, "midi") == secondNote
+      },
+    )
+    s.controller.pause().stop().destroy()
+  }
 }
