@@ -1,0 +1,1 @@
+Hovering over or selecting a song in the list of all songs, or tapping Hear on its row, now plays its opening bars without leaving the list. Choosing a song, scrolling, or going back stops the preview.

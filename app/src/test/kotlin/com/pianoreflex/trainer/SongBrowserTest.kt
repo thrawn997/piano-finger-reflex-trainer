@@ -1,7 +1,10 @@
 package com.pianoreflex.trainer
 
 import android.content.Context
+import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
+import android.widget.AbsListView
 import android.widget.GridView
 import android.widget.TextView
 import org.junit.Assert.*
@@ -9,7 +12,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers.getField
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -321,5 +326,91 @@ class SongBrowserTest {
     val twoHandIds = (0 until grid.count).map { (grid.getItemAtPosition(it) as SongChart).id }
     assertTrue("user-my-duet-abcdef01" in twoHandIds)
     assertFalse("user-my-melody-12345678" in twoHandIds)
+  }
+
+  @Test fun rowPreviewActionHoverSelectionAndScrollNotifyCallbacksWithoutPicking() {
+    val songs = (0 until 1000).map { i ->
+      SongChart("piece-$i", "Adagio %04d".format(i), "Chopin", 90, "unparsed")
+    }
+    val catalog = SongCatalog(songs)
+    val history = SongHistory(settings())
+    val picked = mutableListOf<Int>()
+    val previews = mutableListOf<Pair<String, Boolean>>()
+    val hoverExits = mutableListOf<String>()
+    var stops = 0
+    val browser = SongBrowser(context, catalog, history, { 0 }, false, picked::add) { stops++ }.apply {
+      onPreview = { song, immediate -> previews += song.id to immediate }
+      onPreviewHoverExit = { song -> hoverExits += song.id }
+      onPreviewStop = { stops++ }
+    }
+    browser.show(0)
+    val exact = View.MeasureSpec.EXACTLY
+    browser.measure(View.MeasureSpec.makeMeasureSpec(700, exact), View.MeasureSpec.makeMeasureSpec(440, exact))
+    browser.layout(0, 0, 700, 440)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    val grid = browser.grid
+    assertTrue(picked.isEmpty())
+    assertTrue(previews.isEmpty())
+    assertEquals(0, stops)
+
+    val row0 = grid.adapter.getView(0, null, grid)
+    val hearBtn = row0.findViewById<TextView>(R.id.songPreview)
+    assertEquals(context.getString(R.string.song_preview), hearBtn.text.toString())
+    assertEquals(context.getString(R.string.song_preview_desc, "Adagio 0000"), hearBtn.contentDescription.toString())
+
+    hearBtn.performClick()
+    assertTrue(picked.isEmpty())
+    assertEquals(listOf("piece-0" to true), previews)
+
+    browser.setPreviewing("piece-0")
+    val row0Active = grid.adapter.getView(0, null, grid)
+    val stopBtn = row0Active.findViewById<TextView>(R.id.songPreview)
+    assertTrue(stopBtn.isSelected)
+    assertEquals(context.getString(R.string.song_stop_short), stopBtn.text.toString())
+    assertEquals(context.getString(R.string.song_preview_stop, "Adagio 0000"), stopBtn.contentDescription.toString())
+
+    browser.setPreviewing(null)
+    val row0Cleared = grid.adapter.getView(0, null, grid)
+    assertFalse(row0Cleared.findViewById<View>(R.id.songPreview).isSelected)
+    assertEquals(context.getString(R.string.song_preview), row0Cleared.findViewById<TextView>(R.id.songPreview).text.toString())
+
+    val row1 = grid.adapter.getView(1, null, grid)
+    val enter = MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_ENTER, 8f, 8f, 0)
+    row1.onHoverEvent(enter)
+    enter.recycle()
+    val exit = MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_EXIT, 8f, 8f, 0)
+    row1.onHoverEvent(exit)
+    exit.recycle()
+    assertEquals(listOf("piece-0" to true, "piece-1" to false), previews)
+    assertEquals(listOf("piece-1"), hoverExits)
+
+    val row2 = grid.adapter.getView(2, null, grid)
+    grid.onItemSelectedListener!!.onItemSelected(grid, row2, 2, 2L)
+    assertEquals(listOf("piece-0" to true, "piece-1" to false, "piece-2" to false), previews)
+    // Android AdapterView fires onNothingSelected during touch-mode layout passes; it must not cancel a preview.
+    grid.onItemSelectedListener!!.onNothingSelected(grid)
+    assertEquals(0, stops)
+
+    val scroller = getField<AbsListView.OnScrollListener>(grid, "mOnScrollListener")
+    scroller.onScrollStateChanged(grid, AbsListView.OnScrollListener.SCROLL_STATE_TOUCH_SCROLL)
+    assertEquals(1, stops)
+    // Hover while scrolling is ignored until scroll goes idle.
+    val row3 = grid.adapter.getView(3, null, grid)
+    val enterWhileScrolling = MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_ENTER, 8f, 8f, 0)
+    row3.onHoverEvent(enterWhileScrolling)
+    enterWhileScrolling.recycle()
+    assertEquals(3, previews.size)
+
+    scroller.onScrollStateChanged(grid, AbsListView.OnScrollListener.SCROLL_STATE_IDLE)
+    scroller.onScroll(grid, 0, 5, 1000)
+    assertEquals(1, stops)
+    scroller.onScroll(grid, 1, 5, 1000)
+    assertEquals(2, stops)
+
+    browser.search.setText("Adagio 0001")
+    assertEquals(3, stops)
+
+    assertThrows(IllegalArgumentException::class.java) { songs.last().notes }
   }
 }

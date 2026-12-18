@@ -2,6 +2,7 @@
 <resources>
     <item name="songBrowser" type="id" />
     <item name="songFavorite" type="id" />
+    <item name="songPreview" type="id" />
     <string name="song_search">Search title or composer</string>
     <string name="song_recent">Recent</string>
     <string name="song_all_letters">All</string>
@@ -20,6 +21,9 @@
     <string name="song_favorite">Favorite</string>
     <string name="song_favorite_add">Add %1$s to favorites</string>
     <string name="song_favorite_remove">Remove %1$s from favorites</string>
+    <string name="song_preview">Hear</string>
+    <string name="song_preview_desc">Hear %1$s</string>
+    <string name="song_preview_stop">Stop preview of %1$s</string>
     <string name="song_no_results">No matching songs</string>
     <string name="song_no_favorites">No favorites yet. Tap ☆ on any song to pin it.</string>
     <string name="song_no_my_midi">No imported MIDI songs yet. Import a .mid file in Settings.</string>

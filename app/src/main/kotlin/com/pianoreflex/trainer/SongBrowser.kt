@@ -16,6 +16,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.AbsListView
+import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -197,6 +199,16 @@ internal class SongBrowser(
 ) : LinearLayout(context) {
   /** Called after a row's favorite star toggles so host UIs can refresh and log the change. */
   var onFavorite: ((SongChart, Boolean) -> Unit)? = null
+  /** Called when a row is hovered, selected, or has Hear tapped (`immediate = true`). */
+  var onPreview: ((SongChart, Boolean) -> Unit)? = null
+  /** Called when a pointer leaves a row before a hover preview has begun. */
+  var onPreviewHoverExit: ((SongChart) -> Unit)? = null
+  /** Called when scrolling, choosing, closing, or filtering should stop any row preview. */
+  var onPreviewStop: (() -> Unit)? = null
+  private var previewingId: String? = null
+  private var scrollTop = -1
+  private var scrolling = false
+  private var ignoredSelection = -1
   private var unit = resources.displayMetrics.density
   private var selected = -1
   private var recentOnly = false
@@ -245,7 +257,7 @@ internal class SongBrowser(
     jumping = open
     refresh()
   }
-  val close = action(R.string.song_list_back) { hideKeyboard(); back() }
+  val close = action(R.string.song_list_back) { onPreviewStop?.invoke(); hideKeyboard(); back() }
   private val filterRow = LinearLayout(context).apply { orientation = HORIZONTAL }
   private val filterBar = HorizontalScrollView(context).apply {
     isHorizontalScrollBarEnabled = true
@@ -274,10 +286,34 @@ internal class SongBrowser(
           if (spatial) shownAt = SystemClock.elapsedRealtime()
           refresh()
         } else {
+          onPreviewStop?.invoke()
           hideKeyboard()
           results.getOrNull(position)?.let(pick)
         }
       }
+    }
+    setOnScrollListener(object : AbsListView.OnScrollListener {
+      override fun onScrollStateChanged(view: AbsListView?, scrollState: Int) {
+        scrolling = scrollState != AbsListView.OnScrollListener.SCROLL_STATE_IDLE
+        if (scrolling) onPreviewStop?.invoke()
+      }
+      override fun onScroll(view: AbsListView?, firstVisibleItem: Int, visibleItemCount: Int, totalItemCount: Int) {
+        val moved = scrollTop >= 0 && firstVisibleItem != scrollTop
+        scrollTop = firstVisibleItem
+        if (moved) onPreviewStop?.invoke()
+      }
+    })
+    onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+      override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+        if (position == ignoredSelection) {
+          ignoredSelection = -1
+          return
+        }
+        if (!jumping && !scrolling) {
+          results.getOrNull(position)?.let { onPreview?.invoke(catalog.songs[it], false) }
+        }
+      }
+      override fun onNothingSelected(parent: AdapterView<*>?) {}
     }
   }
   private val empty = TextView(context).apply {
@@ -318,15 +354,28 @@ internal class SongBrowser(
     requestFocus()
   }
 
+  fun setPreviewing(songId: String?) {
+    if (previewingId == songId) return
+    previewingId = songId
+    entries.notifyDataSetChanged()
+  }
+
+  private fun selectQuietly(position: Int) {
+    ignoredSelection = position
+    grid.setSelection(position)
+    grid.post { if (ignoredSelection == position) ignoredSelection = -1 }
+  }
+
   fun show(chosen: Int) {
     selected = chosen
     recentOnly = false
     jumping = false
     section = null
     category = SongCategory.ALL
-    search.setText("")
-    refresh()
-    grid.setSelection(results.indexOf(chosen).coerceAtLeast(0))
+    previewingId = null
+    scrollTop = -1
+    if (search.text.isNullOrEmpty()) refresh(resetScroll = false) else search.setText("")
+    selectQuietly(results.indexOf(chosen).coerceAtLeast(0))
     filterBar.scrollTo(0, 0)
     requestFocus()
     shownAt = if (spatial) SystemClock.elapsedRealtime() else -SongDeck.PAGE_GUARD_MS
@@ -356,6 +405,10 @@ internal class SongBrowser(
   }
 
   private fun refresh(resetScroll: Boolean = true) {
+    if (resetScroll) {
+      onPreviewStop?.invoke()
+      scrollTop = -1
+    }
     val favoriteIds = history.favoriteIds
     val activeCategory = if (recentOnly) SongCategory.ALL else category
     val matches = catalog.matches(
@@ -392,8 +445,11 @@ internal class SongBrowser(
       activeCategory == SongCategory.MY_MIDI && midiCount == 0 && search.text.isNullOrBlank() -> R.string.song_no_my_midi
       else -> R.string.song_no_results
     })
+    if (!resetScroll && previewingId != null && (jumping || results.none { catalog.songs[it].id == previewingId })) {
+      onPreviewStop?.invoke()
+    }
     entries.notifyDataSetChanged()
-    if (resetScroll) grid.setSelection(0)
+    if (resetScroll) selectQuietly(0)
   }
 
   private fun action(label: Int, click: () -> Unit) = Button(context).apply {
@@ -505,6 +561,40 @@ internal class SongBrowser(
       addView(title)
       addView(detail)
     }
+    private fun handleHover(event: MotionEvent, stillHoveredElsewhere: Boolean): Boolean {
+      val hovered = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+      val song = boundSong
+      if (song != null) {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER && !scrolling) {
+          onPreview?.invoke(song, false)
+        } else if (!hovered && !stillHoveredElsewhere) {
+          onPreviewHoverExit?.invoke(song)
+        }
+      }
+      return hovered
+    }
+
+    private fun wireButtonHover(target: View, otherHovered: () -> Boolean) {
+      target.setOnHoverListener { view, event ->
+        view.isHovered = handleHover(event, this@Entry.isHovered || otherHovered())
+        true
+      }
+    }
+
+    private val preview = TextView(context).apply {
+      id = R.id.songPreview
+      gravity = Gravity.CENTER
+      isFocusable = false
+      isFocusableInTouchMode = false
+      isClickable = true
+      background = starStates()
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      setOnClickListener {
+        val song = boundSong ?: return@setOnClickListener
+        if (!takeTap()) return@setOnClickListener
+        onPreview?.invoke(song, true)
+      }
+    }
     private val favorite = TextView(context).apply {
       id = R.id.songFavorite
       gravity = Gravity.CENTER
@@ -513,10 +603,6 @@ internal class SongBrowser(
       isClickable = true
       background = starStates()
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-      setOnHoverListener { view, event ->
-        view.isHovered = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
-        true
-      }
       setOnClickListener {
         val song = boundSong ?: return@setOnClickListener
         if (!takeTap()) return@setOnClickListener
@@ -530,7 +616,10 @@ internal class SongBrowser(
       gravity = Gravity.CENTER_VERTICAL
       descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
       background = states()
+      wireButtonHover(preview) { favorite.isHovered }
+      wireButtonHover(favorite) { preview.isHovered }
       addView(textBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+      addView(preview, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
       addView(favorite, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       textBox.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -540,7 +629,7 @@ internal class SongBrowser(
     // The GridView owns clicks. Its non-clickable rows still need to light up under an XR pointer.
     override fun onHoverEvent(event: MotionEvent): Boolean {
       super.onHoverEvent(event)
-      isHovered = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+      isHovered = handleHover(event, preview.isHovered || favorite.isHovered)
       return true
     }
 
@@ -549,6 +638,13 @@ internal class SongBrowser(
       setPadding(px(12), px(3), px(8), px(3))
       type(title, if (spatial) 23 else 18)
       type(detail, if (spatial) 18 else 15)
+      type(preview, if (spatial) 18 else 14)
+      preview.minWidth = px(if (spatial) 74 else 60)
+      preview.minimumWidth = preview.minWidth
+      preview.minHeight = px(if (spatial) 52 else 44)
+      preview.minimumHeight = preview.minHeight
+      preview.setPadding(px(10), 0, px(10), 0)
+      (preview.layoutParams as LayoutParams).marginStart = px(8)
       type(favorite, if (spatial) 26 else 22)
       favorite.minWidth = px(if (spatial) 56 else 48)
       favorite.minimumWidth = favorite.minWidth
@@ -565,6 +661,7 @@ internal class SongBrowser(
       isActivated = false
       title.text = letter
       detail.visibility = View.GONE
+      preview.visibility = View.GONE
       favorite.visibility = View.GONE
       contentDescription = letter
     }
@@ -574,12 +671,21 @@ internal class SongBrowser(
       boundSong = song
       val count = stars(song)
       val isFav = history.isFavorite(song.id)
+      val isPreviewing = song.id == previewingId
       gravity = Gravity.CENTER_VERTICAL
       textBox.gravity = Gravity.START
       title.gravity = Gravity.START
       isActivated = index == selected
       title.text = song.title
       detail.visibility = View.VISIBLE
+      preview.visibility = View.VISIBLE
+      preview.isSelected = isPreviewing
+      preview.setText(if (isPreviewing) R.string.song_stop_short else R.string.song_preview)
+      preview.setTextColor(if (isPreviewing) GOLD else WHITE)
+      preview.contentDescription = context.getString(
+        if (isPreviewing) R.string.song_preview_stop else R.string.song_preview_desc,
+        song.title,
+      )
       favorite.visibility = View.VISIBLE
       favorite.isSelected = isFav
       favorite.text = if (isFav) STAR_FILLED else STAR_HOLLOW
