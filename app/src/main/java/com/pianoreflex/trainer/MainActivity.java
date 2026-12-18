@@ -2996,7 +2996,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       return;
     }
     if (ttsOk && tts != null) {
-      if (soundOn) audio.handNudge(60);
+      if (soundOn) studioHost.handNudge(60, note);
       tts.speak(getString(words), TextToSpeech.QUEUE_FLUSH, null, "hand");
       saidAt = SystemClock.uptimeMillis();
       // That cut off the next prompt if it was being read out; it follows on.
@@ -3004,8 +3004,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       log(what + " on note " + note + ", said aloud");
     } else if (soundOn) {
       // No voice on this device: two falling muted wood knocks instead, distinct from both piano notes and wrong-key thuds.
-      audio.handNudge(62);
-      ui.postDelayed(() -> { if (soundOn) audio.handNudge(57); }, 115L);
+      studioHost.handNudge(62, note);
+      ui.postDelayed(() -> { if (soundOn) studioHost.handNudge(57, note); }, 115L);
       log(what + " on note " + note + ", sounded as two falling notes, there is no voice to say it" + (ttsStatus == null ? " yet" : " (" + ttsStatus + ")"));
     } else {
       ensureTts();

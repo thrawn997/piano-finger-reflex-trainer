@@ -137,6 +137,17 @@ internal class KeyboardSpan private constructor(
   fun lightPose(midi: Int): Pose? = if (reaches(midi)) Pose(onLine(midi) + surfaceUp * LIGHT_UP, plane) else null
 
   /**
+   * 3D pose in perception space for a spatialized audio cue anchored to [midi]. Notes outside the
+   * aligned span clamp cleanly to the nearest endpoint; negative [midi] centres over the keyboard.
+   */
+  fun audioPose(midi: Int): Pose {
+    val clamped = if (midi < 0) (low.midi + high.midi) / 2 else midi.coerceIn(low.midi, high.midi)
+    val white = StudioKeys.whiteIndex(clamped) >= 0
+    val depth = if (white) AUDIO_BACK else BLACK_FRONT_DEPTH * keyScale
+    return Pose(onLine(clamped) + back * depth + surfaceUp * AUDIO_UP, plane)
+  }
+
+  /**
    * How far along the keyboard a point is from a key, in white keys, to the right being positive.
    * The point is in the tracker's space, as the two Cs were; its height and depth are left out.
    */
@@ -226,6 +237,9 @@ internal class KeyboardSpan private constructor(
     const val STRIKE_UP = .022f
     const val STRIKE_BACK_BLACK = .108f
     const val STRIKE_UP_BLACK = .034f
+    /** Where a 3D point-source audio cue sits above the physical key surface, in metres. */
+    const val AUDIO_BACK = .045f
+    const val AUDIO_UP = .035f
     const val STAND_BACK = .245f
     const val STAND_UP = .205f
     /** Raw offset of a held black key from the 2-C line, in metres: along the keys, up, and back behind the line. */

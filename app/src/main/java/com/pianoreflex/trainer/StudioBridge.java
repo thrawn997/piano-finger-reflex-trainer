@@ -147,7 +147,10 @@ final class StudioBridge implements StudioHost {
     int[] rising = {84, 88, 91};
     for (int i = 0; i <= step && i < rising.length; i++) {
       final int pitch = rising[i];
-      a.ui.postDelayed(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * 85L);
+      a.ui.postDelayed(() -> {
+        if (!a.soundOn) return;
+        if (a.studio == null || !a.studio.playSpatialCue(-1, pitch, SpatialKeyAudio.Cue.CHIME)) a.audio.chime(pitch);
+      }, i * 85L);
     }
   }
 
@@ -163,7 +166,17 @@ final class StudioBridge implements StudioHost {
     }
     for (int i = 0; i < notes.length; i++) {
       final int pitch = notes[i];
-      a.afterAnswer(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * stepMs);
+      a.afterAnswer(() -> {
+        if (!a.soundOn) return;
+        if (a.studio == null || !a.studio.playSpatialCue(-1, pitch, SpatialKeyAudio.Cue.CHIME)) a.audio.chime(pitch);
+      }, i * stepMs);
+    }
+  }
+
+  void handNudge(int pitch, int anchorMidi) {
+    if (!a.soundOn) return;
+    if (a.studio == null || !a.studio.playSpatialCue(anchorMidi, pitch, SpatialKeyAudio.Cue.HAND_NUDGE)) {
+      a.audio.handNudge(pitch);
     }
   }
 
@@ -184,7 +197,10 @@ final class StudioBridge implements StudioHost {
     final long stepMs = stars >= 3 ? 105L : 115L;
     for (int i = 0; i < notes.length; i++) {
       final int pitch = notes[i];
-      a.ui.postDelayed(() -> { if (a.soundOn) a.audio.chime(pitch); }, i * stepMs);
+      a.ui.postDelayed(() -> {
+        if (!a.soundOn) return;
+        if (a.studio == null || !a.studio.playSpatialCue(pitch, pitch, SpatialKeyAudio.Cue.CHIME)) a.audio.chime(pitch);
+      }, i * stepMs);
     }
   }
 
@@ -225,7 +241,10 @@ final class StudioBridge implements StudioHost {
 
   @Override public void startHands() { a.startStudioHands(); }
 
-  @Override public void songTone(int midi) { if (a.soundOn) a.audio.note(midi); }
+  @Override public void songTone(int midi) {
+    if (!a.soundOn) return;
+    if (a.studio == null || !a.studio.playSpatialCue(midi, midi, SpatialKeyAudio.Cue.PIANO)) a.audio.note(midi);
+  }
 
   @Override public boolean soundOn() { return a.soundOn; }
 

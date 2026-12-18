@@ -1471,6 +1471,20 @@ internal class RealPianoGuide(
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
   fun songSpan(): KeyboardSpan? = if (aligning) null else span?.let(::drawn)
 
+  /**
+   * 3D pose in activity space for placing a spatialized audio cue at [midi] over the aligned keys,
+   * or null if no aligned keyboard span is available right now.
+   */
+  fun keyAudioPose(midi: Int): Pose? {
+    val measured = songSpan() ?: return null
+    return try {
+      val scene = session.scene
+      scene.perceptionSpace.transformPoseTo(measured.audioPose(midi), scene.activitySpace)
+    } catch (_: RuntimeException) {
+      null
+    }
+  }
+
   /** Whether the current guide came from room memory rather than an explicit 2-C hold. */
   val isRecalled get() = recalled
 

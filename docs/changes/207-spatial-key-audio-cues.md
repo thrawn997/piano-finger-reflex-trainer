@@ -1,0 +1,1 @@
+**Optional 3D key audio cues on XR glasses.** Turn on **3D key audio cues** in Settings → Sound and feel on Android XR glasses to place chimes, hand nudges, and song notes in 3D space at your aligned keys, falling back smoothly to stereo sound whenever spatial audio is unavailable.
