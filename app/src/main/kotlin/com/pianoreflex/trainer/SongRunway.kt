@@ -201,13 +201,28 @@ internal inline fun SongRun.visibleBeats(now: Long, draw: (remaining: Long, isBa
  * @param gate how far up the keys the hit line is, which the hub is placed by.
  * @param black whether this is the way of a black key's notes, which have a look of their own.
  */
+/**
+ * How the notes of a song come to their keys when they do not come down parallel lanes: each from its
+ * own side of the keys and curving in to land running down its key, each from its own side and straight
+ * to its key, or all out of the one hub.
+ */
+internal enum class SongWay { SWOOP, FAN, HUB }
+
+/**
+ * @param source where this key's notes set out from, when that is not the hub: see [SongLane.fanSource].
+ * @param swoop whether the notes curve in from [source], to land running straight down the key.
+ */
 internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val black: Boolean = false,
-  val hand: NoteHand = NoteHand.NONE, hubCenter: Float = HUB_WHITE) {
+  val hand: NoteHand = NoteHand.NONE, hubCenter: Float = HUB_WHITE, source: Vector3? = null, private val swoop: Boolean = false) {
   /** The way of the notes of the white key [white] keys along, landing on the hit line [lift] above it. */
   constructor(white: Float, rise: Float, gate: Float, lift: Float) :
     this(Vector3(white * KeyboardSpan.FULL_SIZE_PITCH, white * rise + lift, -gate), rise, gate)
 
-  private val travel = landing - hub(rise, gate, hubCenter)
+  /** Where the notes set out from. */
+  val from = source ?: hub(rise, gate, hubCenter)
+  private val travel = landing - from
+  /** What a swooping note steers by: up the key from where it lands, so that it comes in along the key. */
+  private val bend = landing + Vector3(0f, SWOOP_UP, -SWOOP_BACK)
   val length = travel.length
   /** How much larger than the drawn string this one is. */
   val scale = length / CHORD
@@ -224,6 +239,15 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
   fun at(progress: Float): Pose {
     if (progress <= 0f) return Pose(landing + Vector3(0f, 0f, -progress * HUB_BACK), Quaternion.Identity)
     val p = progress.coerceAtMost(1f)
+    if (swoop) {
+      // In from the side and round onto the line of the key: a curve from the starting place, bent towards a
+      // point up the key from the landing, so the last of the way is flown along the key.
+      val t = 1f - p
+      val at = from * (p * p) + bend * (2f * p * t) + landing * (t * t)
+      val heading = (bend - from) * p + (landing - bend) * t
+      val settling = (p / SETTLE).coerceAtMost(1f)
+      return Pose(at, turned(atan2(heading.x, heading.z) * settling, asin(-heading.y / heading.length) * settling))
+    }
     val arch = ARCH * scale
     val angle = (PI * p).toFloat()
     // Rising out of the hub and coming down on the key: the nose follows the arch, and over the last
@@ -248,6 +272,29 @@ internal class SongLane(val landing: Vector3, rise: Float, gate: Float, val blac
     const val HUB_UP = .100f
     /** The part of its way over which a note comes round from the line of its flight to the line of its key. */
     const val SETTLE = .15f
+
+    /** Starting places are this much further from the middle of a song's keys than the keys they are for. */
+    const val SPREAD = 1.7f
+    /**
+     * And no further from the middle than this, unless the key itself is: the glasses show a narrow field,
+     * and a note that sets out beyond its edge is not seen coming.
+     */
+    const val FAN_HALF = .160f
+    /** How far up the key from its landing, and how far above it, a swooping note steers for. */
+    const val SWOOP_BACK = .080f
+    const val SWOOP_UP = .030f
+
+    /**
+     * Where the notes for the key landing at [landing] set out from when they come from the sides: as far
+     * behind and above the hit line as the hub is, and out to the key's own side of [middle], which is
+     * where the middle of the song's keys is across the keyboard. A key at the middle starts at the middle.
+     */
+    fun fanSource(landing: Vector3, middle: Float, rise: Float, gate: Float): Vector3 {
+      val out = landing.x - middle
+      val reach = maxOf(FAN_HALF, kotlin.math.abs(out))
+      val x = middle + (out * SPREAD).coerceIn(-reach, reach)
+      return Vector3(x, x / KeyboardSpan.FULL_SIZE_PITCH * rise + HUB_UP, -(gate + HUB_BACK))
+    }
 
     fun hub(rise: Float, gate: Float, center: Float = HUB_WHITE) =
       Vector3(center * KeyboardSpan.FULL_SIZE_PITCH, center * rise + HUB_UP, -(gate + HUB_BACK))
@@ -813,6 +860,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   private val leftBlackChips = Array(chips.size) { mesh("song_note_left_black") }
   private val drawnKind = IntArray(chips.size)
   private var parallel = false
+  private var way = SongWay.HUB
 
   /** Shapes of one kind that each drawing takes as many of as it needs: the rest are put away. */
   private inner class Pool(name: String, size: Int) {
@@ -1245,8 +1293,13 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     if (chart === shown) return
     shown = chart
     val center = hubCenter()
+    // From the sides, the notes are spread about the middle of the keys this song uses.
+    val across = chart.lanes.map { placement.landing(placement.base + it).x }
+    val middle = if (across.isEmpty()) 0f else (across.min() + across.max()) / 2f
     lanes = chart.lanes.associateWith {
-      SongLane(placement.landing(placement.base + it), rise, placement.gate, KeyShape.isBlack(it), chart.laneHand(it), center)
+      val landing = placement.landing(placement.base + it)
+      SongLane(landing, rise, placement.gate, KeyShape.isBlack(it), chart.laneHand(it), center,
+        if (way == SongWay.HUB) null else SongLane.fanSource(landing, middle, rise, placement.gate), way == SongWay.SWOOP)
     }
     padPulsed?.setScale(1f)
     padPulsed = null
@@ -1308,14 +1361,16 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
   }
 
   /** A song is about to be played: its keys laid out, its first finger shown, and the cue at the player’s edge. */
-  fun begin(chart: SongChart, hand: SongHand, parallel: Boolean, showMap: Boolean = false) {
+  fun begin(chart: SongChart, hand: SongHand, parallel: Boolean, showMap: Boolean = false, way: SongWay = SongWay.HUB) {
     if (parallel) prepareParallel()
     this.parallel = parallel
+    this.way = if (parallel) SongWay.HUB else way
     activeTwoHands = chart.spanTwoOctaves
     playing = true
     positionStagePanels(placement)
-    hub.setEnabled(!parallel)
-    strung = !parallel
+    // The hub and its strings are for notes that come out of the hub.
+    hub.setEnabled(!parallel && way == SongWay.HUB)
+    strung = !parallel && way == SongWay.HUB
     shown = null
     lanes(chart)
     string()

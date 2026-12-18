@@ -108,4 +108,46 @@ class SongLaneTest {
     assertEquals(0f, SongPlacement.wheelWhite(21, 35, 28), 0f)
     assertEquals(21 + SongPlacement.wheelWhite(21, 35, 21), 28 + SongPlacement.wheelWhite(21, 35, 28), 0f)
   }
+
+  @Test fun notesFromTheSidesStartOnTheirOwnSideAndASwoopLandsRunningDownItsKey() {
+    val gate = SongPlacement.GATE
+    val lifts = (0..7).map { Vector3(it * pitch, .002f, -gate) }
+    val middle = (lifts.first().x + lifts.last().x) / 2f
+    val sources = lifts.map { SongLane.fanSource(it, middle, 0f, gate) }
+    // No one point: left keys from the left, right keys from the right, further out than the keys, in the order of the keys.
+    assertTrue(sources.zipWithNext().all { (a, b) -> b.x > a.x + pitch })
+    assertTrue(sources.first().x < lifts.first().x - .03f && sources.last().x > lifts.last().x + .03f)
+    assertEquals("as far to one side as to the other", middle - sources.first().x, sources.last().x - middle, 1e-5f)
+    // Behind and above the hit line, where the hub is.
+    val hub = SongLane.hub(0f, gate)
+    assertTrue(sources.all { it.y == hub.y && it.z == hub.z })
+    // A key at the middle of the song's keys starts at the middle.
+    assertEquals(middle, SongLane.fanSource(Vector3(middle, .002f, -gate), middle, 0f, gate).x, 1e-6f)
+    // Two octaves of keys are wider than the glasses show: the notes then start over their own keys, not beyond.
+    val wide = Vector3(16 * pitch, .002f, -gate)
+    val wideMiddle = 8f * pitch
+    assertEquals(wide.x, SongLane.fanSource(wide, wideMiddle, 0f, gate).x, 1e-5f)
+    assertEquals(SongLane.FAN_HALF, SongLane.fanSource(Vector3(13 * pitch, .002f, -gate), wideMiddle, 0f, gate).x - wideMiddle, 1e-5f)
+
+    for (i in lifts.indices) {
+      for (swoop in listOf(false, true)) {
+        val lane = SongLane(lifts[i], 0f, gate, source = sources[i], swoop = swoop)
+        near(sources[i], lane.at(1f).translation)
+        near(lifts[i], lane.at(0f).translation)
+        assertEquals("square on its key as it lands", Quaternion.Identity, lane.at(0f).rotation)
+        // It never crosses to the other side of its key on the way.
+        val side = Math.signum(sources[i].x - lifts[i].x)
+        for (step in 1..19) {
+          val x = lane.at(step / 20f).translation.x
+          assertTrue("key $i at ${step / 20f}", (x - lifts[i].x) * side >= -1e-4f)
+        }
+      }
+      // The swoop has come round by the end: over the last tenth it is all but over its key, where the straight way is still well to the side.
+      if (abs(sources[i].x - lifts[i].x) > .03f) {
+        val swooping = abs(SongLane(lifts[i], 0f, gate, source = sources[i], swoop = true).at(.1f).translation.x - lifts[i].x)
+        val straight = abs(SongLane(lifts[i], 0f, gate, source = sources[i]).at(.1f).translation.x - lifts[i].x)
+        assertTrue("key $i: $swooping against $straight", swooping < straight / 5f)
+      }
+    }
+  }
 }
