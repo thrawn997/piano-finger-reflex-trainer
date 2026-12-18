@@ -88,4 +88,41 @@ class StaffTest {
     assertEquals(listOf(0, 3), back.map { it.finger })
     assertEquals("staff rows are not counted with any other drill", 0, StatsStore.forMode(back, StatsStore.LETTERS).size + StatsStore.forMode(back, StatsStore.FINGER).size)
   }
+
+  @Test
+  fun staffLandmarkGeometryIdentifiesTrebleGBassFAndMiddleC() {
+    // Treble G4 is line 1 (second line from bottom, step 2); Bass F3 is line 3 (fourth line from bottom, step 6).
+    assertEquals(1, Staff.landmarkLine(Clef.TREBLE))
+    assertEquals(2, Staff.landmarkStep(Clef.TREBLE))
+    assertEquals(Staff.step(Clef.TREBLE, Staff.TREBLE_LANDMARK_MIDI), Staff.landmarkStep(Clef.TREBLE))
+    assertEquals("G4", Staff.name(Staff.TREBLE_LANDMARK_MIDI))
+
+    assertEquals(3, Staff.landmarkLine(Clef.BASS))
+    assertEquals(6, Staff.landmarkStep(Clef.BASS))
+    assertEquals(Staff.step(Clef.BASS, Staff.BASS_LANDMARK_MIDI), Staff.landmarkStep(Clef.BASS))
+    assertEquals("F3", Staff.name(Staff.BASS_LANDMARK_MIDI))
+
+    // Middle C (MIDI 60) sits one ledger line below treble (step -2) and one ledger line above bass (step 10).
+    assertEquals(-2, Staff.middleCStep(Clef.TREBLE))
+    assertEquals(10, Staff.middleCStep(Clef.BASS))
+    assertTrue(Staff.isMiddleCLedger(Clef.TREBLE, -2))
+    assertFalse(Staff.isMiddleCLedger(Clef.TREBLE, 10))
+    assertTrue(Staff.isMiddleCLedger(Clef.BASS, 10))
+    assertFalse(Staff.isMiddleCLedger(Clef.BASS, -2))
+    assertFalse(Staff.isMiddleCLedger(Clef.BASS, -4))
+
+    assertArrayEquals(intArrayOf(60, 67), Staff.landmarkMidis(Clef.TREBLE))
+    assertArrayEquals(intArrayOf(53, 60), Staff.landmarkMidis(Clef.BASS))
+    assertArrayEquals(intArrayOf(53, 60, 67), Staff.landmarkMidis(Clef.GRAND))
+
+    // Middle C reference cue stays between the clef sign and the notehead column without overlapping either.
+    val cx = 200f
+    val width = 110f
+    val span = Staff.middleCReferenceSpan(cx, width)
+    val left = cx - width / 2f
+    val noteX = cx + width * 0.14f
+    assertTrue("reference starts right of the clef", span[0] > left + width * 0.25f)
+    assertTrue("reference has positive width", span[1] > span[0])
+    assertTrue("reference stops clear of the notehead", span[1] < noteX)
+  }
 }

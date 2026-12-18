@@ -1,9 +1,17 @@
 package com.pianoreflex.trainer
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.view.View.MeasureSpec
+import android.widget.LinearLayout
 import android.widget.TextView
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.navigation.NavigationBarView
 import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Before
@@ -13,6 +21,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
@@ -22,6 +31,7 @@ import org.robolectric.util.ReflectionHelpers.setField
 /** Staff notes as a drill in the app: what is shown, what is kept back, and what the log says. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StaffDrillTest {
   @Before
   fun setUp() {
@@ -178,5 +188,104 @@ class StaffDrillTest {
     assertEquals(targetMidi, saved.playedMidi)
     assertEquals(83, saved.velocity)
     assertEquals("", saved.clef)
+  }
+
+  @Test
+  fun staffLandmarkLinesSettingPersistsLogsAndRendersSolidCuesOnPhoneAndXrPanels() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    clock.idle()
+
+    // Defaults off.
+    assertFalse(activity.staffLandmarks)
+    val badge = activity.findViewById<PromptBadgeView>(R.id.badge)
+    assertFalse(getField<Boolean>(badge, "staffLandmarks"))
+
+    // Enable in Settings -> Practice.
+    activity.findViewById<NavigationBarView>(R.id.nav).selectedItemId = R.id.nav_settings
+    clock.idle()
+    val group = activity.findViewById<LinearLayout>(R.id.groupPractice)
+    val label = activity.getString(R.string.pref_staff_landmarks)
+    val row = (0 until group.childCount).map { group.getChildAt(it) }
+      .first { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == label }
+    val sw = row.findViewById<MaterialSwitch>(R.id.rowSwitch)
+    assertFalse(sw.isChecked)
+
+    row.performClick()
+    clock.idle()
+    assertTrue(sw.isChecked)
+    assertTrue(activity.staffLandmarks)
+    assertTrue(getField<Boolean>(badge, "staffLandmarks"))
+    assertTrue(activity.findViewById<MelodyView>(R.id.melodyView).hasStaffLandmarks)
+    val prefs = activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
+    assertTrue(prefs.getBoolean("staffLandmarks", false))
+
+    // Start a Staff round: logs landmarks enabled and passes staffLandmarks through StudioHost to XR KeyboardPrompt.
+    activity.findViewById<NavigationBarView>(R.id.nav).selectedItemId = R.id.nav_practice
+    clock.idle()
+    activity.findViewById<View>(R.id.modeStaff).performClick()
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    assertTrue(activity.studioHost().keyboardPrompt()!!.staffLandmarks)
+    assertTrue(DiagLog.shared().text().contains("staff landmarks on"))
+    val asked = getField<PracticeRound>(activity, "practice").curMidi
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    ShadowSystemClock.advanceBy(Duration.ofMillis(700))
+    midi.onNoteOn(asked, 90, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    assertTrue(DiagLog.shared().text().contains("landmark lines on"))
+
+    // Verify Staff.draw paints crisp solid landmark pixels (no gradients) for Treble, Bass, and Middle C.
+    for ((clef, midi) in listOf(Staff.Clef.TREBLE to 60, Staff.Clef.TREBLE to 69, Staff.Clef.BASS to 60, Staff.Clef.BASS to 50)) {
+      val plain = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+      val withMarks = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+      Canvas(plain).let {
+        it.drawColor(Color.BLACK)
+        Staff.draw(it, clef, intArrayOf(midi), 120f, 120f, 18f, 160f, Color.WHITE, Color.WHITE, false, Staff.LANDMARK_COLOR_XR)
+      }
+      Canvas(withMarks).let {
+        it.drawColor(Color.BLACK)
+        Staff.draw(it, clef, intArrayOf(midi), 120f, 120f, 18f, 160f, Color.WHITE, Color.WHITE, true, Staff.LANDMARK_COLOR_XR)
+      }
+      var goldPixels = 0
+      for (y in 0 until withMarks.height) {
+        for (x in 0 until withMarks.width) {
+          if (withMarks.getPixel(x, y) == Staff.LANDMARK_COLOR_XR) goldPixels++
+        }
+      }
+      assertTrue("$clef midi=$midi draws solid XR landmark pixels (got $goldPixels)", goldPixels > 200)
+    }
+
+    // Verify KeyboardPromptView renders the XR badge differently with staffLandmarks enabled.
+    fun renderCard(landmarks: Boolean): Bitmap {
+      val kv = KeyboardPromptView(activity)
+      kv.display(KeyboardPrompt("", "Right hand", "", KeyboardPrompt.RIGHT, 0, "", 0, 0, "", 0, false, 64, -1, 0, false, landmarks))
+      kv.measure(MeasureSpec.makeMeasureSpec(KeyboardPromptView.W.toInt(), MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(KeyboardPromptView.H.toInt(), MeasureSpec.EXACTLY))
+      kv.layout(0, 0, KeyboardPromptView.W.toInt(), KeyboardPromptView.H.toInt())
+      val bmp = Bitmap.createBitmap(KeyboardPromptView.W.toInt(), KeyboardPromptView.H.toInt(), Bitmap.Config.ARGB_8888)
+      kv.draw(Canvas(bmp))
+      return bmp
+    }
+    val xrPlain = renderCard(false)
+    val xrMarked = renderCard(true)
+    var xrDiff = 0
+    for (y in 0 until xrMarked.height) {
+      for (x in 0 until xrMarked.width) {
+        if (xrPlain.getPixel(x, y) != xrMarked.getPixel(x, y)) xrDiff++
+      }
+    }
+    assertTrue("XR KeyboardPromptView draws visible staff landmarks (diff=$xrDiff)", xrDiff > 100)
+
+    // Persisted preference restores across activity recreation.
+    controller.pause().stop().destroy()
+    val second = Robolectric.buildActivity(MainActivity::class.java).setup()
+    clock.idle()
+    assertTrue(second.get().staffLandmarks)
+    assertTrue(getField<Boolean>(second.get().findViewById<PromptBadgeView>(R.id.badge), "staffLandmarks"))
+    second.pause().stop().destroy()
   }
 }

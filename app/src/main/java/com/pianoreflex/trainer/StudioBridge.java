@@ -103,7 +103,7 @@ final class StudioBridge implements StudioHost {
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false);
+          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks);
     }
     int finger = curRuns ? PracticeRound.RUN_FINGER[a.practice.runStep] : a.practice.curFinger;
     String fingerName = fingerNames[finger - 1];
@@ -112,7 +112,7 @@ final class StudioBridge implements StudioHost {
     return new KeyboardPrompt(note, hand, detail, curBoth ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
         curNoFinger ? 0 : finger, curNoFinger ? "" : fingerName, curRuns ? a.practice.runStep : 0, curRuns ? PracticeRound.RUN_OFFSET.length : 0,
         curHold ? StatsStore.noteDisplay(a.practice.holdNote) : "", curHold ? a.practice.holdFinger : 0, curHold && a.practice.holdDown,
-        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass);
+        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass, a.staffLandmarks);
   }
 
   @Override public int roundDone() { return a.round.done; }

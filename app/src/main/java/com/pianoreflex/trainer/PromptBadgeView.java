@@ -10,6 +10,7 @@ import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 /** Note on a cut-glass medallion. Only the facets and orbit turn when a new note arrives. */
@@ -26,6 +27,8 @@ public class PromptBadgeView extends View {
   private int staffMidi = -1;
   private int staffSecondMidi = -1;
   private boolean staffBass;
+  private boolean staffLandmarks;
+  private final int landmarkColor;
   private final int[] staffSingle = new int[1];
   private final int[] staffPair = new int[2];
   private float shapeRotation, radius, letterSize, letterX, letterY, accSize, accX, accY;
@@ -35,6 +38,7 @@ public class PromptBadgeView extends View {
   public PromptBadgeView(Context c, AttributeSet a) {
     super(c, a);
     fillColor = Ui.attr(c, androidx.appcompat.R.attr.colorPrimary);
+    landmarkColor = ContextCompat.getColor(c, R.color.staff_landmark);
     fill.setColor(fillColor);
     rim.setStyle(Paint.Style.STROKE);
     rim.setStrokeCap(Paint.Cap.ROUND);
@@ -71,6 +75,13 @@ public class PromptBadgeView extends View {
     staffMidi = lowMidi;
     staffSecondMidi = highMidi;
     invalidate();
+  }
+
+  /** Emphasizes Treble G, Bass F, and Middle C landmark lines when drawing the staff. */
+  public void setStaffLandmarks(boolean on) {
+    if (staffLandmarks == on) return;
+    staffLandmarks = on;
+    if (staffMidi >= 0) invalidate();
   }
 
   public void setColors(int fillColor, int textColor) {
@@ -177,7 +188,7 @@ public class PromptBadgeView extends View {
         staffSingle[0] = staffMidi;
         notes = staffSingle;
       }
-      Staff.draw(c, staffBass ? Staff.Clef.BASS : Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor);
+      Staff.draw(c, staffBass ? Staff.Clef.BASS : Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor, staffLandmarks, landmarkColor);
       return;
     }
     c.save();

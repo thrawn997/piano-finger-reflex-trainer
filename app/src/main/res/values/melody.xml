@@ -8,9 +8,13 @@
   <string name="melody_title" tools:ignore="PluralsCandidate">%1$s · %2$d/4 · %3$d of %4$d</string>
   <string name="melody_step">Step by step</string>
   <string name="melody_beat">With the beat</string>
+  <string name="melody_look_ahead">Look ahead</string>
+  <string name="melody_look_ahead_description">Look ahead: %1$s</string>
   <string name="melody_start">Start the tune</string>
   <string name="melody_hint_step">Right hand. The tune waits for each key, so take your time and use the fingers shown.</string>
   <string name="melody_hint_beat">Right hand. One bar is counted in, then play each note on its beat and hold the open notes for two.</string>
+  <string name="melody_hint_look_ahead_step">Look ahead on: each note dims once it is due while the next note cues ahead to train your eye-hand span.</string>
+  <string name="melody_hint_look_ahead_beat">Look ahead on: each note dims on its beat while the next note cues ahead so your eyes stay a beat in front.</string>
   <string name="melody_view_description" tools:ignore="PluralsCandidate">%1$s on the treble staff, %2$d bars of %3$d beats</string>
   <string name="melody_keys">%1$d%% right keys</string>
   <string name="melody_fingers">%1$d%% right fingers</string>
