@@ -310,6 +310,14 @@ final class PromptPicker {
    * @param was what was asked for last, which is not asked for twice running, or null.
    */
   Pick pick(boolean rightAllowed, boolean leftAllowed, int fingerFrom, int fingerTo, Pick was, Random rng) {
+    return pick(rightAllowed, leftAllowed, fingerFrom, fingerTo, was, -1, rng);
+  }
+
+  /**
+   * Overload that also avoids repeating the physical key {@code avoidNote} (when {@code >= 0})
+   * across interleaved drill switches, while falling back cleanly if no other key is allowed.
+   */
+  Pick pick(boolean rightAllowed, boolean leftAllowed, int fingerFrom, int fingerTo, Pick was, int avoidNote, Random rng) {
     for (int i = 0; i < back.size(); i++) {
       int[] due = back.get(i);
       if (due[3] > clock + 1) continue;
@@ -317,6 +325,7 @@ final class PromptPicker {
       if (right ? !rightAllowed : !leftAllowed) continue;
       if (due[1] < fingerFrom || due[1] > fingerTo) continue;
       if (was != null && was.right == right && was.finger == due[1] && samePhysicalKey(was.note, due[2])) continue;
+      if (avoidNote >= 0 && samePhysicalKey(avoidNote, due[2])) continue;
       back.remove(i);
       return new Pick(right, due[1], due[2], "back after a miss or a slow one");
     }
@@ -326,9 +335,22 @@ final class PromptPicker {
       for (int f = fingerFrom; f <= fingerTo; f++) {
         for (int n = 0; n < noteCount; n++) {
           if (was != null && was.right == (h == 1) && was.finger == f && samePhysicalKey(was.note, n)) continue;
+          if (avoidNote >= 0 && samePhysicalKey(avoidNote, n)) continue;
           // Do not steal a combo already queued for spaced retry during normal sampling.
           if (inBack(h, f, n)) continue;
           cells.add(new int[] {h, f, n});
+        }
+      }
+    }
+    if (cells.isEmpty()) {
+      for (int h = 0; h < 2; h++) {
+        if (h == 1 ? !rightAllowed : !leftAllowed) continue;
+        for (int f = fingerFrom; f <= fingerTo; f++) {
+          for (int n = 0; n < noteCount; n++) {
+            if (was != null && was.right == (h == 1) && was.finger == f && was.note == n) continue;
+            if (avoidNote >= 0 && samePhysicalKey(avoidNote, n)) continue;
+            cells.add(new int[] {h, f, n});
+          }
         }
       }
     }
@@ -464,6 +486,47 @@ final class PromptPicker {
       if (nd > bestNeed) { best = c; bestNeed = nd; }
     }
     return best;
+  }
+
+  /**
+   * Scale-invariant urgency of this drill for cross-drill Mixed review scheduling. Combines
+   * relative slowness (using a neutral pace before {@link #PACE_FROM} reps so early drills are
+   * not suppressed), miss rate, cross-session forgetting-curve decay, modest exploration for
+   * unseen combinations, and any queued retries.
+   */
+  double drillUrgency(boolean rightAllowed, boolean leftAllowed, int fingerFrom, int fingerTo) {
+    double aim = paced >= PACE_FROM ? AIM * usual() : 900.0;
+    double top1 = Double.NEGATIVE_INFINITY, top2 = Double.NEGATIVE_INFINITY, top3 = Double.NEGATIVE_INFINITY;
+    double sum = 0.0;
+    int seenCount = 0;
+    for (int h = 0; h < 2; h++) {
+      if (h == 1 ? !rightAllowed : !leftAllowed) continue;
+      for (int f = fingerFrom; f <= fingerTo; f++) {
+        for (int n = 0; n < noteCount; n++) {
+          double score;
+          if (count[h][f][n] == 0) {
+            // Unseen combination: mild exploration pull without exploding START_MS / usual().
+            score = 0.35;
+          } else {
+            double slow = blended(time[h][f][n], fingerTime[h][f], noteTime[n], count[h][f][n]);
+            double missed = blended(miss[h][f][n], fingerMiss[h][f], noteMiss[n], count[h][f][n]);
+            double speedNeed = Math.max(-0.5, Math.min(1.2, (slow - aim) / aim));
+            double decay = retentionDecay(h == 1, f, n);
+            score = speedNeed + 2.0 * missed + decay;
+          }
+          sum += score;
+          seenCount++;
+          if (score >= top1) { top3 = top2; top2 = top1; top1 = score; }
+          else if (score >= top2) { top3 = top2; top2 = score; }
+          else if (score > top3) { top3 = score; }
+        }
+      }
+    }
+    if (seenCount == 0) return 0.0;
+    double topMean = seenCount >= 3 ? (top1 + top2 + top3) / 3.0
+        : seenCount == 2 ? (top1 + top2) / 2.0 : top1;
+    double mean = sum / seenCount;
+    return 0.6 * topMean + 0.4 * mean;
   }
 
   /** The chance of each combination being asked for next with nothing waiting to come back, for tests and the log. */

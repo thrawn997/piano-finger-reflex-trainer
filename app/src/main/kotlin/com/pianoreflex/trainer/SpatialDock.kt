@@ -184,7 +184,8 @@ internal class SpatialDock(
 
   private val modeControls = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
     R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs, R.id.modeBlack to R.string.mode_black,
-    R.id.modeHold to R.string.mode_hold_short, R.id.modeStaff to R.string.mode_staff_short)
+    R.id.modeHold to R.string.mode_hold_short, R.id.modeStaff to R.string.mode_staff_short,
+    R.id.modeMixed to R.string.mode_mixed_short)
     .map { (id, label) -> DockControl(activity.getString(label), button(id), nowhere, DockControl.Look.MODE, { activity.getString(label) }) }
   private val startControl = DockControl("Start", button(R.id.btnStart), nowhere, DockControl.Look.GO)
   private val songsControl = DockControl("Songs", button(R.id.studioSongs), nowhere, DockControl.Look.BRIGHT)
@@ -428,7 +429,7 @@ internal class SpatialDock(
     fun of(control: DockControl, display: String = control.text) = DockButton(
       control.name, display, control.look, control.shown, control.usable, control.checked,
       control.look == DockControl.Look.GO && control.source != null && control.text == stop)
-    val modes = modeControls.map { of(it) }
+    val modes = modeControls.filter { it.shown }.map { of(it) }
     val activeMode = modes.firstOrNull { it.checked }?.text ?: activity.getString(R.string.mode_finger)
     val running = host.roundRunning()
     val (done, goal) = host.today()
@@ -676,7 +677,7 @@ private val DockPalette = darkColorScheme(
 
 
 /** Small silhouettes read above a real keyboard, even when two accent colours wash out to white. */
-private enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, LENGTH, EXIT, DOCK }
+private enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, MIXED, LENGTH, EXIT, DOCK }
 
 @Composable
 private fun drillMark(label: String): Mark = when (label) {
@@ -686,6 +687,7 @@ private fun drillMark(label: String): Mark = when (label) {
   stringResource(R.string.mode_black) -> Mark.BLACK
   stringResource(R.string.mode_hold_short), stringResource(R.string.mode_hold) -> Mark.HOLD
   stringResource(R.string.mode_staff_short), stringResource(R.string.mode_staff) -> Mark.STAFF
+  stringResource(R.string.mode_mixed_short), stringResource(R.string.mode_mixed) -> Mark.MIXED
   else -> Mark.LETTER
 }
 
@@ -752,6 +754,19 @@ private fun DockMark(mark: Mark, ink: Color, edge: Int = 22) {
           line(2f, 12f, 22f, 12f, 1.6f)
           line(2f, 18f, 22f, 18f, 1.6f)
           drawCircle(ink, 3.6f, Offset(13f, 12f))
+        }
+        Mark.MIXED -> {
+          // Interleaved crossing arrows representing mixed review across learned drills.
+          line(3f, 7f, 8f, 7f, 2.3f)
+          line(8f, 7f, 16f, 17f, 2.3f)
+          line(16f, 17f, 21f, 17f, 2.3f)
+          line(17.5f, 13.5f, 21f, 17f, 2.2f)
+          line(17.5f, 20.5f, 21f, 17f, 2.2f)
+          line(3f, 17f, 8f, 17f, 2.3f)
+          line(8f, 17f, 16f, 7f, 2.3f)
+          line(16f, 7f, 21f, 7f, 2.3f)
+          line(17.5f, 3.5f, 21f, 7f, 2.2f)
+          line(17.5f, 10.5f, 21f, 7f, 2.2f)
         }
         Mark.LENGTH -> {
           drawCircle(ink, 8f, Offset(12f, 14f), style = Stroke(2.3f))

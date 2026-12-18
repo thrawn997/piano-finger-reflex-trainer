@@ -241,6 +241,17 @@
           android:paddingStart="8dp"
           android:paddingEnd="8dp"
           android:text="@string/mode_staff" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/modeMixed"
+          style="?attr/materialButtonTonalStyle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:paddingStart="8dp"
+          android:paddingEnd="8dp"
+          android:text="@string/mode_mixed"
+          android:visibility="gone" />
     </com.pianoreflex.trainer.WrappingToggleGroup>
 
     <com.google.android.material.button.MaterialButtonToggleGroup

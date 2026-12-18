@@ -13,8 +13,8 @@ import java.util.List;
  */
 final class RoundTally {
   private static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
-  /** Enough slots for either the seven white keys or the ten sharp/flat black-key names. */
-  private static final int MAX_KEYS = StatsStore.BLACK_NOTES.length;
+  /** Enough slots for white keys (7), sharp/flat black-key names (10), or all 12 pitch classes in Mixed review. */
+  private static final int MAX_KEYS = 12;
 
   /** Prompts answered rightly, and wrong keys counted against the round. */
   int done, misses;
@@ -30,6 +30,8 @@ final class RoundTally {
   long sum;
   /** Per key in the active drill: total right-answer ms, count of right answers, and misses. */
   final int[] keySum = new int[MAX_KEYS], keyCount = new int[MAX_KEYS], keyMiss = new int[MAX_KEYS];
+  /** Right answers per underlying {@link StatsStore} mode in this round (used by Mixed review summary). */
+  final int[] modeDone = new int[StatsStore.ALL_MODES];
   /** Keys that went up a level in this round, as they are to be listed. */
   final List<String> levelUps = new ArrayList<>();
   /** Both hands: the time between the two. Runs: how even each was, and how long it took. */
@@ -41,8 +43,14 @@ final class RoundTally {
     Arrays.fill(keySum, 0);
     Arrays.fill(keyCount, 0);
     Arrays.fill(keyMiss, 0);
+    Arrays.fill(modeDone, 0);
     levelUps.clear();
     gaps.clear(); even.clear(); runMs.clear();
+  }
+
+  /** Records one right answer under its underlying {@link StatsStore} mode. */
+  void recordMode(int mode) {
+    if (mode >= 0 && mode < modeDone.length) modeDone[mode]++;
   }
 
   /** A wrong key while [key] was asked for. */

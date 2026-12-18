@@ -2,6 +2,7 @@ package com.pianoreflex.trainer;
 
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -45,6 +46,8 @@ final class PracticeRound {
     final boolean staffPairs;
     /** Staff notes only: single notes on the bass staff for the left hand, and whether they reach down to the C below it. */
     final boolean staffBass, staffLow;
+    /** Interleaved Mixed review: each prompt delegates to one of the player's learned single-prompt drills. */
+    final boolean mixed;
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
       this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false, false);
@@ -55,15 +58,21 @@ final class PracticeRound {
     }
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers, boolean staffPairs) {
-      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, false, false);
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, false, false, false);
     }
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers,
         boolean staffPairs, boolean staffBass, boolean staffLow) {
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow, false);
+    }
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers,
+        boolean staffPairs, boolean staffBass, boolean staffLow, boolean mixed) {
       this.staffFingers = staffFingers;
       this.staffPairs = staffPairs && !staffBass;
       this.staffBass = staffBass;
       this.staffLow = staffLow;
+      this.mixed = mixed;
       this.mode = mode;
       this.handFilter = handFilter;
       this.roundLength = roundLength;
@@ -94,13 +103,20 @@ final class PracticeRound {
     final boolean right;
     final int finger;
     final String note;
+    /** Underlying {@link StatsStore} mode for this prompt (e.g. LETTERS, FINGER, BLACK, STAFF, STAFF_BASS). */
+    final int mode;
     /** Diagnostic line for adaptive prompt choice during a running round, or null. */
     final String logLine;
 
     PromptChosen(boolean right, int finger, String note, String logLine) {
+      this(right, finger, note, -1, logLine);
+    }
+
+    PromptChosen(boolean right, int finger, String note, int mode, String logLine) {
       this.right = right;
       this.finger = finger;
       this.note = note;
+      this.mode = mode;
       this.logLine = logLine;
     }
   }
@@ -341,6 +357,11 @@ final class PracticeRound {
   /** What the saved presses say of each hand, finger and key in the way of practising it was made for. */
   PromptPicker picker;
   int pickerMode = -1;
+  /** Underlying {@link StatsStore} mode for the active prompt (used during Mixed review). */
+  int activeMode = StatsStore.LETTERS;
+  private final PromptPicker[] mixedPickers = new PromptPicker[StatsStore.ALL_MODES];
+  private int mixedLastMode = -1;
+  private int mixedModeStreak = 0;
   PromptPicker.Pick lastPick;
   /** The prompt that is up has already been missed once: it was not played right at the first try. */
   boolean promptMissed;
@@ -419,7 +440,39 @@ final class PracticeRound {
     holdMidi = NO_KEY;
   }
 
-  void invalidatePicker() { picker = null; }
+  void invalidatePicker() {
+    picker = null;
+    Arrays.fill(mixedPickers, null);
+    mixedLastMode = -1;
+    mixedModeStreak = 0;
+  }
+
+  /** Effective single-drill settings for the prompt currently showing (delegates Mixed review to its active drill). */
+  private Settings activeSettings(Settings cfg) {
+    if (!cfg.mixed) return cfg;
+    int m = MixedReview.isEligibleMode(activeMode) ? activeMode : StatsStore.LETTERS;
+    if (m == StatsStore.STAFF_BASS) {
+      return new Settings(StatsStore.STAFF, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
+          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, true, cfg.staffLow, false);
+    }
+    if (m == StatsStore.STAFF) {
+      return new Settings(StatsStore.STAFF, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
+          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, false, cfg.staffLow, false);
+    }
+    return new Settings(m, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
+        cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, false, cfg.staffLow, false);
+  }
+
+  /** Prepares an initial card preview for Mixed review before a round starts. */
+  void prepareMixedPreview(Settings cfg, List<Rep> history, long nowWallMs) {
+    Arrays.fill(mixedPickers, null);
+    mixedLastMode = -1;
+    mixedModeStreak = 0;
+    lastPick = null;
+    nextPrompt(cfg, history, 0L, nowWallMs);
+    mixedLastMode = -1;
+    mixedModeStreak = 0;
+  }
 
   boolean matchesCurNote(int midiNote) {
     int want = StatsStore.noteSemitone(curNote);
@@ -452,6 +505,9 @@ final class PracticeRound {
     lastPairPlayed = "";
     pairJudge.reset(null, 0L);
     resetPairVerdicts();
+    Arrays.fill(mixedPickers, null);
+    mixedLastMode = -1;
+    mixedModeStreak = 0;
     round.reset();
   }
 
@@ -463,8 +519,9 @@ final class PracticeRound {
     Press waiting = held;
     held = null;
     if (waiting == null) return null;
-    int f = cfg.staffPairs() ? pairPendingFault : AS_ASKED;
-    int faultFinger = cfg.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
+    Settings eff = activeSettings(cfg);
+    int f = eff.staffPairs() ? pairPendingFault : AS_ASKED;
+    int faultFinger = eff.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
     resetPairVerdicts();
     return score(cfg, history, waiting, f, nowElapsedMs, nowWallMs, faultFinger);
   }
@@ -494,7 +551,27 @@ final class PracticeRound {
     promptTries = 0;
     resetPairVerdicts();
 
-    if (cfg.staffPairs()) {
+    int prevSemitone = StatsStore.noteSemitone(curNote);
+    int prevMixedMode = mixedLastMode;
+    Settings eff = cfg;
+    int avoidNote = -1;
+    if (cfg.mixed) {
+      List<Integer> eligible = MixedReview.eligibleDrills(history);
+      if (cfg.weakSpots) {
+        for (int m : eligible) mixedPicker(m, history, nowWallMs);
+      }
+      int chosenMode = MixedReview.chooseDrill(eligible, mixedPickers, cfg.handFilter, cfg.staffFingers,
+          cfg.weakSpots, mixedLastMode, mixedModeStreak, rng);
+      mixedModeStreak = chosenMode == mixedLastMode ? mixedModeStreak + 1 : 1;
+      mixedLastMode = chosenMode;
+      activeMode = chosenMode;
+      eff = activeSettings(cfg);
+      if (running || prevMixedMode >= 0) avoidNote = MixedReview.avoidNoteFor(chosenMode, prevSemitone);
+    } else {
+      activeMode = cfg.historyMode();
+    }
+
+    if (eff.staffPairs()) {
       curPair = StaffPairs.pick(running ? curPair : null, rng);
       curRight = true;
       curFinger = curPair.lowFinger;
@@ -506,14 +583,14 @@ final class PracticeRound {
       String logLine = running
           ? "prompt chosen: right " + curPair.getFingersLabel() + " on " + curPair.getLabel()
           : null;
-      return new PromptChosen(true, curPair.lowFinger, curNote, logLine);
+      return new PromptChosen(true, curPair.lowFinger, curNote, activeMode, logLine);
     }
     pairJudge.reset(null, nowElapsedMs);
 
-    if (cfg.hold()) {
+    if (eff.hold()) {
       boolean freshAnchor = holdNeedAnchor || !running;
       if (freshAnchor) {
-        holdRight = cfg.handFilter == 1 || (cfg.handFilter != 2 && rng.nextBoolean());
+        holdRight = eff.handFilter == 1 || (eff.handFilter != 2 && rng.nextBoolean());
         holdRoot = rng.nextInt(4);
         holdFinger = 1 + rng.nextInt(5);
         holdNote = holdNoteFor(holdRight, holdRoot, holdFinger);
@@ -529,8 +606,8 @@ final class PracticeRound {
         for (int f = 1; f <= 5; f++) if (f != holdFinger) candidates.add(f);
       }
       int chosen;
-      if (cfg.weakSpots) {
-        PromptPicker p = picker(cfg.mode, history, nowWallMs);
+      if (eff.weakSpots) {
+        PromptPicker p = picker(eff.mode, history, nowWallMs);
         double[] weights = new double[candidates.size()];
         double totalWeight = 0;
         for (int i = 0; i < candidates.size(); i++) {
@@ -561,36 +638,38 @@ final class PracticeRound {
       curFinger = chosen;
       curNote = note;
       startMs = nowElapsedMs;
-      return new PromptChosen(holdRight, chosen, note, logLine);
+      return new PromptChosen(holdRight, chosen, note, activeMode, logLine);
     }
 
-    boolean bothHands = cfg.bothHands(), runs = cfg.runs(), blackKeys = cfg.blackKeys(), lettersOnly = cfg.lettersOnly();
-    boolean noFinger = cfg.noFinger(), staff = cfg.staff();
+    boolean bothHands = eff.bothHands(), runs = eff.runs(), blackKeys = eff.blackKeys(), lettersOnly = eff.lettersOnly();
+    boolean noFinger = eff.noFinger(), staff = eff.staff();
     // The treble staff is the right hand's and the bass staff the left's, whichever hands are chosen for the other drills.
-    boolean bass = cfg.staffBass();
-    boolean right = !bass && (bothHands || staff || cfg.handFilter == 1 || (cfg.handFilter == 0 && rng.nextBoolean()));
+    boolean bass = eff.staffBass();
+    boolean right = !bass && (bothHands || staff || eff.handFilter == 1 || (eff.handFilter == 0 && rng.nextBoolean()));
     // A run always starts on the thumb.
     int finger = runs ? 1 : 1 + rng.nextInt(5);
     String note;
     String logLine = null;
 
-    if (cfg.weakSpots) {
+    if (eff.weakSpots) {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
-      PromptPicker p = picker(cfg.mode, history, nowWallMs);
+      PromptPicker p = cfg.mixed ? mixedPicker(activeMode, history, nowWallMs) : picker(eff.mode, history, nowWallMs);
       int only = noFinger ? 0 : 1;
-      PromptPicker.Pick pick = p.pick(!bass && (bothHands || staff || cfg.handFilter != 2), bass || (!bothHands && !staff && cfg.handFilter != 1),
-          only, noFinger || runs ? only : 5, lastPick, rng);
+      PromptPicker.Pick prevPick = !cfg.mixed || prevMixedMode == activeMode ? lastPick : null;
+      PromptPicker.Pick pick = p.pick(!bass && (bothHands || staff || eff.handFilter != 2), bass || (!bothHands && !staff && eff.handFilter != 1),
+          only, noFinger || runs ? only : 5, prevPick, avoidNote, rng);
       right = pick.right;
       if (!noFinger) finger = pick.finger;
       note = blackKeys ? StatsStore.BLACK_NOTES[pick.note] : WHITE[pick.note];
       if (running) {
-        logLine = "prompt chosen: " + (right ? "right" : "left") + (noFinger ? "" : " " + finger) + " on " + note + ", " + pick.why
+        logLine = (cfg.mixed ? "mixed (" + StatsStore.modeWord(activeMode) + ") " : "")
+            + "prompt chosen: " + (right ? "right" : "left") + (noFinger ? "" : " " + finger) + " on " + note + ", " + pick.why
             + (p.waiting() > 0 ? ", " + p.waiting() + " waiting to come back" : "");
       }
     } else if (blackKeys) {
       String[] pool = StatsStore.BLACK_NOTES;
       note = pool[rng.nextInt(pool.length)];
-      if (StatsStore.noteSemitone(note) == StatsStore.noteSemitone(curNote)) {
+      if (StatsStore.noteSemitone(note) == prevSemitone) {
         // Step to one of the four other black keys (2 spellings each) so the same physical key is never repeated.
         int curPair = Math.max(0, StatsStore.blackNoteIndex(curNote)) / 2;
         int nextPair = (curPair + 1 + rng.nextInt(4)) % 5;
@@ -598,16 +677,18 @@ final class PracticeRound {
       }
     } else {
       note = WHITE[rng.nextInt(WHITE.length)];
-      if (!staff && (lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote)) {
+      boolean avoidSameWhite = (cfg.mixed && avoidNote >= 0 && StatsStore.noteSemitone(note) == prevSemitone)
+          || (!cfg.mixed && !staff && (lettersOnly || (right == curRight && finger == curFinger)) && note.equals(curNote));
+      if (avoidSameWhite) {
         note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
       }
     }
 
-    lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+    lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
     curBass = bass;
     if (bass) {
       // As on the treble staff: the letter first, then one of its places by lot, and never the same place twice running.
-      int low = cfg.staffLow ? Staff.BASS_LOWEST : Staff.BASS_LOW;
+      int low = eff.staffLow ? Staff.BASS_LOWEST : Staff.BASS_LOW;
       int[] places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
       int at = rng.nextInt(places.length);
       if (places[at] == curMidi && places.length > 1) {
@@ -617,7 +698,7 @@ final class PracticeRound {
         note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
         places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
         at = rng.nextInt(places.length);
-        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
       }
       curMidi = places[at];
       if (logLine != null) logLine += ", written as " + Staff.name(curMidi) + " on the bass staff";
@@ -632,7 +713,7 @@ final class PracticeRound {
         // B has one place only: another letter takes its turn.
         note = WHITE[rng.nextInt(6)];
         midi = Staff.TREBLE_LOW + StatsStore.noteSemitone(note) + (rng.nextBoolean() ? 12 : 0);
-        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(cfg.mode, note), "");
+        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
       }
       curMidi = midi;
       if (logLine != null) logLine += ", written as " + Staff.name(midi);
@@ -643,18 +724,19 @@ final class PracticeRound {
     curFinger = finger;
     curNote = note;
     startMs = nowElapsedMs;
-    return new PromptChosen(right, finger, note, logLine);
+    return new PromptChosen(right, finger, note, activeMode, logLine);
   }
 
   /** Prepares the finger check for a MIDI note arriving while a round is actively awaiting an answer. */
   FingerCheckPlan prepareFingerCheck(Settings cfg, int midiNote) {
-    if (cfg.staffPairs()) {
+    Settings eff = activeSettings(cfg);
+    if (eff.staffPairs()) {
       boolean rightKey = curPair != null && curPair.contains(midiNote);
       int askedFinger = curPair != null ? curPair.fingerFor(midiNote) : 0;
       boolean checked = rightKey;
-      boolean wait = checked && cfg.repeatAsAsked && turnedDown < TURN_DOWN_MAX;
+      boolean wait = checked && eff.repeatAsAsked && turnedDown < TURN_DOWN_MAX;
       String logLine = null;
-      if (checked && cfg.repeatAsAsked && turnedDown >= TURN_DOWN_MAX) {
+      if (checked && eff.repeatAsAsked && turnedDown >= TURN_DOWN_MAX) {
         logLine = "this note has been turned down " + turnedDown + " times for the hand or finger, so this press is taken as played whatever the finger check makes of it";
       }
       int number = 0;
@@ -667,18 +749,18 @@ final class PracticeRound {
       String askedNote = Staff.isWhite(midiNote) ? Staff.letter(midiNote) : curNote;
       return new FingerCheckPlan("R", askedFinger, askedNote, true, true, askedFinger, rightKey, checked, wait, number, logLine);
     }
-    boolean bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
+    boolean bothHands = eff.bothHands(), runs = eff.runs(), noFinger = eff.noFinger();
     int finger = noFinger ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
     // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
     boolean checkHand = !bothHands;
     boolean askedRight = curRight;
     int askedFinger = noFinger ? 0 : curFinger;
-    boolean rightKey = matchesCurNote(midiNote) && (!cfg.staff() || midiNote == curMidi);
+    boolean rightKey = matchesCurNote(midiNote) && (!eff.staff() || midiNote == curMidi);
     // Hold & play works from MIDI note-off events with no hand tracking required.
-    boolean checked = !runs && !cfg.hold() && rightKey;
+    boolean checked = !runs && !eff.hold() && rightKey;
     // The right key where one hand is asked for is not scored until the glasses have said which
     // hand and finger played it: played with another, it is wrong, and asked for again.
-    boolean wait = checked && checkHand && cfg.repeatAsAsked;
+    boolean wait = checked && checkHand && eff.repeatAsAsked;
     String logLine = null;
     if (wait && turnedDown >= TURN_DOWN_MAX) {
       logLine = "this note has been turned down " + turnedDown + " times for the hand or finger, so this press is taken as played whatever the finger check makes of it";
@@ -702,6 +784,7 @@ final class PracticeRound {
   /** Overload that also carries hardware MIDI velocity (1..127, or 0 when not from MIDI). */
   InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
       int midiNote, int velocity, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
+    Settings eff = activeSettings(cfg);
     lastOctaveMiss = false;
     boolean playedBlack = StatsStore.isBlackNote(note);
     int semi = StatsStore.noteSemitone(note);
@@ -727,7 +810,7 @@ final class PracticeRound {
     // The press is timed from when it reached the device, not from when the main thread got round to it.
     long pressedAt = Math.min(eventAt, handledAt);
     long arrivalDelay = handledAt - pressedAt;
-    if (cfg.staffPairs()) {
+    if (eff.staffPairs()) {
       // "I played it" has no key at all and is taken at its word.
       if (midiNote < 0 && keyIndex < 0) {
         int el = (int) Math.max(80L, pressedAt - startMs);
@@ -746,7 +829,7 @@ final class PracticeRound {
           eventAt, synth, false, true, true, true, keyId >= 1000, false, false, false, false, false, 0,
           false, false, null, null, null);
     }
-    if (cfg.hold() && midiNote >= 0) {
+    if (eff.hold() && midiNote >= 0) {
       if (!holdDown) {
         if (note.equals(holdNote)) {
           holdDown = true;
@@ -767,11 +850,11 @@ final class PracticeRound {
       }
     }
 
-    boolean blackKeys = cfg.blackKeys(), bothHands = cfg.bothHands(), runs = cfg.runs(), noFinger = cfg.noFinger();
+    boolean blackKeys = eff.blackKeys(), bothHands = eff.bothHands(), runs = eff.runs(), noFinger = eff.noFinger();
     boolean ok = blackKeys ? semi == StatsStore.noteSemitone(curNote) : note.equals(curNote);
     // On the staff a note is one key, not a letter: the right letter in another octave is a miss of its own kind.
     // The "I played it" button names no key at all, and is taken at its word.
-    lastOctaveMiss = cfg.staff() && ok && pitch != curMidi && (midiNote >= 0 || keyIndex >= 0);
+    lastOctaveMiss = eff.staff() && ok && pitch != curMidi && (midiNote >= 0 || keyIndex >= 0);
     if (lastOctaveMiss) ok = false;
     long sincePress = handledAt - lastPressAt;
     lastPressAt = handledAt;
@@ -846,11 +929,11 @@ final class PracticeRound {
         + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
         + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
         + ", handled " + arrivalDelay + " ms after it arrived";
-    int targetMidi = cfg.staff() ? curMidi : -1;
-    int playedMidi = midiNote >= 0 ? midiNote : (cfg.staff() && keyIndex >= 0 ? pitch : -1);
+    int targetMidi = eff.staff() ? curMidi : -1;
+    int playedMidi = midiNote >= 0 ? midiNote : (eff.staff() && keyIndex >= 0 ? pitch : -1);
     int vel = midiNote >= 0 && velocity >= 1 && velocity <= 127 ? velocity : 0;
     Press press = new Press(note, keyId, midiNote, targetMidi, playedMidi, vel, ok, el, gap, runMs, even, slowGap, leftLed, runExpected, handledAt, holdNumber, false);
-    boolean answerFast = ok && runMs < 0 && Progress.paced(el, cfg.mode) < FAST_MS;
+    boolean answerFast = ok && runMs < 0 && Progress.paced(el, eff.historyMode()) < FAST_MS;
     int answerMs = runMs >= 0 ? runMs : el;
 
     if (ok && holdNumber != 0) {
@@ -871,7 +954,8 @@ final class PracticeRound {
 
   /** Detects key release for Staff pairs (judged on release like Triads) and Hold & play anchor lifts. */
   InputOutcome onNoteOff(Settings cfg, List<Rep> history, int midiNote, long eventAt, long handledAt, long nowWallMs) {
-    if (cfg.staffPairs()) {
+    Settings eff = activeSettings(cfg);
+    if (eff.staffPairs()) {
       if (!running || awaiting || curPair == null) return null;
       long releasedAt = Math.min(eventAt, handledAt);
       StaffPairJudge.Answer answer = pairJudge.key(midiNote, 0, false, releasedAt);
@@ -923,8 +1007,8 @@ final class PracticeRound {
           false, false, eventAt, false, !answer.getOk(), true, answer.getOk(), false, fromMidi, false, false,
           true, answer.getOk(), answerFast, el, true, answer.getOk(), logLine, press, scored);
     }
-    if (!running || !cfg.hold() || !holdDown || midiNote != holdMidi) return null;
-    if (cfg.roundLength > 0 && round.done >= cfg.roundLength) {
+    if (!running || !eff.hold() || !holdDown || midiNote != holdMidi) return null;
+    if (eff.roundLength > 0 && round.done >= eff.roundLength) {
       clearHoldDown();
       return null;
     }
@@ -954,8 +1038,9 @@ final class PracticeRound {
    */
   FingerResult onFingerVerdict(Settings cfg, List<Rep> history, FingerJudge.Verdict v, boolean checkHand,
       boolean askedRight, int askedFinger, int number, long nowElapsedMs, long nowWallMs) {
+    Settings eff = activeSettings(cfg);
     int f = fault(v, checkHand, askedRight, askedFinger);
-    if (cfg.staffPairs() && number != 0 && number == pairHoldToken) {
+    if (eff.staffPairs() && number != 0 && number == pairHoldToken) {
       pairReceivedVerdicts++;
       if (f != AS_ASKED && (pairPendingFault == AS_ASKED || f == WRONG_HAND)) {
         pairPendingFault = f;
@@ -986,8 +1071,9 @@ final class PracticeRound {
     Press press = held;
     if (press == null) return null;
     held = null;
-    int f = cfg.staffPairs() ? pairPendingFault : AS_ASKED;
-    int faultFinger = cfg.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
+    Settings eff = activeSettings(cfg);
+    int f = eff.staffPairs() ? pairPendingFault : AS_ASKED;
+    int faultFinger = eff.staffPairs() && pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curFinger;
     resetPairVerdicts();
     if (!running) return null;
     return score(cfg, history, press, f, nowElapsedMs, nowWallMs, faultFinger);
@@ -1003,9 +1089,10 @@ final class PracticeRound {
    * wrong like a wrong note, and leaves the prompt up to be played again.
    */
   private Scored score(Settings cfg, List<Rep> history, Press press, int fault, long nowElapsedMs, long nowWallMs, int faultFinger) {
+    Settings eff = activeSettings(cfg);
     String note = press.note;
     int keyId = press.keyId, el = press.el, gap = press.gap, runMs = press.runMs, even = press.even;
-    int recMode = cfg.historyMode();
+    int recMode = eff.historyMode();
     int strikeMidi = press.midiNote >= 0 ? press.midiNote
         : keyId >= 1000 && keyId < 2000 ? StudioKeys.semitoneOfWhite(keyId - 1000) : -1;
     boolean ok = press.ok && fault == AS_ASKED;
@@ -1018,12 +1105,13 @@ final class PracticeRound {
     int todayBefore = Progress.correctOn(history, Progress.dayKey(nowWallMs));
 
     // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
-    PromptPicker learnt = picker(recMode, history, nowWallMs);
-    int key = keyIndex(cfg.mode, curNote);
-    boolean noFinger = cfg.noFinger();
+    PromptPicker learnt = cfg.mixed ? mixedPicker(recMode, history, nowWallMs) : picker(recMode, history, nowWallMs);
+    int key = keyIndex(eff.mode, curNote);
+    int tallyKey = cfg.mixed ? Math.max(0, StatsStore.noteSemitone(curNote)) : key;
+    boolean noFinger = eff.noFinger();
     Rep recorded = null;
     if (ok || !promptMissed) {
-      String clef = !cfg.staff() ? "" : curBass ? "bass" : "treble";
+      String clef = !eff.staff() ? "" : curBass ? "bass" : "treble";
       recorded = new Rep(nowWallMs, recMode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
           true, StatsStore.normalizeNote(note), promptTries + 1,
           press.targetMidi, press.playedMidi, press.velocity, clef,
@@ -1041,7 +1129,7 @@ final class PracticeRound {
     round.momentum = Progress.momentumAfter(round.momentum, ok, ok && Progress.isQuick(el, baseline, recMode));
 
     if (!ok) {
-      round.missed(key);
+      round.missed(tallyKey);
       FeedbackKind feedback;
       if (fault != AS_ASKED) {
         // The key was right and has been answered as right; the hand or the finger was not. The prompt is open again.
@@ -1057,11 +1145,11 @@ final class PracticeRound {
         feedback = FeedbackKind.HOLD_LIFTED;
       } else if (noFinger) {
         feedback = FeedbackKind.WRONG_LETTERS;
-      } else if (cfg.bothHands()) {
+      } else if (eff.bothHands()) {
         feedback = FeedbackKind.WRONG_BOTH;
       } else if (press.runExpected != null) {
         feedback = FeedbackKind.WRONG_RUN;
-      } else if (cfg.runs()) {
+      } else if (eff.runs()) {
         feedback = FeedbackKind.WRONG_LETTERS;
       } else {
         feedback = FeedbackKind.WRONG_FINGER;
@@ -1071,7 +1159,8 @@ final class PracticeRound {
     }
 
     awaiting = true;
-    round.answered(key, el, gap, runMs, even);
+    round.answered(tallyKey, el, gap, runMs, even);
+    round.recordMode(recMode);
 
     FeedbackKind feedback;
     boolean positive;
@@ -1080,7 +1169,7 @@ final class PracticeRound {
     boolean celebrate = false;
     int award = AWARD_NONE;
 
-    if (todayBefore + 1 == cfg.dailyGoal) {
+    if (todayBefore + 1 == eff.dailyGoal) {
       feedback = FeedbackKind.GOAL;
       positive = true;
       celebrate = true;
@@ -1106,7 +1195,7 @@ final class PracticeRound {
     } else if (runMs >= 0) {
       feedback = FeedbackKind.RUN_UNEVEN;
       positive = false;
-    } else if (!cfg.staffPairs() && gap > Progress.TOGETHER_MS) {
+    } else if (!eff.staffPairs() && gap > Progress.TOGETHER_MS) {
       feedback = FeedbackKind.HANDS_APART;
       positive = false;
     } else if (gap >= 0 && baseline > 0 && Math.abs(baseline - el) < 100) {
@@ -1136,10 +1225,10 @@ final class PracticeRound {
       award = AWARD_MOMENTUM;
     }
 
-    boolean roundOver = cfg.roundLength > 0 && round.done >= cfg.roundLength;
+    boolean roundOver = eff.roundLength > 0 && round.done >= eff.roundLength;
     // Timed from the key, so that a press that waited for the finger check moves on no later than any other.
     long since = Math.max(0L, nowElapsedMs - press.at);
-    long nextDelayMs = Math.max(0L, (roundOver ? 900L : cfg.runs() ? 800L : 460L) - since);
+    long nextDelayMs = Math.max(0L, (roundOver ? 900L : eff.runs() ? 800L : 460L) - since);
 
     return new Scored(press, fault, recMode, strikeMidi, true, curNote, curRight, curFinger, recorded,
         feedback, positive, newLevel, baselineDelta, award, celebrate, heldConfirmedStrike, round.done, roundOver, nextDelayMs);
@@ -1154,5 +1243,17 @@ final class PracticeRound {
       picker.setReferenceNow(nowWallMs);
     }
     return picker;
+  }
+
+  /** Per-drill {@link PromptPicker} kept across interleaved prompts during a Mixed review round. */
+  private PromptPicker mixedPicker(int mode, List<Rep> history, long nowWallMs) {
+    PromptPicker p = mixedPickers[mode];
+    if (p == null) {
+      p = PromptPicker.from(StatsStore.forMode(history, mode), mode, nowWallMs);
+      mixedPickers[mode] = p;
+    } else if (nowWallMs > 0L) {
+      p.setReferenceNow(nowWallMs);
+    }
+    return p;
   }
 }
