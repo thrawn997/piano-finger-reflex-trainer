@@ -197,4 +197,116 @@ class MelodyDrillTest {
     assertEquals(View.GONE, activity.findViewById<View>(R.id.melodyContent).visibility)
     assertEquals(View.GONE, activity.findViewById<View>(R.id.promptContent).visibility)
   }
+
+  @Test
+  fun lookAheadMasksActiveNoteAndCuesUpcomingInStepAndTimedModesWithoutChangingGrading() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    clock.idle()
+
+    activity.findViewById<View>(R.id.btnMelody).performClick()
+    clock.idle()
+    val drill = getField<MelodyDrill>(activity, "melody")
+    val view = activity.findViewById<MelodyView>(R.id.melodyView)
+    val toggle = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.melodyLookAhead)
+
+    // Defaults off.
+    assertFalse(drill.lookAhead)
+    assertFalse(view.isLookAhead)
+    assertFalse(toggle.isChecked)
+
+    // Turn Look ahead on -> persists and updates hint.
+    toggle.performClick()
+    clock.idle()
+    assertTrue(drill.lookAhead)
+    assertTrue(view.isLookAhead)
+    assertTrue(toggle.isChecked)
+    assertTrue(activity.findViewById<TextView>(R.id.tvMelodyResult).text.toString().contains("Look ahead on"))
+
+    // 1. Step mode: note 0 starts unmasked for a short glance while cueing note 1, masks after GLANCE_MS,
+    //    unmasks on a wrong key for recovery, masks note 1 immediately upon advance, and clears at finish.
+    val tune = drill.melody
+    activity.findViewById<View>(R.id.btnMelodyStart).performClick()
+    assertFalse("Look ahead toggle locked while tune is running", toggle.isEnabled)
+    assertEquals(0, view.litNote)
+    assertEquals("note 0 visible during opening glance", MelodyView.NONE, view.maskedNote)
+    assertEquals("note 1 cued ahead from the start", 1, view.cueNote)
+    val beforeMask = picture(view, "lookahead-step-glance")
+
+    clock.idleFor(Duration.ofMillis(MelodyDrill.GLANCE_MS + 20))
+    assertEquals("note 0 masked after glance", 0, view.maskedNote)
+    assertEquals(1, view.cueNote)
+    val afterMask = picture(view, "lookahead-step-masked")
+    assertTrue("masking changes rendered pixels visibly", differing(beforeMask, afterMask) > 20)
+
+    val midi = keys(activity)
+    val history = getField<MutableList<Rep>>(activity, "history")
+    val beforeHistory = history.size
+    var at = drill.start + MelodyDrill.GLANCE_MS + 100
+
+    // Wrong key on note 0 unmasks it for recovery without advancing.
+    midi.onNoteOn(tune.notes[0].midi + 2, 80, "test", at)
+    assertEquals(0, drill.position)
+    assertEquals("wrong key unmasks stuck note", MelodyView.NONE, view.maskedNote)
+    assertEquals(1, view.cueNote)
+
+    // Right key on note 0 advances to note 1, which masks immediately while cueing note 2.
+    at += 300
+    midi.onNoteOn(tune.notes[0].midi, 85, "test", at)
+    midi.onNoteOff(tune.notes[0].midi, "test", at + 200)
+    assertEquals(1, drill.position)
+    assertEquals(1, view.litNote)
+    assertEquals("note 1 masked right on advance", 1, view.maskedNote)
+    assertEquals("note 2 cued ahead", 2, view.cueNote)
+
+    // Finish the rest of the tune: last note has cueNote == NONE, and finish clears mask/cue.
+    for (i in 1 until tune.notes.size) {
+      at += 400
+      if (i == tune.notes.lastIndex) assertEquals(MelodyView.NONE, view.cueNote)
+      midi.onNoteOn(tune.notes[i].midi, 85, "test", at)
+      midi.onNoteOff(tune.notes[i].midi, "test", at + 200)
+    }
+    assertFalse(drill.running)
+    assertEquals(MelodyView.NONE, view.maskedNote)
+    assertEquals(MelodyView.NONE, view.cueNote)
+    assertTrue(toggle.isEnabled)
+    // Grading & history are completely unaffected by Look ahead.
+    val stepRows = history.subList(beforeHistory, history.size)
+    assertEquals(tune.notes.size, stepRows.size)
+    assertFalse(stepRows[0].correct)
+    assertTrue(stepRows.drop(1).all { it.correct && it.mode() == StatsStore.MELODY })
+    assertTrue(DiagLog.shared().text().contains(", look ahead on"))
+
+    // 2. Timed mode ("With the beat"): last beat of count-in cues note 0; beat 0 masks note 0 and cues note 1.
+    activity.findViewById<View>(R.id.melodyBeat).performClick()
+    clock.idle()
+    assertFalse(drill.stepped)
+    activity.findViewById<View>(R.id.btnMelodyStart).performClick()
+    val beatMs = Rhythm.beatMs(drill.bpm).toLong()
+    // Advance to the final count-in beat (beat = -1).
+    clock.idleFor(Duration.ofMillis(MelodyDrill.LEAD_MS + (tune.metre - 1) * beatMs + 10))
+    assertEquals("no active note during count-in", MelodyView.NONE, view.litNote)
+    assertEquals("first note cued on final count-in beat", 0, view.cueNote)
+
+    // Advance onto beat 0: note 0 is masked at onset while note 1 is cued ahead.
+    clock.idleFor(Duration.ofMillis(beatMs + 10))
+    assertEquals(0, view.litNote)
+    assertEquals(0, view.maskedNote)
+    assertEquals(1, view.cueNote)
+    picture(view, "lookahead-beat-onset")
+
+    // Cancelling clears mask and cue cleanly.
+    activity.findViewById<View>(R.id.btnMelodyStart).performClick()
+    assertEquals(MelodyView.NONE, view.maskedNote)
+    assertEquals(MelodyView.NONE, view.cueNote)
+
+    // Persisted preference restores across activity restart.
+    controller.pause().stop().destroy()
+    val second = Robolectric.buildActivity(MainActivity::class.java).setup()
+    clock.idle()
+    assertTrue(getField<MelodyDrill>(second.get(), "melody").lookAhead)
+    assertTrue(second.get().findViewById<com.google.android.material.button.MaterialButton>(R.id.melodyLookAhead).isChecked)
+    second.pause().stop().destroy()
+  }
 }

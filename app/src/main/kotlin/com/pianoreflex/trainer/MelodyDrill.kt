@@ -28,6 +28,8 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     private set
   var bpm = Melody.DEFAULT_BPM
     private set
+  var lookAhead = false
+    private set
   var running = false
     private set
   /** When the first beat falls, or for a tune that waits, when it was started. */
@@ -56,19 +58,40 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     view.show(melody)
   }
 
+  /** Enables or disables eye-hand span look-ahead mode. Ignored while a tune is being played. */
+  fun setLookAhead(on: Boolean) {
+    if (running) return
+    lookAhead = on
+    view.setLookAhead(on)
+  }
+
+  /** Enables or disables Treble G / Middle C landmark lines on the tune staff. */
+  fun setStaffLandmarks(on: Boolean) {
+    view.setStaffLandmarks(on)
+  }
+
   fun begin() {
     if (running) return
     running = true
     activeOffsetMs = if (stepped) 0 else TimingCalibration.clamp(host.timingOffsetMs())
     presses.clear()
     down.clear()
+    view.setLookAhead(lookAhead)
     view.show(melody)
     val now = SystemClock.elapsedRealtime()
     if (stepped) {
       start = now
       position = 0
       wrong = IntArray(melody.notes.size)
-      view.at(0, 0, "")
+      // Give a short opening glance on the first note while cueing the second, then dim/mask it.
+      view.at(0, 0, "", maskActive = false)
+      if (lookAhead) {
+        handler.postAtTime({
+          if (running && stepped && position == 0 && view.markOf(0) == MelodyView.UNPLAYED) {
+            view.setMasked(true)
+          }
+        }, token, SystemClock.uptimeMillis() + GLANCE_MS)
+      }
       return
     }
     start = now + LEAD_MS + (melody.metre * Rhythm.beatMs(bpm)).toLong()
@@ -93,8 +116,9 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     host.melodyClick(Math.floorMod(beat, m.metre) == 0)
     if (beat < 0) {
       view.at(MelodyView.NONE, MelodyView.NONE, view.context.getString(R.string.rhythm_count_in, beat + m.metre + 1))
+      if (lookAhead && beat == -1) view.cueAhead(0)
     } else {
-      view.at(m.notes.indexOfLast { it.beat <= beat }, beat / m.metre, "")
+      view.at(m.notes.indexOfLast { it.beat <= beat }, beat / m.metre, "", maskActive = lookAhead)
     }
   }
 
@@ -128,13 +152,15 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
       if (midi != asked.midi) {
         wrong[position]++
         view.mark(position, MelodyView.OFF)
+        if (lookAhead) view.setMasked(false)
         return true
       }
       presses += press
       host.melodyFinger(press, asked)
       view.mark(position, if (wrong[position] == 0) MelodyView.GOOD else MelodyView.OFF)
       position++
-      if (position >= m.notes.size) finish() else view.at(position, m.notes[position].beat / m.metre, "")
+      handler.removeCallbacksAndMessages(token)
+      if (position >= m.notes.size) finish() else view.at(position, m.notes[position].beat / m.metre, "", maskActive = lookAhead)
       return true
     }
     presses += press
@@ -159,6 +185,7 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
 
   companion object {
     const val LEAD_MS = 400L
+    const val GLANCE_MS = 450L
     const val FINGER_WAIT_MS = 900L
   }
 }

@@ -6,6 +6,7 @@
   <color name="tier_fast_container">#1E4D2D</color>
   <color name="tier_ok_container">#574300</color>
   <color name="tier_slow_container">#7A2B26</color>
+  <color name="staff_landmark">#FFD166</color>
   <color name="piano_white">#E9E3EE</color>
   <color name="piano_white_edge">#B5AFBB</color>
   <color name="piano_black">#0F0D13</color>

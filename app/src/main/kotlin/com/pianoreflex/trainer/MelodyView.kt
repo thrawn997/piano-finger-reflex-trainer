@@ -29,10 +29,15 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
   private var note = NONE
   private var bar = NONE
   private var caption = ""
+  private var lookAhead = false
+  private var masked = NONE
+  private var cued = NONE
+  private var landmarks = false
 
   private val ink = Ui.attr(context, com.google.android.material.R.attr.colorOnSurface)
   private val faint = Ui.attr(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
   private val lit = Ui.attr(context, androidx.appcompat.R.attr.colorPrimary)
+  private val landmark = ContextCompat.getColor(context, R.color.staff_landmark)
   private val good = ContextCompat.getColor(context, R.color.tier_fast)
   private val off = 0xFFFFB454.toInt()
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -45,14 +50,67 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     note = NONE
     bar = NONE
     caption = ""
+    masked = NONE
+    cued = NONE
+    invalidate()
+  }
+
+  /** Enables or disables eye-hand span look-ahead masking and next-note cueing. */
+  fun setLookAhead(on: Boolean) {
+    if (lookAhead == on) return
+    lookAhead = on
+    if (!on) {
+      masked = NONE
+      cued = NONE
+    }
+    invalidate()
+  }
+
+  /** Emphasizes Treble G and Middle C landmark lines on the tune staff. */
+  fun setStaffLandmarks(on: Boolean) {
+    if (landmarks == on) return
+    landmarks = on
     invalidate()
   }
 
   /** Lights the note to play and the bar it is in; [NONE] lights nothing. */
   fun at(note: Int, bar: Int, caption: String) {
+    at(note, bar, caption, false)
+  }
+
+  /**
+   * Moves the active play position to [note] in [bar]. When look-ahead is on and [note] is valid,
+   * [maskActive] dims/masks the active notehead while cueing the upcoming note (`note + 1`).
+   */
+  fun at(note: Int, bar: Int, caption: String, maskActive: Boolean) {
     this.note = note
     this.bar = bar
     this.caption = caption
+    if (!lookAhead || note == NONE) {
+      masked = NONE
+      cued = NONE
+    } else {
+      masked = if (maskActive) note else NONE
+      val total = melody?.notes?.size ?: 0
+      cued = if (note + 1 in 0 until total) note + 1 else NONE
+    }
+    invalidate()
+  }
+
+  /** Subtly cues [upcoming] ahead of onset (for example on the final count-in beat before beat 0). */
+  fun cueAhead(upcoming: Int) {
+    val total = melody?.notes?.size ?: 0
+    val next = if (lookAhead && upcoming in 0 until total) upcoming else NONE
+    if (cued == next) return
+    cued = next
+    invalidate()
+  }
+
+  /** Masks or unmasks the currently active notehead when look-ahead is active. */
+  fun setMasked(mask: Boolean) {
+    val next = if (lookAhead && mask && note != NONE) note else NONE
+    if (masked == next) return
+    masked = next
     invalidate()
   }
 
@@ -66,6 +124,10 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
   val litNote: Int get() = note
   val litBar: Int get() = bar
   val shownCaption: String get() = caption
+  val isLookAhead: Boolean get() = lookAhead
+  val maskedNote: Int get() = masked
+  val cueNote: Int get() = cued
+  val hasStaffLandmarks: Boolean get() = landmarks
 
   override fun onDraw(c: Canvas) {
     val m = melody ?: return
@@ -79,6 +141,7 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     val left = gap * 5.6f
     val right = w - gap * 0.6f
     val thin = (gap * 0.16f).coerceAtLeast(1.5f)
+    val anchorLine = Staff.landmarkLine(Staff.Clef.TREBLE)
 
     for (line in 0 until lines) {
       val firstBar = line * BARS_A_LINE
@@ -93,9 +156,19 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         c.drawRoundRect(x, bottom - gap * 6.9f, x + m.metre * slot, bottom + gap * 2.4f, gap * 0.5f, gap * 0.5f, fill)
       }
 
-      stroke.color = faint
-      stroke.strokeWidth = thin
-      for (l in 0..4) c.drawLine(gap * 0.4f, bottom - l * gap, end, bottom - l * gap, stroke)
+      for (l in 0..4) {
+        val isAnchor = landmarks && l == anchorLine
+        stroke.color = if (isAnchor) landmark else faint
+        stroke.strokeWidth = if (isAnchor) thin * 1.75f else thin
+        c.drawLine(gap * 0.4f, bottom - l * gap, end, bottom - l * gap, stroke)
+      }
+      if (landmarks) {
+        // Short solid Middle C reference cue under the clef so the symmetric landmark is always visible.
+        stroke.color = landmark
+        stroke.strokeWidth = thin * 1.75f
+        val midCY = bottom - Staff.middleCStep(Staff.Clef.TREBLE) * gap / 2f
+        c.drawLine(gap * 1.2f, midCY, gap * 2.8f, midCY, stroke)
+      }
       Staff.sign(c, Staff.Clef.TREBLE, gap * 2.0f, bottom, gap, ink)
       stroke.style = Paint.Style.STROKE
       stroke.strokeCap = Paint.Cap.ROUND
@@ -119,16 +192,29 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         val x = left + (n.beat - firstBar * m.metre + 0.5f) * slot
         val step = Staff.step(Staff.Clef.TREBLE, n.midi)
         val y = bottom - step * gap / 2f
+        val isMasked = i == masked && marks[i] == UNPLAYED
+        val isCued = i == cued && marks[i] == UNPLAYED
+        if (isCued) {
+          fill.color = Ui.withAlpha(lit, 0x22)
+          val halfW = min(slot * 0.40f, gap * 1.35f)
+          c.drawRoundRect(x - halfW, bottom - gap * 6.4f, x + halfW, bottom + gap * 1.45f, gap * 0.4f, gap * 0.4f, fill)
+        }
         val colour = when {
           marks[i] == GOOD -> good
           marks[i] == OFF -> off
+          isMasked -> Ui.withAlpha(faint, 0x38)
+          isCued -> lit
           i == note -> lit
           else -> ink
         }
-        stroke.color = colour
-        stroke.strokeWidth = thin
-        for (ledger in Staff.ledgers(step)) c.drawLine(x - gap * 1.05f, bottom - ledger * gap / 2f, x + gap * 1.05f, bottom - ledger * gap / 2f, stroke)
+        for (ledger in Staff.ledgers(step)) {
+          val isMidC = landmarks && !isMasked && Staff.isMiddleCLedger(Staff.Clef.TREBLE, ledger)
+          stroke.color = if (isMidC) landmark else colour
+          stroke.strokeWidth = if (isMidC) thin * 1.75f else thin
+          c.drawLine(x - gap * 1.05f, bottom - ledger * gap / 2f, x + gap * 1.05f, bottom - ledger * gap / 2f, stroke)
+        }
         // Stems go up from notes below the middle line and down from those on or above it.
+        stroke.color = colour
         stroke.strokeWidth = thin * 1.2f
         if (step < 4) c.drawLine(x + gap * 0.6f, y, x + gap * 0.6f, y - gap * 3f, stroke)
         else c.drawLine(x - gap * 0.6f, y, x - gap * 0.6f, y + gap * 3f, stroke)
@@ -141,12 +227,29 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
             drawOval(x - gap * 0.66f, y - gap * 0.46f, x + gap * 0.66f, y + gap * 0.46f, fill)
           }
         }
-        text.color = if (i == note) lit else faint
+        if (isMasked) {
+          // Soft veil over the active notehead once its beat arrives so the eyes stay ahead.
+          fill.color = Ui.withAlpha(faint, 0x26)
+          c.drawRoundRect(x - gap * 0.95f, y - gap * 0.72f, x + gap * 0.95f, y + gap * 0.72f, gap * 0.35f, gap * 0.35f, fill)
+        }
+        text.color = when {
+          isMasked -> Ui.withAlpha(faint, 0x38)
+          isCued || i == note -> lit
+          else -> faint
+        }
         text.textSize = gap * 1.5f
         c.drawText(n.finger.toString(), x, bottom - gap * 5.6f, text)
         if (i == note) {
-          fill.color = lit
+          fill.color = if (isMasked) Ui.withAlpha(lit, 0x55) else lit
           c.drawRoundRect(x - gap * 0.8f, bottom + gap * 1.7f, x + gap * 0.8f, bottom + gap * 2.0f, gap * 0.15f, gap * 0.15f, fill)
+        } else if (isCued) {
+          // Forward eye-hand span cue under the upcoming note.
+          stroke.color = lit
+          stroke.strokeWidth = thin * 1.4f
+          val cy = bottom + gap * 1.85f
+          c.drawLine(x - gap * 0.75f, cy, x + gap * 0.55f, cy, stroke)
+          c.drawLine(x + gap * 0.2f, cy - gap * 0.32f, x + gap * 0.62f, cy, stroke)
+          c.drawLine(x + gap * 0.2f, cy + gap * 0.32f, x + gap * 0.62f, cy, stroke)
         }
       }
     }

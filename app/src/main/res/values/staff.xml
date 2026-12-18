@@ -36,4 +36,6 @@
   <string name="prompt_description_staff_bass_finger">%1$s, finger %2$d, play the note on the bass staff</string>
   <string name="pref_staff_low">Bass notes down to low C</string>
   <string name="pref_staff_low_summary">In the Bass round of Staff notes, reach below the staff to the C two short lines under it.</string>
+  <string name="pref_staff_landmarks">Staff landmark lines</string>
+  <string name="pref_staff_landmarks_summary">Highlight the Treble G, Bass F, and Middle C lines on the staff as visual anchors without adding note letters.</string>
 </resources>

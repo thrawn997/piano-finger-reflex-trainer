@@ -73,7 +73,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Settings (persisted)
   int metronome;
   int timingOffsetMs;
-  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, mixedReview, staffFingers, staffPairs, staffBass, staffLow, soundOn, midiSoundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, mixedReview, staffFingers, staffPairs, staffBass, staffLow, staffLandmarks, soundOn, midiSoundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private boolean midiSustainDown;
   private MaterialButton modeMixed;
   final SynthEngine audio = new SynthEngine();
@@ -305,6 +305,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     staffPairs = prefs.getBoolean("staffPairs", false);
     staffBass = prefs.getBoolean("staffBass", false) && !staffPairs;
     staffLow = prefs.getBoolean("staffLow", false);
+    staffLandmarks = prefs.getBoolean("staffLandmarks", false);
     handFilter = prefs.getInt("handFilter", 0);
     roundLength = prefs.getInt("roundLength", 20);
     dailyGoal = prefs.getInt("dailyGoal", 50);
@@ -798,6 +799,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     refreshPath(false);
     btnPlayed.setOnClickListener(v -> onInput(practice.curNote, -1, false, -1));
     btnSkip.setOnClickListener(v -> nextCard());
+    badge.setStaffLandmarks(staffLandmarks);
     piano.setShowLabels(showLabels);
     piano.setShowBlackLabels(promptBlackKeys());
     piano.setListener(new PianoView.Listener() {
@@ -1086,7 +1088,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (studio != null) studio.roundStarted();
     String modeDesc = mixedReview ? "mixed" : StatsStore.modeWord(activeHistoryMode());
     log("round started, " + modeDesc + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
-        + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
+        + ", finger recorder " + (hands.getRunning() ? "on" : "off")
+        + (staffLandmarks && (staffNotes || mixedReview) ? ", staff landmarks on" : ""));
     // A recording only shows how well fingers can be told apart if each press says which finger it should have been.
     if (hands.getRunning() && !mixedReview && noFinger()) snack(getString(blackKeys ? R.string.hands_need_fingers_black : R.string.hands_need_fingers));
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1343,7 +1346,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int median = times.get(times.size() / 2), slowest = times.get(Math.max(0, (int) Math.ceil(.9 * times.size()) - 1));
     return staffWord + prompts + " notes, median " + median + " ms, slowest tenth " + slowest + " ms, "
         + (prompts == 0 ? 0 : firstTry * 100 / prompts) + "% first try, " + practice.octaveMisses + " octave misses"
-        + (staffFingers ? ", finger numbers on" : "") + (targetMode == StatsStore.STAFF_BASS && staffLow ? ", down to C2" : "");
+        + (staffFingers ? ", finger numbers on" : "") + (targetMode == StatsStore.STAFF_BASS && staffLow ? ", down to C2" : "")
+        + (staffLandmarks ? ", landmark lines on" : "");
   }
 
   /** Diagnostic breakdown of answered prompts per underlying drill in a Mixed review round. */
@@ -1380,7 +1384,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private MelodyDrill melody;
   private View melodyContent;
-  private MaterialButton btnMelody, btnMelodyStart;
+  private MaterialButton btnMelody, btnMelodyStart, btnMelodyLookAhead;
   private TextView tvMelodyTitle, tvMelodyTempo, tvMelodyResult;
   private View[] melodyChoices;
   private int melodyCount;
@@ -1390,6 +1394,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     melodyContent = findViewById(R.id.melodyContent);
     btnMelody = findViewById(R.id.btnMelody);
     btnMelodyStart = findViewById(R.id.btnMelodyStart);
+    btnMelodyLookAhead = findViewById(R.id.melodyLookAhead);
     tvMelodyTitle = findViewById(R.id.tvMelodyTitle);
     tvMelodyTempo = findViewById(R.id.tvMelodyTempo);
     tvMelodyResult = findViewById(R.id.tvMelodyResult);
@@ -1418,6 +1423,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       @Override public int timingOffsetMs() { return timingOffsetMs; }
     });
     melody.set(prefs.getInt("melodyTune", 0), prefs.getBoolean("melodyStepped", true), prefs.getInt("melodyBpm", Melody.DEFAULT_BPM));
+    melody.setLookAhead(prefs.getBoolean("melodyLookAhead", false));
+    melody.setStaffLandmarks(staffLandmarks);
     MaterialButtonToggleGroup way = findViewById(R.id.melodyWay);
     way.check(melody.getStepped() ? R.id.melodyStep : R.id.melodyBeat);
     way.addOnButtonCheckedListener((g, id, checked) -> { if (checked) setMelody(melody.getIndex(), id == R.id.melodyStep, melody.getBpm()); });
@@ -1427,7 +1434,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     next.setOnClickListener(v -> setMelody(melody.getIndex() + 1, melody.getStepped(), melody.getBpm()));
     slower.setOnClickListener(v -> setMelody(melody.getIndex(), melody.getStepped(), melody.getBpm() - Melody.STEP_BPM));
     faster.setOnClickListener(v -> setMelody(melody.getIndex(), melody.getStepped(), melody.getBpm() + Melody.STEP_BPM));
-    melodyChoices = new View[]{prev, next, slower, faster, findViewById(R.id.melodyStep), findViewById(R.id.melodyBeat)};
+    btnMelodyLookAhead.setChecked(melody.getLookAhead());
+    btnMelodyLookAhead.setOnClickListener(v -> setMelodyLookAhead(btnMelodyLookAhead.isChecked()));
+    melodyChoices = new View[]{prev, next, slower, faster, btnMelodyLookAhead, findViewById(R.id.melodyStep), findViewById(R.id.melodyBeat)};
     btnMelody.setOnClickListener(v -> { if (melodyOpen) closeMelody(); else openMelody(); });
     btnMelodyStart.setOnClickListener(v -> { if (melody.getRunning()) stopMelody(); else startMelody(); });
     showMelodyChoices();
@@ -1438,7 +1447,26 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     melody.set(index, stepped, bpm);
     prefs.edit().putInt("melodyTune", melody.getIndex()).putBoolean("melodyStepped", melody.getStepped()).putInt("melodyBpm", melody.getBpm()).apply();
     showMelodyChoices();
-    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+    tvMelodyResult.setText(melodyHint());
+  }
+
+  private void setMelodyLookAhead(boolean on) {
+    if (melody.getRunning()) {
+      btnMelodyLookAhead.setChecked(melody.getLookAhead());
+      return;
+    }
+    melody.setLookAhead(on);
+    save("melodyLookAhead", on);
+    log("melody: look ahead switched " + (on ? "on" : "off"));
+    showMelodyChoices();
+    tvMelodyResult.setText(melodyHint());
+  }
+
+  private int melodyHint() {
+    if (melody.getLookAhead()) {
+      return melody.getStepped() ? R.string.melody_hint_look_ahead_step : R.string.melody_hint_look_ahead_beat;
+    }
+    return melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat;
   }
 
   private void showMelodyChoices() {
@@ -1446,6 +1474,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     tvMelodyTitle.setText(getString(R.string.melody_title, m.getTitle(), m.getMetre(), melody.getIndex() + 1, melodyCount));
     tvMelodyTempo.setText(getString(R.string.rhythm_tempo, melody.getBpm()));
     tvMelodyTempo.setAlpha(melody.getStepped() ? 0.4f : 1f);
+    btnMelodyLookAhead.setChecked(melody.getLookAhead());
+    btnMelodyLookAhead.setContentDescription(getString(R.string.melody_look_ahead_description,
+        getString(melody.getLookAhead() ? R.string.yes : R.string.no)));
     findViewById(R.id.melodyView).setContentDescription(getString(R.string.melody_view_description, m.getTitle(), m.getBars(), m.getMetre()));
   }
 
@@ -1460,7 +1491,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     summaryContent.setVisibility(View.GONE);
     melodyContent.setVisibility(View.VISIBLE);
     btnMelody.setText(R.string.rhythm_close);
-    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+    tvMelodyResult.setText(melodyHint());
     log("melody: opened, " + melody.getMelody().getTitle());
   }
 
@@ -1482,9 +1513,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     melody.begin();
     log("melody: started, " + m.getTitle() + ", " + m.getMetre() + "/4, " + melodyWay() + ", " + m.getNotes().size() + " notes"
         + (hands.getRunning() ? ", fingers looked at" : ", fingers not looked at")
+        + (melody.getLookAhead() ? ", look ahead on" : "")
+        + (staffLandmarks ? ", staff landmarks on" : "")
         + (!melody.getStepped() && timingOffsetMs != 0 ? ", timing offset " + formatSignedMs(timingOffsetMs) : ""));
     showMelodyRunning(true);
-    tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
+    tvMelodyResult.setText(melodyHint());
   }
 
   private void stopMelody() {
@@ -1534,6 +1567,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         + (r.getTimed() ? r.getTimeShare() + "% within " + Melody.NEAR_MS + " ms of the beat, " + r.getLongHeld() + " of " + r.getLongNotes()
             + " two-beat notes held long enough" : "no beat kept so time and held lengths not judged") + ", "
         + (even < 0 ? "striking not measured" : "striking " + even + "% even")
+        + (melody.getLookAhead() ? ", look ahead on" : "")
         + (r.getTimed() ? ", " + r.getExtras() + " extra presses" + (r.getMark() ? (fingers < 0 ? ", mark met for keys and time, fingers not judged" : ", mark met") : ", mark not met") : ""));
     StringBuilder text = new StringBuilder(getString(R.string.melody_keys, r.getKeyShare()));
     if (fingers >= 0) text.append(" · ").append(getString(R.string.melody_fingers, fingers));
@@ -3064,6 +3098,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       staffFingers = on; save("staffFingers", on);
       log("finger numbers on staff notes switched " + (on ? "on" : "off"));
       if (staffNotes || mixedReview) { applyMode(); showCard(); }
+    });
+    addSwitch(inf, practice, R.string.pref_staff_landmarks, R.string.pref_staff_landmarks_summary, staffLandmarks, on -> {
+      staffLandmarks = on; save("staffLandmarks", on);
+      log("staff landmark lines switched " + (on ? "on" : "off"));
+      if (badge != null) badge.setStaffLandmarks(on);
+      if (melody != null) melody.setStaffLandmarks(on);
+      if (studio != null) studio.updateCue();
     });
     addSwitch(inf, practice, R.string.pref_labels, R.string.pref_labels_summary, showLabels, on -> {
       showLabels = on; save("showLabels", on); piano.setShowLabels(on);

@@ -30,6 +30,13 @@ object Staff {
   const val BASS_HIGH = 60
   const val BASS_LOWEST = 36
 
+  /** Symmetric staff landmark MIDI pitches: Middle C, Treble G4, and Bass F3. */
+  const val MIDDLE_C = 60
+  const val TREBLE_LANDMARK_MIDI = 67
+  const val BASS_LANDMARK_MIDI = 53
+  /** Solid bright gold accent for landmarks on additive XR lenses (no gradients or soft shading). */
+  const val LANDMARK_COLOR_XR = 0xFFFFD166.toInt()
+
   private val WHITE = intArrayOf(0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6)
 
   @JvmStatic fun isWhite(midi: Int) = WHITE[Math.floorMod(midi, 12)] >= 0
@@ -67,6 +74,40 @@ object Staff {
   /** A key as it is named in the log: C4 is middle C. */
   @JvmStatic fun name(midi: Int): String = letter(midi) + (Math.floorDiv(midi, 12) - 1)
 
+  /**
+   * The staff line index (0..4 from bottom) anchored by [staff]'s clef:
+   * line 1 (G4) on treble, line 3 (F3) on bass.
+   */
+  @JvmStatic fun landmarkLine(staff: Clef): Int = when (staff) {
+    Clef.BASS -> 3
+    Clef.TREBLE, Clef.GRAND -> 1
+  }
+
+  /** Step (0, 2, 4, 6, 8) of [staff]'s clef anchor line: step 2 (G4) on treble, step 6 (F3) on bass. */
+  @JvmStatic fun landmarkStep(staff: Clef): Int = landmarkLine(staff) * 2
+
+  /** Step of Middle C (MIDI 60) on [staff]: -2 below treble, 10 above bass. */
+  @JvmStatic fun middleCStep(staff: Clef): Int = step(if (staff == Clef.GRAND) Clef.TREBLE else staff, MIDDLE_C)
+
+  /** True when [ledgerStep] on [staff] is the Middle C ledger line. */
+  @JvmStatic fun isMiddleCLedger(staff: Clef, ledgerStep: Int): Boolean = ledgerStep == middleCStep(staff)
+
+  /** All symmetric landmark MIDI pitches associated with [clef]. */
+  @JvmStatic fun landmarkMidis(clef: Clef): IntArray = when (clef) {
+    Clef.TREBLE -> intArrayOf(MIDDLE_C, TREBLE_LANDMARK_MIDI)
+    Clef.BASS -> intArrayOf(BASS_LANDMARK_MIDI, MIDDLE_C)
+    Clef.GRAND -> intArrayOf(BASS_LANDMARK_MIDI, MIDDLE_C, TREBLE_LANDMARK_MIDI)
+  }
+
+  /**
+   * Horizontal [startX, endX] span for the short Middle C landmark reference ledger cue placed
+   * between the clef sign and the notehead column so it never collides with either.
+   */
+  @JvmStatic fun middleCReferenceSpan(cx: Float, width: Float): FloatArray {
+    val left = cx - width / 2f
+    return floatArrayOf(left + width * 0.30f, left + width * 0.46f)
+  }
+
   // Made when first drawn with, so that the places above can be worked out where there is no screen.
   private val ink by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
   private val path by lazy { Path() }
@@ -80,9 +121,24 @@ object Staff {
    * @param middleY the middle line of the staff, or for the braced pair the place of middle C between the two.
    * @param gap the distance between two lines.
    * @param width the length of the lines.
+   * @param landmarks when true, emphasizes Treble G4, Bass F3, and Middle C ledger anchors with solid lines.
+   * @param landmarkColor solid high-contrast colour for landmark lines.
    */
   @JvmStatic
-  fun draw(c: Canvas, clef: Clef, notes: IntArray, cx: Float, middleY: Float, gap: Float, width: Float, lineColor: Int, noteColor: Int) {
+  @JvmOverloads
+  fun draw(
+    c: Canvas,
+    clef: Clef,
+    notes: IntArray,
+    cx: Float,
+    middleY: Float,
+    gap: Float,
+    width: Float,
+    lineColor: Int,
+    noteColor: Int,
+    landmarks: Boolean = false,
+    landmarkColor: Int = LANDMARK_COLOR_XR,
+  ) {
     val left = cx - width / 2f
     val staves = if (clef == Clef.GRAND) listOf(Clef.TREBLE, Clef.BASS) else listOf(clef)
     // Middle C is two steps below the treble staff and two above the bass, so braced they sit three lines' room apart.
@@ -93,21 +149,29 @@ object Staff {
     }
     ink.style = Paint.Style.STROKE
     ink.strokeCap = Paint.Cap.BUTT
-    ink.strokeWidth = gap * .16f
-    ink.color = lineColor
+    val baseStroke = gap * .16f
+    val landmarkStroke = gap * .28f
     for (staff in staves) {
       val bottom = bottomY(staff)
-      for (line in 0..4) c.drawLine(left, bottom - line * gap, left + width, bottom - line * gap, ink)
+      val anchorLine = landmarkLine(staff)
+      for (line in 0..4) {
+        val isLandmark = landmarks && line == anchorLine
+        ink.strokeWidth = if (isLandmark) landmarkStroke else baseStroke
+        ink.color = if (isLandmark) landmarkColor else lineColor
+        c.drawLine(left, bottom - line * gap, left + width, bottom - line * gap, ink)
+      }
       clef(c, staff, left + gap * 1.5f, bottom, gap, lineColor)
       ink.style = Paint.Style.STROKE
-      ink.strokeWidth = gap * .16f
+      ink.strokeWidth = baseStroke
       ink.color = lineColor
     }
     if (clef == Clef.GRAND) {
       ink.strokeWidth = gap * .36f
+      ink.color = lineColor
       c.drawLine(left, bottomY(Clef.TREBLE) - 4f * gap, left, bottomY(Clef.BASS), ink)
     }
     val noteX = cx + width * .14f
+    var drewMiddleCLedger = false
     for (i in notes.indices) {
       val midi = notes[i]
       if (!isWhite(midi)) continue
@@ -125,9 +189,13 @@ object Staff {
       }
       val x = if (shifted) noteX + gap * 1.18f else noteX
       ink.style = Paint.Style.STROKE
-      ink.strokeWidth = gap * .16f
-      ink.color = lineColor
-      for (ledger in ledgers(at)) c.drawLine(x - gap * 1.15f, bottom - ledger * gap / 2f, x + gap * 1.15f, bottom - ledger * gap / 2f, ink)
+      for (ledger in ledgers(at)) {
+        val isMidC = landmarks && isMiddleCLedger(staff, ledger)
+        if (isMidC) drewMiddleCLedger = true
+        ink.strokeWidth = if (isMidC) landmarkStroke else baseStroke
+        ink.color = if (isMidC) landmarkColor else lineColor
+        c.drawLine(x - gap * 1.15f, bottom - ledger * gap / 2f, x + gap * 1.15f, bottom - ledger * gap / 2f, ink)
+      }
       val y = bottom - at * gap / 2f
       ink.style = Paint.Style.FILL
       ink.color = noteColor
@@ -135,6 +203,17 @@ object Staff {
         oval.set(x - gap * .68f, y - gap * .47f, x + gap * .68f, y + gap * .47f)
         drawOval(oval, ink)
       }
+    }
+    if (landmarks && !drewMiddleCLedger) {
+      // Short solid Middle C ledger reference cue beside the clef so the symmetric anchor is always visible.
+      val refStaff = if (clef == Clef.BASS) Clef.BASS else Clef.TREBLE
+      val midCY = bottomY(refStaff) - middleCStep(refStaff) * gap / 2f
+      val span = middleCReferenceSpan(cx, width)
+      ink.style = Paint.Style.STROKE
+      ink.strokeCap = Paint.Cap.BUTT
+      ink.strokeWidth = landmarkStroke
+      ink.color = landmarkColor
+      c.drawLine(span[0], midCY, span[1], midCY, ink)
     }
     ink.style = Paint.Style.FILL
   }
