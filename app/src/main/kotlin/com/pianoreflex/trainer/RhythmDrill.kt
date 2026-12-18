@@ -91,10 +91,46 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     val end = SystemClock.elapsedRealtime()
     val result = Rhythm.judge(phrase, bpm, start, presses, end, activeOffsetMs)
     view.beat(RhythmView.NO_BEAT, "")
+    var inTime = 0
+    var offTime = 0
+    var early = 0
+    var late = 0
+    var missed = 0
     for ((i, j) in result.judged.withIndex()) {
-      view.mark(i, if (j.press == null) RhythmView.UNPLAYED else if (j.near) RhythmView.IN_TIME else RhythmView.OFF_TIME)
+      when {
+        j.press == null -> {
+          missed++
+          view.mark(i, RhythmView.UNPLAYED)
+        }
+        j.near -> {
+          inTime++
+          view.mark(i, RhythmView.IN_TIME)
+        }
+        else -> {
+          offTime++
+          val dir = if (j.offsetMs < 0) RhythmView.TIMING_EARLY else RhythmView.TIMING_LATE
+          if (dir == RhythmView.TIMING_EARLY) early++ else late++
+          view.mark(i, RhythmView.OFF_TIME, dir)
+        }
+      }
     }
+    view.setResultSummary(buildSummary(result.notes, inTime, offTime, early, late, missed))
     host.rhythmDone(result, start, end)
+  }
+
+  private fun buildSummary(total: Int, inTime: Int, offTime: Int, early: Int, late: Int, missed: Int): String {
+    val ctx = view.context
+    val parts = ArrayList<String>(3)
+    parts += ctx.getString(R.string.rhythm_a11y_in_time, inTime, total)
+    if (offTime > 0) {
+      val dirs = ArrayList<String>(2)
+      if (early > 0) dirs += ctx.getString(R.string.rhythm_a11y_early, early)
+      if (late > 0) dirs += ctx.getString(R.string.rhythm_a11y_late, late)
+      val offLabel = ctx.getString(R.string.rhythm_a11y_off_time, offTime)
+      parts += if (dirs.isEmpty()) offLabel else "$offLabel (${dirs.joinToString(", ")})"
+    }
+    if (missed > 0) parts += ctx.getString(R.string.rhythm_a11y_missed, missed)
+    return parts.joinToString(", ")
   }
 
   /** @return true when the press was the drill's, so nothing else should answer it. */
@@ -106,7 +142,11 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     val i = Rhythm.nearest(phrase, bpm, start, at, activeOffsetMs)
     if (i >= 0 && view.markOf(i) == RhythmView.UNPLAYED) {
       val offset = at - activeOffsetMs - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
-      view.mark(i, if (abs(offset) <= Rhythm.NEAR_MS) RhythmView.IN_TIME else RhythmView.OFF_TIME)
+      if (abs(offset) <= Rhythm.NEAR_MS) {
+        view.mark(i, RhythmView.IN_TIME)
+      } else {
+        view.mark(i, RhythmView.OFF_TIME, if (offset < 0) RhythmView.TIMING_EARLY else RhythmView.TIMING_LATE)
+      }
     }
     return true
   }

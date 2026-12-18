@@ -25,6 +25,8 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
   private var pattern = Scale.Pattern.RIGHT
   private var marks = IntArray(Scale.NOTES)
   private var step = NONE
+  private var baseDescription: CharSequence? = null
+  private var applyingSummary = false
 
   private val ink = Ui.attr(context, com.google.android.material.R.attr.colorOnSurface)
   private val faint = Ui.attr(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -35,10 +37,31 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
   private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
+  override fun setContentDescription(contentDescription: CharSequence?) {
+    if (!applyingSummary) baseDescription = contentDescription
+    super.setContentDescription(contentDescription)
+  }
+
+  /** Appends a TalkBack summary of judged steps to the scale description, or clears it when empty. */
+  fun setResultSummary(summary: String) {
+    applyingSummary = true
+    try {
+      val base = baseDescription?.toString().orEmpty()
+      super.setContentDescription(when {
+        summary.isEmpty() -> baseDescription
+        base.isEmpty() -> summary
+        else -> "$base. $summary"
+      })
+    } finally {
+      applyingSummary = false
+    }
+  }
+
   fun show(pattern: Scale.Pattern) {
     this.pattern = pattern
     marks = IntArray(Scale.NOTES)
     step = NONE
+    setResultSummary("")
     invalidate()
   }
 
@@ -55,6 +78,8 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
   }
 
   fun markOf(step: Int): Int = marks.getOrElse(step) { UNPLAYED }
+  internal fun glyphOf(step: Int): NotationMarkers.Glyph =
+    NotationMarkers.glyphFor(markOf(step) == GOOD, markOf(step) == OFF)
   val litStep: Int get() = step
 
   override fun onDraw(c: Canvas) {
@@ -89,6 +114,12 @@ class ScaleView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         fill.color = Ui.withAlpha(lit, 0x26)
         val bottom = if (pattern.together) height - size * 0.2f else mid + size * 1.5f
         c.drawRoundRect(x - slot * 0.46f, mid - size * 1.45f, x + slot * 0.46f, bottom, size * 0.25f, size * 0.25f, fill)
+      }
+      if (upper) {
+        val glyph = NotationMarkers.glyphFor(marks[i] == GOOD, marks[i] == OFF)
+        if (glyph != NotationMarkers.Glyph.NONE) {
+          NotationMarkers.draw(c, glyph, x, mid - size * 1.28f, size * 0.22f, colour, stroke)
+        }
       }
       text.color = colour
       text.textSize = size

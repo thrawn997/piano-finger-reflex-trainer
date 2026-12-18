@@ -107,6 +107,10 @@ class ScaleDrillTest {
     play(activity, right = true)
     assertFalse(drill.running)
     assertEquals(ScaleView.GOOD, view.markOf(14))
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(0))
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(14))
+    assertTrue("TalkBack summary reports completed scale: ${view.contentDescription}",
+      view.contentDescription.toString().contains("15 of 15 steps right"))
     picture(view, "right-done")
     assertEquals(
       "right hand, no click, 7000 ms, timing 100% even, striking 100% even, median gap 20 ms, " +
@@ -164,6 +168,11 @@ class ScaleDrillTest {
     assertFalse(drill.running)
     assertEquals(0, drill.streak)
     assertEquals(ScaleView.OFF, view.markOf(3))
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(2))
+    assertEquals(NotationMarkers.Glyph.CROSS, view.glyphOf(3))
+    assertEquals(NotationMarkers.Glyph.NONE, view.glyphOf(4))
+    assertTrue("TalkBack summary reports wrong key step: ${view.contentDescription}",
+      view.contentDescription.toString().contains("3 of 15 steps right, wrong key at step 4"))
     picture(view, "right-wrong-key")
     assertEquals("Step 4 is F with finger 1: G4 was played. Start again.", shown(activity))
     assertEquals("right hand, no click, ended at step 4 of 15: F4 with finger 1 was wanted, G4 was played. Not a clean run", lastRound())

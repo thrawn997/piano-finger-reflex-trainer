@@ -1,0 +1,1 @@
+**Non-colour timing and accuracy markers.** Judged notes on Rhythm, Tune, and Scale notation views now show crisp geometric markers—a checkmark (`✓`) for in-time/right notes, `<` / `>` chevrons for early and late notes, and `×` for wrong or off-time notes—and update TalkBack descriptions with exact counts when a phrase or run finishes.
