@@ -147,6 +147,7 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     streak = 0
     view.mark(position, ScaleView.OFF)
     view.at(ScaleView.NONE)
+    view.setResultSummary(view.context.getString(R.string.scale_a11y_wrong_key, position, Scale.NOTES, position + 1))
     host.scaleWrongKey(position, midi)
   }
 
@@ -176,15 +177,25 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     closing = false
     if (pattern.together) {
       val run = Scale.Together(pattern, steps.toList())
+      val bad = if (run.wrongFingerStep >= 0) 1 else 0
       if (run.wrongFingerStep >= 0) view.mark(run.wrongFingerStep, ScaleView.OFF)
+      view.setResultSummary(scaleSummary(Scale.NOTES - bad, bad))
       streak = if (run.lack == null) streak + 1 else 0
       host.scaleTogetherDone(run, streak)
       return
     }
     val run = Scale.Run(pattern == Scale.Pattern.RIGHT, presses.toList(), SystemClock.elapsedRealtime())
+    val bad = if (run.wrongFingerStep >= 0) 1 else 0
     if (run.wrongFingerStep >= 0) view.mark(run.wrongFingerStep, ScaleView.OFF)
+    view.setResultSummary(scaleSummary(Scale.NOTES - bad, bad))
     streak = if (run.lack(shape) == null) streak + 1 else 0
     host.scaleDone(run, streak)
+  }
+
+  private fun scaleSummary(good: Int, wrongFingers: Int): String {
+    val ctx = view.context
+    val base = ctx.getString(R.string.scale_a11y_summary, good, Scale.NOTES)
+    return if (wrongFingers > 0) "$base, ${ctx.getString(R.string.scale_a11y_wrong_finger, wrongFingers)}" else base
   }
 
   companion object {

@@ -20,12 +20,18 @@ class RhythmView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     const val UNPLAYED = 0
     const val IN_TIME = 1
     const val OFF_TIME = 2
+    const val TIMING_NONE = NotationMarkers.TIMING_NONE
+    const val TIMING_EARLY = NotationMarkers.TIMING_EARLY
+    const val TIMING_LATE = NotationMarkers.TIMING_LATE
   }
 
   private var phrase: Rhythm.Phrase? = null
   private var marks = IntArray(0)
+  private var timings = IntArray(0)
   private var cursor = NO_BEAT
   private var caption = ""
+  private var baseDescription: CharSequence? = null
+  private var applyingSummary = false
 
   private val ink = Ui.attr(context, com.google.android.material.R.attr.colorOnSurface)
   private val faint = Ui.attr(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -36,11 +42,33 @@ class RhythmView @JvmOverloads constructor(context: Context, attrs: AttributeSet
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
   private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
+  override fun setContentDescription(contentDescription: CharSequence?) {
+    if (!applyingSummary) baseDescription = contentDescription
+    super.setContentDescription(contentDescription)
+  }
+
+  /** Appends a TalkBack summary of judged timing results to the phrase description, or clears it when empty. */
+  fun setResultSummary(summary: String) {
+    applyingSummary = true
+    try {
+      val base = baseDescription?.toString().orEmpty()
+      super.setContentDescription(when {
+        summary.isEmpty() -> baseDescription
+        base.isEmpty() -> summary
+        else -> "$base. $summary"
+      })
+    } finally {
+      applyingSummary = false
+    }
+  }
+
   fun show(p: Rhythm.Phrase) {
     phrase = p
     marks = IntArray(p.notes.size)
+    timings = IntArray(p.notes.size)
     cursor = NO_BEAT
     caption = ""
+    setResultSummary("")
     invalidate()
   }
 
@@ -51,13 +79,20 @@ class RhythmView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     invalidate()
   }
 
-  fun mark(note: Int, state: Int) {
-    if (note !in marks.indices || marks[note] == state) return
+  @JvmOverloads
+  fun mark(note: Int, state: Int, timing: Int = TIMING_NONE) {
+    if (note !in marks.indices) return
+    val dir = if (state == OFF_TIME) timing else TIMING_NONE
+    if (marks[note] == state && timings[note] == dir) return
     marks[note] = state
+    timings[note] = dir
     invalidate()
   }
 
   fun markOf(note: Int): Int = marks.getOrElse(note) { UNPLAYED }
+  fun timingOf(note: Int): Int = timings.getOrElse(note) { TIMING_NONE }
+  internal fun glyphOf(note: Int): NotationMarkers.Glyph =
+    NotationMarkers.glyphFor(markOf(note) == IN_TIME, markOf(note) == OFF_TIME, timingOf(note))
   val litBeat: Int get() = cursor
   val shownCaption: String get() = caption
 
@@ -117,6 +152,10 @@ class RhythmView @JvmOverloads constructor(context: Context, attrs: AttributeSet
       } else {
         fill.color = colour
         c.drawOval(x - rx, line - ry, x + rx, line + ry, fill)
+      }
+      val glyph = NotationMarkers.glyphFor(marks[i] == IN_TIME, marks[i] == OFF_TIME, timings[i])
+      if (glyph != NotationMarkers.Glyph.NONE) {
+        NotationMarkers.draw(c, glyph, x, line + rx * 2.15f, rx * 0.58f, colour, stroke)
       }
     }
 

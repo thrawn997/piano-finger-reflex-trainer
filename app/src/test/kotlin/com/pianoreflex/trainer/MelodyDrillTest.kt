@@ -100,6 +100,11 @@ class MelodyDrillTest {
     assertFalse(drill.running)
     assertEquals(MelodyView.GOOD, view.markOf(0))
     assertEquals("a note that took a wrong key first stays amber", MelodyView.OFF, view.markOf(2))
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(0))
+    assertEquals(NotationMarkers.Glyph.CROSS, view.glyphOf(2))
+    val stepA11y = view.contentDescription.toString()
+    assertTrue("step mode TalkBack summarizes right vs off: $stepA11y",
+      stepA11y.contains("${tune.notes.size - 1} of ${tune.notes.size} notes right on first try, 1 off"))
     picture(view, "step-done")
 
     val share = Math.round((tune.notes.size - 1) * 100f / tune.notes.size)
@@ -158,6 +163,12 @@ class MelodyDrillTest {
     picture(view, "beat-second-bar")
     clock.idleFor(Duration.ofMillis((beat * (tune.beats + 2)).toLong()))
     assertFalse(drill.running)
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(0))
+    assertEquals("late right key shows late chevron", NotationMarkers.Glyph.LATE, view.glyphOf(1))
+    assertEquals("wrong key shows cross", NotationMarkers.Glyph.CROSS, view.glyphOf(4))
+    val timedA11y = view.contentDescription.toString()
+    assertTrue("timed TalkBack summarizes in-time and late: $timedA11y",
+      timedA11y.contains("${tune.notes.size - 2} of ${tune.notes.size} notes right and in time, 2 off (1 late)"))
     picture(view, "beat-done")
 
     val n = tune.notes.size

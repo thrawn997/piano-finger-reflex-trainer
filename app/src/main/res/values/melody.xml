@@ -25,4 +25,7 @@
   <string name="melody_mark_met_unseen">That meets the mark for keys and time. Fingers were not checked.</string>
   <string name="melody_mark">The mark: %1$d%% right keys, %2$d%% right fingers and %3$d%% in time, with the beat at %4$d to %5$d bpm.</string>
   <string name="melody_heard">Tune: %1$d%% right keys</string>
+  <string name="melody_a11y_step_summary" tools:ignore="PluralsCandidate">%1$d of %2$d notes right on first try</string>
+  <string name="melody_a11y_timed_summary" tools:ignore="PluralsCandidate">%1$d of %2$d notes right and in time</string>
+  <string name="melody_a11y_off" tools:ignore="PluralsCandidate">%1$d off</string>
 </resources>

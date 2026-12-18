@@ -130,15 +130,57 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
     val conclude = Runnable {
       val result = if (stepped) Melody.judgeStepped(melody, presses.toList(), wrong)
         else Melody.judgeTimed(melody, bpm, start, presses, end, activeOffsetMs)
-      if (!stepped) {
-        for ((i, j) in result.judged.withIndex()) {
-          view.mark(i, if (j.press == null) MelodyView.UNPLAYED else if (j.rightKey && j.inTime) MelodyView.GOOD else MelodyView.OFF)
+      var good = 0
+      var off = 0
+      var early = 0
+      var late = 0
+      var missed = 0
+      for ((i, j) in result.judged.withIndex()) {
+        if (stepped) {
+          if (j.rightKey) good++ else off++
+        } else {
+          when {
+            j.press == null -> {
+              missed++
+              view.mark(i, MelodyView.UNPLAYED)
+            }
+            j.rightKey && j.inTime -> {
+              good++
+              view.mark(i, MelodyView.GOOD)
+            }
+            j.rightKey -> {
+              off++
+              val dir = if (j.offsetMs < 0) MelodyView.TIMING_EARLY else MelodyView.TIMING_LATE
+              if (dir == MelodyView.TIMING_EARLY) early++ else late++
+              view.mark(i, MelodyView.OFF, dir)
+            }
+            else -> {
+              off++
+              view.mark(i, MelodyView.OFF, MelodyView.TIMING_NONE)
+            }
+          }
         }
       }
+      view.setResultSummary(buildSummary(result.timed, result.notes, good, off, early, late, missed))
       host.melodyDone(result, start, end)
     }
     // The glasses report a finger a little after the key: the last note's is waited for.
     if (host.melodyFingersChecked()) handler.postDelayed(conclude, FINGER_WAIT_MS) else conclude.run()
+  }
+
+  private fun buildSummary(timed: Boolean, total: Int, good: Int, off: Int, early: Int, late: Int, missed: Int): String {
+    val ctx = view.context
+    val parts = ArrayList<String>(3)
+    parts += ctx.getString(if (timed) R.string.melody_a11y_timed_summary else R.string.melody_a11y_step_summary, good, total)
+    if (off > 0) {
+      val dirs = ArrayList<String>(2)
+      if (early > 0) dirs += ctx.getString(R.string.rhythm_a11y_early, early)
+      if (late > 0) dirs += ctx.getString(R.string.rhythm_a11y_late, late)
+      val offLabel = ctx.getString(R.string.melody_a11y_off, off)
+      parts += if (dirs.isEmpty()) offLabel else "$offLabel (${dirs.joinToString(", ")})"
+    }
+    if (missed > 0) parts += ctx.getString(R.string.rhythm_a11y_missed, missed)
+    return parts.joinToString(", ")
   }
 
   /** @return true when the press was the tune's, so nothing else should answer it. */
@@ -170,8 +212,13 @@ class MelodyDrill(private val view: MelodyView, private val tunes: List<Melody>,
       val right = midi == asked.midi
       if (right) host.melodyFinger(press, asked)
       if (view.markOf(i) == MelodyView.UNPLAYED) {
-        val near = abs(at - activeOffsetMs - Rhythm.beatAt(start, bpm, asked.beat)) <= Melody.NEAR_MS
-        view.mark(i, if (right && near) MelodyView.GOOD else MelodyView.OFF)
+        val offset = at - activeOffsetMs - Rhythm.beatAt(start, bpm, asked.beat)
+        val near = abs(offset) <= Melody.NEAR_MS
+        when {
+          right && near -> view.mark(i, MelodyView.GOOD)
+          right -> view.mark(i, MelodyView.OFF, if (offset < 0) MelodyView.TIMING_EARLY else MelodyView.TIMING_LATE)
+          else -> view.mark(i, MelodyView.OFF, MelodyView.TIMING_NONE)
+        }
       }
     }
     return true

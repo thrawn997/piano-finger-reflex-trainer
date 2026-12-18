@@ -73,4 +73,7 @@
   <string name="scale_heard_clean">Scale: clean run, %1$d%% even</string>
   <string name="scale_heard">Scale: %1$d%% even</string>
   <string name="scale_heard_wrong">Scale: wrong key at step %1$d</string>
+  <string name="scale_a11y_summary" tools:ignore="PluralsCandidate">%1$d of %2$d steps right</string>
+  <string name="scale_a11y_wrong_finger" tools:ignore="PluralsCandidate">%1$d wrong finger</string>
+  <string name="scale_a11y_wrong_key" tools:ignore="PluralsCandidate">%1$d of %2$d steps right, wrong key at step %3$d</string>
 </resources>

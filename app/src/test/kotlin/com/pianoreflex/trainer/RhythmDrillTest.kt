@@ -80,11 +80,19 @@ class RhythmDrillTest {
     }
     assertEquals("a note lights as soon as it is played", RhythmView.IN_TIME, view.markOf(0))
     assertEquals(RhythmView.OFF_TIME, view.markOf(2))
+    assertEquals("late note carries late timing direction", RhythmView.TIMING_LATE, view.timingOf(2))
+    assertEquals(NotationMarkers.Glyph.CHECK, view.glyphOf(0))
+    assertEquals(NotationMarkers.Glyph.LATE, view.glyphOf(2))
     assertFalse("the round is not a practice round", getField<PracticeRound>(activity, "practice").running)
 
     clock.idleFor(Duration.ofMillis((beat * (phrase.beats + 4)).toLong()))
     assertFalse(drill.running)
     assertTrue(activity.findViewById<View>(R.id.rhythmFaster).isEnabled)
+    assertEquals(NotationMarkers.Glyph.NONE, view.glyphOf(skip))
+    val a11y = view.contentDescription.toString()
+    assertTrue("TalkBack summary includes in-time count: $a11y", a11y.contains("${phrase.notes.size - 2} of ${phrase.notes.size} notes in time"))
+    assertTrue("TalkBack summary includes off-time and late count: $a11y", a11y.contains("1 off time (1 late)"))
+    assertTrue("TalkBack summary includes unplayed count: $a11y", a11y.contains("1 not played"))
 
     val log = DiagLog.shared().text().substringAfterLast("rhythm: started, 3/4 at 72 bpm")
     val played = phrase.notes.size - 1

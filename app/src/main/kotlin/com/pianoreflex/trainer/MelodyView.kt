@@ -21,11 +21,15 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     const val UNPLAYED = 0
     const val GOOD = 1
     const val OFF = 2
+    const val TIMING_NONE = NotationMarkers.TIMING_NONE
+    const val TIMING_EARLY = NotationMarkers.TIMING_EARLY
+    const val TIMING_LATE = NotationMarkers.TIMING_LATE
     private const val BARS_A_LINE = 4
   }
 
   private var melody: Melody? = null
   private var marks = IntArray(0)
+  private var timings = IntArray(0)
   private var note = NONE
   private var bar = NONE
   private var caption = ""
@@ -33,6 +37,8 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
   private var masked = NONE
   private var cued = NONE
   private var landmarks = false
+  private var baseDescription: CharSequence? = null
+  private var applyingSummary = false
 
   private val ink = Ui.attr(context, com.google.android.material.R.attr.colorOnSurface)
   private val faint = Ui.attr(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
@@ -44,14 +50,36 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
   private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
+  override fun setContentDescription(contentDescription: CharSequence?) {
+    if (!applyingSummary) baseDescription = contentDescription
+    super.setContentDescription(contentDescription)
+  }
+
+  /** Appends a TalkBack summary of judged results to the tune description, or clears it when empty. */
+  fun setResultSummary(summary: String) {
+    applyingSummary = true
+    try {
+      val base = baseDescription?.toString().orEmpty()
+      super.setContentDescription(when {
+        summary.isEmpty() -> baseDescription
+        base.isEmpty() -> summary
+        else -> "$base. $summary"
+      })
+    } finally {
+      applyingSummary = false
+    }
+  }
+
   fun show(m: Melody) {
     melody = m
     marks = IntArray(m.notes.size)
+    timings = IntArray(m.notes.size)
     note = NONE
     bar = NONE
     caption = ""
     masked = NONE
     cued = NONE
+    setResultSummary("")
     invalidate()
   }
 
@@ -114,13 +142,20 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
     invalidate()
   }
 
-  fun mark(note: Int, state: Int) {
-    if (note !in marks.indices || marks[note] == state) return
+  @JvmOverloads
+  fun mark(note: Int, state: Int, timing: Int = TIMING_NONE) {
+    if (note !in marks.indices) return
+    val dir = if (state == OFF) timing else TIMING_NONE
+    if (marks[note] == state && timings[note] == dir) return
     marks[note] = state
+    timings[note] = dir
     invalidate()
   }
 
   fun markOf(note: Int): Int = marks.getOrElse(note) { UNPLAYED }
+  fun timingOf(note: Int): Int = timings.getOrElse(note) { TIMING_NONE }
+  internal fun glyphOf(note: Int): NotationMarkers.Glyph =
+    NotationMarkers.glyphFor(markOf(note) == GOOD, markOf(note) == OFF, timingOf(note))
   val litNote: Int get() = note
   val litBar: Int get() = bar
   val shownCaption: String get() = caption
@@ -239,7 +274,10 @@ class MelodyView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         }
         text.textSize = gap * 1.5f
         c.drawText(n.finger.toString(), x, bottom - gap * 5.6f, text)
-        if (i == note) {
+        val glyph = NotationMarkers.glyphFor(marks[i] == GOOD, marks[i] == OFF, timings[i])
+        if (glyph != NotationMarkers.Glyph.NONE) {
+          NotationMarkers.draw(c, glyph, x, bottom + gap * 1.95f, gap * 0.50f, colour, stroke)
+        } else if (i == note) {
           fill.color = if (isMasked) Ui.withAlpha(lit, 0x55) else lit
           c.drawRoundRect(x - gap * 0.8f, bottom + gap * 1.7f, x + gap * 0.8f, bottom + gap * 2.0f, gap * 0.15f, gap * 0.15f, fill)
         } else if (isCued) {

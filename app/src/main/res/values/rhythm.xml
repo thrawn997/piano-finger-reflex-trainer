@@ -27,4 +27,9 @@
   <string name="path_lack_rhythm_notes" tools:ignore="PluralsCandidate">in %1$s, %2$d of %3$d notes with the click at %4$d to %5$d</string>
   <string name="path_lack_rhythm_time">in %1$s, %2$d%% in time, the mark is %3$d%%</string>
   <string name="rhythm_heard">Rhythm: %1$d%% in time</string>
+  <string name="rhythm_a11y_in_time" tools:ignore="PluralsCandidate">%1$d of %2$d notes in time</string>
+  <string name="rhythm_a11y_off_time" tools:ignore="PluralsCandidate">%1$d off time</string>
+  <string name="rhythm_a11y_early" tools:ignore="PluralsCandidate">%1$d early</string>
+  <string name="rhythm_a11y_late" tools:ignore="PluralsCandidate">%1$d late</string>
+  <string name="rhythm_a11y_missed" tools:ignore="PluralsCandidate">%1$d not played</string>
 </resources>
