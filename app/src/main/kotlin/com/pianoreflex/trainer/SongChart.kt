@@ -339,7 +339,8 @@ internal enum class SongPace(val waits: Boolean, val full: Boolean) {
  * note sits at its key, and a note played before it arrives brings the rest forward with it. Nothing
  * is ever missed, and the notes are taken one at a time, in order.
  */
-internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, val started: Long, val waits: Boolean = false) {
+internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, val started: Long, val waits: Boolean = false,
+  val timingOffsetMs: Int = 0) {
   enum class Mark {
     PERFECT, EARLY, LATE,
     /** The right key, further from its time than [WINDOW]: played, but not on time. */
@@ -476,8 +477,9 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
 
   fun press(midi: Int, at: Long): Mark? {
     cleanPhrase = false
-    if (chart.arrangement != null && at < due.first() - ahead) return null
-    if (at < firstBeat - ahead || (!waits && at > due.last() + reach)) return null
+    val effectiveAt = if (waits) at else at - timingOffsetMs
+    if (chart.arrangement != null && effectiveAt < due.first() - ahead) return null
+    if (effectiveAt < firstBeat - ahead || (!waits && effectiveAt > due.last() + reach)) return null
     var best = -1
     var offset = 0L
     if (waits) {
@@ -515,14 +517,14 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       var coming = -1
       // From the start, not from the cursor: a key press can be delivered after a frame has moved on.
       for (i in due.indices) {
-        val from = at - due[i]
+        val from = effectiveAt - due[i]
         if (from < -reach) break
         if (from > reach || hit(i) || midi != baseMidi + chart.notes[i].semitone) continue
         if (abs(from) <= WINDOW) { best = i; break }
         if (from > 0) { if (late < 0) late = i } else if (coming < 0) coming = i
       }
       if (best < 0) best = if (late >= 0) late else coming
-      if (best >= 0) offset = at - due[best]
+      if (best >= 0) offset = effectiveAt - due[best]
     }
     if (best < 0) {
       phraseLeft[phrase(passed.coerceAtMost(due.lastIndex))] = -1
@@ -530,7 +532,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       streak = 0
       return Mark.WRONG
     }
-    pressedAt[best] = at
+    pressedAt[best] = effectiveAt
     matched++
     errorsAtHit[best] = extra
     val before = if (best > 0 && errorsAtHit[best - 1] == extra) stretch[best - 1] else 0
@@ -592,7 +594,8 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       while (passed < due.size && hit(passed)) passed++
       return false
     }
-    while (passed < due.size && now > due[passed] + reach) {
+    val grace = timingOffsetMs.coerceAtLeast(0)
+    while (passed < due.size && now > due[passed] + reach + grace) {
       if (!hit(passed)) { missed = true; streak = 0 }
       passed++
     }

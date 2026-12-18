@@ -16,6 +16,8 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     fun rhythmClick(accent: Boolean)
     /** The phrase has been played through. [start] is when its first beat fell and [end] when it was judged. */
     fun rhythmDone(result: Rhythm.Result, start: Long, end: Long)
+    /** Calibrated audio/MIDI lag in ms (positive shifts presses earlier against the beat). */
+    fun timingOffsetMs(): Int = 0
   }
 
   var metre = 4
@@ -35,6 +37,7 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
   private val presses = ArrayList<Rhythm.Press>()
   private val down = HashMap<Int, Rhythm.Press>()
   private var played = false
+  private var activeOffsetMs = 0
 
   init { view.show(phrase) }
 
@@ -57,6 +60,7 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     if (played) fresh() else view.show(phrase)
     played = true
     running = true
+    activeOffsetMs = TimingCalibration.clamp(host.timingOffsetMs())
     presses.clear()
     down.clear()
     val now = SystemClock.elapsedRealtime()
@@ -85,7 +89,7 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
   private fun finish() {
     running = false
     val end = SystemClock.elapsedRealtime()
-    val result = Rhythm.judge(phrase, bpm, start, presses, end)
+    val result = Rhythm.judge(phrase, bpm, start, presses, end, activeOffsetMs)
     view.beat(RhythmView.NO_BEAT, "")
     for ((i, j) in result.judged.withIndex()) {
       view.mark(i, if (j.press == null) RhythmView.UNPLAYED else if (j.near) RhythmView.IN_TIME else RhythmView.OFF_TIME)
@@ -99,9 +103,9 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     val press = Rhythm.Press(at, midi, velocity)
     presses += press
     down[midi] = press
-    val i = Rhythm.nearest(phrase, bpm, start, at)
+    val i = Rhythm.nearest(phrase, bpm, start, at, activeOffsetMs)
     if (i >= 0 && view.markOf(i) == RhythmView.UNPLAYED) {
-      val offset = at - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
+      val offset = at - activeOffsetMs - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
       view.mark(i, if (abs(offset) <= Rhythm.NEAR_MS) RhythmView.IN_TIME else RhythmView.OFF_TIME)
     }
     return true

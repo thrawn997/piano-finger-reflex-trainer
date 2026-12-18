@@ -72,6 +72,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   // Settings (persisted)
   int metronome;
+  int timingOffsetMs;
   boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   final SynthEngine audio = new SynthEngine();
   int handFilter;
@@ -187,7 +188,16 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private int tight;
   private Insets bars = Insets.NONE;
   MaterialButtonToggleGroup modeGroup, staffRoundGroup, roundChoices, handsChoices;
-  TextView tvHand, tvHoldCue, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog;
+  TextView tvHand, tvHoldCue, tvTimer, tvFinNum, tvFinName, tvFeedback, tvKeyboard, tvMidi, tvMidiLog, tvTimingSummary, tvAudioRouteWarn;
+  private View btnTimingReset;
+  private String audioRouteLogged = "";
+  private TimingCalibration.Session calibSession;
+  private TextView tvCalibStatus;
+  private MaterialButton btnCalibTap;
+  private android.widget.Button btnCalibApply;
+  private androidx.appcompat.app.AlertDialog calibDialog;
+  private TimingCalibration.Result calibResult;
+  private final Object calibToken = new Object();
   private View fingerCol, promptArrow;
   private PromptBadgeView badge;
   private HandsView handsView;
@@ -279,6 +289,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     soundOn = prefs.getBoolean("soundOn", true);
     metronome = prefs.getInt("songMetronome", 1);
     if (metronome < 0 || metronome > 2) metronome = 1;
+    timingOffsetMs = TimingCalibration.clamp(prefs.getInt(TimingCalibration.PREF_KEY, 0));
     voiceOn = prefs.getBoolean("voiceOn", false);
     weakSpots = prefs.getBoolean("weakSpots", true);
     showLabels = prefs.getBoolean("showLabels", false);
@@ -370,6 +381,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         onMidiNoteOff(note, at);
       }
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
+        if (calibSession != null) {
+          onCalibrationTap(at);
+          return;
+        }
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
         if (rhythm != null && rhythm.noteOn(note, vel, at)) return;
         if (melody != null && melody.noteOn(note, vel, at)) {
@@ -725,6 +740,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (id == R.id.nav_progress) renderProgress();
     if (id == R.id.nav_settings) {
       logBackup.show();
+      refreshAudioRoute();
       if (userSongsUi != null) userSongsUi.refreshList();
     }
     return true;
@@ -1267,6 +1283,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       @Override public boolean melodyFingersChecked() { return hands.getRunning(); }
       @Override public void melodyDone(Melody.Result result, long start, long end) { melodyFinished(result, start); }
+      @Override public int timingOffsetMs() { return timingOffsetMs; }
     });
     melody.set(prefs.getInt("melodyTune", 0), prefs.getBoolean("melodyStepped", true), prefs.getInt("melodyBpm", Melody.DEFAULT_BPM));
     MaterialButtonToggleGroup way = findViewById(R.id.melodyWay);
@@ -1332,7 +1349,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     Melody m = melody.getMelody();
     melody.begin();
     log("melody: started, " + m.getTitle() + ", " + m.getMetre() + "/4, " + melodyWay() + ", " + m.getNotes().size() + " notes"
-        + (hands.getRunning() ? ", fingers looked at" : ", fingers not looked at"));
+        + (hands.getRunning() ? ", fingers looked at" : ", fingers not looked at")
+        + (!melody.getStepped() && timingOffsetMs != 0 ? ", timing offset " + formatSignedMs(timingOffsetMs) : ""));
     showMelodyRunning(true);
     tvMelodyResult.setText(melody.getStepped() ? R.string.melody_hint_step : R.string.melody_hint_beat);
   }
@@ -1775,6 +1793,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     rhythm = new RhythmDrill(view, new RhythmDrill.Host() {
       @Override public void rhythmClick(boolean accent) { if (soundOn) audio.woodblock(accent ? 84 : 76); }
       @Override public void rhythmDone(Rhythm.Result result, long start, long end) { rhythmFinished(result, start); }
+      @Override public int timingOffsetMs() { return timingOffsetMs; }
     }, new Random());
     rhythm.set(prefs.getInt("rhythmMetre", 4), prefs.getInt("rhythmBpm", Rhythm.DEFAULT_BPM));
     MaterialButtonToggleGroup metre = findViewById(R.id.rhythmMetre);
@@ -1834,7 +1853,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int twos = 0;
     for (Rhythm.Note n : p.getNotes()) if (n.getBeats() == 2) twos++;
     log("rhythm: started, " + p.getMetre() + "/4 at " + rhythm.getBpm() + " bpm, " + p.getNotes().size() + " notes, "
-        + twos + " of two beats" + (soundOn ? "" : ", sound off so no click"));
+        + twos + " of two beats" + (soundOn ? "" : ", sound off so no click")
+        + (timingOffsetMs != 0 ? ", timing offset " + formatSignedMs(timingOffsetMs) : ""));
     showRhythmChoices();
     showRhythmRunning(true);
     tvRhythmResult.setText(R.string.rhythm_playing);
@@ -2934,6 +2954,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       hapticsOn = on; save("hapticsOn", on);
       if (on) buzz(true);
     });
+    View timingRow = inf.inflate(R.layout.row_timing, feedback, false);
+    feedback.addView(timingRow);
+    tvTimingSummary = timingRow.findViewById(R.id.tvTimingSummary);
+    tvAudioRouteWarn = timingRow.findViewById(R.id.tvAudioRouteWarn);
+    btnTimingReset = timingRow.findViewById(R.id.btnTimingReset);
+    timingRow.findViewById(R.id.btnTimingCalibrate).setOnClickListener(v -> openTimingCalibration());
+    timingRow.findViewById(R.id.btnTimingMinus).setOnClickListener(v -> setTimingOffset(TimingCalibration.nudge(timingOffsetMs, -1), false));
+    timingRow.findViewById(R.id.btnTimingPlus).setOnClickListener(v -> setTimingOffset(TimingCalibration.nudge(timingOffsetMs, 1), false));
+    btnTimingReset.setOnClickListener(v -> setTimingOffset(0, false));
+    showTimingOffset();
+    refreshAudioRoute();
     shapeGroup(feedback);
 
     LinearLayout keyboard = findViewById(R.id.groupKeyboard);
@@ -2999,6 +3030,170 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     String version = "";
     try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
     ((TextView) findViewById(R.id.tvVersion)).setText(getString(R.string.version_line, version));
+  }
+
+  private static String formatSignedMs(int ms) {
+    return ms > 0 ? "+" + ms + " ms" : ms + " ms";
+  }
+
+  private void showTimingOffset() {
+    if (tvTimingSummary == null) return;
+    if (timingOffsetMs == 0) {
+      tvTimingSummary.setText(R.string.timing_summary_off);
+    } else if (timingOffsetMs > 0) {
+      tvTimingSummary.setText(getString(R.string.timing_summary_late, timingOffsetMs));
+    } else {
+      tvTimingSummary.setText(getString(R.string.timing_summary_early, -timingOffsetMs));
+    }
+    if (btnTimingReset != null) btnTimingReset.setEnabled(timingOffsetMs != 0);
+  }
+
+  private void setTimingOffset(int ms, boolean fromCalibration) {
+    int clamped = TimingCalibration.clamp(ms);
+    timingOffsetMs = clamped;
+    prefs.edit().putInt(TimingCalibration.PREF_KEY, clamped).apply();
+    showTimingOffset();
+    if (!fromCalibration) {
+      DiagLog.log("audio", clamped == 0 ? "timing offset reset to 0 ms" : "timing offset set to " + formatSignedMs(clamped));
+    }
+  }
+
+  void refreshAudioRoute() {
+    AudioRoute.Snapshot route = AudioRoute.inspect(this);
+    if (!route.getSummary().equals(audioRouteLogged)) {
+      audioRouteLogged = route.getSummary();
+      DiagLog.log("audio", route.getSummary());
+    }
+    if (tvAudioRouteWarn == null) return;
+    if (route.getBluetoothActive()) {
+      String label = route.getBluetoothLabel();
+      tvAudioRouteWarn.setText(label.isEmpty()
+          ? getString(R.string.timing_bt_warn)
+          : getString(R.string.timing_bt_warn_named, label));
+      tvAudioRouteWarn.setVisibility(View.VISIBLE);
+    } else {
+      tvAudioRouteWarn.setVisibility(View.GONE);
+    }
+  }
+
+  private void openTimingCalibration() {
+    cancelTimingCalibration(true);
+    View content = getLayoutInflater().inflate(R.layout.dialog_timing_calibration, null);
+    TextView tvHint = content.findViewById(R.id.tvCalibHint);
+    tvCalibStatus = content.findViewById(R.id.tvCalibStatus);
+    btnCalibTap = content.findViewById(R.id.btnCalibTap);
+    tvHint.setText(soundOn ? R.string.timing_calib_hint : R.string.timing_calib_sound_off);
+    tvCalibStatus.setText(R.string.timing_calib_ready);
+    btnCalibTap.setText(R.string.timing_calib_start);
+    calibResult = null;
+
+    androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+        .setTitle(R.string.timing_calib_title)
+        .setView(content)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(R.string.timing_calib_apply, null)
+        .create();
+    calibDialog = dialog;
+    dialog.setOnDismissListener(d -> cancelTimingCalibration(false));
+    dialog.show();
+    btnCalibApply = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
+    if (btnCalibApply != null) {
+      btnCalibApply.setEnabled(false);
+      btnCalibApply.setOnClickListener(v -> {
+        TimingCalibration.Result res = calibResult;
+        if (res != null && res.getSteady()) {
+          setTimingOffset(res.getOffsetMs(), true);
+          DiagLog.log("audio", "timing offset calibrated to " + formatSignedMs(res.getOffsetMs())
+              + " (±" + res.getSpreadMs() + " ms spread across " + res.getSamples() + " taps)");
+          dialog.dismiss();
+        }
+      });
+    }
+    btnCalibTap.setOnClickListener(v -> {
+      if (calibSession != null) onCalibrationTap(SystemClock.elapsedRealtime());
+      else startTimingCalibrationPass();
+    });
+  }
+
+  private void startTimingCalibrationPass() {
+    ui.removeCallbacksAndMessages(calibToken);
+    calibResult = null;
+    if (btnCalibApply != null) btnCalibApply.setEnabled(false);
+    long now = SystemClock.elapsedRealtime();
+    long up = SystemClock.uptimeMillis();
+    long firstBeat = now + TimingCalibration.LEAD_MS;
+    TimingCalibration.Session session = new TimingCalibration.Session(firstBeat);
+    calibSession = session;
+    if (btnCalibTap != null) btnCalibTap.setText(R.string.timing_calib_tap);
+    if (tvCalibStatus != null) {
+      tvCalibStatus.setText(getString(R.string.timing_calib_warmup, 1, TimingCalibration.WARMUP_BEATS));
+    }
+    for (int b = 0; b < TimingCalibration.TOTAL_BEATS; b++) {
+      final int beat = b;
+      long delay = TimingCalibration.beatAt(firstBeat, beat) - now;
+      ui.postAtTime(() -> {
+        if (calibSession != session) return;
+        if (soundOn) audio.woodblock(beat % 4 == 0 ? 84 : 76);
+        if (tvCalibStatus != null) {
+          if (beat < TimingCalibration.WARMUP_BEATS) {
+            tvCalibStatus.setText(getString(R.string.timing_calib_warmup, beat + 1, TimingCalibration.WARMUP_BEATS));
+          } else {
+            tvCalibStatus.setText(getString(R.string.timing_calib_progress, session.getMeasuredCount(), session.getTargetCount()));
+          }
+        }
+      }, calibToken, up + delay);
+    }
+    long finishDelay = TimingCalibration.beatAt(firstBeat, TimingCalibration.TOTAL_BEATS) - now;
+    ui.postAtTime(() -> finishTimingCalibrationPass(session), calibToken, up + finishDelay);
+  }
+
+  private void onCalibrationTap(long at) {
+    TimingCalibration.Session session = calibSession;
+    if (session == null) return;
+    Integer beat = session.recordTap(at);
+    if (beat != null && beat >= 0 && tvCalibStatus != null) {
+      tvCalibStatus.setText(getString(R.string.timing_calib_progress, session.getMeasuredCount(), session.getTargetCount()));
+    }
+  }
+
+  private void finishTimingCalibrationPass(TimingCalibration.Session session) {
+    if (calibSession != session) return;
+    calibSession = null;
+    TimingCalibration.Result res = session.finish();
+    calibResult = res;
+    if (btnCalibTap != null) btnCalibTap.setText(R.string.timing_calib_retry);
+    if (res == null) {
+      if (tvCalibStatus != null) {
+        tvCalibStatus.setText(getString(R.string.timing_calib_too_few, session.getMeasuredCount()));
+      }
+      if (btnCalibApply != null) btnCalibApply.setEnabled(false);
+    } else if (!res.getSteady()) {
+      if (tvCalibStatus != null) {
+        tvCalibStatus.setText(getString(R.string.timing_calib_unsteady, formatSignedMs(res.getOffsetMs()), res.getSpreadMs()));
+      }
+      if (btnCalibApply != null) btnCalibApply.setEnabled(false);
+    } else {
+      if (tvCalibStatus != null) {
+        tvCalibStatus.setText(getString(R.string.timing_calib_done, formatSignedMs(res.getOffsetMs()), res.getSpreadMs(), res.getSamples()));
+      }
+      if (btnCalibApply != null) btnCalibApply.setEnabled(true);
+    }
+  }
+
+  private void cancelTimingCalibration(boolean dismissDialog) {
+    ui.removeCallbacksAndMessages(calibToken);
+    calibSession = null;
+    calibResult = null;
+    if (dismissDialog && calibDialog != null && calibDialog.isShowing()) {
+      androidx.appcompat.app.AlertDialog d = calibDialog;
+      calibDialog = null;
+      d.dismiss();
+    } else if (!dismissDialog) {
+      calibDialog = null;
+      tvCalibStatus = null;
+      btnCalibTap = null;
+      btnCalibApply = null;
+    }
   }
 
   static int indexOf(int[] values, int value, int fallback) {
@@ -3081,6 +3276,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     // Open the audio stream before the first key press, so even that one sounds without delay.
     if (soundOn) audio.start(this);
+    refreshAudioRoute();
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
     windowInfo.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), onWindowLayout);
     if (Build.VERSION.SDK_INT >= 30) {
@@ -3102,6 +3298,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
     if (melody != null && melody.getRunning()) stopMelody();
     if (scale != null && scale.getRunning()) stopScale();
+    cancelTimingCalibration(true);
     audio.stop();
     if (windowInfo != null) windowInfo.removeWindowLayoutInfoListener(onWindowLayout);
     android.hardware.SensorManager sensors = getSystemService(android.hardware.SensorManager.class);

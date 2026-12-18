@@ -536,7 +536,8 @@ internal class SpatialSongs(
     board.begin(chart, hand, parallel, showMap)
     val now = SystemClock.elapsedRealtime()
     strikeTimes.reset()
-    run = SongRun(chart, at.base, bpm, now, pace.waits)
+    val offset = if (pace.waits || listen) 0 else TimingCalibration.clamp(host.timingOffsetMs())
+    run = SongRun(chart, at.base, bpm, now, pace.waits, offset)
     // A song that waits waits at its first note anyway, and one that plays itself needs no hands.
     armed = !pace.waits && !listen && !repeated
     shownBeat = -1
@@ -563,7 +564,8 @@ internal class SpatialSongs(
     })
     DiagLog.log("song", "${named(chart)}, ${if (listen) "listening at $bpm BPM" else if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
       "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else "hub path"}" +
-      if (at.adjustable && slide != 0) ", moved $slide mm along them" else "")
+      (if (at.adjustable && slide != 0) ", moved $slide mm along them" else "") +
+      if (offset != 0) ", timing offset ${if (offset > 0) "+" else ""}$offset ms" else "")
     if (chart.arrangement != null) DiagLog.log("song", "player ${chart.player}, ${chart.notes.size} notes, " +
       "accompaniment ${chart.accompaniment.size} notes, sound ${host.soundOn()}")
     if (armed) {
@@ -868,7 +870,7 @@ internal class SpatialSongs(
     if (armed) {
       // The player is at the keys: the song counts in from here. This key is the signal, and no note of it.
       armed = false
-      val counted = SongRun(playing.chart, playing.baseMidi, playing.bpm, now, false)
+      val counted = SongRun(playing.chart, playing.baseMidi, playing.bpm, now, false, playing.timingOffsetMs)
       run = counted
       status(when {
         playing.chart.arrangement != null -> partnerInstructions(playing.chart)
