@@ -400,4 +400,99 @@ public class PromptPickerTest {
     }
     for (int i = 0; i < seen.length; i++) assertTrue("spelling " + StatsStore.BLACK_NOTES[i] + " should appear", seen[i]);
   }
+
+  @Test public void wallClockDecayBoostsOverdueCombinationsAfterOneDayAndResetsOncePractised() {
+    long day = PromptPicker.DAY_MS;
+    long now = 1_780_000_000_000L;
+    List<Rep> reps = new ArrayList<>();
+    // Every combo played twice cleanly at the same pace today, except right finger 2 on G played 12 days ago.
+    for (int round = 0; round < 2; round++) {
+      for (int h = 0; h < 2; h++) {
+        for (int f = 1; f <= 5; f++) {
+          for (int n = 0; n < 7; n++) {
+            String name = PracticeRound.WHITE[n];
+            boolean overdue = h == 1 && f == 2 && n == G;
+            long ts = overdue ? now - 12 * day + round * 5_000L : now - 10_000L + round * 1_000L;
+            reps.add(new Rep(ts, StatsStore.FINGER, h == 1, f, name, 1800, true, -1, -1, -1, true));
+          }
+        }
+      }
+    }
+    PromptPicker p = PromptPicker.from(reps, StatsStore.FINGER, now);
+    assertEquals("same-day combo has zero decay", 0.0, p.retentionDecay(true, 2, C), 1e-9);
+    assertTrue("12-day-old combo has positive decay", p.retentionDecay(true, 2, G) > 0.25);
+    assertTrue("overdue combo has strictly higher need", p.need(true, 2, G) > p.need(true, 2, C) + 0.25);
+    assertTrue("overdue combo gets higher draw share", share(p, true, 2, G) > share(p, true, 2, C) * 1.5);
+
+    // Within 24 hours, wall-clock decay remains zero.
+    List<Rep> recentReps = new ArrayList<>();
+    recentReps.add(new Rep(now - 20 * 3_600_000L, StatsStore.FINGER, true, 2, "G", 1800, true, -1, -1, -1, true));
+    PromptPicker sameDay = PromptPicker.from(recentReps, StatsStore.FINGER, now);
+    assertEquals(0.0, sameDay.retentionDecay(true, 2, G), 1e-9);
+
+    // Answering the overdue combo today immediately clears its wall-clock decay.
+    p.answered(true, 2, G, true, 1800, now, new Random(1));
+    assertEquals(0.0, p.retentionDecay(true, 2, G), 1e-9);
+  }
+
+  @Test public void wellConsolidatedCombinationsDecayMoreSlowlyThanShakyOnes() {
+    long day = PromptPicker.DAY_MS;
+    long session = 1_780_000_000_000L;
+    long weekLater = session + 7 * day;
+    List<Rep> reps = new ArrayList<>();
+    // Baseline pace across several combos.
+    for (int i = 0; i < 10; i++) {
+      reps.add(new Rep(session + i * 1_000L, StatsStore.FINGER, true, 1, "C", 1800, true, -1, -1, -1, true));
+    }
+    // Right finger 2 on D: 8 clean hits (well consolidated).
+    for (int i = 0; i < 8; i++) {
+      reps.add(new Rep(session + 20_000L + i * 1_000L, StatsStore.FINGER, true, 2, "D", 1800, true, -1, -1, -1, true));
+    }
+    // Right finger 3 on E: missed once then solved cleanly once (shaky / low stability).
+    reps.add(new Rep(session + 40_000L, StatsStore.FINGER, true, 3, "E", 1800, false, -1, -1, -1, true));
+    reps.add(new Rep(session + 41_000L, StatsStore.FINGER, true, 3, "E", 1800, true, -1, -1, -1, true));
+
+    PromptPicker p = PromptPicker.from(reps, StatsStore.FINGER, weekLater);
+    assertTrue("consolidated stability (" + p.stabilityDays(true, 2, D) + ") > shaky stability (" + p.stabilityDays(true, 3, 2) + ")",
+        p.stabilityDays(true, 2, D) > p.stabilityDays(true, 3, 2) * 3.0);
+    assertTrue("shaky combo decays faster after 7 days",
+        p.retentionDecay(true, 3, 2) > p.retentionDecay(true, 2, D) + 0.15);
+  }
+
+  @Test public void wallClockDecayIsBoundedAndDoesNotOverrideAcuteMisses() {
+    long day = PromptPicker.DAY_MS;
+    long now = 1_780_000_000_000L;
+    List<Rep> reps = new ArrayList<>();
+    // Fast clean combo practised 60 days ago.
+    for (int i = 0; i < 3; i++) {
+      reps.add(new Rep(now - 60 * day + i * 1_000L, StatsStore.FINGER, true, 1, "C", 1200, true, -1, -1, -1, true));
+    }
+    // Other combos practised today to establish pace.
+    for (int n = 1; n < 7; n++) {
+      for (int i = 0; i < 2; i++) {
+        reps.add(new Rep(now - 20_000L + (n * 2 + i) * 1_000L, StatsStore.FINGER, true, 1, PracticeRound.WHITE[n], 1800, true, -1, -1, -1, true));
+      }
+    }
+    // Left ring on G acutely missed and slow today.
+    for (int i = 0; i < 4; i++) {
+      reps.add(new Rep(now - 5_000L + i * 500L, StatsStore.FINGER, false, 4, "G", 3800, false, -1, -1, -1, true));
+      reps.add(new Rep(now - 4_800L + i * 500L, StatsStore.FINGER, false, 4, "G", 4200, true, -1, -1, -1, true));
+    }
+    PromptPicker p = PromptPicker.from(reps, StatsStore.FINGER, now);
+    assertTrue("decay stays within MAX_DECAY_BOOST", p.retentionDecay(true, 1, C) <= PromptPicker.MAX_DECAY_BOOST + 1e-9);
+    assertTrue("acute slow miss still ranks above a fast 60-day-old combo",
+        p.need(false, 4, G) > p.need(true, 1, C) + 0.5);
+
+    // Picking an overdue combo reports the days-based refresh reason in the log string.
+    Random rng = new Random(13);
+    boolean sawDayRefresh = false;
+    for (int i = 0; i < 120; i++) {
+      PromptPicker.Pick pick = p.pick(true, false, 1, 1, null, rng);
+      if (pick.right && pick.finger == 1 && pick.note == C && pick.why.startsWith("due for a refresh after ")) {
+        sawDayRefresh = true;
+        break;
+      }
+    }
+    assertTrue("expected days-based refresh diagnostic for 60-day-old combo", sawDayRefresh);
+  }
 }

@@ -481,6 +481,11 @@ final class PracticeRound {
 
   /** Chooses the next prompt and resets per-prompt tracking. */
   PromptChosen nextPrompt(Settings cfg, List<Rep> history, long nowElapsedMs) {
+    return nextPrompt(cfg, history, nowElapsedMs, System.currentTimeMillis());
+  }
+
+  /** Overload taking an explicit wall-clock timestamp for deterministic cross-session retention decay. */
+  PromptChosen nextPrompt(Settings cfg, List<Rep> history, long nowElapsedMs, long nowWallMs) {
     awaiting = false;
     turnedDown = 0;
     firstKey = NO_KEY;
@@ -525,7 +530,7 @@ final class PracticeRound {
       }
       int chosen;
       if (cfg.weakSpots) {
-        PromptPicker p = picker(cfg.mode, history);
+        PromptPicker p = picker(cfg.mode, history, nowWallMs);
         double[] weights = new double[candidates.size()];
         double totalWeight = 0;
         for (int i = 0; i < candidates.size(); i++) {
@@ -571,7 +576,7 @@ final class PracticeRound {
 
     if (cfg.weakSpots) {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
-      PromptPicker p = picker(cfg.mode, history);
+      PromptPicker p = picker(cfg.mode, history, nowWallMs);
       int only = noFinger ? 0 : 1;
       PromptPicker.Pick pick = p.pick(!bass && (bothHands || staff || cfg.handFilter != 2), bass || (!bothHands && !staff && cfg.handFilter != 1),
           only, noFinger || runs ? only : 5, lastPick, rng);
@@ -1013,7 +1018,7 @@ final class PracticeRound {
     int todayBefore = Progress.correctOn(history, Progress.dayKey(nowWallMs));
 
     // A prompt is missed once, however many more wrong keys are played for it: only its first miss is saved.
-    PromptPicker learnt = picker(recMode, history);
+    PromptPicker learnt = picker(recMode, history, nowWallMs);
     int key = keyIndex(cfg.mode, curNote);
     boolean noFinger = cfg.noFinger();
     Rep recorded = null;
@@ -1026,7 +1031,7 @@ final class PracticeRound {
       history.add(recorded);
     }
     if (ok) {
-      learnt.answered(curRight, noFinger ? 0 : curFinger, key, !promptMissed, el, rng);
+      learnt.answered(curRight, noFinger ? 0 : curFinger, key, !promptMissed, el, nowWallMs, rng);
     } else {
       promptMissed = true;
       promptTries++;
@@ -1141,10 +1146,12 @@ final class PracticeRound {
   }
 
   /** What is known of each hand, finger and key in the way of practising that is chosen now. */
-  private PromptPicker picker(int mode, List<Rep> history) {
+  private PromptPicker picker(int mode, List<Rep> history, long nowWallMs) {
     if (picker == null || pickerMode != mode) {
-      picker = PromptPicker.from(StatsStore.forMode(history, mode), mode);
+      picker = PromptPicker.from(StatsStore.forMode(history, mode), mode, nowWallMs);
       pickerMode = mode;
+    } else if (nowWallMs > 0L) {
+      picker.setReferenceNow(nowWallMs);
     }
     return picker;
   }

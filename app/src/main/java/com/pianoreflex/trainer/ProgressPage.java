@@ -188,7 +188,7 @@ final class ProgressPage {
       kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(activity, R.color.tier_fast) : colorOnSurfaceVariant);
     }
     kpiAccuracy.setText(latest.isEmpty() ? activity.getString(R.string.dash) : activity.getString(R.string.percent, ms.size() * 100 / latest.size()));
-    tvNextPractice.setText(adviceSentence(Progress.recommend(history, statsMode)));
+    tvNextPractice.setText(adviceSentence(Progress.recommend(history, statsMode, now)));
     renderWeeklyTrend(mine, now);
     trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())), statsMode);
 
@@ -342,6 +342,26 @@ final class ProgressPage {
         return activity.getString(R.string.next_practice_advance, modeLabel(activity, a.mode), modeLabel(activity, a.nextMode));
       case Progress.Advice.KEEP_SHARP:
         return activity.getString(a.mode == StatsStore.BLACK ? R.string.next_practice_black_keep_sharp : R.string.next_practice_keep_sharp);
+      case Progress.Advice.REFRESH: {
+        int days = Math.max(1, a.metric);
+        if (a.note == null) {
+          return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_drill, days, modeLabel(activity, a.mode), days);
+        }
+        String shown = StatsStore.noteDisplay(a.note);
+        if (a.finger == 0 || a.mode == StatsStore.LETTERS || a.mode == StatsStore.BLACK) {
+          if (a.hasHand) {
+            return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_letter_hand, days, shown, hand, days);
+          }
+          return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_letter, days, shown, days);
+        }
+        if (a.mode == StatsStore.BOTH) {
+          return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_both, days, a.finger, shown, days);
+        }
+        if (a.mode == StatsStore.RUNS) {
+          return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_run_start, days, hand, shown, days);
+        }
+        return activity.getResources().getQuantityString(R.plurals.next_practice_refresh_finger, days, hand, a.finger, shown, days);
+      }
       default:
         boolean hasTime = a.typicalMs > 0;
         boolean hasMiss = a.missPct >= 15;

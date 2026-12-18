@@ -665,4 +665,32 @@ public class PracticeRoundTest {
     assertEquals(0, staffScreen.velocity);
     assertEquals("treble", staffScreen.clef);
   }
+
+  @Test public void adaptiveRoundRespectsCrossSessionWallClockDecayAndResetsOnAnswer() {
+    long day = PromptPicker.DAY_MS;
+    long now = WALL + 15 * day;
+    List<Rep> history = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      history.add(new Rep(now - 14 * day + i * 1000L, StatsStore.LETTERS, true, 0, "F", 1100, true, -1, -1, -1, true));
+    }
+    for (String k : new String[]{"C", "D", "E", "G", "A", "B"}) {
+      for (int i = 0; i < 3; i++) {
+        history.add(new Rep(now - 60_000L + i * 1000L, StatsStore.LETTERS, true, 0, k, 1100, true, -1, -1, -1, true));
+      }
+    }
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(19));
+    Settings cfg = new Settings(StatsStore.LETTERS, 1, 20, 50, true, true);
+    practice.start();
+    PracticeRound.PromptChosen chosen = practice.nextPrompt(cfg, history, 1_000L, now);
+    assertNotNull(chosen.logLine);
+    assertTrue("stale F has positive retention decay in live picker",
+        practice.picker.retentionDecay(true, 0, PracticeRound.idxOf("F")) > 0.25);
+
+    // Answering F in the live round immediately updates the picker's wall-clock timestamp for F.
+    practice.curRight = true;
+    practice.curNote = "F";
+    practice.onInput(cfg, history, "F", 3, true, 3, -1, 0, 1_900L, 1_900L, now, null);
+    assertEquals(0.0, practice.picker.retentionDecay(true, 0, PracticeRound.idxOf("F")), 1e-9);
+  }
 }
