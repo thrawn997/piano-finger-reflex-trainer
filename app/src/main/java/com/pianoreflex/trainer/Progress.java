@@ -380,6 +380,9 @@ final class Progress {
     return weeks.get(0).medianMs - weeks.get(weeks.size() - 1).medianMs;
   }
 
+  /** Whole days without practising a mastered drill or key before recommending a spaced refresher. */
+  static final int REFRESH_DAYS = 7;
+
   /** One plain recommendation of what to practise next, derived purely from saved history. */
   static final class Advice {
     static final int START = 0;
@@ -389,6 +392,7 @@ final class Progress {
     static final int HANDS_GAP = 4;
     static final int ADVANCE = 5;
     static final int KEEP_SHARP = 6;
+    static final int REFRESH = 7;
 
     final int kind;
     final int mode;
@@ -428,6 +432,23 @@ final class Progress {
     static Advice keepSharp(int mode) {
       return new Advice(KEEP_SHARP, mode, -1, true, false, 0, null, 0, 0, 0);
     }
+    /** A mastered drill that has gone unpractised for {@code days} days. */
+    static Advice refresh(int mode, int days) {
+      return new Advice(REFRESH, mode, -1, true, false, 0, null, 0, 0, days);
+    }
+    /** A specific key or finger-key combination that has gone unpractised for {@code days} days. */
+    static Advice refreshKey(int mode, boolean right, boolean hasHand, int finger, String note, int days) {
+      return new Advice(REFRESH, mode, -1, right, hasHand, finger, note, 0, 0, days);
+    }
+  }
+
+  /** Whole wall-clock days since the latest saved press in {@code reps}, or -1 when unavailable. */
+  static int daysSinceLastPractice(List<Rep> reps, long nowMs) {
+    if (reps == null || reps.isEmpty() || nowMs <= 0L) return -1;
+    long latest = 0L;
+    for (Rep r : reps) if (r.ts > latest) latest = r.ts;
+    if (latest <= 0L) return -1;
+    return latest >= nowMs ? 0 : (int) ((nowMs - latest) / PromptPicker.DAY_MS);
   }
 
   /**
@@ -435,12 +456,34 @@ final class Progress {
    * order and delegating to [PromptPicker]'s per-(hand, finger, key) model for the active drill.
    */
   static Advice recommend(List<Rep> all) {
+    return recommend(all, 0L);
+  }
+
+  /**
+   * Pure function recommending what to practise next across the whole history at wall-clock time
+   * {@code nowMs}. When all lesson levels are mastered and one has gone unpractised for at least
+   * {@link #REFRESH_DAYS} days, surfaces the stalest mastered drill for a spaced refresh.
+   */
+  static Advice recommend(List<Rep> all, long nowMs) {
     if (all.isEmpty()) return Advice.start(StatsStore.LETTERS);
     Step[] steps = lesson(all);
-    if (!steps[0].mastered() || !steps[1].mastered()) return recommend(all, StatsStore.LETTERS);
-    if (!steps[2].mastered()) return recommend(all, StatsStore.FINGER);
-    if (!steps[3].mastered()) return recommend(all, StatsStore.BOTH);
-    return recommend(all, StatsStore.RUNS);
+    if (!steps[0].mastered() || !steps[1].mastered()) return recommend(all, StatsStore.LETTERS, nowMs);
+    if (!steps[2].mastered()) return recommend(all, StatsStore.FINGER, nowMs);
+    if (!steps[3].mastered()) return recommend(all, StatsStore.BOTH, nowMs);
+    if (!steps[4].mastered()) return recommend(all, StatsStore.RUNS, nowMs);
+    if (nowMs > 0L) {
+      int[] coreModes = {StatsStore.LETTERS, StatsStore.FINGER, StatsStore.BOTH, StatsStore.RUNS};
+      int stalestMode = -1, stalestDays = REFRESH_DAYS - 1;
+      for (int m : coreModes) {
+        int days = daysSinceLastPractice(StatsStore.forMode(all, m), nowMs);
+        if (days > stalestDays) {
+          stalestDays = days;
+          stalestMode = m;
+        }
+      }
+      if (stalestMode >= 0) return Advice.refresh(stalestMode, stalestDays);
+    }
+    return recommend(all, StatsStore.RUNS, nowMs);
   }
 
   /**
@@ -448,15 +491,34 @@ final class Progress {
    * prompt-grouping and [PromptPicker.need] model that schedules practice prompts.
    */
   static Advice recommend(List<Rep> all, int mode) {
+    return recommend(all, mode, 0L);
+  }
+
+  /**
+   * Pure function recommending what to practise next for a given drill [mode] at wall-clock time
+   * {@code nowMs}, incorporating cross-session retention decay and spaced refresh cues.
+   */
+  static Advice recommend(List<Rep> all, int mode, long nowMs) {
     List<Rep> modeReps = StatsStore.forMode(all, mode);
     if (modeReps.isEmpty()) return Advice.start(mode);
     Step[] steps = lesson(all);
+    int modeDays = daysSinceLastPractice(modeReps, nowMs);
     if (mode == StatsStore.LETTERS) {
-      if (steps[0].mastered() && steps[1].mastered()) return Advice.advance(mode, StatsStore.FINGER);
+      if (steps[0].mastered() && steps[1].mastered()) {
+        if (modeDays >= REFRESH_DAYS && !StatsStore.forMode(all, StatsStore.FINGER).isEmpty()) {
+          return Advice.refresh(mode, modeDays);
+        }
+        return Advice.advance(mode, StatsStore.FINGER);
+      }
       if (steps[0].mastered() && !steps[1].started) return Advice.nextHand(mode, false);
       if (steps[1].mastered() && !steps[0].started) return Advice.nextHand(mode, true);
     } else if (mode == StatsStore.FINGER) {
-      if (steps[2].mastered()) return Advice.advance(mode, StatsStore.BOTH);
+      if (steps[2].mastered()) {
+        if (modeDays >= REFRESH_DAYS && !StatsStore.forMode(all, StatsStore.BOTH).isEmpty()) {
+          return Advice.refresh(mode, modeDays);
+        }
+        return Advice.advance(mode, StatsStore.BOTH);
+      }
       List<Rep> r = StatsStore.forHand(all, true), l = StatsStore.forHand(all, false);
       if (keysAt(r, MASTERED) == KEYS.length && l.isEmpty()) return Advice.nextHand(mode, false);
       if (keysAt(l, MASTERED) == KEYS.length && r.isEmpty()) return Advice.nextHand(mode, true);
@@ -464,10 +526,15 @@ final class Progress {
       if (steps[3].mastered()) {
         int gap = typicalGap(modeReps, GAP_WINDOW);
         if (gap > TOGETHER_MS) return Advice.handsGap(gap);
+        if (modeDays >= REFRESH_DAYS && !StatsStore.forMode(all, StatsStore.RUNS).isEmpty()) {
+          return Advice.refresh(mode, modeDays);
+        }
         return Advice.advance(mode, StatsStore.RUNS);
       }
     } else if (mode == StatsStore.RUNS) {
-      if (steps[4].mastered()) return Advice.keepSharp(mode);
+      if (steps[4].mastered()) {
+        return modeDays >= REFRESH_DAYS ? Advice.refresh(mode, modeDays) : Advice.keepSharp(mode);
+      }
       List<Rep> runsR = new ArrayList<>(), runsL = new ArrayList<>();
       for (Rep r : modeReps) (r.rightHand ? runsR : runsL).add(r);
       int evenR = typical(runsR, GAP_WINDOW, r -> r.evenness);
@@ -484,14 +551,18 @@ final class Progress {
       int total = StatsStore.BLACK_NOTES.length;
       int doneR = keysAt(blackR, MASTERED, StatsStore.BLACK_NOTES);
       int doneL = keysAt(blackL, MASTERED, StatsStore.BLACK_NOTES);
-      if (doneR == total && doneL == total) return Advice.keepSharp(mode);
+      if (doneR == total && doneL == total) {
+        return modeDays >= REFRESH_DAYS ? Advice.refresh(mode, modeDays) : Advice.keepSharp(mode);
+      }
       if (doneR == total && blackL.isEmpty()) return Advice.nextHand(mode, false);
       if (doneL == total && blackR.isEmpty()) return Advice.nextHand(mode, true);
     } else if (mode == StatsStore.HOLD) {
       List<Rep> holdR = new ArrayList<>(), holdL = new ArrayList<>();
       for (Rep rep : modeReps) (rep.rightHand ? holdR : holdL).add(rep);
       int doneR = keysAt(holdR, MASTERED), doneL = keysAt(holdL, MASTERED);
-      if (doneR == KEYS.length && doneL == KEYS.length) return Advice.keepSharp(mode);
+      if (doneR == KEYS.length && doneL == KEYS.length) {
+        return modeDays >= REFRESH_DAYS ? Advice.refresh(mode, modeDays) : Advice.keepSharp(mode);
+      }
       if (doneR == KEYS.length && holdL.isEmpty()) return Advice.nextHand(mode, false);
       if (doneL == KEYS.length && holdR.isEmpty()) return Advice.nextHand(mode, true);
     }
@@ -499,7 +570,7 @@ final class Progress {
     boolean black = mode == StatsStore.BLACK;
     String[] noteNames = black ? StatsStore.BLACK_NOTES : KEYS;
     int noteCount = noteNames.length;
-    PromptPicker picker = PromptPicker.from(modeReps, mode);
+    PromptPicker picker = PromptPicker.from(modeReps, mode, nowMs);
     int[][][] prompts = new int[2][PromptPicker.FINGERS][noteCount];
     int[][][] misses = new int[2][PromptPicker.FINGERS][noteCount];
     boolean[][][] knownHand = new boolean[2][PromptPicker.FINGERS][noteCount];
@@ -528,7 +599,7 @@ final class Progress {
     }
 
     boolean noFinger = mode == StatsStore.LETTERS || mode == StatsStore.BLACK;
-    int fingerFrom = noFinger ? 0 : 1;
+    int fingerFrom = noFinger ? 0 : (mode == StatsStore.STAFF ? 0 : 1);
     int fingerTo = noFinger ? 0 : (mode == StatsStore.RUNS ? 1 : 5);
     int bestH = -1, bestF = -1, bestN = -1;
     double bestNeed = Double.NEGATIVE_INFINITY;
@@ -554,6 +625,10 @@ final class Progress {
     }
     if (bestH < 0) return Advice.start(mode);
     boolean hasHand = mode != StatsStore.BOTH && (!noFinger || knownHand[bestH][bestF][bestN]);
+    int staleDays = (int) Math.floor(picker.elapsedDays(bestH == 1, bestF, bestN));
+    if (nowMs > 0L && staleDays >= REFRESH_DAYS && bestMissPct == 0 && bestMs > 0 && bestMs <= picker.usual()) {
+      return Advice.refreshKey(mode, bestH == 1, hasHand, bestF, noteNames[bestN], staleDays);
+    }
     return Advice.focus(mode, bestH == 1, hasHand, bestF, noteNames[bestN], bestMs, bestMissPct);
   }
 

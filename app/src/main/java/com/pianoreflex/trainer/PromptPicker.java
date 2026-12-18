@@ -48,6 +48,19 @@ final class PromptPicker {
   private static final int NOTE_CAP = 4;
   private static final double ADJ_FINGER_DECAY = .60, ADJ_NOTE_DECAY = .55, CAP_DECAY = .18;
   private static final double SHARPNESS = .55, EVEN_SHARE = .16, REFRESH_SHARE = .14, STALE_AFTER = 70;
+  static final long DAY_MS = 86_400_000L;
+  /** Within one wall-clock day, forgetting-curve decay stays off so same-day sessions behave as before. */
+  static final double DECAY_START_DAYS = 1.0;
+  /** Baseline half-life in days for a newly seen or shaky combination, growing with clean hits. */
+  static final double BASE_STABILITY_DAYS = 2.0;
+  /** Upper bound on stability in days for a thoroughly consolidated combination. */
+  static final double MAX_STABILITY_DAYS = 21.0;
+  /** Smooth upper bound on elapsed-day need boost so overdue items rise without swamping acute misses. */
+  static final double MAX_DECAY_BOOST = .65;
+  /** Wall-clock days without practice after which a picked prompt notes its refresh reason in the log. */
+  static final int STALE_DAYS_REFRESH = 5;
+  private static final int MAX_CLEAN_STREAK = 8;
+  private static final double STABILITY_GROWTH = 1.45;
 
   /** One thing to ask for. */
   static final class Pick {
@@ -61,13 +74,15 @@ final class PromptPicker {
 
   final int noteCount;
   private final double[][][] time, miss;
-  private final int[][][] count, last, retries;
+  private final int[][][] count, last, retries, cleanStreak;
+  private final long[][][] lastTs;
   private final boolean[][][] struggled;
   private final double[][] fingerTime = new double[2][FINGERS], fingerMiss = new double[2][FINGERS];
   private final double[] noteTime, noteMiss;
   private final int[] pace = new int[PACE_OVER];
   private final int[] recentHand = new int[WINDOW], recentFinger = new int[WINDOW], recentNote = new int[WINDOW];
   private int paced, clock, warmAt, recentCount;
+  private long referenceNowMs;
   /** Combinations to come back to, and the prompt each is due at. */
   private final List<int[]> back = new ArrayList<>();
 
@@ -80,6 +95,8 @@ final class PromptPicker {
     count = new int[2][FINGERS][noteCount];
     last = new int[2][FINGERS][noteCount];
     retries = new int[2][FINGERS][noteCount];
+    cleanStreak = new int[2][FINGERS][noteCount];
+    lastTs = new long[2][FINGERS][noteCount];
     struggled = new boolean[2][FINGERS][noteCount];
     noteTime = new double[noteCount];
     noteMiss = new double[noteCount];
@@ -102,6 +119,15 @@ final class PromptPicker {
   }
 
   static PromptPicker from(List<Rep> reps, int mode) {
+    return from(reps, mode, 0L);
+  }
+
+  /**
+   * Rebuilds picker state from saved history and sets wall-clock reference {@code nowMs} for
+   * cross-session retention decay. When {@code nowMs <= 0}, the latest saved timestamp is used so
+   * multi-day gaps inside {@code reps} still register while single-session histories see zero decay.
+   */
+  static PromptPicker from(List<Rep> reps, int mode, long nowMs) {
     boolean black = mode == StatsStore.BLACK;
     PromptPicker picker = new PromptPicker(black ? BLACK_NOTES : NOTES);
     int i = 0;
@@ -113,14 +139,20 @@ final class PromptPicker {
       int note = black ? StatsStore.blackNoteIndex(first.note)
           : first.note == null || first.note.isEmpty() ? -1 : "CDEFGAB".indexOf(first.note.charAt(0));
       if (note >= 0 && first.finger >= 0 && first.finger < FINGERS) {
-        picker.answered(first.rightHand, first.finger, note, first.correct, end.correct ? end.ms : -1, null);
+        picker.answered(first.rightHand, first.finger, note, first.correct, end.correct ? end.ms : -1, end.ts, null);
       }
       i = j + 1;
     }
+    if (nowMs > picker.referenceNowMs) picker.referenceNowMs = nowMs;
     picker.back.clear();
     picker.recentCount = 0;
     if (picker.clock > 0) picker.warmAt = picker.clock + WARMUP_PROMPTS;
     return picker;
+  }
+
+  /** Advances the wall-clock reference forward (e.g. when a session resumes on a later day). */
+  void setReferenceNow(long nowMs) {
+    if (nowMs > referenceNowMs) referenceNowMs = nowMs;
   }
 
   private static boolean same(Rep a, Rep b) {
@@ -135,6 +167,11 @@ final class PromptPicker {
    * @param rng for how soon a missed one comes back; null when only learning from what is saved.
    */
   void answered(boolean right, int finger, int note, boolean firstTry, int ms, Random rng) {
+    answered(right, finger, note, firstTry, ms, 0L, rng);
+  }
+
+  /** Overload recording the wall-clock timestamp {@code tsMs} (0 when untimed) for forgetting-curve decay. */
+  void answered(boolean right, int finger, int note, boolean firstTry, int ms, long tsMs, Random rng) {
     int h = right ? 1 : 0;
     int gap = count[h][finger][note] == 0 ? Integer.MAX_VALUE : clock - last[h][finger][note];
     clock++;
@@ -156,6 +193,10 @@ final class PromptPicker {
     noteMiss[note] += NOTE * rate * (missed - noteMiss[note]);
     count[h][finger][note]++;
     last[h][finger][note] = clock;
+    if (tsMs > 0L) {
+      if (tsMs > lastTs[h][finger][note]) lastTs[h][finger][note] = tsMs;
+      if (tsMs > referenceNowMs) referenceNowMs = tsMs;
+    }
     if (took >= 0) {
       time[h][finger][note] += CELL * rate * (took - time[h][finger][note]);
       fingerTime[h][finger] += GROUP * rate * (took - fingerTime[h][finger]);
@@ -164,8 +205,10 @@ final class PromptPicker {
     }
     if (!firstTry || hunted) {
       struggled[h][finger][note] = true;
+      cleanStreak[h][finger][note] /= 2;
     } else if (!echo) {
       struggled[h][finger][note] = false;
+      if (cleanStreak[h][finger][note] < MAX_CLEAN_STREAK) cleanStreak[h][finger][note]++;
     }
     if (rng != null) {
       int slot = recentCount++ % WINDOW;
@@ -215,6 +258,32 @@ final class PromptPicker {
     return trust * own + (1 - trust) * (ofFinger + ofNote) / 2;
   }
 
+  /** Wall-clock days since this combination was last practised, or 0 when untimed or under one day. */
+  double elapsedDays(boolean right, int finger, int note) {
+    int h = right ? 1 : 0;
+    long seen = lastTs[h][finger][note];
+    if (referenceNowMs <= 0L || seen <= 0L || referenceNowMs <= seen) return 0.0;
+    return (referenceNowMs - seen) / (double) DAY_MS;
+  }
+
+  /** Estimated memory stability in days: grows with consecutive clean cold hits and softens with misses. */
+  double stabilityDays(boolean right, int finger, int note) {
+    int h = right ? 1 : 0;
+    int streak = cleanStreak[h][finger][note];
+    double reliability = Math.max(0.25, 1.0 - 1.5 * miss[h][finger][note]);
+    double raw = BASE_STABILITY_DAYS * Math.pow(STABILITY_GROWTH, Math.min(streak, MAX_CLEAN_STREAK)) * reliability;
+    return Math.max(1.0, Math.min(MAX_STABILITY_DAYS, raw));
+  }
+
+  /** Bounded wall-clock forgetting-curve boost in [0, MAX_DECAY_BOOST], zero within the first day. */
+  double retentionDecay(boolean right, int finger, int note) {
+    double days = elapsedDays(right, finger, note);
+    if (days <= DECAY_START_DAYS) return 0.0;
+    double elapsed = days - DECAY_START_DAYS;
+    double stability = stabilityDays(right, finger, note);
+    return MAX_DECAY_BOOST * (elapsed / (elapsed + stability));
+  }
+
   /** How much a combination needs practice: nought is on the pace aimed for and sure. */
   double need(boolean right, int finger, int note) {
     int h = right ? 1 : 0;
@@ -224,7 +293,8 @@ final class PromptPicker {
     double age = ageOf(h, finger, note);
     double stale = count[h][finger][note] == 0 ? 1 : Math.min(1, age / STALE_AFTER);
     if (age > STALE_AFTER) stale += Math.min(.8, (age - STALE_AFTER) / STALE_AFTER * .5);
-    return Math.max(-1, Math.min(2.5, (slow - aim) / aim + 2 * missed + .3 * stale));
+    double decay = retentionDecay(right, finger, note);
+    return Math.max(-1, Math.min(2.5, (slow - aim) / aim + 2 * missed + .3 * stale + decay));
   }
 
   /** True when two note indices refer to the same physical piano key (including enharmonic black-key spellings). */
@@ -352,7 +422,14 @@ final class PromptPicker {
       if (r < sum) { chosen = i; share = probs[i] / total; break; }
     }
     int[] cell = cells.get(chosen);
-    return new Pick(cell[0] == 1, cell[1], cell[2], String.format(Locale.US, "%.1f times an even share, usual pace %d ms", share / even, usual()));
+    boolean chosenRight = cell[0] == 1;
+    double days = elapsedDays(chosenRight, cell[1], cell[2]);
+    double decay = retentionDecay(chosenRight, cell[1], cell[2]);
+    String why = days >= STALE_DAYS_REFRESH && decay >= .25
+        ? String.format(Locale.US, "due for a refresh after %d days (%.1f times an even share, usual pace %d ms)",
+            Math.round(days), share / even, usual())
+        : String.format(Locale.US, "%.1f times an even share, usual pace %d ms", share / even, usual());
+    return new Pick(chosenRight, cell[1], cell[2], why);
   }
 
   private int[] pickStale(List<int[]> staleCells, boolean hardRescue, int[][] fingerWindow, int[] noteWindow, int fingerCap, int noteCap) {

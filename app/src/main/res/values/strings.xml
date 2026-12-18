@@ -228,6 +228,30 @@
   <string name="next_practice_advance">%1$s is mastered — try %2$s next.</string>
   <string name="next_practice_keep_sharp">All five lesson levels are mastered — play a quick round to keep your reflexes sharp.</string>
   <string name="next_practice_black_keep_sharp">All sharps and flats are mastered — play a quick round to keep your reflexes sharp.</string>
+  <plurals name="next_practice_refresh_drill">
+    <item quantity="one">%1$s hasn\'t been practised in %2$d day — play a quick round to keep it sharp.</item>
+    <item quantity="other">%1$s hasn\'t been practised in %2$d days — play a quick round to keep it sharp.</item>
+  </plurals>
+  <plurals name="next_practice_refresh_letter_hand">
+    <item quantity="one">Refresh %1$s with your %2$s hand — last practised %3$d day ago.</item>
+    <item quantity="other">Refresh %1$s with your %2$s hand — last practised %3$d days ago.</item>
+  </plurals>
+  <plurals name="next_practice_refresh_letter">
+    <item quantity="one">Refresh %1$s — last practised %2$d day ago.</item>
+    <item quantity="other">Refresh %1$s — last practised %2$d days ago.</item>
+  </plurals>
+  <plurals name="next_practice_refresh_finger">
+    <item quantity="one">Refresh %1$s hand finger %2$d on %3$s — last practised %4$d day ago.</item>
+    <item quantity="other">Refresh %1$s hand finger %2$d on %3$s — last practised %4$d days ago.</item>
+  </plurals>
+  <plurals name="next_practice_refresh_both">
+    <item quantity="one">Refresh finger %1$d on %2$s in both hands — last practised %3$d day ago.</item>
+    <item quantity="other">Refresh finger %1$d on %2$s in both hands — last practised %3$d days ago.</item>
+  </plurals>
+  <plurals name="next_practice_refresh_run_start">
+    <item quantity="one">Refresh %1$s-hand runs starting on %2$s — last practised %3$d day ago.</item>
+    <item quantity="other">Refresh %1$s-hand runs starting on %2$s — last practised %3$d days ago.</item>
+  </plurals>
   <string name="weekly_title">Weekly trend</string>
   <string name="weekly_empty">Your weekly median appears here after your first session</string>
   <string name="weekly_none">No weekly history in this mode yet.</string>

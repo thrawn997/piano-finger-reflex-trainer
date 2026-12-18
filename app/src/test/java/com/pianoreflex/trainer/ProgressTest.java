@@ -536,4 +536,86 @@ public class ProgressTest {
     assertEquals(Progress.Advice.KEEP_SHARP, sharp.kind);
     assertEquals(StatsStore.BLACK, sharp.mode);
   }
+
+  @Test public void staleMasteredDrillsSurfaceRefreshAdviceWithoutRevokingMastery() {
+    List<Rep> all = new ArrayList<>();
+    long now = NOON + 14 * DAY;
+    // Letters mastered 12 days ago; Finger, Both, Runs mastered within the last 2 days.
+    for (String k : KEYS) for (int i = 0; i < 3; i++) {
+      all.add(new Rep(now - 12 * DAY - (10_000L - i * 1000L), StatsStore.LETTERS, true, 0, k, 900, true, -1, -1, -1, true));
+      all.add(new Rep(now - 12 * DAY - (5_000L - i * 1000L), StatsStore.LETTERS, false, 0, k, 900, true, -1, -1, -1, true));
+      all.add(new Rep(now - 2 * DAY - (10_000L - i * 1000L), StatsStore.FINGER, true, 2, k, 1400, true, -1, -1, -1, true));
+      all.add(new Rep(now - 2 * DAY - (5_000L - i * 1000L), StatsStore.FINGER, false, 2, k, 1400, true, -1, -1, -1, true));
+      all.add(new Rep(now - DAY - (5_000L - i * 1000L), true, 3, k, 1400, true, true, 35));
+    }
+    for (int i = 0; i < 3; i++) {
+      all.add(new Rep(now - 3600_000L + i * 1000L, StatsStore.RUNS, true, 1, "C", 900, true, -1, 2200, 92, true));
+      all.add(new Rep(now - 3600_000L + 5000L + i * 1000L, StatsStore.RUNS, false, 1, "C", 900, true, -1, 2200, 90, true));
+    }
+    assertEquals(12, Progress.daysSinceLastPractice(StatsStore.forMode(all, StatsStore.LETTERS), now));
+    assertEquals(0, Progress.daysSinceLastPractice(StatsStore.forMode(all, StatsStore.RUNS), now));
+
+    // Whole-history recommendation surfaces the stalest mastered drill (Letters, 12 days ago).
+    Progress.Advice overall = Progress.recommend(all, now);
+    assertEquals(Progress.Advice.REFRESH, overall.kind);
+    assertEquals(StatsStore.LETTERS, overall.mode);
+    assertEquals(12, overall.metric);
+    assertEquals(null, overall.note);
+
+    // Viewing Letters tab specifically also suggests refreshing Letters (since Finger is already started).
+    Progress.Advice lettersTab = Progress.recommend(all, StatsStore.LETTERS, now);
+    assertEquals(Progress.Advice.REFRESH, lettersTab.kind);
+    assertEquals(12, lettersTab.metric);
+
+    // Runs practised today stays KEEP_SHARP.
+    assertEquals(Progress.Advice.KEEP_SHARP, Progress.recommend(all, StatsStore.RUNS, now).kind);
+
+    // When Letters is mastered 12 days ago but Finger has NOT been started yet, ADVANCE still wins.
+    List<Rep> onlyLetters = new ArrayList<>();
+    for (String k : KEYS) for (int i = 0; i < 3; i++) {
+      onlyLetters.add(new Rep(now - 12 * DAY + i * 1000L, StatsStore.LETTERS, true, 0, k, 900, true, -1, -1, -1, true));
+      onlyLetters.add(new Rep(now - 12 * DAY + 5000L + i * 1000L, StatsStore.LETTERS, false, 0, k, 900, true, -1, -1, -1, true));
+    }
+    assertEquals(Progress.Advice.ADVANCE, Progress.recommend(onlyLetters, StatsStore.LETTERS, now).kind);
+
+    // Mastered Black keys untouched for 9 days surfaces REFRESH.
+    List<Rep> blackOld = new ArrayList<>();
+    for (String k : StatsStore.BLACK_NOTES) for (int i = 0; i < 3; i++) {
+      blackOld.add(new Rep(now - 9 * DAY - (10_000L - i * 1000L), StatsStore.BLACK, true, 0, k, 900, true, -1, -1, -1, true));
+      blackOld.add(new Rep(now - 9 * DAY - (5_000L - i * 1000L), StatsStore.BLACK, false, 0, k, 900, true, -1, -1, -1, true));
+    }
+    Progress.Advice blackRef = Progress.recommend(blackOld, StatsStore.BLACK, now);
+    assertEquals(Progress.Advice.REFRESH, blackRef.kind);
+    assertEquals(9, blackRef.metric);
+  }
+
+  @Test public void staleQuickKeyInActiveDrillSuggestsRefreshWhileAcuteWeakKeyStaysFocus() {
+    long now = NOON + 20 * DAY;
+    List<Rep> reps = new ArrayList<>();
+    // Unmastered Finger drill (right hand only, moderate speed ~2100 ms so not yet Instant).
+    // Right finger 2 on C was clean and on pace 14 days ago; all other keys played today at the same pace.
+    for (int i = 0; i < 3; i++) {
+      reps.add(new Rep(now - 14 * DAY - (5_000L - i * 1000L), StatsStore.FINGER, true, 2, "C", 2000, true, -1, -1, -1, true));
+    }
+    for (String k : new String[]{"D", "E", "F", "G", "A", "B"}) {
+      for (int i = 0; i < 3; i++) {
+        reps.add(new Rep(now - 60_000L + i * 1000L, StatsStore.FINGER, true, 2, k, 2000, true, -1, -1, -1, true));
+      }
+    }
+    Progress.Advice refresh = Progress.recommend(reps, StatsStore.FINGER, now);
+    assertEquals(Progress.Advice.REFRESH, refresh.kind);
+    assertEquals("C", refresh.note);
+    assertEquals(2, refresh.finger);
+    assertTrue(refresh.rightHand);
+    assertEquals(14, refresh.metric);
+
+    // Adding an acutely missed, slow key today switches the recommendation back to FOCUS on that key.
+    reps.add(new Rep(now - 5_000L, StatsStore.FINGER, true, 4, "G", 1200, false, -1, -1, -1, true));
+    reps.add(new Rep(now - 4_000L, StatsStore.FINGER, true, 4, "G", 3800, true, -1, -1, -1, true));
+    reps.add(new Rep(now - 3_000L, StatsStore.FINGER, true, 4, "G", 3700, true, -1, -1, -1, true));
+    Progress.Advice focus = Progress.recommend(reps, StatsStore.FINGER, now);
+    assertEquals(Progress.Advice.FOCUS, focus.kind);
+    assertEquals("G", focus.note);
+    assertEquals(4, focus.finger);
+  }
 }
