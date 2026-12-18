@@ -30,7 +30,7 @@ final class StudioBridge implements StudioHost {
 
   @Override public int handFilter() { return a.handFilter; }
 
-  @Override public boolean bothHandsMode() { return a.bothHands; }
+  @Override public boolean bothHandsMode() { return !a.mixedReview && a.bothHands; }
 
   @Override public void cycleRoundLength() {
     if (a.practice.running) return;
@@ -70,42 +70,49 @@ final class StudioBridge implements StudioHost {
     if (!a.practice.running) return GuideCue.Endpoints.INSTANCE;
     if (a.practice.awaiting) return GuideCue.Clear.INSTANCE;
     // A light on the key would read the staff for the player.
-    if (a.staffNotes) return GuideCue.Clear.INSTANCE;
-    if (a.blackKeys) return new GuideCue.Black(StatsStore.noteSemitone(a.practice.curNote));
-    if (a.holdPlay && !a.practice.holdDown) return new GuideCue.Note(PracticeRound.idxOf(a.practice.holdNote), 0, -1);
+    if (a.promptStaffNotes()) return GuideCue.Clear.INSTANCE;
+    if (a.promptBlackKeys()) return new GuideCue.Black(StatsStore.noteSemitone(a.practice.curNote));
+    if (!a.mixedReview && a.holdPlay && !a.practice.holdDown) return new GuideCue.Note(PracticeRound.idxOf(a.practice.holdNote), 0, -1);
     int direction = a.practice.curRight ? 1 : -1;
-    if (a.runs && a.practice.runStep > 0) {
+    if (!a.mixedReview && a.runs && a.practice.runStep > 0) {
       if (a.practice.runFirstKey < 1000) return GuideCue.Clear.INSTANCE;
       return new GuideCue.Single(a.practice.runFirstKey - 1000 + direction * PracticeRound.RUN_OFFSET[a.practice.runStep]);
     }
-    int played = a.bothHands && a.practice.firstKey >= 1000 ? a.practice.firstKey - 1000 : -1;
-    return new GuideCue.Note(PracticeRound.idxOf(a.practice.curNote), a.runs ? 4 * direction : 0, played);
+    int played = !a.mixedReview && a.bothHands && a.practice.firstKey >= 1000 ? a.practice.firstKey - 1000 : -1;
+    return new GuideCue.Note(PracticeRound.idxOf(a.practice.curNote), !a.mixedReview && a.runs ? 4 * direction : 0, played);
   }
 
   @Override public KeyboardPrompt keyboardPrompt() {
     if (!a.practice.running || a.practice.awaiting) return null;
+    boolean curStaff = a.promptStaffNotes();
+    boolean curNoFinger = a.promptNoFinger();
+    boolean curRuns = !a.mixedReview && a.runs;
+    boolean curBoth = !a.mixedReview && a.bothHands;
+    boolean curHold = !a.mixedReview && a.holdPlay;
+    boolean curPairs = !a.mixedReview && a.staffNotes && a.staffPairs && a.practice.curPair != null;
     // On the staff the note is drawn, and its letter is what the player is working out.
-    String note = a.staffNotes ? "" : a.runs
+    String note = curStaff ? "" : curRuns
         ? PracticeRound.WHITE[Math.floorMod(PracticeRound.idxOf(a.practice.curNote) + (a.practice.curRight ? 1 : -1) * PracticeRound.RUN_OFFSET[a.practice.runStep], 7)]
         : StatsStore.noteDisplay(a.practice.curNote);
-    String hand = a.getString(a.bothHands ? (a.practice.firstKey == PracticeRound.NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
-        : a.runs && a.practice.runStep == 0 ? (a.practice.curRight ? R.string.run_right : R.string.run_left)
+    String hand = a.getString(curBoth ? (a.practice.firstKey == PracticeRound.NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
+        : curRuns && a.practice.runStep == 0 ? (a.practice.curRight ? R.string.run_right : R.string.run_left)
         : a.practice.curRight ? R.string.hand_right : R.string.hand_left);
     String[] fingerNames = a.getResources().getStringArray(R.array.finger_names);
-    if (a.staffNotes && a.staffPairs && a.practice.curPair != null) {
+    if (curPairs) {
       StaffPair p = a.practice.curPair;
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
           0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false);
     }
-    int finger = a.runs ? PracticeRound.RUN_FINGER[a.practice.runStep] : a.practice.curFinger;
+    int finger = curRuns ? PracticeRound.RUN_FINGER[a.practice.runStep] : a.practice.curFinger;
     String fingerName = fingerNames[finger - 1];
-    String detail = a.noFinger() ? "" : a.getString(R.string.guide_finger, finger, fingerName);
-    return new KeyboardPrompt(note, hand, detail, a.bothHands ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
-        a.noFinger() ? 0 : finger, a.noFinger() ? "" : fingerName, a.runs ? a.practice.runStep : 0, a.runs ? PracticeRound.RUN_OFFSET.length : 0,
-        a.holdPlay ? StatsStore.noteDisplay(a.practice.holdNote) : "", a.holdPlay ? a.practice.holdFinger : 0, a.holdPlay && a.practice.holdDown,
-        a.staffNotes ? a.practice.curMidi : -1, -1, 0, a.staffNotes && a.practice.curBass);
+    String detail = curNoFinger ? (a.mixedReview ? a.mixedDrillLabel(a.practice.activeMode) : "")
+        : a.getString(R.string.guide_finger, finger, fingerName);
+    return new KeyboardPrompt(note, hand, detail, curBoth ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
+        curNoFinger ? 0 : finger, curNoFinger ? "" : fingerName, curRuns ? a.practice.runStep : 0, curRuns ? PracticeRound.RUN_OFFSET.length : 0,
+        curHold ? StatsStore.noteDisplay(a.practice.holdNote) : "", curHold ? a.practice.holdFinger : 0, curHold && a.practice.holdDown,
+        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass);
   }
 
   @Override public int roundDone() { return a.round.done; }
@@ -122,7 +129,7 @@ final class StudioBridge implements StudioHost {
   @Override public int[] keyMastery() {
     List<Rep> forMode = StatsStore.forMode(a.history, a.mode());
     int[] levels = new int[7];
-    if (a.blackKeys || a.staffNotes) return levels;
+    if (a.mixedReview || a.blackKeys || a.staffNotes) return levels;
     for (int i = 0; i < 7; i++) levels[i] = Progress.mastery(forMode, PracticeRound.WHITE[i]).level;
     return levels;
   }
@@ -233,7 +240,7 @@ final class StudioBridge implements StudioHost {
       return;
     }
     if (whiteIndex < 0) {
-      if (a.blackKeys) {
+      if (a.promptBlackKeys()) {
         a.onInput(a.practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, SystemClock.elapsedRealtime());
       } else {
         if (a.studio != null && a.practice.running && !a.practice.awaiting) a.studio.flashSemitone(semitone, false);

@@ -73,8 +73,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // Settings (persisted)
   int metronome;
   int timingOffsetMs;
-  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, staffFingers, staffPairs, staffBass, staffLow, soundOn, midiSoundOn, voiceOn, weakSpots, showLabels, hapticsOn;
+  boolean lettersOnly, bothHands, runs, blackKeys, holdPlay, staffNotes, mixedReview, staffFingers, staffPairs, staffBass, staffLow, soundOn, midiSoundOn, voiceOn, weakSpots, showLabels, hapticsOn;
   private boolean midiSustainDown;
+  private MaterialButton modeMixed;
   final SynthEngine audio = new SynthEngine();
   int handFilter;
   /** Keys per round; 0 means practise until Stop, negative means a timed sprint of -roundLength seconds. */
@@ -112,6 +113,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   boolean showingSummary = false;
   /** Where the average of the last round is kept, for each way of practising. */
   private static final String[] LAST_ROUND = {"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns", "lastRoundBlack", "lastRoundHold", "lastRoundStaff", "lastRoundStaffPairs"};
+  /** Display names for the twelve semitones used when summarising a Mixed review round. */
+  private static final String[] MIXED_KEY_DISPLAY = {"C", "C\u266F", "D", "E\u266D", "E", "F", "F\u266F", "G", "A\u266D", "A", "B\u266D", "B"};
 
   List<Rep> history = new ArrayList<>();
   private ProgressPage progressPage;
@@ -254,7 +257,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       if (!practice.awaiting) {
         int el = (int) Math.max(0L, SystemClock.elapsedRealtime() - practice.startMs);
         tvTimer.setText(Ui.seconds(el));
-        tvTimer.setTextColor(Ui.tierColor(MainActivity.this, Progress.paced(el, mode())));
+        tvTimer.setTextColor(Ui.tierColor(MainActivity.this, Progress.paced(el, activePromptMode())));
       }
       ui.postDelayed(this, 40L);
     }
@@ -315,6 +318,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       StatsStore.merge(history, TrainerAudioStore.loadLegacy(prefs));
       if (StatsStore.saveAll(historyFile, history)) prefs.edit().remove("reps").apply();
     }
+    mixedReview = prefs.getBoolean("mixedReview", false) && MixedReview.available(history);
+    if (mixedReview) practice.prepareMixedPreview(practiceSettings(), history, System.currentTimeMillis());
 
     colorPrimary = Ui.attr(this, androidx.appcompat.R.attr.colorPrimary);
     colorOnPrimary = Ui.attr(this, com.google.android.material.R.attr.colorOnPrimary);
@@ -425,10 +430,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         if (hands.getRunning() && practice.running && !practice.awaiting) {
           PracticeRound.FingerCheckPlan plan = practice.prepareFingerCheck(practiceSettings(), note);
           if (plan.logLine != null) log(plan.logLine);
-          hands.press(StatsStore.modeWord(activeHistoryMode()), plan.handCode, plan.recordedFinger, plan.askedNote, note, plan.rightKey,
+          hands.press(StatsStore.modeWord(activePromptMode()), plan.handCode, plan.recordedFinger, plan.askedNote, note, plan.rightKey,
               !plan.checked ? null : verdict -> fingerChecked(verdict, plan.checkHand, plan.askedRight, plan.askedFinger, note, plan.number));
         }
-        if (name.contains("#") && !blackKeys) {
+        if (name.contains("#") && !promptBlackKeys()) {
           practice.holdNumber = 0;
           if (studio != null && practice.running && !practice.awaiting) {
             studio.showGuideStrike(note, Strike.WRONG, at);
@@ -766,10 +771,17 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   // ---------------------------------------------------------------- Practice
 
   private void setUpPractice() {
-    modeGroup.check(MODE_BUTTON[mode()]);
+    modeMixed = findViewById(R.id.modeMixed);
+    refreshMixedAvailability();
+    modeGroup.check(mixedReview ? R.id.modeMixed : MODE_BUTTON[mode()]);
     modeGroup.addOnButtonCheckedListener((g, id, checked) -> {
-      int m = indexOf(MODE_BUTTON, id);
-      if (checked && m != mode()) setMode(m);
+      if (!checked) return;
+      if (id == R.id.modeMixed) {
+        if (!mixedReview) setMixedReview();
+      } else {
+        int m = indexOf(MODE_BUTTON, id);
+        if (mixedReview || m != mode()) setMode(m);
+      }
     });
     staffRoundGroup.check(staffRoundButton());
     staffRoundGroup.addOnButtonCheckedListener((g, id, checked) -> {
@@ -787,7 +799,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     btnPlayed.setOnClickListener(v -> onInput(practice.curNote, -1, false, -1));
     btnSkip.setOnClickListener(v -> nextCard());
     piano.setShowLabels(showLabels);
-    piano.setShowBlackLabels(blackKeys);
+    piano.setShowBlackLabels(promptBlackKeys());
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) {
         int key = piano.consumeLastTouched();
@@ -799,7 +811,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         onScreenWhiteKeyUp(keyIndex, piano.touchedAt());
       }
       @Override public void onBlackKey(int semitone) {
-        if (blackKeys) {
+        if (promptBlackKeys()) {
           onInput(practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, piano.touchedAt());
         } else {
           playBlackKey(semitone);
@@ -878,9 +890,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (!showingSummary) tvFeedback.setText(R.string.feedback_black_key);
   }
 
-  private static final int[] MODE_BUTTON = {R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns, R.id.modeBlack, R.id.modeHold, R.id.modeStaff};
-  private static final int[] MODE_NAME = {R.string.mode_letters, R.string.mode_finger, R.string.mode_both, R.string.mode_runs, R.string.mode_black, R.string.mode_hold, R.string.mode_staff};
-  static final int[] MODE_SHORT = {R.string.mode_letters_short, R.string.mode_finger_short, R.string.mode_both_short, R.string.mode_runs, R.string.mode_black_short, R.string.mode_hold_short, R.string.mode_staff_short};
+  private static final int[] MODE_BUTTON = {R.id.modeLetters, R.id.modeFinger, R.id.modeBoth, R.id.modeRuns, R.id.modeBlack, R.id.modeHold, R.id.modeStaff, R.id.modeMixed};
+  private static final int[] MODE_NAME = {R.string.mode_letters, R.string.mode_finger, R.string.mode_both, R.string.mode_runs, R.string.mode_black, R.string.mode_hold, R.string.mode_staff, R.string.mode_mixed};
+  static final int[] MODE_SHORT = {R.string.mode_letters_short, R.string.mode_finger_short, R.string.mode_both_short, R.string.mode_runs, R.string.mode_black_short, R.string.mode_hold_short, R.string.mode_staff_short, R.string.mode_mixed_short};
 
   private static int indexOf(int[] ids, int id) {
     for (int i = 0; i < ids.length; i++) if (ids[i] == id) return i;
@@ -892,15 +904,93 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return lettersOnly ? StatsStore.LETTERS : bothHands ? StatsStore.BOTH : runs ? StatsStore.RUNS : blackKeys ? StatsStore.BLACK : holdPlay ? StatsStore.HOLD : staffNotes ? StatsStore.STAFF : StatsStore.FINGER;
   }
 
-  /** History mode word index for the currently selected drill (distinguishing Staff pairs from single Staff notes). */
+  /** History mode word index for the currently selected drill (distinguishing Staff pairs and Bass staff). */
   private int activeHistoryMode() {
     return staffNotes && staffPairs ? StatsStore.STAFF_PAIR : staffNotes && staffBass ? StatsStore.STAFF_BASS : mode();
   }
 
-  boolean noFinger() { return practiceSettings().noFinger(); }
+  /** Underlying {@link StatsStore} mode for the prompt currently showing (tracks each interleaved drill in Mixed review). */
+  int activePromptMode() {
+    return mixedReview ? practice.activeMode : activeHistoryMode();
+  }
+
+  boolean promptBlackKeys() { return mixedReview ? practice.activeMode == StatsStore.BLACK : blackKeys; }
+
+  boolean promptStaffNotes() {
+    return mixedReview ? (practice.activeMode == StatsStore.STAFF || practice.activeMode == StatsStore.STAFF_BASS) : staffNotes;
+  }
+
+  boolean promptStaffBass() { return mixedReview ? practice.activeMode == StatsStore.STAFF_BASS : (staffNotes && staffBass); }
+
+  boolean promptNoFinger() {
+    if (!mixedReview) return practiceSettings().noFinger();
+    int m = practice.activeMode;
+    return PracticeRound.noFinger(m) || ((m == StatsStore.STAFF || m == StatsStore.STAFF_BASS) && !staffFingers);
+  }
+
+  String mixedDrillLabel(int mode) {
+    switch (mode) {
+      case StatsStore.LETTERS: return getString(R.string.mode_letters_short);
+      case StatsStore.FINGER: return getString(R.string.mode_finger);
+      case StatsStore.BLACK: return getString(R.string.mode_black);
+      case StatsStore.STAFF: return getString(R.string.mixed_drill_treble);
+      case StatsStore.STAFF_BASS: return getString(R.string.mixed_drill_bass);
+      default: return modeLabel(mode);
+    }
+  }
+
+  private String lastRoundPrefKey() {
+    if (mixedReview) return "lastRoundMixed";
+    int m = activeHistoryMode();
+    if (m == StatsStore.STAFF_BASS) return "lastRoundStaffBass";
+    return LAST_ROUND[m];
+  }
+
+  private String sprintBestKey() {
+    return mixedReview ? "sprintBestMixed" : "sprintBest" + activeHistoryMode();
+  }
+
+  boolean noFinger() { return promptNoFinger(); }
 
   private PracticeRound.Settings practiceSettings() {
-    return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow);
+    return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow, mixedReview);
+  }
+
+  void refreshMixedAvailability() {
+    if (modeMixed == null) return;
+    boolean avail = MixedReview.available(history);
+    modeMixed.setVisibility(avail ? View.VISIBLE : View.GONE);
+    if (!avail && mixedReview) {
+      mixedReview = false;
+      save("mixedReview", false);
+      if (practice.running) stop();
+      if (modeGroup != null) modeGroup.check(MODE_BUTTON[mode()]);
+      practice.onModeChanged(mode());
+      if (piano != null) piano.setShowBlackLabels(blackKeys);
+      applyMode();
+      showPrompt();
+      showCard();
+      setIdleHint();
+    }
+  }
+
+  private void setMixedReview() {
+    if (!MixedReview.available(history)) {
+      if (modeGroup != null) modeGroup.check(MODE_BUTTON[mode()]);
+      return;
+    }
+    if (practice.running) stop();
+    mixedReview = true;
+    save("mixedReview", true);
+    practice.prepareMixedPreview(practiceSettings(), history, System.currentTimeMillis());
+    if (piano != null) piano.setShowBlackLabels(promptBlackKeys());
+    applyMode();
+    updateStats();
+    showPrompt();
+    showCard();
+    showIdleTimer();
+    setIdleHint();
+    resetRound();
   }
 
   private void setModeFlags(int m) {
@@ -929,8 +1019,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void setMode(int m) {
     if (practice.running) stop();
+    mixedReview = false;
     setModeFlags(m);
-    prefs.edit().putInt("mode", m).putBoolean("lettersOnly", lettersOnly).apply();
+    prefs.edit().putInt("mode", m).putBoolean("lettersOnly", lettersOnly).putBoolean("mixedReview", false).apply();
     practice.onModeChanged(m);
     if (piano != null) piano.setShowBlackLabels(blackKeys);
     progressPage.selectMode(m);
@@ -970,14 +1061,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private void applyMode() {
-    if (staffRoundGroup != null) staffRoundGroup.setVisibility(staffNotes ? View.VISIBLE : View.GONE);
-    int vis = noFinger() ? View.GONE : View.VISIBLE;
+    if (staffRoundGroup != null) staffRoundGroup.setVisibility(!mixedReview && staffNotes ? View.VISIBLE : View.GONE);
+    boolean hideFinger = promptNoFinger();
+    int vis = hideFinger ? View.GONE : View.VISIBLE;
     fingerCol.setVisibility(vis);
     promptArrow.setVisibility(vis);
     handsView.setVisibility(vis);
     // The key badge is big when it is alone, smaller beside a finger number, and smaller again when space is short.
     float[] alone = {176f, 150f, 132f}, paired = {120f, 104f, 96f};
-    int size = Math.round(Ui.dp(this, noFinger() ? alone[tight] : twoPane || tabletop ? 108f : paired[tight]));
+    int size = Math.round(Ui.dp(this, hideFinger ? alone[tight] : twoPane || tabletop ? 108f : paired[tight]));
     ViewGroup.LayoutParams lp = badge.getLayoutParams();
     lp.width = size; lp.height = size;
     badge.setLayoutParams(lp);
@@ -992,16 +1084,18 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     sprintShownSec = sprintTotalSec();
     sprintEndMs = isSprint() ? SystemClock.elapsedRealtime() + sprintTotalSec() * 1000L : 0L;
     if (studio != null) studio.roundStarted();
-    log("round started, " + StatsStore.modeWord(activeHistoryMode()) + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
+    String modeDesc = mixedReview ? "mixed" : StatsStore.modeWord(activeHistoryMode());
+    log("round started, " + modeDesc + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
         + ", finger recorder " + (hands.getRunning() ? "on" : "off"));
     // A recording only shows how well fingers can be told apart if each press says which finger it should have been.
-    if (hands.getRunning() && noFinger()) snack(getString(blackKeys ? R.string.hands_need_fingers_black : R.string.hands_need_fingers));
+    if (hands.getRunning() && !mixedReview && noFinger()) snack(getString(blackKeys ? R.string.hands_need_fingers_black : R.string.hands_need_fingers));
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     updateRoundHeader();
-    round.weekAvgAtStart = Progress.averageBetween(StatsStore.forMode(history, activeHistoryMode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
+    round.weekAvgAtStart = mixedReview ? 0
+        : Progress.averageBetween(StatsStore.forMode(history, activeHistoryMode()), System.currentTimeMillis() - 7 * 86400000L, Long.MAX_VALUE);
     showPrompt();
     styleStartButton();
-    say(getString(bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs
+    say(getString(mixedReview ? R.string.hint_round_start_mixed : bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs
         : blackKeys ? R.string.hint_round_start_black : holdPlay ? R.string.hint_round_start_hold
         : staffNotes ? (staffPairs ? R.string.hint_round_start_staff_pairs : staffBass ? R.string.hint_round_start_staff_bass : R.string.hint_round_start_staff)
         : newcomer() ? R.string.hint_round_start_first : R.string.hint_round_start), false);
@@ -1039,20 +1133,21 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       studio.roundEnded(saveRoundLog);
     }
     log(round.endedLine());
-    if (staffNotes) log(staffEndedLine());
+    if (!mixedReview && staffNotes) log(staffEndedLine());
+    if (mixedReview) log(mixedEndedLine());
     String heard = voice.endedLine();
     if (heard != null && voiceOn) log(heard);
     refreshPath(true);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     if (round.done >= Progress.MIN_SAMPLES) {
       if (isSprint()) {
-        String sbKey = "sprintBest" + activeHistoryMode();
+        String sbKey = sprintBestKey();
         int prevBest = prefs.getInt(sbKey, 0);
         sprintNewBest = round.done > prevBest;
         if (sprintNewBest) prefs.edit().putInt(sbKey, round.done).apply();
       }
-      roundLine = round.recap(getResources(), prefs.getInt(LAST_ROUND[activeHistoryMode()], 0), runs, isSprint(), sprintNewBest,
-          blackKeys ? StatsStore.BLACK_DISPLAY : WHITE);
+      roundLine = round.recap(getResources(), prefs.getInt(lastRoundPrefKey(), 0), !mixedReview && runs, isSprint(), sprintNewBest,
+          mixedReview ? MIXED_KEY_DISPLAY : blackKeys ? StatsStore.BLACK_DISPLAY : WHITE);
       showSummary();
     } else {
       showIdleTimer();
@@ -1183,7 +1278,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       return;
     }
     int uiMode = m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m;
-    if (uiMode != mode()) modeGroup.check(MODE_BUTTON[uiMode]);
+    if (mixedReview || uiMode != mode()) modeGroup.check(MODE_BUTTON[uiMode]);
     if (uiMode == StatsStore.STAFF) setStaffRound(m == StatsStore.STAFF_PAIR, m == StatsStore.STAFF_BASS);
     if (m != StatsStore.BOTH && hand != handFilter) {
       if (handsChoices != null && handsChoices.getChildCount() > hand) {
@@ -1249,6 +1344,31 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return staffWord + prompts + " notes, median " + median + " ms, slowest tenth " + slowest + " ms, "
         + (prompts == 0 ? 0 : firstTry * 100 / prompts) + "% first try, " + practice.octaveMisses + " octave misses"
         + (staffFingers ? ", finger numbers on" : "") + (targetMode == StatsStore.STAFF_BASS && staffLow ? ", down to C2" : "");
+  }
+
+  /** Diagnostic breakdown of answered prompts per underlying drill in a Mixed review round. */
+  private String mixedEndedLine() {
+    StringBuilder sb = new StringBuilder("mixed review in the round: ");
+    boolean any = false;
+    for (int m : MixedReview.ELIGIBLE_MODES) {
+      int n = round.modeDone[m];
+      if (n <= 0) continue;
+      if (any) sb.append(", ");
+      sb.append(StatsStore.modeWord(m)).append(' ').append(n);
+      any = true;
+    }
+    if (!any) sb.append("no prompts answered");
+    return sb.toString();
+  }
+
+  /** Compact player-facing summary of the drills practised in a Mixed review round. */
+  private String mixedDrillsSummary() {
+    List<String> parts = new ArrayList<>();
+    for (int m : MixedReview.ELIGIBLE_MODES) {
+      int n = round.modeDone[m];
+      if (n > 0) parts.add(mixedDrillLabel(m) + " (" + n + ")");
+    }
+    return String.join(" · ", parts);
   }
 
   private void resetRound() {
@@ -1993,6 +2113,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private boolean newcomer() { return history.isEmpty() && !studioMidiConnected && studio == null; }
 
   private void setIdleHint() {
+    if (mixedReview) { say(getString(R.string.hint_idle_mixed), false); return; }
     if (newcomer() && lettersOnly) { say(getString(R.string.hint_idle_first), false); return; }
     // Once a stage is in hand and the next one is still untouched, point at it.
     int next = nextStep();
@@ -2004,6 +2125,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   /** The mode to move on to, or -1 if this one still needs work or the next has already been started. */
   private int nextStep() {
+    if (mixedReview) return -1;
     int m = mode();
     if (m == StatsStore.RUNS || m == StatsStore.BLACK || m == StatsStore.HOLD || m == StatsStore.STAFF) return -1;
     if (StatsStore.forMode(history, m + 1).size() >= NEXT_STEP_QUIET) return -1;
@@ -2078,6 +2200,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     PracticeRound.PromptChosen chosen = practice.nextPrompt(practiceSettings(), history, SystemClock.elapsedRealtime());
     if (chosen.logLine != null) log(chosen.logLine);
     voice.prompted(practice.startMs);
+    if (mixedReview) {
+      applyMode();
+      if (piano != null) piano.setShowBlackLabels(promptBlackKeys());
+    }
     showCard();
     if (practice.running) {
       // The feedback line keeps showing how the last press went, so the new prompt is announced separately.
@@ -2097,35 +2223,40 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     int curFinger = practice.curFinger;
     int accent = curRight ? colorPrimary : colorTertiary;
     int onAccent = curRight ? colorOnPrimary : colorOnTertiary;
-    boolean pairMode = staffNotes && staffPairs && practice.curPair != null;
+    boolean curStaff = promptStaffNotes();
+    boolean curNoFinger = promptNoFinger();
+    boolean curBoth = !mixedReview && bothHands;
+    boolean curRuns = !mixedReview && runs;
+    boolean curHold = !mixedReview && holdPlay;
+    boolean pairMode = !mixedReview && staffNotes && staffPairs && practice.curPair != null;
     StaffPair pair = pairMode ? practice.curPair : null;
     badge.setLabel(StatsStore.noteDisplay(curNote));
     if (pair != null) badge.setStaffPair(pair.lowMidi, pair.highMidi);
-    else badge.setStaff(staffNotes ? practice.curMidi : -1, practice.curBass);
+    else badge.setStaff(curStaff ? practice.curMidi : -1, curStaff && practice.curBass);
     badge.setColors(accent, onAccent);
-    String hand = getString(bothHands ? R.string.hand_both : curRight ? R.string.hand_right : R.string.hand_left);
+    String hand = getString(curBoth ? R.string.hand_both : curRight ? R.string.hand_right : R.string.hand_left);
     String spoken = StatsStore.noteSpoken(curNote);
     badge.setContentDescription(pair != null
         ? getString(R.string.prompt_description_staff_pairs, hand, pair.lowFinger, pair.highFinger)
-        : staffNotes
-        ? (noFinger() ? getString(practice.curBass ? R.string.prompt_description_staff_bass : R.string.prompt_description_staff, hand)
+        : curStaff
+        ? (curNoFinger ? getString(practice.curBass ? R.string.prompt_description_staff_bass : R.string.prompt_description_staff, hand)
             : getString(practice.curBass ? R.string.prompt_description_staff_bass_finger : R.string.prompt_description_staff_finger, hand, curFinger))
-        : noFinger()
+        : curNoFinger
         ? getString(R.string.prompt_description_letters, hand, spoken)
-        : runs ? getString(curRight ? R.string.prompt_description_run_up : R.string.prompt_description_run_down, hand, spoken)
-        : holdPlay ? getString(R.string.prompt_description_hold, hand, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger, spoken, curFinger)
+        : curRuns ? getString(curRight ? R.string.prompt_description_run_up : R.string.prompt_description_run_down, hand, spoken)
+        : curHold ? getString(R.string.prompt_description_hold, hand, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger, spoken, curFinger)
         : getString(R.string.prompt_description_finger, hand, curFinger, spoken));
-    tvHand.setText(runs ? getString(curRight ? R.string.run_right : R.string.run_left) : hand);
-    tvHand.setTextColor(Ui.attr(this, bothHands ? com.google.android.material.R.attr.colorOnSecondaryContainer
+    tvHand.setText(curRuns ? getString(curRight ? R.string.run_right : R.string.run_left) : hand);
+    tvHand.setTextColor(Ui.attr(this, curBoth ? com.google.android.material.R.attr.colorOnSecondaryContainer
         : curRight ? com.google.android.material.R.attr.colorOnPrimaryContainer
         : com.google.android.material.R.attr.colorOnTertiaryContainer));
     GradientDrawable pill = new GradientDrawable();
     pill.setCornerRadius(Ui.dp(this, 100));
-    pill.setColor(Ui.attr(this, bothHands ? com.google.android.material.R.attr.colorSecondaryContainer
+    pill.setColor(Ui.attr(this, curBoth ? com.google.android.material.R.attr.colorSecondaryContainer
         : curRight ? com.google.android.material.R.attr.colorPrimaryContainer
         : com.google.android.material.R.attr.colorTertiaryContainer));
     tvHand.setBackground(pill);
-    if (holdPlay) {
+    if (curHold) {
       boolean engaged = practice.running && practice.holdDown;
       String anchorShown = StatsStore.noteDisplay(practice.holdNote);
       tvHoldCue.setVisibility(View.VISIBLE);
@@ -2139,6 +2270,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           ? com.google.android.material.R.attr.colorPrimaryContainer
           : com.google.android.material.R.attr.colorSecondaryContainer));
       tvHoldCue.setBackground(holdPill);
+    } else if (mixedReview) {
+      tvHoldCue.setVisibility(View.VISIBLE);
+      tvHoldCue.setText(getString(R.string.mixed_cue_drill, mixedDrillLabel(practice.activeMode)));
+      tvHoldCue.setTextColor(Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer));
+      GradientDrawable mixedPill = new GradientDrawable();
+      mixedPill.setCornerRadius(Ui.dp(this, 100));
+      mixedPill.setColor(Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer));
+      tvHoldCue.setBackground(mixedPill);
     } else {
       tvHoldCue.setVisibility(View.GONE);
     }
@@ -2154,7 +2293,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       tvFinNum.setText(String.valueOf(curFinger));
       tvFinNum.setTextColor(accent);
       tvFinName.setText(fingerNames[curFinger - 1]);
-      handsView.setActive(curRight, bothHands, curFinger, holdPlay ? practice.holdFinger : 0, 0);
+      handsView.setActive(curRight, curBoth, curFinger, curHold ? practice.holdFinger : 0, 0);
     }
     if (studio != null) studio.updateCue();
   }
@@ -2214,7 +2353,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     if (out.buzz) buzz(out.buzzOk);
     if (out.logLine != null) log(out.logLine);
-    if (practice.lastOctaveMiss && !staffPairs) log("staff: " + Staff.name(out.pitch) + " played for " + Staff.name(practice.curMidi) + ", the right letter in the wrong octave");
+    if (practice.lastOctaveMiss && !(staffNotes && staffPairs && !mixedReview)) log("staff: " + Staff.name(out.pitch) + " played for " + Staff.name(practice.curMidi) + ", the right letter in the wrong octave");
     if (voiceOn && out.press != null && out.logLine != null) {
       // The key went down this long after the prompt's clock started: the same clock the voice is timed on.
       String heard = voice.pressed(practice.startMs + out.press.el, out.press.ok);
@@ -2352,8 +2491,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private String feedbackMessage(PracticeRound.Scored s, String shownCur, String shownNote, String[] levels) {
     PracticeRound.Press p = s.press;
-    if (staffNotes && staffPairs && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_pairs_octave_miss, practice.lastPairPlayed);
-    if (staffNotes && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_octave_miss, shownNote);
+    boolean curStaff = s.mode == StatsStore.STAFF || s.mode == StatsStore.STAFF_BASS || s.mode == StatsStore.STAFF_PAIR;
+    boolean curPairs = s.mode == StatsStore.STAFF_PAIR;
+    if (curPairs && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_pairs_octave_miss, practice.lastPairPlayed);
+    if (curStaff && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_octave_miss, shownNote);
     switch (s.feedback) {
       case AGAIN_HAND:
         return getString(R.string.feedback_again_hand, shownCur, getString(s.askedRight ? R.string.hand_right_word : R.string.hand_left_word));
@@ -2365,14 +2506,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         return getString(R.string.staff_pairs_apart, p.gap);
       case WRONG_LETTERS:
         // The answer is not given away: the note is still there to be read.
-        if (staffNotes) return getString(staffPairs ? R.string.staff_pairs_wrong : R.string.staff_wrong, staffPairs ? practice.lastPairPlayed : shownNote);
+        if (curStaff) return getString(curPairs ? R.string.staff_pairs_wrong : R.string.staff_wrong, curPairs ? practice.lastPairPlayed : shownNote);
         return getString(R.string.feedback_wrong_letters, shownNote, shownCur);
       case WRONG_BOTH:
         return getString(R.string.feedback_wrong_both, shownNote, shownCur, s.askedFinger);
       case WRONG_RUN:
         return getString(R.string.feedback_run_wrong, shownNote, p.runExpected, shownCur);
       case WRONG_FINGER:
-        if (staffNotes) return getString(staffPairs ? R.string.staff_pairs_wrong : R.string.staff_wrong, staffPairs ? practice.lastPairPlayed : shownNote);
+        if (curStaff) return getString(curPairs ? R.string.staff_pairs_wrong : R.string.staff_wrong, curPairs ? practice.lastPairPlayed : shownNote);
         return getString(R.string.feedback_wrong_finger, shownNote, shownCur, getString(s.askedRight ? R.string.hand_right_word : R.string.hand_left_word), s.askedFinger);
       case HOLD_LIFTED:
         return getString(R.string.feedback_hold_lifted, StatsStore.noteDisplay(practice.holdNote), practice.holdFinger);
@@ -2431,14 +2572,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void showSummary() {
     showingSummary = true;
     int avg = round.average();
-    String key = LAST_ROUND[activeHistoryMode()];
+    String key = lastRoundPrefKey();
     int last = prefs.getInt(key, 0);
     // A round cut short after a few keys isn't a fair benchmark for the next one.
     if (round.done >= Math.min(10, roundLength <= 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
 
     ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
-    ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mode())));
-    ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(runs ? R.plurals.round_count_runs : R.plurals.round_count, round.done, round.done));
+    ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mixedReview ? StatsStore.FINGER : mode())));
+    ((TextView) findViewById(R.id.tvSummaryCount)).setText(getResources().getQuantityString(!mixedReview && runs ? R.plurals.round_count_runs : R.plurals.round_count, round.done, round.done));
     TextView verdict = findViewById(R.id.tvSummaryVerdict);
     boolean improved = last > 0 && last - avg >= 50;
     verdict.setText(last == 0 ? getString(R.string.round_first)
@@ -2450,10 +2591,14 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     LinearLayout rows = findViewById(R.id.summaryRows);
     rows.removeAllViews();
     if (isSprint()) {
-      int best = prefs.getInt("sprintBest" + mode(), round.done);
+      int best = prefs.getInt(sprintBestKey(), round.done);
       summaryRow(rows, 95, R.string.summary_sprint_best, sprintNewBest
           ? getString(R.string.sprint_new_best)
           : getString(R.string.summary_sprint_best_value, best));
+    }
+    if (mixedReview) {
+      String drills = mixedDrillsSummary();
+      if (!drills.isEmpty()) summaryRow(rows, 88, R.string.summary_mixed_drills, drills);
     }
     if (round.weekAvgAtStart > 0) {
       int d = round.weekAvgAtStart - avg;
@@ -2470,7 +2615,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (otherFinger > 0) {
       summaryRow(rows, 84, R.string.summary_wrong_finger, getResources().getQuantityString(R.plurals.summary_wrong_finger_value, otherFinger, otherFinger));
     }
-    if (holdPlay) {
+    if (!mixedReview && holdPlay) {
       summaryRow(rows, 75, R.string.summary_hold_drops, practice.holdDrops == 0
           ? getString(R.string.summary_hold_drops_none)
           : getResources().getQuantityString(R.plurals.summary_hold_drops_value, practice.holdDrops, practice.holdDrops));
@@ -2489,7 +2634,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     // Modes with rows of their own drop the fastest key (and Runs the slowest too) to keep the card the same height.
     boolean spread = fastest >= 0 && fastest != slowest && typicalEven < 0;
-    String[] keyNames = blackKeys ? StatsStore.BLACK_DISPLAY : WHITE;
+    String[] keyNames = mixedReview ? MIXED_KEY_DISPLAY : blackKeys ? StatsStore.BLACK_DISPLAY : WHITE;
     if (spread && typicalGap < 0) {
       summaryRow(rows, 40, R.string.summary_fastest, getString(R.string.summary_key_time, keyNames[fastest], Ui.seconds(round.keyAverage(fastest))));
     }
@@ -2613,6 +2758,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void updateStats() {
     updateDaily();
+    refreshMixedAvailability();
     // The Progress screen is rebuilt when it is opened, so there is no need to redraw it on every press.
     if (pageProgress.getVisibility() == View.VISIBLE) renderProgress();
   }
@@ -2710,7 +2856,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     sb.append("MIDI: system service ").append(yes(pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI)))
         .append(", ").append(tvMidi == null ? "" : tvMidi.getText()).append('\n');
     if (tvMidiLog != null && tvMidiLog.length() > 0) sb.append(tvMidiLog.getText()).append('\n');
-    sb.append("Practice: ").append(StatsStore.modeWord(mode())).append(", ").append(history.size()).append(" presses saved, round ")
+    sb.append("Practice: ").append(mixedReview ? "mixed" : StatsStore.modeWord(mode())).append(", ").append(history.size()).append(" presses saved, round ")
         .append(practice.running ? "running" : "not running").append(", finger recorder ").append(hands.getRunning() ? "on" : "off");
     File recording = hands.recording();
     if (recording != null) sb.append(", recording at checkpoint ").append(recording.length() / 1024).append(" KB");
@@ -2914,10 +3060,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       staffLow = on; save("staffLow", on);
     });
     addSwitch(inf, practice, R.string.pref_staff_fingers, R.string.pref_staff_fingers_summary, staffFingers, on -> {
-      if (MainActivity.this.practice.running && staffNotes) stop();
+      if (MainActivity.this.practice.running && (staffNotes || mixedReview)) stop();
       staffFingers = on; save("staffFingers", on);
       log("finger numbers on staff notes switched " + (on ? "on" : "off"));
-      if (staffNotes) { applyMode(); showCard(); }
+      if (staffNotes || mixedReview) { applyMode(); showCard(); }
     });
     addSwitch(inf, practice, R.string.pref_labels, R.string.pref_labels_summary, showLabels, on -> {
       showLabels = on; save("showLabels", on); piano.setShowLabels(on);
@@ -3247,14 +3393,20 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     }
     pendingSpeak = false;
     String spoken = StatsStore.noteSpoken(practice.curNote);
+    boolean curStaff = promptStaffNotes();
+    boolean curNoFinger = promptNoFinger();
+    boolean curPairs = !mixedReview && staffNotes && staffPairs && practice.curPair != null;
+    boolean curRuns = !mixedReview && runs;
+    boolean curHold = !mixedReview && holdPlay;
+    boolean curBoth = !mixedReview && bothHands;
     // The voice names the hand, and the finger(s) where printed, but never the note: that is what is being read.
-    String text = staffNotes && staffPairs && practice.curPair != null
+    String text = curPairs
         ? getString(R.string.voice_staff_pairs, getString(R.string.hand_right_title), practice.curPair.lowFinger, practice.curPair.highFinger)
-        : staffNotes ? getString(R.string.hand_right_title) + (noFinger() ? "" : " " + practice.curFinger)
-        : runs ? badge.getContentDescription().toString()
-        : holdPlay ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + getString(R.string.hold_cue_press, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger) + ", " + practice.curFinger + ", " + spoken
-        : noFinger() ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + spoken
-        : getString(bothHands ? R.string.hand_both : practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + " " + practice.curFinger + ", " + spoken;
+        : curStaff ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + (curNoFinger ? "" : " " + practice.curFinger)
+        : curRuns ? badge.getContentDescription().toString()
+        : curHold ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + getString(R.string.hold_cue_press, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger) + ", " + practice.curFinger + ", " + spoken
+        : curNoFinger ? getString(practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + ", " + spoken
+        : getString(curBoth ? R.string.hand_both : practice.curRight ? R.string.hand_right_title : R.string.hand_left_title) + " " + practice.curFinger + ", " + spoken;
     tts.speak(text, queue, null, "prompt");
   }
 

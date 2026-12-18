@@ -17,6 +17,8 @@
   <string name="mode_black_short">Black</string>
   <string name="mode_hold">Hold &amp; play</string>
   <string name="mode_hold_short">Hold</string>
+  <string name="mode_mixed">Mixed review</string>
+  <string name="mode_mixed_short">Mixed</string>
   <string name="mode_label">Practice mode</string>
 
   <string name="start">Start</string>
@@ -30,10 +32,15 @@
   <string name="hint_idle_finger">Tap Start, then play the key with the finger shown.</string>
   <string name="hint_idle_runs">Tap Start. Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_idle_hold">Tap Start, hold the anchor key down, and play each key with the other fingers of that hand.</string>
+  <string name="hint_idle_mixed">Tap Start to mix prompts across the drills you have started, focusing on weak and overdue keys.</string>
   <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
   <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_round_start_black">Play each sharp or flat as it appears.</string>
   <string name="hint_round_start_hold">Hold the anchor key down with that finger, then play the prompted keys without lifting it.</string>
+  <string name="hint_round_start_mixed">Prompts switch across your learned drills. Each press updates its own drill stats.</string>
+  <string name="mixed_cue_drill">Mixed · %1$s</string>
+  <string name="mixed_drill_treble">Treble staff</string>
+  <string name="mixed_drill_bass">Bass staff</string>
   <string name="hold_cue_press">Hold %1$s (finger %2$d) down</string>
   <string name="hold_cue_holding">Holding %1$s (finger %2$d) ✓</string>
   <string name="feedback_hold_engaged">Holding %1$s (finger %2$d) — play %3$s with finger %4$d.</string>
@@ -648,6 +655,7 @@
     <item quantity="one">%1$d lift</item>
     <item quantity="other">%1$d lifts</item>
   </plurals>
+  <string name="summary_mixed_drills">Drills mixed</string>
   <string name="guide_found">The note guide has lined itself up from your playing. Check the two amber tips above your Cs; if they are off, hold two Cs at once with an index finger on each to line it up by hand.</string>
   <string name="guide_remembered">Your keys are where they were last time. Check the two amber tips above your Cs. If they are off, hold two Cs together with an index finger on each to line the guide up. With the finger check and Find my keys from my playing on, it also settles onto the keys by itself as you play.</string>
   <string name="guide_card_remembered">Keyboard found</string>
