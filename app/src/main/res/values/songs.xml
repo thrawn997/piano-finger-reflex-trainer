@@ -93,6 +93,8 @@
     <string name="song_slide_right">Move right</string>
     <string name="song_adjust_line">Hit line %1$d mm up the keys · moved %2$d mm</string>
     <string name="song_hub_path">Hub path</string>
+    <string name="song_swoop">Swoop from sides</string>
+    <string name="song_fan">Straight from sides</string>
     <string name="song_parallel">Parallel lanes</string>
     <string name="song_open_list">Choose a melody. Current song, %1$s</string>
     <string name="song_close_short">Close</string>

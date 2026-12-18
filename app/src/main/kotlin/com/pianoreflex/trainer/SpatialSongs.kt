@@ -261,6 +261,18 @@ internal class SpatialSongs(
     get() = settings.getBoolean("parallelLanes", true)
     set(value) = settings.edit().putBoolean("parallelLanes", value).apply()
 
+  /** How the notes come when not down parallel lanes. A player who had chosen the hub gets the swoop until they choose again. */
+  private var way: SongWay
+    get() = try { SongWay.valueOf(settings.getString("way", null) ?: SongWay.SWOOP.name) } catch (e: IllegalArgumentException) { SongWay.SWOOP }
+    set(value) = settings.edit { putString("way", value.name) }
+
+  private fun pathName() = activity.getString(when {
+    parallel -> R.string.song_parallel
+    way == SongWay.SWOOP -> R.string.song_swoop
+    way == SongWay.FAN -> R.string.song_fan
+    else -> R.string.song_hub_path
+  })
+
   /** How far up the keys the hit line is, and how far the runway has been moved along them, in millimetres. */
   private var gate
     get() = settings.getInt("gate", Math.round(SongPlacement.GATE * 1000))
@@ -533,7 +545,7 @@ internal class SpatialSongs(
       history.remember(song.id)
       wheel?.fold()
     }
-    board.begin(chart, hand, parallel, showMap)
+    board.begin(chart, hand, parallel, showMap, way)
     val now = SystemClock.elapsedRealtime()
     strikeTimes.reset()
     val offset = if (pace.waits || listen) 0 else TimingCalibration.clamp(host.timingOffsetMs())
@@ -563,7 +575,7 @@ internal class SpatialSongs(
       else -> if (chart.twoHands) R.string.song_instructions_two_hands else R.string.song_instructions
     })
     DiagLog.log("song", "${named(chart)}, ${if (listen) "listening at $bpm BPM" else if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
-      "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else "hub path"}" +
+      "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else when (way) { SongWay.SWOOP -> "swooping in from the sides"; SongWay.FAN -> "straight in from the sides"; SongWay.HUB -> "hub path" }}" +
       (if (at.adjustable && slide != 0) ", moved $slide mm along them" else "") +
       if (offset != 0) ", timing offset ${if (offset > 0) "+" else ""}$offset ms" else "")
     if (chart.arrangement != null) DiagLog.log("song", "player ${chart.player}, ${chart.notes.size} notes, " +
@@ -669,7 +681,7 @@ internal class SpatialSongs(
       SongHand.LEFT -> R.string.song_fingers_left_hand
     })
     ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
-      activity.getString(if (parallel) R.string.song_parallel else R.string.song_hub_path), activity.getString(R.string.song_speed_value, speed), showMap,
+      pathName(), activity.getString(R.string.song_speed_value, speed), showMap,
       where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode,
       if (song.twoHands) playerName(player) else null, favorited = history.isFavorite(song.id))
     if (tune) {
@@ -742,7 +754,13 @@ internal class SpatialSongs(
     }
     override fun path() {
       if (browsing) {
-        parallel = !parallel
+        // Round the four ways: parallel lanes, swooping in from the sides, straight in from the sides, the hub.
+        when {
+          parallel -> { parallel = false; way = SongWay.SWOOP }
+          way == SongWay.SWOOP -> way = SongWay.FAN
+          way == SongWay.FAN -> way = SongWay.HUB
+          else -> parallel = true
+        }
         chosen(false)
       }
     }

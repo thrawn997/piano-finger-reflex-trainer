@@ -48,7 +48,7 @@ class SpatialSongsTest {
    * for now: one that comes straight down its own key is what a song is played on unless they do.
    */
   @Before fun thePlayerAskedForTheHubPath() {
-    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", false).commit()
+    RuntimeEnvironment.getApplication().getSharedPreferences("songs", 0).edit().putBoolean("parallelLanes", false).putString("way", "HUB").commit()
   }
 
   private class Studio {
@@ -1071,8 +1071,20 @@ class SpatialSongsTest {
     assertEquals(0, shown(tiles) + shown(caps))
     s.click(R.id.studioSongs)
     s.click(R.id.studioSongs)
+    // The button goes round four ways. From parallel lanes: swooping in from the sides, with no hub and no strings.
     assertEquals("Parallel lanes", s.deck.path.contentDescription)
     s.deck.path.performClick()
+    assertEquals("Swoop from sides", s.deck.path.contentDescription)
+    s.play(SongPace.FULL)
+    assertTrue(!s.hub.isEnabled() && shown(s.rays) == 0)
+    assertTrue(DiagLog.shared().text().contains("swooping in from the sides"))
+    s.tap(s.stop)
+    s.click(R.id.studioSongs)
+    s.click(R.id.studioSongs)
+    s.deck.path.performClick()
+    assertEquals("Straight from sides", s.deck.path.contentDescription)
+    s.deck.path.performClick()
+    assertEquals("Hub path", s.deck.path.contentDescription)
     s.play(SongPace.FULL)
     assertTrue(s.hub.isEnabled() && shown(s.rays) == 3)
     s.controller.pause().stop().destroy()
