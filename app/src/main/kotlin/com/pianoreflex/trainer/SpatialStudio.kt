@@ -134,6 +134,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   internal var trackingTargetProvider: (suspend () -> TrackingTarget)? = null
   private var sightProbeRowBound = false
   private var sightProbeJob: Job? = null
+  private var spatialAudioRowBound = false
+  private val spatialPrefs = activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
+  private var spatialAudioEnabled = spatialPrefs.getBoolean(SpatialKeyAudio.PREF_KEY, false)
+  private var lastCueMidi = -1
+  /** Opt-in SceneCore PointSourceParams audio path for Full Space key cues, with silent fallback to stereo SynthEngine. */
+  internal var spatialAudio = SpatialKeyAudio(activity, { if (inStudio && !closed) session else null }, { spatialAudioPose(it) })
 
   /** Facts found once as the studio opened, one to a line, for the head of the diagnostic log. */
   fun standingFacts(): List<String> = sight + trackingProbe.facts
@@ -411,6 +417,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun setPracticeVisible(visible: Boolean) {
     bindSightProbe()
+    bindSpatialAudioSetting()
     if (visible != practiceVisible && (inStudio || loading)) {
       log(if (visible) "the Practice page is in view again" else "the Practice page went out of view with the studio " + (if (inStudio) "open" else "opening"))
     }
@@ -473,6 +480,65 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun deviceQuestionsChanged(on: Boolean) {
     if (!on) questionPanel?.hide()
+  }
+
+  /** Adds the opt-in 3D key audio cues switch under Settings → Sound and feel on XR devices. */
+  private fun bindSpatialAudioSetting() {
+    if (spatialAudioRowBound) return
+    val group = activity.findViewById<LinearLayout>(R.id.groupFeedback) ?: return
+    spatialAudioRowBound = true
+    SettingsRows.addSwitch(
+      LayoutInflater.from(activity),
+      group,
+      R.string.pref_spatial_audio,
+      R.string.pref_spatial_audio_summary,
+      spatialAudioEnabled,
+    ) { on ->
+      setSpatialKeyAudioEnabled(on)
+    }
+    SettingsRows.shapeGroup(group)
+  }
+
+  /** Enables or disables opt-in 3D spatialized key cues and persists the choice. */
+  fun setSpatialKeyAudioEnabled(on: Boolean) {
+    if (spatialAudioEnabled == on) return
+    spatialAudioEnabled = on
+    spatialPrefs.edit().putBoolean(SpatialKeyAudio.PREF_KEY, on).apply()
+    DiagLog.log("audio", "spatial key audio switched " + if (on) "on" else "off")
+    if (on) spatialAudio.reset() else spatialAudio.stop()
+  }
+
+  fun isSpatialKeyAudioEnabled(): Boolean = spatialAudioEnabled
+
+  /**
+   * 3D pose in `activitySpace` where a spatial cue for [anchorMidi] should sound: at the aligned
+   * physical key when using a real piano, or at the matching virtual key in Full Space.
+   */
+  internal fun spatialAudioPose(anchorMidi: Int): Pose? {
+    if (!inStudio || closed) return null
+    val target = if (anchorMidi >= 0) anchorMidi else lastCueMidi
+    if (realPiano) return guide?.keyAudioPose(target)
+    if (!virtualVisible) return null
+    return try {
+      if (target >= 0) {
+        keys.getOrNull(Math.floorMod(target - 60, StudioKeys.KEY_COUNT))?.entity?.getPose(Space.ACTIVITY)
+      } else {
+        piano?.getPose(Space.ACTIVITY)
+      }
+    } catch (_: RuntimeException) {
+      null
+    }
+  }
+
+  /**
+   * Attempts to play an audio cue spatially at [anchorMidi]'s 3D key pose in Full Space.
+   * Returns false when disabled, not in Full Space, keys not aligned, or spatial audio is unavailable,
+   * so callers fall back cleanly to the regular stereo [SynthEngine].
+   */
+  @JvmOverloads
+  fun playSpatialCue(anchorMidi: Int, pitch: Int, cue: SpatialKeyAudio.Cue = SpatialKeyAudio.Cue.CHIME): Boolean {
+    if (!spatialAudioEnabled || !inStudio || closed) return false
+    return spatialAudio.play(anchorMidi, pitch, cue)
   }
 
   fun setLabelsVisible(visible: Boolean) {
@@ -1137,6 +1203,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   @JvmOverloads
   fun showGuideStrike(midi: Int, kind: Strike, eventAt: Long = -1) {
+    lastCueMidi = midi
     val submittedAt = guide?.strike(midi, kind) ?: return
     val round = roundInput ?: return
     if (eventAt < 0) return
@@ -1487,6 +1554,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       } catch (t: Throwable) { log("could not show the app's window again: $t") }
     }
     // Detaching lets SceneCore reclaim the entities. The session is shared with the hand recorder.
+    spatialAudio.stop()
     placing?.cancel()
     try {
       statsPanel?.parent = null
@@ -1541,6 +1609,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     // Nothing of the console is kept going while the app is out of view, and the app is not left without
     // its window. Each by itself, so that whatever becomes of the one the other is asked for.
+    spatialAudio.stop()
     questionPanel?.hide()
     try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
     if (panelHidden) windowBack()
