@@ -295,13 +295,14 @@ public class LessonPathTest {
     rhythm(3, 72, true);
     java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
     String line = StatsStore.toLine(all.get(0), fmt);
-    assertTrue(line, line.endsWith(",3"));
+    assertTrue(line, line.endsWith(",3,"));
     assertEquals(3, StatsStore.parseLine(line).metre);
-    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre"));
-    String old = line.substring(0, line.lastIndexOf(','));
+    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre,after_voice_ms"));
+    // Without the last two columns: the metre, and the time after the voice that came after it.
+    String old = line.substring(0, line.lastIndexOf(",3,"));
     assertEquals("a row written before the column was there", 0, StatsStore.parseLine(old).metre);
     letter(true, 0, 900, true);
-    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(","));
+    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(",,"));
   }
 
   @Test public void theScaleNeedsThreeRunsInARowAtTheMarkWithEachHand() {
