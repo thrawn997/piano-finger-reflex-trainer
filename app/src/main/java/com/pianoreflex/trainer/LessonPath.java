@@ -90,7 +90,7 @@ final class LessonPath {
 
   private static List<Integer> times(List<Prompt> prompts) {
     List<Integer> out = new ArrayList<>();
-    for (Prompt p : prompts) if (p.last.correct) out.add(p.last.ms);
+    for (Prompt p : prompts) if (p.last.correct) out.add(p.last.pathMs());
     Collections.sort(out);
     return out;
   }

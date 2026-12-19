@@ -50,4 +50,18 @@ public class VoiceTimingTest {
     assertNull(voice.pressed(3_000, true));
     assertNull(voice.endedLine());
   }
+
+  @Test public void theTimeAfterTheVoiceIsWhatThePathGoesBy() {
+    VoiceTiming voice = new VoiceTiming();
+    assertEquals("no prompt read out: not measured", -1, voice.after(500));
+    voice.prompted(1_000);
+    assertEquals(-1, voice.after(1_500));
+    voice.began(1_010);
+    assertEquals("before the voice had finished: no wait at all", 0, voice.after(2_000));
+    voice.finished(2_800);
+    assertEquals(0, voice.after(2_700));
+    assertEquals(1_000, voice.after(3_800));
+    voice.lost();
+    assertEquals(-1, voice.after(4_000));
+  }
 }
