@@ -1,1 +1,0 @@
-**Tune look-ahead mode and staff landmark lines.** Tune now has an optional **Look ahead** toggle that dims the active note as its beat arrives while cueing the upcoming note to build your eye-hand span, and Settings now offers optional **Staff landmark lines** to emphasize Treble G, Bass F, and Middle C across both phone and XR panels.

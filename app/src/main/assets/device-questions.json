@@ -1,15 +1,25 @@
 {
-  "release": "2.41.0",
+  "release": "2.42.0",
   "questions": [
     {
-      "pr": 196,
+      "pr": 200,
       "important": false,
-      "question": "Can you tell from the console at the piano which lesson and step you are on and what is still needed?"
+      "question": "In the list of all songs, does hovering over a row or tapping Hear play the start of the song and stop cleanly when you pick a song, scroll, or go back?"
     },
     {
-      "pr": 197,
+      "pr": 213,
       "important": false,
-      "question": "While you play, are the white pointer dots gone from around the keys?"
+      "question": "Of \"Swoop from sides\" and \"Straight from sides\", does either read better than the hub did?"
+    },
+    {
+      "pr": 216,
+      "important": false,
+      "question": "With 3D key audio cues switched on in Settings ? Sound and feel and your keys aligned, do chimes and song notes sound like they come from the piano keys cleanly without dropouts?"
+    },
+    {
+      "pr": 218,
+      "important": false,
+      "question": "At a glance at the console, can you tell which step you are on and how close the next one is?"
     }
   ]
 }

@@ -1,1 +1,0 @@
-**Mixed review practice rounds.** Once you have played at least two single-prompt drills (Letters, Finger + key, Black keys, Treble staff, or Bass staff), a **Mixed review** mode unlocks in Practice and on the XR dock, interleaving prompts weighted toward your weakest and most overdue keys while saving every answer under its own drill stats.

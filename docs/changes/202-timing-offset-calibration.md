@@ -1,1 +1,0 @@
-**Timing offset calibration and Bluetooth audio notice.** Calibrate audio/MIDI timing lag with a quick tap-to-the-click check (or ±5 ms steps) in Settings → Sound and feel to keep Rhythm, timed Tune, and timed Songs fairly scored, with an automatic notice when Bluetooth audio output is active.

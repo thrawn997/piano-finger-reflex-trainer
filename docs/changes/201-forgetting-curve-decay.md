@@ -1,1 +1,0 @@
-**Spaced refresh across days.** Adaptive prompt picking now accounts for how many days have passed since each key and finger was last practised—bringing back fading skills sooner while letting well-established ones rest longer—and the Progress tab now notes mastered drills or keys that are due for a refresh.
