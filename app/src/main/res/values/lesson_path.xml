@@ -38,5 +38,5 @@
   </plurals>
   <string name="path_lack_even">runs %1$d%% even, mark %2$d%%</string>
   <string name="path_lack_hand">%1$s, %2$s hand</string>
-  <string name="path_clock_voice">%1$s (timed from the prompt, voice included)</string>
+  <string name="path_clock_voice">%1$s (timed from the end of the voice)</string>
 </resources>

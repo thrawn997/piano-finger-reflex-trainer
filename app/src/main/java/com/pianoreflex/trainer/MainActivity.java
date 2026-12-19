@@ -88,6 +88,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   final RoundTally round = new RoundTally();
   /** How much of each reaction time was the prompt being read out: for the log only, and only with the voice on. */
   private final VoiceTiming voice = new VoiceTiming();
+  /** How long after the voice the last right key came, for the row it is saved as; -1 where that was not measured. */
+  private int afterVoice = -1;
   /** Where in the history the round being played began, for the staff drill's line in the log. */
   private int staffFrom;
   private TextView tvPath;
@@ -2420,8 +2422,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     if (practice.lastOctaveMiss && !(staffNotes && staffPairs && !mixedReview)) log("staff: " + Staff.name(out.pitch) + " played for " + Staff.name(practice.curMidi) + ", the right letter in the wrong octave");
     if (voiceOn && out.press != null && out.logLine != null) {
       // The key went down this long after the prompt's clock started: the same clock the voice is timed on.
+      // Before pressed(), which counts it: the time after the voice is kept for the row this press is saved as.
+      afterVoice = out.press.ok ? voice.after(practice.startMs + out.press.el) : -1;
       String heard = voice.pressed(practice.startMs + out.press.el, out.press.ok);
       if (heard != null) log(heard);
+    } else if (out.press != null) {
+      afterVoice = -1;
     }
     switch (out.kind) {
       case FREE_PLAY:
@@ -2495,7 +2501,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       // The key was right and so were the hand and finger: now it is celebrated.
       studio.showGuideStrike(scored.strikeMidi, Strike.RIGHT, -1);
     }
-    if (scored.recorded != null) persistRecorded(scored.recorded);
+    if (scored.recorded != null) {
+      if (scored.recorded.correct && voiceOn) scored.recorded.afterVoiceMs = afterVoice;
+      afterVoice = -1;
+      persistRecorded(scored.recorded);
+    }
 
     String shownCur = StatsStore.noteDisplay(scored.askedNote);
     String shownNote = StatsStore.noteDisplay(scored.press.note);

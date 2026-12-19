@@ -26,7 +26,7 @@ import java.util.Set;
 /** Long-term practice history: one CSV row per key press, kept in app storage and portable as a file. */
 public class StatsStore {
   public static final String HEADER = "time,epoch_ms,mode,hand,finger,note,reaction_ms,correct,hands_gap_ms,run_ms,evenness_pct,played,attempt,"
-      + "target_midi,played_midi,velocity,clef,bpm,beat_offset_ms,expected_beats,held_beats,legato_gap_ms,metre";
+      + "target_midi,played_midi,velocity,clef,bpm,beat_offset_ms,expected_beats,held_beats,legato_gap_ms,metre,after_voice_ms";
   /** The practice modes, in the order they appear in the mode switcher. */
   public static final int LETTERS = 0, FINGER = 1, BOTH = 2, RUNS = 3, BLACK = 4, HOLD = 5, STAFF = 6;
   public static final int MODES = 7;
@@ -155,7 +155,8 @@ public class StatsStore {
         + "," + r.played + "," + positive(r.attempt)
         + "," + optional(r.targetMidi) + "," + optional(r.playedMidi) + "," + positive(r.velocity) + "," + r.clef
         + "," + positive(r.bpm) + "," + signed(r.beatOffsetMs) + "," + formatBeats(r.expectedBeats)
-        + "," + formatBeats(r.heldBeats) + "," + signed(r.legatoGapMs) + "," + positive(r.metre);
+        + "," + formatBeats(r.heldBeats) + "," + signed(r.legatoGapMs) + "," + positive(r.metre)
+        + "," + optional(r.afterVoiceMs);
   }
 
   private static String optional(int v) { return v >= 0 ? String.valueOf(v) : ""; }
@@ -243,6 +244,7 @@ public class StatsStore {
           beats(p, 19, false), beats(p, 20, true),
           ranged(p, 21, -60000, 60000, Rep.NO_TIMING));
       rep.metre = ranged(p, 22, 2, 12, 0);
+      rep.afterVoiceMs = ranged(p, 23, 0, 600000, -1);
       return rep;
     } catch (NumberFormatException e) {
       return null;

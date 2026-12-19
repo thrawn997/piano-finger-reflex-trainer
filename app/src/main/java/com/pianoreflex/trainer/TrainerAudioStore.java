@@ -50,6 +50,15 @@ public class TrainerAudioStore {
     public final int legatoGapMs;
     /** Beats in a bar for a row of the Rhythm drill, or 0 where it was not recorded. Set once, right after the row is made. */
     public int metre;
+    /**
+     * From the voice finishing the prompt to the key going down, in ms: 0 where the key came before the
+     * voice had finished, and -1 where the voice was not heard reading the prompt. Set once, right after
+     * the row is made, and only for a right answer.
+     */
+    public int afterVoiceMs = -1;
+
+    /** The time the path judges speed by: from the end of the voice where that was measured, else from the prompt. */
+    public int pathMs() { return afterVoiceMs >= 0 ? afterVoiceMs : ms; }
 
     public Rep(long ts, boolean rh, int f, String n, int ms, boolean ok) {
       this(ts, StatsStore.FINGER, rh, f, n, ms, ok, -1, -1, -1, f != 0);

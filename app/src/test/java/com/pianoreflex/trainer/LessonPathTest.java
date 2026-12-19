@@ -350,4 +350,23 @@ public class LessonPathTest {
       assertEquals(modes[i], StatsStore.parseLine(line).mode());
     }
   }
+
+  @Test public void withTheVoiceOnTheSpeedMarksGoByTheTimeAfterTheVoice() {
+    // Both hands, every answer right, 2.9 s from the prompt: too slow for the mark by the whole time.
+    for (int i = 0; i < LessonPath.BOTH_PROMPTS; i++) both(i, 2900, 30);
+    Standing whole = LessonPath.standing(all)[2];
+    assertEquals(Lack.MEDIAN, whole.lack);
+    assertEquals(2900, whole.have);
+    // The same answers with the voice heard: 1.8 s of that was the prompt being said, and the key came 1.1 s after.
+    for (Rep r : all) r.afterVoiceMs = 1100;
+    assertEquals(Lack.NOTHING, LessonPath.standing(all)[2].lack);
+    // Slow after the voice is still slow, and it is the time after the voice that is shown.
+    for (Rep r : all) r.afterVoiceMs = LessonPath.BOTH_MEDIAN_MS + 200;
+    Standing slow = LessonPath.standing(all)[2];
+    assertEquals(Lack.MEDIAN, slow.lack);
+    assertEquals(LessonPath.BOTH_MEDIAN_MS + 200, slow.have);
+    // A key before the voice had finished waited for nothing.
+    for (Rep r : all) r.afterVoiceMs = 0;
+    assertEquals(Lack.NOTHING, LessonPath.standing(all)[2].lack);
+  }
 }

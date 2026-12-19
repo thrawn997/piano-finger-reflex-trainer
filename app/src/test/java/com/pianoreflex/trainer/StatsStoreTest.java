@@ -346,9 +346,9 @@ public class StatsStoreTest {
     String csv = out.toString("UTF-8");
     String[] lines = csv.split("\n");
     assertEquals(StatsStore.HEADER, lines[0]);
-    assertEquals("22 columns and the metre of a rhythm row", 23, lines[0].split(",", -1).length);
+    assertEquals("22 columns, the metre of a rhythm row and the time after the voice", 24, lines[0].split(",", -1).length);
     for (int i = 1; i < lines.length; i++) {
-      assertEquals("row " + i + " should have 23 columns: " + lines[i], 23, lines[i].split(",", -1).length);
+      assertEquals("row " + i + " should have 24 columns: " + lines[i], 24, lines[i].split(",", -1).length);
     }
     assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1,"));
     assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0,"));
@@ -426,5 +426,30 @@ public class StatsStoreTest {
     assertTrue(Float.isNaN(r.expectedBeats));
     assertTrue(Float.isNaN(r.heldBeats));
     assertEquals(Rep.NO_TIMING, r.legatoGapMs);
+  }
+
+  @Test public void theTimeAfterTheVoiceIsSavedAndReadBackAndOlderRowsHaveNone() throws Exception {
+    TrainerAudioStore.Rep heard = new TrainerAudioStore.Rep(1_700_000_000_000L, StatsStore.BOTH, true, 2, "D", 2900, true, 30, -1, -1, true, "D", 1);
+    heard.afterVoiceMs = 1100;
+    TrainerAudioStore.Rep early = new TrainerAudioStore.Rep(1_700_000_003_000L, StatsStore.BOTH, true, 3, "E", 1500, true, 30, -1, -1, true, "E", 1);
+    early.afterVoiceMs = 0;
+    TrainerAudioStore.Rep silent = new TrainerAudioStore.Rep(1_700_000_006_000L, StatsStore.BOTH, true, 4, "F", 2000, true, 30, -1, -1, true, "F", 1);
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    StatsStore.write(out, java.util.Arrays.asList(heard, early, silent));
+    String[] lines = out.toString("UTF-8").split("\n");
+    assertTrue(lines[0].endsWith(",metre,after_voice_ms"));
+    assertTrue(lines[1], lines[1].endsWith(",1100"));
+    assertTrue(lines[2], lines[2].endsWith(",0"));
+    assertTrue("not measured: left empty", lines[3].endsWith(","));
+    java.util.List<TrainerAudioStore.Rep> back = StatsStore.read(new java.io.ByteArrayInputStream(out.toByteArray()));
+    assertEquals(1100, back.get(0).afterVoiceMs);
+    assertEquals(1100, back.get(0).pathMs());
+    assertEquals(2900, back.get(0).ms);
+    assertEquals(0, back.get(1).pathMs());
+    assertEquals(-1, back.get(2).afterVoiceMs);
+    assertEquals("no voice: the whole time", 2000, back.get(2).pathMs());
+    // A row from before the column was there.
+    String old = lines[3].substring(0, lines[3].length() - 1);
+    assertEquals(2000, StatsStore.parseLine(old).pathMs());
   }
 }
