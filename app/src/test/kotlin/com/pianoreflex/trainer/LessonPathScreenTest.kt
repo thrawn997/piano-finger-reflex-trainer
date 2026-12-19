@@ -38,6 +38,23 @@ class LessonPathScreenTest {
   private fun MainActivity.pathText() = findViewById<TextView>(R.id.tvPath).text.toString()
 
   @Test
+  fun theConsoleIsGivenAFewWordsAndHowNearTheMarkIsNotASentence() {
+    val activity = open()
+    // Every letter right, but slower than the mark: what is short is the speed.
+    val history = getField<MutableList<Rep>>(activity, "history")
+    var at = System.currentTimeMillis() - 600_000
+    for (i in 0 until 80) {
+      at += 3000
+      history.add(Rep(at, StatsStore.LETTERS, i % 2 == 0, 0, StatsStore.WHITE_NOTES[i % 7], 2500, true, -1, -1, -1, true, "", 1))
+    }
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+    val host = activity.studioHost()
+    assertEquals(1, host.pathStepNumber())
+    assertTrue(host.pathJourney(), Regex("Speed 2\\.50? s → 2(\\.00?)? s, (right|left) hand").matches(host.pathJourney()))
+    assertEquals("four fifths of the way: the mark over the time now", .8f, host.pathProgress(), .001f)
+  }
+
+  @Test
   fun oneTouchGoesToTheStepToBeOnFromAnotherDrillAndTheStepIsKept() {
     val clock = shadowOf(Looper.getMainLooper())
     var activity = open()
@@ -45,7 +62,9 @@ class LessonPathScreenTest {
     assertEquals("Lesson 1, step 1 of 10 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
     assertEquals(View.VISIBLE, go.visibility)
     assertEquals("Lesson 1\nLetters", activity.studioHost().pathLabel())
-    assertEquals("Lesson 1, step 1 of 10. To move on: 0 of 40 prompts, right hand", activity.studioHost().pathJourney())
+    assertEquals("0 of 40 prompts, right hand", activity.studioHost().pathJourney())
+    assertEquals(1, activity.studioHost().pathStepNumber())
+    assertEquals(0f, activity.studioHost().pathProgress(), 0f)
 
     // Wander off to another drill, then come back with one touch.
     activity.findViewById<View>(R.id.modeRuns).performClick()

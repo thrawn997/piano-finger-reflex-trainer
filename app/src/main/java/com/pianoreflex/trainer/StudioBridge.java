@@ -294,6 +294,10 @@ final class StudioBridge implements StudioHost {
 
   @Override public String pathJourney() { return a.pathJourney(); }
 
+  @Override public int pathStepNumber() { int step = a.pathStep(); return step >= LessonPath.STEPS ? 0 : step + 1; }
+
+  @Override public float pathProgress() { return a.pathProgress(); }
+
   @Override public void updateLogCopy() { a.updateLogCopy(); }
 
   @Override public void syncStatsCopy() { a.syncStatsCopy(); }

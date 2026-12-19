@@ -752,8 +752,9 @@ class SpatialDockTest {
     //    with longest guide label ("Remove guide"), and active round ("Stop").
     val baseFace = s.dock!!.face.copy(canDock = true)
     assertEquals("the pill names the lesson over the drill", "Lesson 1\nLetters", baseFace.path.text)
-    assertTrue("the console says where the player is and what is needed: ${baseFace.journey}",
-      baseFace.journey.startsWith("Lesson 1, step 1 of 10. To move on: "))
+    assertEquals("the first step is the one being worked on", 1, baseFace.journeyStep)
+    assertEquals("a few words, not a sentence", "0 of 40 prompts, right hand", baseFace.journey)
+    assertEquals("nothing played: the bar is empty", 0f, baseFace.journeyNear, 0f)
     val panelCases = listOf(
       "Runs" to baseFace.copy(activeMode = s.text(R.string.mode_runs)),
       "Finger+Remove" to baseFace.copy(activeMode = s.text(R.string.mode_finger),
