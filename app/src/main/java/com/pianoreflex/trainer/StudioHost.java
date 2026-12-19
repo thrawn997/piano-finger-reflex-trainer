@@ -54,6 +54,10 @@ interface StudioHost {
   String pathLabel();
   /** Where the player is on the path and what is still needed to move on, in one line. */
   String pathJourney();
+  /** The step being worked on, counted from 1, or 0 when every step is done. */
+  int pathStepNumber();
+  /** How near that step is to its mark, from 0 to 1. */
+  float pathProgress();
   void updateLogCopy();
   void syncStatsCopy();
 }

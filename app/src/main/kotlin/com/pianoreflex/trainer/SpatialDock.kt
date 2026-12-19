@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -141,7 +142,11 @@ internal data class DockFace(
   /** The step of the path to be on: one touch goes to its drill and begins a round. Not shown while a round runs or when every step is done. */
   val path: DockButton = DockButton("Path", "", DockControl.Look.BRIGHT, false, false, false, false),
   /** Where the player is on the path and what is still needed to move on. Shown under the status whenever [path] is. */
-  val journey: String = ""
+  val journey: String = "",
+  /** The step being worked on, counted from 1, of [journeySteps]; and how near it is to its mark, from 0 to 1. */
+  val journeyStep: Int = 0,
+  val journeySteps: Int = LessonPath.STEPS,
+  val journeyNear: Float = 0f
 )
 
 internal interface StudioConsole {
@@ -441,7 +446,8 @@ internal class SpatialDock(
     val journey = host.pathJourney()
     if (journey != journeySaid && pathControl.shown) {
       journeySaid = journey
-      if (journey.isNotEmpty()) DiagLog.log("studio", "the console says where the player is on the path: $journey")
+      if (journey.isNotEmpty()) DiagLog.log("studio", "the console shows the path: step ${host.pathStepNumber()} of ${LessonPath.STEPS}, " +
+        "${(host.pathProgress() * 100).toInt()}% of the way to its mark, \"$journey\"")
     }
     return DockFace(
       status = status,
@@ -462,7 +468,9 @@ internal class SpatialDock(
       handsLabel = handsText(),
       handsUsable = !running && !host.bothHandsMode(),
       path = of(pathControl),
-      journey = journey
+      journey = journey,
+      journeyStep = host.pathStepNumber(),
+      journeyNear = host.pathProgress()
     )
   }
 
@@ -663,8 +671,6 @@ internal class SpatialDock(
 private val BRIGHT = Color(126, 222, 255)
 private val QUIET = Color(189, 196, 241)
 private val GO = Color(96, 232, 176)
-/** The longest line about the path that fits the console on one line, in characters: a longer one takes a second line from the status. */
-private const val JOURNEY_ONE_LINE = 72
 private val GOLD = Color(255, 201, 71)
 private val DARK = Color(SongLandscape.INK)
 
@@ -913,7 +919,8 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
           }
         }
         // Under the status, where the player is on the path and what is still needed: there whenever the step is offered.
-        val journey = if (face.path.shown && face.path.text.isNotEmpty() && face.journey != face.status) face.journey else ""
+        val journey = if (face.path.shown && face.path.text.isNotEmpty() && face.journeyStep > 0) face.journey else ""
+        val said = stringResource(R.string.path_journey_description, face.journeyStep.toString(), face.journeySteps.toString(), journey)
         Column(Modifier.fillMaxWidth().height(62.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
           if (face.status.isNotEmpty()) Text(
             face.status,
@@ -922,19 +929,26 @@ internal fun DockPanel(face: DockFace, tap: (String) -> Unit, toggleModes: () ->
             lineHeight = 19.5.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
-            maxLines = if (journey.isEmpty()) 3 else if (journey.length > JOURNEY_ONE_LINE) 1 else 2,
+            maxLines = if (journey.isEmpty()) 3 else 1,
             overflow = TextOverflow.Ellipsis
           )
-          if (journey.isNotEmpty()) Text(
-            journey,
-            color = GO,
-            fontSize = 15.5.sp,
-            lineHeight = 19.5.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = if (journey.length > JOURNEY_ONE_LINE) 2 else 1,
-            overflow = TextOverflow.Ellipsis
-          )
+          // A game is being played: the path is marks to glance at, not a sentence. One mark for each step,
+          // the one being worked on a bar that fills as it nears its mark, and the two numbers beside it.
+          if (journey.isNotEmpty()) Row(Modifier.padding(top = 5.dp).semantics(mergeDescendants = true) { contentDescription = said },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (step in 1..face.journeySteps) {
+              when {
+                step < face.journeyStep -> Box(Modifier.size(13.dp).background(GO, CircleShape))
+                step == face.journeyStep -> Box(Modifier.width(96.dp).height(15.dp).border(2.dp, GO, CircleShape).padding(3.dp)) {
+                  Box(Modifier.fillMaxHeight().fillMaxWidth(face.journeyNear.coerceIn(.04f, 1f)).background(GOLD, CircleShape))
+                }
+                else -> Box(Modifier.size(13.dp).border(2.dp, BRIGHT.copy(alpha = .75f), CircleShape))
+              }
+            }
+            Spacer(Modifier.width(7.dp))
+            Text(journey, color = Color.White, fontSize = 16.5.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+              softWrap = false, overflow = TextOverflow.Ellipsis)
+          }
         }
         Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
           if (face.start.shown) {

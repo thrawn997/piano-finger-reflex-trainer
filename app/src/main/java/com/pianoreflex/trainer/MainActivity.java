@@ -1221,8 +1221,38 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   String pathJourney() {
     int step = pathStep();
     if (step >= LessonPath.STEPS || pathStanding == null) return "";
-    return getString(R.string.path_journey, String.valueOf(LessonPath.LESSON[step]), String.valueOf(step + 1), String.valueOf(LessonPath.STEPS),
-        lackText(pathStanding[step]));
+    return lackShort(pathStanding[step]);
+  }
+
+  /** How near the step being worked on is to its mark, from 0 to 1, for the bar on the console. */
+  float pathProgress() {
+    int step = pathStep();
+    if (step >= LessonPath.STEPS || pathStanding == null) return 0f;
+    LessonPath.Standing s = pathStanding[step];
+    if (s.have <= 0 || s.want <= 0) return 0f;
+    switch (s.lack) {
+      // Times and the gap between the hands come down to their mark; everything else goes up to it.
+      case MEDIAN: case SLOWEST: case SLOW_NOTE: case SLOW_FINGER: case GAP: return Math.min(1f, s.want / (float) s.have);
+      default: return Math.min(1f, s.have / (float) s.want);
+    }
+  }
+
+  /** What a step is short of in a few words to be read at a glance: the number now and the number to reach. */
+  private String lackShort(LessonPath.Standing s) {
+    String text;
+    switch (s.lack) {
+      case FIRST_TRY: text = getString(R.string.path_short_first_try, s.have, s.want); break;
+      case MEDIAN: text = getString(R.string.path_short_median, Ui.seconds(s.have), Ui.seconds(s.want)); break;
+      case SLOWEST: text = getString(R.string.path_short_slowest, Ui.seconds(s.have), Ui.seconds(s.want)); break;
+      case SLOW_NOTE: text = getString(R.string.path_short_part, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
+      case SLOW_FINGER: text = getString(R.string.path_short_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
+      case GAP: text = getString(R.string.path_short_gap, s.have + " ms", s.want + " ms"); break;
+      case EVENNESS: text = getString(R.string.path_short_even, s.have, s.want); break;
+      case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
+      // Counts are short as they are, and say their own hand.
+      default: return lackText(s);
+    }
+    return s.hand == 0 ? text : getString(R.string.path_lack_hand, text, getString(s.hand == 1 ? R.string.hand_right_word : R.string.hand_left_word));
   }
 
   /** The name of a step: its drill, and the hand where the same drill is a step for each. */
