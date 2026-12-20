@@ -153,6 +153,7 @@
     <string name="song_step_part">Part %1$d\nWaits</string>
     <string name="song_done">Songs</string>
     <item name="songFingerHint" type="id"/>
+    <item name="songNotePath" type="id"/>
     <string name="song_fingers_none">No finger numbers</string>
     <string name="song_fingers_right">Right-hand fingers</string>
     <string name="song_fingers_left">Left-hand fingers</string>

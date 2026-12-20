@@ -557,19 +557,25 @@ class SpatialPanelRenderTest {
         SongDeck.Listener::class.java.classLoader, arrayOf(SongDeck.Listener::class.java),
       ) { _, method, _ -> error("Unexpected tap on ${method.name}") } as SongDeck.Listener
       val deck = SongDeck(activity, listener)
+      val kindBar = SongKindBar(activity, listener)
+      val visualsWing = SongVisualsWing(activity, listener) { deck.openAdjust() }
+      val playWing = SongPlayWing(activity, listener)
+      deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
+        visualsWing.show(fingerLine, pathLine, showMap, adjustable)
+        playWing.show(speedLine, repeat, playerLine)
+      }
       deck.show("Für Elise", "Beethoven", listOf("Step by step" to "waits for each note",
         "Practice" to "87 BPM · best 44/48", "Full tempo" to "116 BPM"), listOf(3, 2, 0),
-        "Whole song", "Fingers: right hand", "Parallel lanes", "Practice speed: 75%", true,
-        "Hit line 85 mm up the keys", SongRepeat.ONCE, favorited = true)
+        "Whole song", "Fingers: right hand", "Swoop from sides", "Practice speed: 75%", true,
+        "Hit line 85 mm up the keys", SongRepeat.LOOP, "Both hands", favorited = true)
       captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
-      // The kinds of song to turn the wheel through: one chosen, one with no songs in it.
-      deck.counts = { SongCategory.values().associateWith { if (it == SongCategory.MY_MIDI) 0 else 12 + it.ordinal * 7 } }
-      deck.kind = SongCategory.TWO_HANDS
-      captures += Capture("song-deck-kind", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
-      android.os.SystemClock.sleep(SongDeck.PAGE_GUARD_MS)
-      deck.kinds.performClick()
-      assertEquals(View.VISIBLE, deck.kindsDone.visibility)
-      captures += Capture("song-deck-kinds", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+      // Top-tier category filter bar and flanking live option wings.
+      kindBar.counts = { SongCategory.values().associateWith { if (it == SongCategory.MY_MIDI) 0 else 12 + it.ordinal * 7 } }
+      kindBar.kind = SongCategory.TWO_HANDS
+      kindBar.refresh()
+      captures += Capture("song-kind-bar", renderView(kindBar, (SongKindBar.W * scale).toInt(), (SongKindBar.H * scale).toInt()))
+      captures += Capture("song-visuals-wing", renderView(visualsWing, (SongVisualsWing.W * scale).toInt(), (SongVisualsWing.H * scale).toInt()))
+      captures += Capture("song-play-wing", renderView(playWing, (SongPlayWing.W * scale).toInt(), (SongPlayWing.H * scale).toInt()))
     }
 
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)

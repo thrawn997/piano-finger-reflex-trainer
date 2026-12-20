@@ -266,12 +266,19 @@ internal class SpatialSongs(
     get() = try { SongWay.valueOf(settings.getString("way", null) ?: SongWay.SWOOP.name) } catch (e: IllegalArgumentException) { SongWay.SWOOP }
     set(value) = settings.edit { putString("way", value.name) }
 
-  private fun pathName() = activity.getString(when {
-    parallel -> R.string.song_parallel
-    way == SongWay.SWOOP -> R.string.song_swoop
-    way == SongWay.FAN -> R.string.song_fan
+  private fun pathName(isParallel: Boolean = parallel, songWay: SongWay = way) = activity.getString(when {
+    isParallel -> R.string.song_parallel
+    songWay == SongWay.SWOOP -> R.string.song_swoop
+    songWay == SongWay.FAN -> R.string.song_fan
     else -> R.string.song_hub_path
   })
+
+  private fun nextPath(isParallel: Boolean, songWay: SongWay): Pair<Boolean, SongWay> = when {
+    isParallel -> false to SongWay.SWOOP
+    songWay == SongWay.SWOOP -> false to SongWay.FAN
+    songWay == SongWay.FAN -> false to SongWay.HUB
+    else -> true to songWay
+  }
 
   /** How far up the keys the hit line is, and how far the runway has been moved along them, in millimetres. */
   private var gate
@@ -346,7 +353,19 @@ internal class SpatialSongs(
       }
       check(findViewWithTag<View>(shown).id)
     }
-    val path = CheckBox(activity).apply { setText(R.string.song_parallel); isChecked = parallel }
+    var selectedParallel = parallel
+    var selectedWay = way
+    val path = Button(activity).apply {
+      id = R.id.songNotePath
+      fun refresh() { text = activity.getString(R.string.song_path) + ": " + pathName(selectedParallel, selectedWay) }
+      refresh()
+      setOnClickListener {
+        val (p, w) = nextPath(selectedParallel, selectedWay)
+        selectedParallel = p
+        selectedWay = w
+        refresh()
+      }
+    }
     val map = CheckBox(activity).apply { setText(R.string.song_key_map); isChecked = showMap }
     var selected = player
     val options = LinearLayout(activity).apply {
@@ -374,7 +393,8 @@ internal class SpatialSongs(
       .setItems(labels.toTypedArray()) { _, index ->
         val chosen = fingers.findViewById<View>(fingers.checkedRadioButtonId)?.tag as? SongHand ?: SongHand.NONE
         settings.edit().putString("fingers", chosen.name).apply()
-        parallel = path.isChecked
+        parallel = selectedParallel
+        way = selectedWay
         showMap = map.isChecked
         if (chart.twoHands) player = selected
         start(chart, paces[index])
@@ -755,12 +775,9 @@ internal class SpatialSongs(
     override fun path() {
       if (browsing) {
         // Round the four ways: parallel lanes, swooping in from the sides, straight in from the sides, the hub.
-        when {
-          parallel -> { parallel = false; way = SongWay.SWOOP }
-          way == SongWay.SWOOP -> way = SongWay.FAN
-          way == SongWay.FAN -> way = SongWay.HUB
-          else -> parallel = true
-        }
+        val (p, w) = nextPath(parallel, way)
+        parallel = p
+        way = w
         chosen(false)
       }
     }

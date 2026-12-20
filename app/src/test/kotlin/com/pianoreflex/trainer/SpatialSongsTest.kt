@@ -81,6 +81,12 @@ class SpatialSongsTest {
     val stage get() = view.stage
     val wheel get() = getField<SongCarousel>(songs, "wheel")
     val deck get() = wheel.deck
+    val kindBar get() = wheel.kindBar
+    val visuals get() = wheel.visualsWing
+    val playWing get() = wheel.playWing
+    val kindPanel get() = getField<PanelEntity>(wheel, "kindPanel")
+    val leftWingPanel get() = getField<PanelEntity>(wheel, "leftWingPanel")
+    val rightWingPanel get() = getField<PanelEntity>(wheel, "rightWingPanel")
     val cards get() = getField<List<SongCard>>(wheel, "cards")
     fun panel(song: Int) = panels[cards.indices.single { panels[it].isEnabled() && cards[it].chart === SongChart.library[song] }]
     fun visibleSongs() = cards.indices.filter { panels[it].isEnabled() }.map { SongChart.library.indexOf(cards[it].chart) }.sorted()
@@ -121,7 +127,7 @@ class SpatialSongsTest {
       while (wheel.chosen != index) { deck.next.performClick(); check(++turns <= SongChart.library.size) }
       settle()
       turns = 0
-      while (this.hand != hand) { deck.fingers.performClick(); check(++turns < 4) }
+      while (this.hand != hand) { visuals.fingers.performClick(); check(++turns < 4) }
     }
     /**
      * One of the three green buttons on the sign. A song against the clock then waits for the player to be
@@ -244,7 +250,7 @@ class SpatialSongsTest {
   @Test fun blackKeysUseVioletBracketsAndParallelLanesDrawBeatsAndBars() {
     val s = Studio()
     s.choose("Für Elise", SongHand.RIGHT)
-    s.deck.path.performClick()
+    s.visuals.path.performClick()
     s.play(SongPace.STEP)
     val whiteBrackets = getField<GltfModelEntity>(s.view, "brackets")
     val blackBrackets = getField<GltfModelEntity>(s.view, "blackBrackets")
@@ -280,11 +286,9 @@ class SpatialSongsTest {
     val s = Studio()
     s.choose("Ode to Joy", SongHand.LEFT)
     s.deck.part.performClick()
-    s.turnPage(s.deck.options)
-    assertEquals("Play once", s.deck.repeatMode.contentDescription)
-    s.deck.repeatMode.performClick()
-    assertEquals("Loop", s.deck.repeatMode.contentDescription)
-    s.turnPage(s.deck.done)
+    assertEquals("Play once", s.playWing.repeatMode.contentDescription)
+    s.playWing.repeatMode.performClick()
+    assertEquals("Loop", s.playWing.repeatMode.contentDescription)
     s.play(SongPace.FULL)
     val part = s.run.chart
     assertNotNull(part.whole)
@@ -297,16 +301,14 @@ class SpatialSongsTest {
     }
     assertTrue(s.stop.performClick())
     assertTrue(s.wheel.open)
-    assertEquals("Play once", s.deck.repeatMode.contentDescription)
+    assertEquals("Play once", s.playWing.repeatMode.contentDescription)
     s.controller.pause().stop().destroy()
   }
 
   @Test fun stepLoopWaitsForThePlayerEvenOnTheSecondPass() {
     val s = Studio()
     s.choose("Hot Cross Buns", SongHand.NONE)
-    s.turnPage(s.deck.options)
-    s.deck.repeatMode.performClick()
-    s.turnPage(s.deck.done)
+    s.playWing.repeatMode.performClick()
     s.play(SongPace.STEP)
     s.playThrough()
     assertTrue(s.run.waits)
@@ -320,9 +322,7 @@ class SpatialSongsTest {
   @Test fun onlyACleanPassRaisesTheTempoAndOnlyAFullPassSetsABest() {
     val s = Studio()
     s.choose("Hot Cross Buns", SongHand.NONE)
-    s.turnPage(s.deck.options)
-    repeat(2) { s.deck.repeatMode.performClick() }
-    s.turnPage(s.deck.done)
+    repeat(2) { s.playWing.repeatMode.performClick() }
     assertEquals("Tempo ramp" to "From 75 BPM", s.paceLines[1])
     s.play(SongPace.PRACTICE)
     val chart = s.run.chart
@@ -637,15 +637,17 @@ class SpatialSongsTest {
     assertTrue(twoHands.size in 5 until SongChart.library.size)
     assertEquals(SongCategory.ALL, s.wheel.kind)
 
-    // Kinds turns the console to the kinds of song, each with how many there are of it.
-    s.turnPage(s.deck.kinds)
-    val tiles = s.deck.kindTiles
+    // The top-tier filter bar is visible right above the wheel with every kind and its count.
+    assertTrue(s.kindPanel.isEnabled())
+    assertTrue(s.leftWingPanel.isEnabled())
+    assertTrue(s.rightWingPanel.isEnabled())
+    val tiles = s.kindBar.kindTiles
     assertEquals(SongCategory.values().toSet(), tiles.keys)
     assertTrue(tiles.values.all { it.visibility == View.VISIBLE })
-    assertEquals(View.GONE, s.deck.previous.visibility)
+    assertEquals(View.VISIBLE, s.deck.previous.visibility)
     assertEquals("Two Hands, ${twoHands.size}".lowercase(), tiles.getValue(SongCategory.TWO_HANDS).contentDescription.toString().lowercase())
-    val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
-    val shown = (tiles.values + s.deck.kindsDone).map { places.getValue(it) }
+    val places = getField<Map<View, android.graphics.RectF>>(s.kindBar, "places")
+    val shown = tiles.values.map { places.getValue(it) }
     for (a in shown) for (b in shown) if (a !== b) assertFalse("$a over $b", android.graphics.RectF.intersects(a, b))
 
     // No song is a favourite yet: that kind is there to be seen and takes no tap.
@@ -653,11 +655,11 @@ class SpatialSongsTest {
     assertEquals(SongCategory.ALL, s.wheel.kind)
     assertEquals(View.VISIBLE, tiles.getValue(SongCategory.FAVORITES).visibility)
 
-    // A kind with songs in it narrows the wheel to them and goes back to the page a song is started from.
+    // A kind with songs in it narrows the wheel immediately without leaving the main play console.
     s.turnPage(tiles.getValue(SongCategory.TWO_HANDS))
     assertEquals(SongCategory.TWO_HANDS, s.wheel.kind)
     assertEquals(View.VISIBLE, s.deck.previous.visibility)
-    assertTrue(s.deck.kinds.contentDescription.toString().endsWith(s.activity.getString(R.string.song_two_hands)))
+    assertEquals(SongCategory.TWO_HANDS, s.kindBar.kind)
     assertTrue(DiagLog.shared().text().contains("the wheel turns through ${s.activity.getString(R.string.song_two_hands)}: ${twoHands.size} songs"))
     val round = mutableListOf<Int>()
     repeat(twoHands.size) {
@@ -671,24 +673,54 @@ class SpatialSongsTest {
     assertEquals(twoHands.size, round.size)
     assertEquals(round.first(), s.wheel.chosen)
 
-    // Every song at once is still a tap away, and a song of another kind picked there widens the wheel again.
+    // Every song at once is still a tap away (hiding the 3-tier wheel panels while open), and a song of another kind widens the wheel again.
     s.turnPage(s.deck.all)
     assertTrue(s.wheel.listing)
+    assertFalse(s.kindPanel.isEnabled())
+    assertFalse(s.leftWingPanel.isEnabled())
+    assertFalse(s.rightWingPanel.isEnabled())
     s.wheel.unlist()
+    assertTrue(s.kindPanel.isEnabled())
+    assertTrue(s.leftWingPanel.isEnabled())
+    assertTrue(s.rightWingPanel.isEnabled())
     val other = SongChart.library.indices.first { it !in twoHands }
     s.wheel.choose(other)
     assertEquals(SongCategory.ALL, s.wheel.kind)
     assertEquals(other, s.wheel.chosen)
 
     // The kind is kept from one day to the next.
-    s.turnPage(s.deck.kinds)
-    s.turnPage(s.deck.kindTiles.getValue(SongCategory.TWO_HANDS))
+    s.turnPage(s.kindBar.kindTiles.getValue(SongCategory.TWO_HANDS))
     s.controller.pause().stop().destroy()
     val again = Studio()
     again.click(R.id.studioSongs)
     assertEquals(SongCategory.TWO_HANDS, again.wheel.kind)
     assertTrue(again.wheel.chosen in twoHands)
     again.controller.pause().stop().destroy()
+  }
+
+  @Test fun multiTierCarouselPlacesFilterBarAboveAndWingsFlankingTheDeck() {
+    val s = Studio()
+    s.click(R.id.studioSongs)
+    assertTrue(s.kindPanel.isEnabled() && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
+    val frontCard = s.panels[0].getPose().translation
+    val deckPos = s.sign.getPose().translation
+    val kindPos = s.kindPanel.getPose().translation
+    val leftPos = s.leftWingPanel.getPose().translation
+    val rightPos = s.rightWingPanel.getPose().translation
+    // Top filter bar hovers above the front song card; flanking wings sit symmetrically left/right of the deck, angled forward.
+    assertTrue("kindBar y=${kindPos.y} should be above front card y=${frontCard.y}", kindPos.y > frontCard.y + .04f)
+    assertEquals(deckPos.y, leftPos.y, .0001f)
+    assertEquals(deckPos.y, rightPos.y, .0001f)
+    assertTrue(leftPos.x < deckPos.x - SongCarousel.DECK_WIDTH * .5f)
+    assertTrue(rightPos.x > deckPos.x + SongCarousel.DECK_WIDTH * .5f)
+    assertEquals(deckPos.x - leftPos.x, rightPos.x - deckPos.x, .0005f)
+    assertTrue(leftPos.z > deckPos.z && rightPos.z > deckPos.z)
+    // Starting a song folds all three tiers away cleanly; stopping brings them all back.
+    s.play(SongPace.STEP)
+    assertFalse(s.kindPanel.isEnabled() || s.leftWingPanel.isEnabled() || s.rightWingPanel.isEnabled())
+    s.tap(s.stop)
+    assertTrue(s.kindPanel.isEnabled() && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
+    s.controller.pause().stop().destroy()
   }
 
   @Test fun aWheelOfAFewSongsShowsEachOfThemOnce() {
@@ -706,19 +738,19 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     val places = getField<Map<View, android.graphics.RectF>>(s.deck, "places")
     val visible = places.filterKeys { it.visibility == View.VISIBLE }
-    // An arrow at each end, the three ways to play the song between them, and under those Kinds, All songs, Favorite,
-    // Listen, Options and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
-    assertEquals(11, visible.size)
-    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.kinds, s.deck.all, s.deck.favorite, s.deck.listen, s.deck.options, s.deck.close) + s.deck.paces, visible.keys)
+    // An arrow at each end, the three ways to play the song between them, and under those All songs, Favorite,
+    // Listen and Close. Hot Cross Buns is four bars, too short to practise in parts: there is no button for that.
+    assertEquals(9, visible.size)
+    assertEquals(setOf(s.deck.previous, s.deck.next, s.deck.all, s.deck.favorite, s.deck.listen, s.deck.close) + s.deck.paces, visible.keys)
     // The arrows are the outermost things on the console, one under each card at the side of the wheel.
     assertTrue(visible.all { (view, at) -> view === s.deck.previous || at.left > places.getValue(s.deck.previous).right - 1f || at.top > places.getValue(s.deck.previous).bottom })
     assertTrue(places.getValue(s.deck.next).right > SongDeck.W - 10f && places.getValue(s.deck.previous).left < 10f)
-    assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.VISIBLE, View.GONE),
-      listOf(s.deck.listen, s.deck.options, s.deck.close, s.deck.part).map { it.visibility })
-    fun apart(shown: Map<View, android.graphics.RectF>) {
+    assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.GONE),
+      listOf(s.deck.listen, s.deck.close, s.deck.part).map { it.visibility })
+    fun apart(shown: Map<View, android.graphics.RectF>, maxW: Float = SongDeck.W, maxH: Float = SongDeck.H) {
       for ((view, at) in shown) {
-        assertTrue(at.left >= 0f && at.top >= 0f && at.right <= SongDeck.W && at.bottom <= SongDeck.H)
-        // Big enough to point at from above the keys: three centimetres wide at least and two high, on a console 28 cm across.
+        assertTrue(at.left >= 0f && at.top >= 0f && at.right <= maxW && at.bottom <= maxH)
+        // Big enough to point at from above the keys: three centimetres wide at least and two high.
         assertTrue(view.contentDescription.toString(), at.width() >= 60f && at.height() >= 40f)
         for ((other, there) in shown) if (other !== view) assertFalse(android.graphics.RectF.intersects(at, there))
       }
@@ -729,44 +761,39 @@ class SpatialSongsTest {
     assertEquals(View.VISIBLE, s.deck.part.visibility)
     apart(places.filterKeys { it.visibility == View.VISIBLE })
     s.deck.previous.performClick()
-    // What is set once and left is behind Options: whose finger numbers, which way the notes come, how fast
-    // practice goes. On the virtual piano there is nothing to adjust: the keys are where they are drawn.
-    assertFalse(s.deck.setting)
-    assertEquals(View.GONE, s.deck.fingers.visibility)
-    s.turnPage(s.deck.options)
-    assertTrue(s.deck.setting)
+    // Visual and playback options are immediately visible on the flanking wings without turning a page.
     assertFalse(s.where.adjustable)
-    val setting = places.filterKeys { it.visibility == View.VISIBLE }
-    assertEquals(setOf(s.deck.fingers, s.deck.path, s.deck.speed, s.deck.keyMap, s.deck.repeatMode, s.deck.done), setting.keys)
-    apart(setting)
+    val leftPlaces = getField<Map<View, android.graphics.RectF>>(s.visuals, "places").filterKeys { it.visibility == View.VISIBLE }
+    assertEquals(setOf(s.visuals.path, s.visuals.fingers, s.visuals.keyMap), leftPlaces.keys)
+    apart(leftPlaces, SongVisualsWing.W, SongVisualsWing.H)
+    val rightPlaces = getField<Map<View, android.graphics.RectF>>(s.playWing, "places").filterKeys { it.visibility == View.VISIBLE }
+    assertEquals(setOf(s.playWing.speed, s.playWing.repeatMode), rightPlaces.keys)
+    apart(rightPlaces, SongPlayWing.W, SongPlayWing.H)
     // No finger numbers, then the right hand's, then the left's, and round again. It is remembered.
     assertEquals(SongHand.NONE, s.hand)
-    assertEquals("Fingers: off", s.deck.fingers.contentDescription.toString())
-    s.deck.fingers.performClick()
+    assertEquals("Fingers: off", s.visuals.fingers.contentDescription.toString())
+    s.visuals.fingers.performClick()
     assertEquals(SongHand.RIGHT, s.hand)
-    assertEquals("Fingers: right hand", s.deck.fingers.contentDescription.toString())
-    s.deck.fingers.performClick()
+    assertEquals("Fingers: right hand", s.visuals.fingers.contentDescription.toString())
+    s.visuals.fingers.performClick()
     assertEquals(SongHand.LEFT, s.hand)
-    assertEquals("Fingers: left hand", s.deck.fingers.contentDescription.toString())
+    assertEquals("Fingers: left hand", s.visuals.fingers.contentDescription.toString())
     // Practice goes at three quarters of the song's tempo unless another share of it is chosen: the same for step by step.
-    assertEquals("Practice speed: 75%", s.deck.speed.contentDescription.toString())
-    s.deck.speed.performClick()
-    assertEquals("Practice speed: 90%", s.deck.speed.contentDescription.toString())
+    assertEquals("Practice speed: 75%", s.playWing.speed.contentDescription.toString())
+    s.playWing.speed.performClick()
+    assertEquals("Practice speed: 90%", s.playWing.speed.contentDescription.toString())
     assertEquals(listOf("Step by step" to "waits for each note", "Practice" to "90 BPM", "Full tempo" to "100 BPM"), s.paceLines)
-    s.deck.speed.performClick()
+    s.playWing.speed.performClick()
     assertEquals("Practice" to "50 BPM", s.paceLines[1])
     assertEquals(50, s.activity.getSharedPreferences("songs", 0).getInt("practiceSpeed", 0))
-    repeat(2) { s.deck.speed.performClick() }
+    repeat(2) { s.playWing.speed.performClick() }
     assertEquals("Practice" to "75 BPM", s.paceLines[1])
-    // Done goes back to the page a song is started from.
-    s.turnPage(s.deck.done)
-    assertFalse(s.deck.setting)
-    assertEquals(listOf(View.VISIBLE, View.GONE), listOf(s.deck.paces[0].visibility, s.deck.fingers.visibility))
+    assertEquals(listOf(View.VISIBLE, View.VISIBLE), listOf(s.deck.paces[0].visibility, s.visuals.fingers.visibility))
     s.play(SongPace.STEP)
     // E D C: the left hand has its little finger on C, so it starts on its third.
     assertEquals(listOf(3), s.badges.filter { it.value.isEnabled() }.keys.toList())
     s.tap(s.stop)
-    s.deck.fingers.performClick()
+    s.visuals.fingers.performClick()
     assertEquals(SongHand.NONE, s.hand)
     s.play(SongPace.STEP)
     assertTrue(s.badges.values.none { it.isEnabled() })
@@ -791,6 +818,28 @@ class SpatialSongsTest {
     assertEquals("Ode to Joy. Beethoven · 4 of ${SongChart.library.size}", s.deck.contentDescription.toString())
     // With Songs open the long press does nothing of its own.
     assertFalse(s.button.performLongClick())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun thePlainListDialogCyclesAllFourNotePaths() {
+    val s = Studio()
+    assertTrue(s.button.performLongClick())
+    s.clock.idle()
+    s.pick(0)
+    val paces = ShadowDialog.getLatestDialog() as AlertDialog
+    val pathButton = paces.findViewById<android.widget.Button>(R.id.songNotePath)!!
+    // @Before sets Hub path; tapping cycles through all four modes.
+    assertEquals("Note path: Hub path", pathButton.text.toString())
+    pathButton.performClick()
+    assertEquals("Note path: Parallel lanes", pathButton.text.toString())
+    pathButton.performClick()
+    assertEquals("Note path: Swoop from sides", pathButton.text.toString())
+    pathButton.performClick()
+    assertEquals("Note path: Straight from sides", pathButton.text.toString())
+    s.pick(2)
+    assertTrue(DiagLog.shared().text().contains("straight in from the sides"))
+    s.tap(s.stop)
+    assertEquals("Straight from sides", s.visuals.path.contentDescription)
     s.controller.pause().stop().destroy()
   }
 
@@ -1005,19 +1054,15 @@ class SpatialSongsTest {
   @Test fun keyMapCanBeEnabledAndHiddenWithoutMovingTheCueOrChangingTheSong() {
     val s = Studio()
     s.click(R.id.studioSongs)
-    s.turnPage(s.deck.options)
-    assertEquals("Key map off", s.deck.keyMap.contentDescription)
-    s.deck.keyMap.performClick()
-    s.turnPage(s.deck.done)
+    assertEquals("Key map off", s.visuals.keyMap.contentDescription)
+    s.visuals.keyMap.performClick()
     s.play(SongPace.STEP)
     assertTrue(s.activity.getSharedPreferences("songs", 0).getBoolean("keyMap", false))
     assertEquals(SongRunway.READOUT_WIDTH, s.panel.size.width, .0001f)
     val mappedPose = s.panel.getPose()
     s.tap(s.stop)
-    s.turnPage(s.deck.options)
-    assertEquals("Key map on", s.deck.keyMap.contentDescription)
-    s.deck.keyMap.performClick()
-    s.turnPage(s.deck.done)
+    assertEquals("Key map on", s.visuals.keyMap.contentDescription)
+    s.visuals.keyMap.performClick()
     s.play(SongPace.STEP)
     assertEquals(SongRunway.COMPACT_WIDTH, s.panel.size.width, .0005f)
     assertEquals(mappedPose, s.panel.getPose())
@@ -1028,8 +1073,8 @@ class SpatialSongsTest {
   @Test fun parallelNotesKeepTheirPitchAndTheirTailsReachTheGateAfterAStrike() {
     val s = Studio()
     s.choose("Hot Cross Buns", SongHand.NONE)
-    s.deck.path.performClick()
-    assertEquals("Parallel lanes", s.deck.path.contentDescription)
+    s.visuals.path.performClick()
+    assertEquals("Parallel lanes", s.visuals.path.contentDescription)
     s.play(SongPace.FULL)
     val run = s.run
     val tiles = s.pool("ribbons", black = false)
@@ -1072,19 +1117,19 @@ class SpatialSongsTest {
     s.click(R.id.studioSongs)
     s.click(R.id.studioSongs)
     // The button goes round four ways. From parallel lanes: swooping in from the sides, with no hub and no strings.
-    assertEquals("Parallel lanes", s.deck.path.contentDescription)
-    s.deck.path.performClick()
-    assertEquals("Swoop from sides", s.deck.path.contentDescription)
+    assertEquals("Parallel lanes", s.visuals.path.contentDescription)
+    s.visuals.path.performClick()
+    assertEquals("Swoop from sides", s.visuals.path.contentDescription)
     s.play(SongPace.FULL)
     assertTrue(!s.hub.isEnabled() && shown(s.rays) == 0)
     assertTrue(DiagLog.shared().text().contains("swooping in from the sides"))
     s.tap(s.stop)
     s.click(R.id.studioSongs)
     s.click(R.id.studioSongs)
-    s.deck.path.performClick()
-    assertEquals("Straight from sides", s.deck.path.contentDescription)
-    s.deck.path.performClick()
-    assertEquals("Hub path", s.deck.path.contentDescription)
+    s.visuals.path.performClick()
+    assertEquals("Straight from sides", s.visuals.path.contentDescription)
+    s.visuals.path.performClick()
+    assertEquals("Hub path", s.visuals.path.contentDescription)
     s.play(SongPace.FULL)
     assertTrue(s.hub.isEnabled() && shown(s.rays) == 3)
     s.controller.pause().stop().destroy()
@@ -1093,7 +1138,7 @@ class SpatialSongsTest {
   @Test fun repeatedNotesHaveABreakInTheRibbonAndACapOnTheNextAttack() {
     val s = Studio()
     s.choose("Ode to Joy", SongHand.NONE)
-    s.deck.path.performClick()
+    s.visuals.path.performClick()
     s.play(SongPace.FULL)
     val run = s.run
     s.advanceTo(run.firstBeat - run.timeFor(1))
@@ -1323,14 +1368,12 @@ class SpatialSongsTest {
     assertEquals("Practice" to "75 BPM · best 17/17", s.paceLines[1])
     assertEquals(listOf(0, 3, 0), getField<List<Int>>(s.deck, "paceStars"))
     // Nine tenths of the tempo is another thing to have played it at: no stars there yet, and no best.
-    s.turnPage(s.deck.options)
-    s.deck.speed.performClick()
+    s.playWing.speed.performClick()
     assertEquals(90, kept.getInt("practiceSpeed", 0))
     assertEquals("Practice" to "90 BPM", s.paceLines[1])
     assertEquals(listOf(0, 0, 0), getField<List<Int>>(s.deck, "paceStars"))
     // The song's card has the most it has been played for at any speed.
     assertEquals(3, s.cards.single { it.chosen }.stars)
-    s.turnPage(s.deck.done)
     s.play(SongPace.PRACTICE)
     assertEquals(90, s.run.bpm)
     s.playThrough(skip = setOf(3, 4))
@@ -1345,8 +1388,7 @@ class SpatialSongsTest {
     s.tap(s.done)
     s.clock.idle()
     assertEquals(listOf(0, 2, 0), getField<List<Int>>(s.deck, "paceStars"))
-    s.turnPage(s.deck.options)
-    repeat(3) { s.deck.speed.performClick() }
+    repeat(3) { s.playWing.speed.performClick() }
     assertEquals(75, kept.getInt("practiceSpeed", 0))
     assertEquals("Practice" to "75 BPM · best 17/17", s.paceLines[1])
     assertEquals(listOf(0, 3, 0), getField<List<Int>>(s.deck, "paceStars"))
@@ -1394,14 +1436,12 @@ class SpatialSongsTest {
     near(s.view.hubOnStage, s.hub.getPose().translation, .0001f)
     near(s.view.hubOnStage + Vector3(0f, SongCarousel.CARD_UP, SongCarousel.RADIUS), s.panels[0].getPose().translation)
 
-    // On measured keys the sign has a page for putting the hit line and the runway where the player sees them belong.
+    // On measured keys the left wing exposes Adjust right away for nudging the hit line and runway.
     val settings = s.activity.getSharedPreferences("songs", 0)
-    assertEquals(View.GONE, s.deck.adjust.visibility)
-    s.turnPage(s.deck.options)
-    assertEquals(View.VISIBLE, s.deck.adjust.visibility)
+    assertEquals(View.VISIBLE, s.visuals.adjust.visibility)
     assertEquals(View.GONE, s.deck.further.visibility)
     assertFalse(s.deck.adjusting)
-    s.turnPage(s.deck.adjust)
+    s.turnPage(s.visuals.adjust)
     assertTrue(s.deck.adjusting)
     assertEquals(listOf(View.GONE, View.GONE, View.VISIBLE, View.VISIBLE, View.VISIBLE),
       listOf(s.deck.paces[0], s.deck.close, s.deck.further, s.deck.reset, s.deck.adjusted).map { it.visibility })
@@ -1444,16 +1484,14 @@ class SpatialSongsTest {
     assertEquals(.125f, s.where.gate, 0f)
     assertEquals(-.476f, s.root.getPose().translation.z, .0001f)
     // One tap on Reset brings the hit line and sideways shift right back to alignment defaults.
-    s.turnPage(s.deck.options)
-    s.turnPage(s.deck.adjust)
+    s.turnPage(s.visuals.adjust)
     s.deck.reset.performClick()
     s.turnPage(s.deck.adjusted)
     assertEquals(.080f, s.where.gate, 0f)
     assertEquals(0, settings.getInt("slide", 0))
     assertEquals(-.50f, s.root.getPose().translation.z, .0001f)
     // Fresh manual alignment also clears any manual song adjustment automatically.
-    s.turnPage(s.deck.options)
-    s.turnPage(s.deck.adjust)
+    s.turnPage(s.visuals.adjust)
     s.deck.further.performClick()
     s.deck.right.performClick()
     s.turnPage(s.deck.adjusted)
@@ -1606,7 +1644,7 @@ class SpatialSongsTest {
     assertTrue(s.readout.contentDescription.toString().startsWith("Count in"))
     // In the other way of showing the notes it is the same, and the mark on the first key goes when the song begins.
     s.tap(s.stop)
-    s.deck.path.performClick()
+    s.visuals.path.performClick()
     s.play(SongPace.FULL, ready = false)
     assertTrue(s.armed && brackets.isEnabled())
     assertFalse(s.hub.isEnabled())
@@ -1796,24 +1834,30 @@ class SpatialSongsTest {
 
   @Test fun theSignDoesNotTakeTheSecondOfTwoTapsForWhatTheNewPageHasPutUnderIt() {
     val s = Studio()
-    s.choose("Hot Cross Buns", SongHand.NONE)
-    // Done is where Close is on the page it goes back to. A tap that comes twice does not close Songs.
-    s.turnPage(s.deck.options)
-    assertTrue(s.deck.setting)
-    s.deck.done.performClick()
+    s.click(R.id.studioInstrument)
+    s.midi.onDevicesChanged(listOf("MIDI piano"))
+    val guide = getField<RealPianoGuide>(s.studio, "guide")
+    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(.10f, .80f, -.50f)),
+      GuidePoint(60, Vector3(.10f, .81f, -.6645f)))!!
+    setField(guide, "span", span)
+    s.click(R.id.studioSongs)
+    // Done on Adjust is where Close is on the page it goes back to. A tap that comes twice does not close Songs.
+    s.turnPage(s.visuals.adjust)
+    assertTrue(s.deck.adjusting)
+    s.deck.adjusted.performClick()
     s.deck.close.performClick()
-    assertFalse(s.deck.setting)
+    assertFalse(s.deck.adjusting)
     assertTrue(s.songs.active)
     assertTrue(s.wheel.open)
-    // Nor does one on Options go on to Done, which its right edge is under.
+    // Nor does opening Adjust immediately take a stray tap on Done.
     s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
-    s.deck.options.performClick()
-    s.deck.done.performClick()
-    assertTrue(s.deck.setting)
+    s.visuals.adjust.performClick()
+    s.deck.adjusted.performClick()
+    assertTrue(s.deck.adjusting)
     // A moment later each is a tap of its own.
     s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
-    s.deck.done.performClick()
-    assertFalse(s.deck.setting)
+    s.deck.adjusted.performClick()
+    assertFalse(s.deck.adjusting)
     s.advanceTo(SystemClock.elapsedRealtime() + SongDeck.PAGE_GUARD_MS)
     s.deck.close.performClick()
     s.clock.idle()
@@ -2122,11 +2166,9 @@ class SpatialSongsTest {
     val s = Studio()
     val title = "Ode to Joy (Two Hands)"
     s.choose(title, SongHand.RIGHT)
-    s.turnPage(s.deck.options)
-    assertEquals(View.VISIBLE, s.deck.player.visibility)
-    s.deck.player.performClick()
-    assertEquals("You play Right hand", s.deck.player.contentDescription)
-    s.turnPage(s.deck.done)
+    assertEquals(View.VISIBLE, s.playWing.player.visibility)
+    s.playWing.player.performClick()
+    assertEquals("You play Right hand", s.playWing.player.contentDescription)
     s.play(SongPace.FULL)
     val game = s.run
     assertEquals(NoteHand.RIGHT, game.chart.player)
