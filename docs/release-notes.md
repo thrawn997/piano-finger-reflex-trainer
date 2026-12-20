@@ -1,13 +1,4 @@
-<!-- v2.42.0 -->
-Notes that come in from the sides, and your path at a glance
+<!-- v2.43.0 -->
+With the voice on, speed is timed from the end of the voice
 
-- Hovering over or selecting a song in the list of all songs, or tapping Hear on its row, now plays its opening bars without leaving the list. Choosing a song, scrolling, or going back stops the preview.
-- **Spaced refresh across days.** Adaptive prompt picking now accounts for how many days have passed since each key and finger was last practised—bringing back fading skills sooner while letting well-established ones rest longer—and the Progress tab now notes mastered drills or keys that are due for a refresh.
-- **Timing offset calibration and Bluetooth audio notice.** Calibrate audio/MIDI timing lag with a quick tap-to-the-click check (or ±5 ms steps) in Settings → Sound and feel to keep Rhythm, timed Tune, and timed Songs fairly scored, with an automatic notice when Bluetooth audio output is active.
-- **Expressive piano synth and optional MIDI keyboard sound.** The built-in piano now responds to MIDI touch velocity (softer strikes sound quieter and warmer, louder strikes brighter), damps smoothly when keys are released, and honours a sustain pedal (MIDI CC 64). Players using a speakerless USB or Bluetooth MIDI keyboard can turn on **Play app piano for MIDI keyboard** in Settings → Sound and feel (off by default) to hear their playing across free play, drills, and songs.
-- **Mixed review practice rounds.** Once you have played at least two single-prompt drills (Letters, Finger + key, Black keys, Treble staff, or Bass staff), a **Mixed review** mode unlocks in Practice and on the XR dock, interleaving prompts weighted toward your weakest and most overdue keys while saving every answer under its own drill stats.
-- **Tune look-ahead mode and staff landmark lines.** Tune now has an optional **Look ahead** toggle that dims the active note as its beat arrives while cueing the upcoming note to build your eye-hand span, and Settings now offers optional **Staff landmark lines** to emphasize Treble G, Bass F, and Middle C across both phone and XR panels.
-- **Non-colour timing and accuracy markers.** Judged notes on Rhythm, Tune, and Scale notation views now show crisp geometric markers—a checkmark (`✓`) for in-time/right notes, `<` / `>` chevrons for early and late notes, and `×` for wrong or off-time notes—and update TalkBack descriptions with exact counts when a phrase or run finishes.
-- **Optional 3D key audio cues on XR glasses.** Turn on **3D key audio cues** in Settings → Sound and feel on Android XR glasses to place chimes, hand nudges, and song notes in 3D space at your aligned keys, falling back smoothly to stereo sound whenever spatial audio is unavailable.
-- In Songs the notes can now come in from the side of the keys they are going to, swooping or straight, instead of all from one point: the Note path button goes round the four ways.
-- The console shows your path as a row of step marks with a bar that fills as you near the next step, and the two numbers that matter beside it, in place of a sentence.
+- With the voice on, the path's speed marks are timed from when the voice finishes saying the prompt, not from when the prompt appears.
