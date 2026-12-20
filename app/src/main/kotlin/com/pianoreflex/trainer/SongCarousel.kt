@@ -334,6 +334,8 @@ internal abstract class SongPanelSurface(
   }
   /** When the page was last turned: long ago, before the first time. */
   protected var turnedAt = -SongDeck.PAGE_GUARD_MS
+  /** Panels that form one non-overlapping console share a single tap-guard identity. */
+  var tapGroup: Any = this
 
   init {
     setWillNotDraw(false)
@@ -345,8 +347,8 @@ internal abstract class SongPanelSurface(
     // A second tap that comes with the one that turned the page is not for what the new page has put under it.
     it.setOnClickListener {
       val taps = PanelTaps.of(context)
-      if (SystemClock.elapsedRealtime() - turnedAt >= SongDeck.PAGE_GUARD_MS && !taps.stray(this)) {
-        taps.taken(this)
+      if (SystemClock.elapsedRealtime() - turnedAt >= SongDeck.PAGE_GUARD_MS && !taps.stray(tapGroup)) {
+        taps.taken(tapGroup)
         act()
       }
     }
@@ -1069,6 +1071,9 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   val visualsWing = SongVisualsWing(context, listener) { deck.openAdjust() }
   val playWing = SongPlayWing(context, listener)
   init {
+    kindBar.tapGroup = deck
+    visualsWing.tapGroup = deck
+    playWing.tapGroup = deck
     deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
       visualsWing.show(fingerLine, pathLine, showMap, adjustable)
       playWing.show(speedLine, repeat, playerLine)
