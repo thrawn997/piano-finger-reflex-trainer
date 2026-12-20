@@ -1,4 +1,10 @@
 {
-  "release": "2.43.0",
-  "questions": []
+  "release": "2.44.0",
+  "questions": [
+    {
+      "pr": 222,
+      "important": false,
+      "question": "Are the top filter bar and the left/right option wings cleanly readable and reachable beside the song wheel without overlapping the song cards?"
+    }
+  ]
 }
