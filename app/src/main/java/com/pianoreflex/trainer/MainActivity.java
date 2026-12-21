@@ -270,7 +270,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     super.onCreate(state);
     if (DiagLog.shared() == null) {
       // One record for the whole app, begun before anything that might be worth reading about later.
-      DiagLog.use(new DiagLog(new File(getFilesDir(), "diagnostics.txt"), DiagLog.MAX_LINES));
+      DiagLog.use(new DiagLog(new File(getFilesDir(), "diagnostics.txt"), DiagLog.MAX_LINES, DiagLog.MAX_KEY_LINES));
       DiagLog.catchCrashes();
       logLastExit();
       log("==== app started, version " + versionText() + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " ====");

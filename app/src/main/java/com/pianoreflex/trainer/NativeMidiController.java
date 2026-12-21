@@ -174,7 +174,7 @@ public class NativeMidiController {
       }
       @Override public void onNoteOn(BleMidiLink l, int note, int velocity, long at) {
         if (!heardDirect) { heardDirect = true; detail(name + ": notes are arriving"); }
-        DiagLog.log("midi", name + ": note " + note + " at strength " + velocity + (closed ? ", ignored, the app is closing" : ""));
+        DiagLog.key("midi", name + ": note " + note + " at strength " + velocity + (closed ? ", ignored, the app is closing" : ""));
         if (!closed) listener.onNoteOn(note, velocity, name, at);
       }
       @Override public void onSustain(BleMidiLink l, boolean down, long at) {
@@ -346,7 +346,7 @@ public class NativeMidiController {
                 if (!entry.heard) { entry.heard = true; detail(entry.name + ": notes are arriving"); }
                 // The same press also arrives over the app's own connection; count it once.
                 boolean twice = linked(entry.address);
-                DiagLog.log("midi", entry.name + ": note " + note + " at strength " + vel + " through the system"
+                DiagLog.key("midi", entry.name + ": note " + note + " at strength " + vel + " through the system"
                     + (twice ? ", not counted, it also came directly" : ""));
                 if (!twice) listener.onNoteOn(note, vel, entry.name, at);
               });

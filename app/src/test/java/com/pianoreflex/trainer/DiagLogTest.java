@@ -76,6 +76,32 @@ public class DiagLogTest {
     assertEquals(5, new DiagLog(f, 5).size());
   }
 
+  @Test public void linesAboutKeysOnlyPushOutEachOther() throws Exception {
+    File f = folder.newFile("diagnostics.txt");
+    DiagLog log = new DiagLog(f, 4, 3);
+    log.add("studio", "opened \u00b7 with a dot of its own");
+    for (int i = 1; i <= 50; i++) log.addKey("hands", "press " + i);
+    log.add("app", "round ended");
+    log.flush();
+    for (DiagLog read : new DiagLog[] {log, new DiagLog(f, 4, 3)}) {
+      assertEquals(5, read.size());
+      String[] lines = read.text().split("\n");
+      assertTrue(lines[0].endsWith("opened \u00b7 with a dot of its own"));
+      assertTrue(lines[1].endsWith("press 48"));
+      assertTrue(lines[3].endsWith("press 50"));
+      assertTrue(lines[4].endsWith("  app    round ended"));
+    }
+    // The other way about: the session's lines have a limit of their own, and leave the keys alone.
+    for (int i = 1; i <= 50; i++) log.add("app", "line " + i);
+    assertEquals(7, log.size());
+    assertTrue(log.text().contains("press 48"));
+    assertFalse(log.text().contains("line 46"));
+    assertTrue(log.text().contains("line 47"));
+    log.clear();
+    for (int i = 1; i <= 5; i++) log.addKey("midi", "note " + i);
+    assertEquals(3, log.size());
+  }
+
   @Test public void aCrashIsInTheFileBeforeTheCallReturns() throws Exception {
     File f = folder.newFile("diagnostics.txt");
     DiagLog log = new DiagLog(f, 100);
