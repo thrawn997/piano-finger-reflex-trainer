@@ -1,10 +1,10 @@
 {
-  "release": "2.44.0",
+  "release": "2.45.0",
   "questions": [
     {
-      "pr": 222,
+      "pr": 224,
       "important": false,
-      "question": "Are the top filter bar and the left/right option wings cleanly readable and reachable beside the song wheel without overlapping the song cards?"
+      "question": "With the kinds as a ring on top of the song wheel, can you read both the song cards and the kinds, all within view?"
     }
   ]
 }
