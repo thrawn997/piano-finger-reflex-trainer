@@ -533,14 +533,15 @@ internal class SongKindCard(context: Context) : View(context) {
     ink.style = Paint.Style.FILL
     ink.textAlign = Paint.Align.CENTER
     ink.typeface = bold
-    // An empty kind is still to be read on the glasses, where dim is as good as gone: quieter than white, with a thin edge.
-    ink.color = if (empty) SongPanelSurface.QUIET else Color.WHITE
+    // An empty kind is still to be read on the glasses, where dim is as good as gone: its name stays white, and a thin
+    // faint edge and its count of none say it takes no tap.
+    ink.color = Color.WHITE
     ink.textSize = 27f
     ink.textSize = minOf(27f, 27f * (W - 28f) / ink.measureText(label).coerceAtLeast(1f))
     canvas.drawText(label, W / 2, 36f, ink)
     ink.typeface = medium
     ink.textSize = 18f
-    if (!empty) ink.color = if (chosen) SongPanelSurface.GO else SongPanelSurface.QUIET
+    ink.color = if (chosen) SongPanelSurface.GO else SongPanelSurface.QUIET
     canvas.drawText(count.toString(), W / 2, 61f, ink)
     canvas.restore()
   }
