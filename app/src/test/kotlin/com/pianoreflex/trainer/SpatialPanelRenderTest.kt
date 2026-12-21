@@ -563,7 +563,6 @@ class SpatialPanelRenderTest {
         SongDeck.Listener::class.java.classLoader, arrayOf(SongDeck.Listener::class.java),
       ) { _, method, _ -> error("Unexpected tap on ${method.name}") } as SongDeck.Listener
       val deck = SongDeck(activity, listener)
-      val kindBar = SongKindBar(activity, listener)
       val visualsWing = SongVisualsWing(activity, listener) { deck.openAdjust() }
       val playWing = SongPlayWing(activity, listener)
       deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
@@ -575,11 +574,16 @@ class SpatialPanelRenderTest {
         "Whole song", "Fingers: right hand", "Swoop from sides", "Practice speed: 75%", true,
         "Hit line 85 mm up the keys", SongRepeat.LOOP, "Both hands", favorited = true)
       captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
-      // Top-tier category filter bar and flanking live option wings.
-      kindBar.counts = { SongCategory.values().associateWith { if (it == SongCategory.MY_MIDI) 0 else 12 + it.ordinal * 7 } }
-      kindBar.kind = SongCategory.TWO_HANDS
-      kindBar.refresh()
-      captures += Capture("song-kind-bar", renderView(kindBar, (SongKindBar.W * scale).toInt(), (SongKindBar.H * scale).toInt()))
+      // The cards of the ring of kinds, in use, waiting and empty, and the flanking live option wings.
+      for ((name, kindOf, chosen) in listOf(
+        Triple("song-kind-chosen", SongCategory.TWO_HANDS to 26, true),
+        Triple("song-kind-waiting", SongCategory.GROOVE_FOLK to 54, false),
+        Triple("song-kind-empty", SongCategory.MY_MIDI to 0, false),
+      )) {
+        val kindCard = SongKindCard(activity)
+        kindCard.show(kindOf.first, kindOf.second, chosen)
+        captures += Capture(name, renderView(kindCard, (SongKindCard.W * scale).toInt(), (SongKindCard.H * scale).toInt()))
+      }
       captures += Capture("song-visuals-wing", renderView(visualsWing, (SongVisualsWing.W * scale).toInt(), (SongVisualsWing.H * scale).toInt()))
       captures += Capture("song-play-wing", renderView(playWing, (SongPlayWing.W * scale).toInt(), (SongPlayWing.H * scale).toInt()))
     }
