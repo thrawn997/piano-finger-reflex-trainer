@@ -37,7 +37,6 @@
     <string name="song_stop_short">Stop</string>
     <string name="song_browse">Turn the wheel with the arrows under it, or tap All songs. A green button plays the song at the front; Listen plays it for you.</string>
     <string name="song_all">All songs</string>
-    <string name="song_kinds">Kinds</string>
     <string name="song_kind_count">%1$s, %2$d</string>
     <string name="song_list_back">Back</string>
     <string name="song_adjust_hint">The violet outlines belong on the black keys.</string>

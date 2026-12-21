@@ -478,61 +478,77 @@ internal abstract class SongPanelSurface(
 }
 
 /**
- * Top-tier category filter bar hovering above the song wheel: every kind of song is visible at once
- * with its count, and a single tap narrows the wheel without leaving the carousel.
+ * One kind of song on the ring that stands on the song wheel. The kind the wheel is turning through is at
+ * the front; any other narrows the wheel to it when tapped, and a card pulled sideways takes the ring
+ * round. A kind with no songs in it is dimmed and takes no tap.
  */
-internal class SongKindBar(context: Context, private val listener: SongDeck.Listener) : SongPanelSurface(context, W, H, SEAM) {
-  var counts: () -> Map<SongCategory, Int> = { emptyMap() }
-  private var kindCounts = emptyMap<SongCategory, Int>()
+internal class SongKindCard(context: Context) : View(context) {
+  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val bold = Ui.displayTypeface()
+  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  var category = SongCategory.ALL
+    private set
+  var count = -1
+    private set
+  var chosen = false
+    private set
+  private var label = ""
 
-  var kind = SongCategory.ALL
-    set(value) {
-      field = value
-      invalidate()
-    }
-
-  val kindTiles: Map<SongCategory, View> = SongDeck.KIND_ORDER.withIndex().associate { (i, category) ->
-    val upper = i < 5
-    val column = if (upper) i else i - 5
-    val left = if (upper) 6f + column * 142f else 15f + column * 174f
-    val right = if (upper && column == 4) W - 6f else left + if (upper) 136f else 168f
-    category to target(category.label, left, if (upper) 6f else 48f, right, if (upper) 40f else 82f) {
-      if ((kindCounts[category] ?: 0) > 0) listener.kind(category)
-    }
+  fun show(category: SongCategory, count: Int, chosen: Boolean) {
+    if (category == this.category && count == this.count && chosen == this.chosen) return
+    this.category = category
+    this.count = count
+    this.chosen = chosen
+    label = context.getString(category.label)
+    contentDescription = context.getString(R.string.song_kind_count, label, count)
+    invalidate()
   }
 
-  init {
-    contentDescription = context.getString(R.string.song_kinds)
-  }
-
-  fun refresh() {
-    kindCounts = counts()
-    for ((category, view) in kindTiles) {
-      view.contentDescription = context.getString(R.string.song_kind_count, context.getString(category.label), kindCounts[category] ?: 0)
-    }
+  override fun drawableStateChanged() {
+    super.drawableStateChanged()
     invalidate()
   }
 
   override fun onDraw(canvas: Canvas) {
     canvas.save()
     canvas.scale(width / W, height / H)
-    drawShell(canvas)
-    for ((category, view) in kindTiles) {
-      val count = kindCounts[category] ?: 0
-      val chosen = category == kind
-      val label = context.getString(category.label)
-      val colour = if (count == 0) ColorUtils.setAlphaComponent(QUIET, 110) else if (chosen) GO else QUIET
-      val fill = if (chosen) GREEN else PANEL
-      val textColour = if (count == 0) ColorUtils.setAlphaComponent(QUIET, 170) else Color.WHITE
-      pill(canvas, view, "$label $count", colour, fill, textColour)
+    val empty = count <= 0
+    val edge = when {
+      empty -> ColorUtils.setAlphaComponent(SongPanelSurface.QUIET, 110)
+      chosen -> SongPanelSurface.GO
+      else -> SongPanelSurface.QUIET
     }
+    // Solid and bright-edged: the glasses add light, and a soft card would wash out over the song cards.
+    ink.style = Paint.Style.FILL
+    ink.color = if (chosen) SongPanelSurface.GREEN else SongPanelSurface.PANEL
+    canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    if (!empty && (isPressed || isHovered)) {
+      ink.color = ColorUtils.setAlphaComponent(edge, if (isPressed) 60 else 30)
+      canvas.drawRoundRect(0f, 0f, W, H, ROUND, ROUND, ink)
+    }
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = (if (chosen) 4f else if (empty) 1.6f else 2.6f) + if (empty) 0f else if (isPressed) 2f else if (isHovered) 1.5f else 0f
+    ink.color = if (isPressed && !empty) Color.WHITE else edge
+    canvas.drawRoundRect(3f, 3f, W - 3f, H - 3f, ROUND - 3f, ROUND - 3f, ink)
+    ink.style = Paint.Style.FILL
+    ink.textAlign = Paint.Align.CENTER
+    ink.typeface = bold
+    // An empty kind is still to be read on the glasses, where dim is as good as gone: quieter than white, with a thin edge.
+    ink.color = if (empty) SongPanelSurface.QUIET else Color.WHITE
+    ink.textSize = 27f
+    ink.textSize = minOf(27f, 27f * (W - 28f) / ink.measureText(label).coerceAtLeast(1f))
+    canvas.drawText(label, W / 2, 36f, ink)
+    ink.typeface = medium
+    ink.textSize = 18f
+    if (!empty) ink.color = if (chosen) SongPanelSurface.GO else SongPanelSurface.QUIET
+    canvas.drawText(count.toString(), W / 2, 61f, ink)
     canvas.restore()
   }
 
   companion object {
-    const val W = 720f
-    const val H = 88f
-    private const val SEAM = 44f
+    const val W = 240f
+    const val H = 76f
+    const val ROUND = 20f
   }
 }
 
@@ -1011,8 +1027,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       kind = SongCategory.ALL
       order = everySong()
     }
-    kindBar.kind = kind
-    kindBar.refresh()
+    turnKinds()
   }
 
   /**
@@ -1038,8 +1053,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     val front = chosen
     kind = to
     order = list
-    kindBar.kind = kind
-    kindBar.refresh()
+    turnKinds()
     target = order.indexOf(front).coerceAtLeast(0)
     position = target.toFloat()
     if (open && !listing) {
@@ -1065,13 +1079,28 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       .apply { rounded(CARD_WIDTH * SongCard.ROUND / SongCard.W); setEnabled(false) }
   }
   val deck = SongDeck(context, listener)
-  val kindBar = SongKindBar(context, listener).also { bar ->
-    bar.counts = { SongCategory.values().associateWith { ofKind(it).size } }
+  // The kinds of song stand on the wheel as a ring of their own: five small cards that curve round with the song cards.
+  private val kindCards = List(5) { SongKindCard(context) }
+  private val kindPanels = kindCards.mapIndexed { i, card ->
+    card.isFocusable = true
+    card.setOnClickListener {
+      val taps = PanelTaps.of(context)
+      if (!taps.stray(card)) {
+        taps.taken(card)
+        if (card.count > 0 && card.category != kind) listener.kind(card.category)
+      }
+    }
+    turnByDragging(card, true) { by -> kindBeside(by)?.let(listener::kind) }
+    PanelEntity.create(session, card, FloatSize2d(KIND_WIDTH, KIND_WIDTH * SongKindCard.H / SongKindCard.W), "Song kind ${i + 1}", parent = stage)
+      .apply { rounded(KIND_WIDTH * SongKindCard.ROUND / SongKindCard.W); setEnabled(false) }
   }
+  private var kindCounts = emptyMap<SongCategory, Int>()
+  /** Which kind is at the front of the ring, counted on round and round as the song wheel's cards are. */
+  private var kindTarget = 0
+  private var kindPosition = 0f
   val visualsWing = SongVisualsWing(context, listener) { deck.openAdjust() }
   val playWing = SongPlayWing(context, listener)
   init {
-    kindBar.tapGroup = deck
     visualsWing.tapGroup = deck
     playWing.tapGroup = deck
     deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
@@ -1081,8 +1110,6 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   }
   private val sign = PanelEntity.create(session, deck, FloatSize2d(DECK_WIDTH, DECK_WIDTH * SongDeck.H / SongDeck.W), "Songs", parent = stage)
     .apply { rounded(DECK_WIDTH * SongDeck.ROUND / SongDeck.W); setEnabled(false) }
-  private val kindPanel = PanelEntity.create(session, kindBar, FloatSize2d(KIND_BAR_WIDTH, KIND_BAR_WIDTH * SongKindBar.H / SongKindBar.W), "Song kinds", parent = stage)
-    .apply { rounded(KIND_BAR_WIDTH * SongDeck.ROUND / SongKindBar.W); setEnabled(false) }
   private val leftWingPanel = PanelEntity.create(session, visualsWing, FloatSize2d(WING_WIDTH, WING_WIDTH * SongVisualsWing.H / SongVisualsWing.W), "Song visuals", parent = stage)
     .apply { rounded(WING_WIDTH * SongDeck.ROUND / SongVisualsWing.W); setEnabled(false) }
   private val rightWingPanel = PanelEntity.create(session, playWing, FloatSize2d(WING_WIDTH, WING_WIDTH * SongPlayWing.H / SongPlayWing.W), "Song playback", parent = stage)
@@ -1113,20 +1140,23 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     val deckFacing = SongRunway.facing(adjustable)
     sign.setPose(Pose(hub + Vector3(0f, DECK_UP, DECK_FRONT), deckFacing))
     val leanOffset = if (adjustable) PanelLean.offset else 0f
-    kindPanel.setPose(Pose(hub + Vector3(0f, KIND_UP, KIND_FRONT), Quaternion.fromAxisAngle(Vector3.Right, -(KIND_TILT + leanOffset))))
     val wingRad = Math.toRadians(WING_YAW.toDouble()).toFloat()
     val wingX = DECK_WIDTH * .5f + WING_GAP + WING_WIDTH * .5f * cos(wingRad)
     val wingZ = DECK_FRONT + WING_WIDTH * .5f * sin(wingRad)
     leftWingPanel.setPose(Pose(hub + Vector3(-wingX, DECK_UP, wingZ), Quaternion.fromAxisAngle(Vector3.Up, WING_YAW) * deckFacing))
     rightWingPanel.setPose(Pose(hub + Vector3(wingX, DECK_UP, wingZ), Quaternion.fromAxisAngle(Vector3.Up, -WING_YAW) * deckFacing))
     list.setPose(Pose(hub + Vector3(0f, INDEX_UP, INDEX_FRONT), Quaternion.fromEulerAngles(-(INDEX_TILT + leanOffset), 0f, 0f)))
-    if (open) lay()
+    if (open) {
+      lay()
+      layKinds()
+    }
   }
 
   /** Opens the wheel with a song at the front. */
   fun show(index: Int) {
-    DiagLog.log("song", "studio artwork on ${cards.size} reusable song cards with 3-tier filter bar and flanking option wings")
+    DiagLog.log("song", "studio artwork on ${cards.size} reusable song cards with a ring of ${kindCards.size} kind cards stacked on them and flanking option wings")
     reorder(index)
+    kindPosition = kindTarget.toFloat()
     target = order.indexOf(index).coerceAtLeast(0)
     position = target.toFloat()
     open = true
@@ -1134,11 +1164,11 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     list.setEnabled(false)
     deck.home()
     sign.setEnabled(true)
-    kindPanel.setEnabled(true)
     leftWingPanel.setEnabled(true)
     rightWingPanel.setEnabled(true)
     mark()
     lay()
+    layKinds()
   }
 
   /** Replaces the library catalog when custom MIDI songs are imported or deleted. */
@@ -1170,7 +1200,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     listing = false
     panels.forEach { it.setEnabled(false) }
     sign.setEnabled(false)
-    kindPanel.setEnabled(false)
+    kindPanels.forEach { it.setEnabled(false) }
     leftWingPanel.setEnabled(false)
     rightWingPanel.setEnabled(false)
     list.setEnabled(false)
@@ -1184,7 +1214,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     position = target.toFloat()
     panels.forEach { it.setEnabled(false) }
     sign.setEnabled(false)
-    kindPanel.setEnabled(false)
+    kindPanels.forEach { it.setEnabled(false) }
     leftWingPanel.setEnabled(false)
     rightWingPanel.setEnabled(false)
     index.show(chosen)
@@ -1200,13 +1230,55 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     listing = false
     list.setEnabled(false)
     if (!open) return
-    kindBar.refresh()
+    turnKinds()
     sign.setEnabled(true)
-    kindPanel.setEnabled(true)
     leftWingPanel.setEnabled(true)
     rightWingPanel.setEnabled(true)
     lay()
     mark()
+  }
+
+  /** The nearest kind with songs in it, [by] places round the ring from the one in use: none when it is the only one. */
+  private fun kindBeside(by: Int): SongCategory? {
+    val kinds = SongDeck.KIND_ORDER
+    val from = kinds.indexOf(kind)
+    for (step in 1 until kinds.size) {
+      val there = kinds[Math.floorMod(from + by * step, kinds.size)]
+      if ((kindCounts[there] ?: 0) > 0) return there
+    }
+    return null
+  }
+
+  /** Counts the songs of each kind afresh and sets the ring turning, the short way, to the kind in use. */
+  private fun turnKinds() {
+    kindCounts = SongCategory.values().associateWith { ofKind(it).size }
+    val n = SongDeck.KIND_ORDER.size
+    val by = Math.floorMod(SongDeck.KIND_ORDER.indexOf(kind) - kindTarget, n)
+    kindTarget += if (by > n / 2) by - n else by
+    if (open && !listing) layKinds()
+  }
+
+  private fun layKinds() {
+    val kinds = SongDeck.KIND_ORDER
+    val center = kindPosition.roundToInt()
+    val leanOffset = if (adjustable) PanelLean.offset else 0f
+    for (place in center - 2..center + 2) {
+      val slot = Math.floorMod(place, kindCards.size)
+      val panel = kindPanels[slot]
+      val round = (place - kindPosition) * STEP
+      val seen = open && !listing && abs(round) <= SEEN
+      if (seen) {
+        val category = kinds[Math.floorMod(place, kinds.size)]
+        kindCards[slot].show(category, kindCounts[category] ?: 0, category == kind)
+        val angle = Math.toRadians(round.toDouble()).toFloat()
+        // The same lean as the song cards, and set back along it: the ring carries their slope on upwards and stands over none of them.
+        panel.setPose(Pose(hub + Vector3(KIND_RADIUS * sin(angle), KIND_UP, KIND_RADIUS * cos(angle)),
+          Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -(CARD_TILT + leanOffset))))
+        val stepsOut = abs(round) / STEP
+        panel.setScale(if (stepsOut <= 1f) FRONT - (FRONT - SIDE) * stepsOut else SIDE - (SIDE - FAR) * (stepsOut - 1f).coerceAtMost(1f))
+      }
+      if (panel.isEnabled() != seen) panel.setEnabled(seen)
+    }
   }
 
   fun turn(by: Int) {
@@ -1222,8 +1294,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       val front = chosen
       kind = SongCategory.ALL
       order = everySong()
-      kindBar.kind = kind
-      kindBar.refresh()
+      turnKinds()
       target = order.indexOf(front).coerceAtLeast(0)
       position = target.toFloat()
     }
@@ -1241,7 +1312,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
       position = target.toFloat()
       if (open && !listing) lay()
     } else {
-      kindBar.refresh()
+      turnKinds()
     }
     cards.forEachIndexed { slot, card ->
       if (panels[slot].isEnabled()) card.favorite = history.isFavorite(card.chart.id)
@@ -1264,6 +1335,11 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   fun frame(now: Long, animate: Boolean): Boolean {
     val passed = (now - movedAt).coerceIn(0, 100)
     movedAt = now
+    if (open && !listing && kindPosition != kindTarget.toFloat()) {
+      val left = kindTarget - kindPosition
+      kindPosition = if (!animate || abs(left) < .004f) kindTarget.toFloat() else kindPosition + left * (1f - exp(-passed / EASE_MS))
+      layKinds()
+    }
     if (!open || !turning) return false
     val left = target - position
     position = if (!animate || abs(left) < .004f) target.toFloat() else position + left * (1f - exp(-passed / EASE_MS))
@@ -1305,7 +1381,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
 
     const val CARD_WIDTH = .096f
     const val DECK_WIDTH = .280f
-    const val KIND_BAR_WIDTH = .360f
+    const val KIND_WIDTH = .080f
     const val WING_WIDTH = .140f
     const val WING_GAP = .012f
     const val WING_YAW = 24f
@@ -1316,10 +1392,9 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
     const val RADIUS = .148f
     const val CARD_UP = .020f
     const val CARD_TILT = 38f
-    /** Top-tier category filter bar sits cleanly above the front song card. */
-    const val KIND_UP = .076f
-    const val KIND_FRONT = RADIUS - .010f
-    const val KIND_TILT = 34f
+    /** The ring of kinds stands this far above the hub, clear of the top of the front song card, and a little nearer the hub. */
+    const val KIND_UP = .058f
+    const val KIND_RADIUS = RADIUS - .010f
     /** Degrees from one card to the next. Only those within [SEEN] of the front are shown. */
     const val STEP = 40f
     const val SEEN = 86f

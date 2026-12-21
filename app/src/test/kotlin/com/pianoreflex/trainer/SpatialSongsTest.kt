@@ -81,10 +81,14 @@ class SpatialSongsTest {
     val stage get() = view.stage
     val wheel get() = getField<SongCarousel>(songs, "wheel")
     val deck get() = wheel.deck
-    val kindBar get() = wheel.kindBar
+    val kindCards get() = getField<List<SongKindCard>>(wheel, "kindCards")
+    val kindPanels get() = getField<List<PanelEntity>>(wheel, "kindPanels")
+    /** The kinds on the ring's cards that are up, and the card of one of them. */
+    fun shownKinds() = kindCards.indices.filter { kindPanels[it].isEnabled() }.map { kindCards[it].category }
+    fun kindCard(category: SongCategory) = kindCards.indices.single { kindPanels[it].isEnabled() && kindCards[it].category == category }.let { kindCards[it] }
+    fun kindPanel(category: SongCategory) = kindPanels[kindCards.indexOf(kindCard(category))]
     val visuals get() = wheel.visualsWing
     val playWing get() = wheel.playWing
-    val kindPanel get() = getField<PanelEntity>(wheel, "kindPanel")
     val leftWingPanel get() = getField<PanelEntity>(wheel, "leftWingPanel")
     val rightWingPanel get() = getField<PanelEntity>(wheel, "rightWingPanel")
     val cards get() = getField<List<SongCard>>(wheel, "cards")
@@ -637,29 +641,31 @@ class SpatialSongsTest {
     assertTrue(twoHands.size in 5 until SongChart.library.size)
     assertEquals(SongCategory.ALL, s.wheel.kind)
 
-    // The top-tier filter bar is visible right above the wheel with every kind and its count.
-    assertTrue(s.kindPanel.isEnabled())
+    // The kinds stand on the wheel as a ring of their own: the kind in use at the front, two more to each side, each with its count.
     assertTrue(s.leftWingPanel.isEnabled())
     assertTrue(s.rightWingPanel.isEnabled())
-    val tiles = s.kindBar.kindTiles
-    assertEquals(SongCategory.values().toSet(), tiles.keys)
-    assertTrue(tiles.values.all { it.visibility == View.VISIBLE })
+    val kinds = SongDeck.KIND_ORDER
+    assertEquals(SongCategory.values().toSet(), kinds.toSet())
+    assertEquals((-2..2).map { kinds[Math.floorMod(it, kinds.size)] }.toSet(), s.shownKinds().toSet())
+    assertEquals(5, s.shownKinds().size)
+    assertTrue(s.kindCard(SongCategory.ALL).chosen)
+    assertEquals(s.panel(s.wheel.chosen).getPose().translation.x, s.kindPanel(SongCategory.ALL).getPose().translation.x, .0005f)
     assertEquals(View.VISIBLE, s.deck.previous.visibility)
-    assertEquals("Two Hands, ${twoHands.size}".lowercase(), tiles.getValue(SongCategory.TWO_HANDS).contentDescription.toString().lowercase())
-    val places = getField<Map<View, android.graphics.RectF>>(s.kindBar, "places")
-    val shown = tiles.values.map { places.getValue(it) }
-    for (a in shown) for (b in shown) if (a !== b) assertFalse("$a over $b", android.graphics.RectF.intersects(a, b))
+    assertEquals("Two Hands, ${twoHands.size}".lowercase(), s.kindCard(SongCategory.TWO_HANDS).contentDescription.toString().lowercase())
 
     // No song is a favourite yet: that kind is there to be seen and takes no tap.
-    s.turnPage(tiles.getValue(SongCategory.FAVORITES))
+    assertEquals(0, s.kindCard(SongCategory.FAVORITES).count)
+    s.turnPage(s.kindCard(SongCategory.FAVORITES))
     assertEquals(SongCategory.ALL, s.wheel.kind)
-    assertEquals(View.VISIBLE, tiles.getValue(SongCategory.FAVORITES).visibility)
 
-    // A kind with songs in it narrows the wheel immediately without leaving the main play console.
-    s.turnPage(tiles.getValue(SongCategory.TWO_HANDS))
+    // A kind with songs in it narrows the wheel immediately without leaving the main play console, and comes round to the front of the ring.
+    s.turnPage(s.kindCard(SongCategory.TWO_HANDS))
     assertEquals(SongCategory.TWO_HANDS, s.wheel.kind)
     assertEquals(View.VISIBLE, s.deck.previous.visibility)
-    assertEquals(SongCategory.TWO_HANDS, s.kindBar.kind)
+    s.settle()
+    assertTrue(s.kindCard(SongCategory.TWO_HANDS).chosen)
+    assertFalse(s.kindCard(SongCategory.ALL).chosen)
+    assertEquals(s.panel(s.wheel.chosen).getPose().translation.x, s.kindPanel(SongCategory.TWO_HANDS).getPose().translation.x, .0005f)
     assertTrue(DiagLog.shared().text().contains("the wheel turns through ${s.activity.getString(R.string.song_two_hands)}: ${twoHands.size} songs"))
     val round = mutableListOf<Int>()
     repeat(twoHands.size) {
@@ -673,23 +679,35 @@ class SpatialSongsTest {
     assertEquals(twoHands.size, round.size)
     assertEquals(round.first(), s.wheel.chosen)
 
-    // Every song at once is still a tap away (hiding the 3-tier wheel panels while open), and a song of another kind widens the wheel again.
+    // Every song at once is still a tap away (hiding both rings and the wings while open), and a song of another kind widens the wheel again.
     s.turnPage(s.deck.all)
     assertTrue(s.wheel.listing)
-    assertFalse(s.kindPanel.isEnabled())
+    assertTrue(s.shownKinds().isEmpty())
     assertFalse(s.leftWingPanel.isEnabled())
     assertFalse(s.rightWingPanel.isEnabled())
     s.wheel.unlist()
-    assertTrue(s.kindPanel.isEnabled())
+    assertEquals(5, s.shownKinds().size)
     assertTrue(s.leftWingPanel.isEnabled())
     assertTrue(s.rightWingPanel.isEnabled())
     val other = SongChart.library.indices.first { it !in twoHands }
     s.wheel.choose(other)
     assertEquals(SongCategory.ALL, s.wheel.kind)
     assertEquals(other, s.wheel.chosen)
+    s.settle()
+    assertTrue(s.kindCard(SongCategory.ALL).chosen)
+
+    // A pull sideways on the ring goes to the next kind that has songs in it: past the favourites, of which there are none.
+    val pulled = s.kindCard(SongCategory.ALL)
+    val at = SystemClock.uptimeMillis()
+    pulled.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at, android.view.MotionEvent.ACTION_DOWN, pulled.width * .8f, 10f, 0))
+    pulled.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at + 30, android.view.MotionEvent.ACTION_MOVE, pulled.width * .2f, 10f, 0))
+    pulled.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at + 60, android.view.MotionEvent.ACTION_UP, pulled.width * .2f, 10f, 0))
+    assertEquals(SongCategory.TWO_HANDS, s.wheel.kind)
+    s.wheel.choose(other)
+    s.settle()
 
     // The kind is kept from one day to the next.
-    s.turnPage(s.kindBar.kindTiles.getValue(SongCategory.TWO_HANDS))
+    s.turnPage(s.kindCard(SongCategory.TWO_HANDS))
     s.controller.pause().stop().destroy()
     val again = Studio()
     again.click(R.id.studioSongs)
@@ -698,17 +716,27 @@ class SpatialSongsTest {
     again.controller.pause().stop().destroy()
   }
 
-  @Test fun multiTierCarouselPlacesFilterBarAboveAndWingsFlankingTheDeck() {
+  @Test fun theRingOfKindsIsStackedOnTheSongCardsAndWingsFlankTheDeck() {
     val s = Studio()
     s.click(R.id.studioSongs)
-    assertTrue(s.kindPanel.isEnabled() && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
-    val frontCard = s.panels[0].getPose().translation
+    assertTrue(s.shownKinds().size == 5 && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
+    val frontCard = s.panel(s.wheel.chosen).getPose().translation
     val deckPos = s.sign.getPose().translation
-    val kindPos = s.kindPanel.getPose().translation
+    val kindPos = s.kindPanel(SongCategory.ALL).getPose().translation
     val leftPos = s.leftWingPanel.getPose().translation
     val rightPos = s.rightWingPanel.getPose().translation
-    // Top filter bar hovers above the front song card; flanking wings sit symmetrically left/right of the deck, angled forward.
-    assertTrue("kindBar y=${kindPos.y} should be above front card y=${frontCard.y}", kindPos.y > frontCard.y + .04f)
+    // The front kind card stands clear above the front song card and no nearer the player; each kind card to the side
+    // is above the song card at the same turn of the wheel and curves back with it. The wings flank the deck as before.
+    val songHalf = SongCarousel.CARD_WIDTH * SongCarousel.FRONT * SongCard.H / SongCard.W * .5f
+    val kindHalf = SongCarousel.KIND_WIDTH * SongCarousel.FRONT * SongKindCard.H / SongKindCard.W * .5f
+    val lean = Math.toRadians(SongCarousel.CARD_TILT.toDouble() + PanelLean.offset)
+    assertEquals(0f, kindPos.x - frontCard.x, .0005f)
+    assertTrue("the kind card's foot is not above the song card's head", kindPos.y - frontCard.y > (songHalf + kindHalf) * Math.cos(lean).toFloat() + .003f)
+    assertTrue(kindPos.z < frontCard.z)
+    val sideKinds = s.kindPanels.filter { it.isEnabled() }.map { it.getPose().translation }.filter { Math.abs(it.x - kindPos.x) > .01f }
+    assertEquals(4, sideKinds.size)
+    assertTrue(sideKinds.all { it.z < kindPos.z && Math.abs(it.y - kindPos.y) < .0001f })
+    assertTrue(DiagLog.shared().text().contains("a ring of 5 kind cards stacked on them"))
     assertEquals(deckPos.y, leftPos.y, .0001f)
     assertEquals(deckPos.y, rightPos.y, .0001f)
     assertTrue(leftPos.x < deckPos.x - SongCarousel.DECK_WIDTH * .5f)
@@ -717,9 +745,9 @@ class SpatialSongsTest {
     assertTrue(leftPos.z > deckPos.z && rightPos.z > deckPos.z)
     // Starting a song folds all three tiers away cleanly; stopping brings them all back.
     s.play(SongPace.STEP)
-    assertFalse(s.kindPanel.isEnabled() || s.leftWingPanel.isEnabled() || s.rightWingPanel.isEnabled())
+    assertFalse(s.shownKinds().isNotEmpty() || s.leftWingPanel.isEnabled() || s.rightWingPanel.isEnabled())
     s.tap(s.stop)
-    assertTrue(s.kindPanel.isEnabled() && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
+    assertTrue(s.shownKinds().size == 5 && s.leftWingPanel.isEnabled() && s.rightWingPanel.isEnabled())
     s.controller.pause().stop().destroy()
   }
 
