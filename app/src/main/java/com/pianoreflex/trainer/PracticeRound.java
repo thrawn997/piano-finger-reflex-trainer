@@ -19,6 +19,8 @@ final class PracticeRound {
   static final int NO_KEY = Integer.MIN_VALUE;
   /** Runs: five white keys out and back. How far each note is from the first, and the finger that plays it. */
   static final int[] RUN_OFFSET = {0, 1, 2, 3, 4, 3, 2, 1, 0};
+  /** A key this soon after the one beside it is the same sweep of the hand going on. */
+  static final long RUN_ON_MS = 1000L;
   static final int[] RUN_FINGER = {1, 2, 3, 4, 5, 4, 3, 2, 1};
   /** What the finger check can find against a right key. */
   static final int AS_ASKED = 0, WRONG_HAND = 1, WRONG_FINGER = 2;
@@ -336,6 +338,11 @@ final class PracticeRound {
   int runStep = 0;
   int runFirstKey = NO_KEY;
   final long[] runTimes = new long[RUN_OFFSET.length];
+  /** Runs: the key before this one, right or wrong, and when it landed. */
+  private int runLastKey = NO_KEY;
+  private long runLastAt;
+  /** Runs: the starting key was reached by playing on after a slip, so what follows it may be a pause and not a slow note. */
+  private boolean runPlayedOn;
 
   /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
   Press held;
@@ -547,6 +554,8 @@ final class PracticeRound {
     turnedDown = 0;
     firstKey = NO_KEY;
     runStep = 0;
+    runLastKey = NO_KEY;
+    runPlayedOn = false;
     promptMissed = false;
     promptTries = 0;
     resetPairVerdicts();
@@ -891,6 +900,11 @@ final class PracticeRound {
     String runExpected = null;
     if (runs && keyId >= 0) {
       int dir = curRight ? 1 : -1;
+      boolean sweeping = runLastKey == keyId + dir && pressedAt - runLastAt <= RUN_ON_MS;
+      runLastKey = keyId;
+      runLastAt = pressedAt;
+      // The sweep that slipped ended on this key, and here it is again: this is the real start.
+      if (runPlayedOn && runStep == 1 && keyId == runFirstKey) runStep = 0;
       if (runStep == 0 && ok && keyId >= 1000 && runSpace != null && runSpace.needsRoom(keyId - 1000, dir)) {
         return new InputOutcome(OutcomeKind.RUN_NO_ROOM_GUIDE, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
             eventAt, false, false, false, false, false, false, false, cancelOtherHandHint, false, false, false, 0,
@@ -907,7 +921,10 @@ final class PracticeRound {
         runExpected = WHITE[((idxOf(curNote) + dir * RUN_OFFSET[runStep]) % 7 + 7) % 7];
       }
       if (ok) {
-        if (runStep == 0) runFirstKey = keyId;
+        if (runStep == 0) {
+          runFirstKey = keyId;
+          runPlayedOn = promptMissed && sweeping;
+        }
         runTimes[runStep++] = pressedAt;
         if (runStep < RUN_OFFSET.length) {
           return new InputOutcome(OutcomeKind.RUN_STEP, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
@@ -917,6 +934,17 @@ final class PracticeRound {
         runMs = (int) Math.min(600000L, runTimes[runStep - 1] - runTimes[0]);
         even = Progress.evenness(runTimes);
         slowGap = Progress.longestGap(runTimes);
+        if (runPlayedOn) {
+          // Taken up again from the last key of the sweep that slipped. Where the hand stopped to think there,
+          // that is no part of the run: it is judged on the other gaps, and timed as if this one were like them.
+          long rest = (runTimes[runStep - 1] - runTimes[1]) / (runStep - 2);
+          if (runTimes[1] - runTimes[0] > 2 * rest) {
+            long[] played = Arrays.copyOfRange(runTimes, 1, runStep);
+            runMs = (int) Math.min(600000L, runTimes[runStep - 1] - runTimes[1] + rest);
+            even = Progress.evenness(played);
+            slowGap = Progress.longestGap(played) + 1;
+          }
+        }
         // The reaction time of a run is how long it took to find the starting key.
         pressedAt = runTimes[0];
       }

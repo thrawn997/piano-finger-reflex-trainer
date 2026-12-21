@@ -288,6 +288,72 @@ public class PracticeRoundTest {
     assertEquals(Integer.valueOf(100), tally.even.get(0));
   }
 
+  /** Plays keys of a run from C4 upwards, by their place from it, each at its time. Returns what came of the last. */
+  private static InputOutcome sweep(PracticeRound practice, Settings cfg, List<Rep> history, int[] places, long[] times) {
+    String letters = "CDEFGAB";
+    InputOutcome last = null;
+    for (int i = 0; i < places.length; i++) {
+      int key = 1035 + places[i];
+      last = practice.onInput(cfg, history, letters.substring(places[i], places[i] + 1), -1, false, key, StudioKeys.semitoneOfWhite(key - 1000),
+          times[i], times[i], WALL + times[i], null);
+    }
+    return last;
+  }
+
+  private static PracticeRound slippedRun(List<Rep> history, Settings cfg) {
+    PracticeRound practice = new PracticeRound(new RoundTally(), new Random(5));
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    // C D E, F left out, G, and on back down to C as if nothing had happened.
+    sweep(practice, cfg, history, new int[] {0, 1, 2, 4, 3, 2, 1, 0}, new long[] {2000, 2200, 2400, 2600, 2800, 3000, 3200, 3400});
+    assertEquals("the C it ended on stands as a start", 1, practice.runStep);
+    return practice;
+  }
+
+  @Test public void aRunTakenUpFromTheKeyASlipEndedOnIsNotJudgedOnThePause() {
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = runs();
+    PracticeRound practice = slippedRun(history, cfg);
+    // Two seconds to think, then on from D: even but for the turn.
+    InputOutcome end = sweep(practice, cfg, history, new int[] {1, 2, 3, 4, 3, 2, 1, 0}, new long[] {5400, 5600, 5800, 6000, 6260, 6460, 6660, 6860});
+    assertTrue(end.scored.ok);
+    assertEquals("seven gaps played and one like them", 1460 + 208, end.scored.press.runMs);
+    assertEquals(90, end.scored.press.even);
+    assertEquals("the turn, not the pause", 4, end.scored.press.slowGap);
+  }
+
+  @Test public void theStartingKeyPlayedAgainAfterASlipIsTheStartAndNoMistake() {
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = runs();
+    PracticeRound practice = slippedRun(history, cfg);
+    int rows = history.size();
+    InputOutcome end = sweep(practice, cfg, history, new int[] {0, 1, 2, 3, 4, 3, 2, 1, 0}, new long[] {5400, 5600, 5800, 6000, 6200, 6400, 6600, 6800, 7000});
+    assertTrue(end.scored.ok);
+    assertEquals(1600, end.scored.press.runMs);
+    assertEquals(100, end.scored.press.even);
+    assertEquals("only the finished run is a new row", rows + 1, history.size());
+  }
+
+  @Test public void aSlowFirstNoteStillCountsWhenTheRunWasStartedAfresh() {
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = runs();
+    PracticeRound practice = new PracticeRound(new RoundTally(), new Random(5));
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    // A slip on the way up, then straight back to C: that is a start like any other.
+    sweep(practice, cfg, history, new int[] {0, 1, 3}, new long[] {2000, 2200, 2400});
+    InputOutcome end = sweep(practice, cfg, history, new int[] {0, 1, 2, 3, 4, 3, 2, 1, 0}, new long[] {3000, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400});
+    assertEquals(2400, end.scored.press.runMs);
+    assertEquals(0, end.scored.press.slowGap);
+    assertTrue(end.scored.press.even < 20);
+  }
+
   @Test public void heldPressTurnedDownByFingerCheckReopensPromptUntilTurnDownLimit() {
     RoundTally tally = new RoundTally();
     PracticeRound practice = new PracticeRound(tally, new Random(6));
