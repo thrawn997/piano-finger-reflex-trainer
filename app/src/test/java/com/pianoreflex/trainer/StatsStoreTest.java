@@ -151,7 +151,7 @@ public class StatsStoreTest {
     assertEquals(2, StatsStore.forMode(back, StatsStore.RUNS).size());
     assertEquals("a run is not a Finger + key rep", 0, StatsStore.forMode(back, StatsStore.FINGER).size());
     String line = java.nio.file.Files.readAllLines(f.toPath()).get(1);
-    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,,,,,,,,,,,,"));
+    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,,,,,,,,,,,,,"));
   }
 
   @Test public void rowsKeepTheKeyPlayedAndWhichTryItWas() throws Exception {
@@ -161,8 +161,8 @@ public class StatsStoreTest {
     assertTrue(StatsStore.append(f, new Rep(T0 + 500, StatsStore.FINGER, true, 2, "C", 1200, true, -1, -1, -1, true, "C", 2)));
     java.util.List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
     assertTrue(lines.get(0), lines.get(0).contains(",evenness_pct,played,attempt,target_midi,"));
-    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1,,,,,,,,,,,"));
-    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2,,,,,,,,,,,"));
+    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1,,,,,,,,,,,,"));
+    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2,,,,,,,,,,,,"));
     List<Rep> back = StatsStore.load(f);
     assertEquals("D", back.get(0).played);
     assertEquals(1, back.get(0).attempt);
@@ -350,10 +350,10 @@ public class StatsStoreTest {
     for (int i = 1; i < lines.length; i++) {
       assertEquals("row " + i + " should have 25 columns: " + lines[i], 25, lines[i].split(",", -1).length);
     }
-    assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1,,"));
-    assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0,,"));
+    assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1,,,"));
+    assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0,,,"));
     assertTrue(lines[3], lines[3].endsWith(",finger,R,5,G,760,1,,,,G,1,0,127,127,grand,60,48,0.5,2,24,,,"));
-    assertTrue(lines[4], lines[4].endsWith(",letter,R,0,F,840,1,,,,F,1,,65,91,,,,,,,,"));
+    assertTrue(lines[4], lines[4].endsWith(",letter,R,0,F,840,1,,,,F,1,,65,91,,,,,,,,,"));
 
     List<Rep> back = StatsStore.read(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
     assertEquals(4, back.size());
