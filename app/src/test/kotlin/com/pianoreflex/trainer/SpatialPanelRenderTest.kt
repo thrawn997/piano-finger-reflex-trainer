@@ -453,6 +453,20 @@ class SpatialPanelRenderTest {
           journeyNear = 2.5f / 2.88f,
         ),
       )
+      // The longest words the row is asked to hold.
+      captureDock(
+        "dock-path-runs",
+        sampleDockFace(
+          status = activity.getString(R.string.guide_ready),
+          activeMode = "Runs",
+          canDock = true,
+          path = "Lesson 1\nRuns",
+          journey = activity.getString(R.string.path_lack_hand,
+            activity.getString(R.string.path_short_even_at, 1, 2, 67, 80), activity.getString(R.string.hand_right_word)),
+          journeyStep = 4,
+          journeyNear = 67f / 80f,
+        ),
+      )
       captureDock(
         "dock-running",
         sampleDockFace(

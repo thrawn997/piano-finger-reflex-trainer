@@ -323,6 +323,7 @@ public class PracticeRoundTest {
     assertEquals("seven gaps played and one like them", 1460 + 208, end.scored.press.runMs);
     assertEquals(90, end.scored.press.even);
     assertEquals("the turn, not the pause", 4, end.scored.press.slowGap);
+    assertEquals(4, end.scored.recorded.slowGap);
   }
 
   @Test public void theStartingKeyPlayedAgainAfterASlipIsTheStartAndNoMistake() {

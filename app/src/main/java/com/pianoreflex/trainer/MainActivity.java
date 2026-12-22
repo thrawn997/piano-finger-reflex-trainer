@@ -1249,7 +1249,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case SLOW_NOTE: text = getString(R.string.path_short_part, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case SLOW_FINGER: text = getString(R.string.path_short_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case GAP: text = getString(R.string.path_short_gap, s.have + " ms", s.want + " ms"); break;
-      case EVENNESS: text = getString(R.string.path_short_even, s.have, s.want); break;
+      case EVENNESS:
+        // Where most runs are slow in the same place, that is what to do about it; the turn on the little finger has words of its own.
+        text = s.slowGap < 0 ? getString(R.string.path_short_even, s.have, s.want)
+            : PracticeRound.RUN_FINGER[s.slowGap] == 5 ? getString(R.string.path_short_even_turn, s.have, s.want)
+            : getString(R.string.path_short_even_at, PracticeRound.RUN_FINGER[s.slowGap], PracticeRound.RUN_FINGER[s.slowGap + 1], s.have, s.want);
+        break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
       // Counts are short as they are, and say their own hand.
       default: return lackText(s);
@@ -1276,7 +1281,13 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case SLOW_FINGER: text = getString(R.string.path_lack_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); timed = true; break;
       case GAP: text = getString(R.string.path_lack_gap, s.have, s.want); break;
       case CLEAN_STARTS: text = getResources().getQuantityString(R.plurals.path_lack_starts, s.want, s.have, s.want); break;
-      case EVENNESS: text = getString(R.string.path_lack_even, s.have, s.want); break;
+      case EVENNESS:
+        text = getString(R.string.path_lack_even, s.have, s.want);
+        if (s.slowGap >= 0) {
+          text = getString(R.string.path_lack_even_at, text, PracticeRound.RUN_FINGER[s.slowGap], PracticeRound.RUN_FINGER[s.slowGap + 1],
+              s.slowGapIn, s.slowGapOf);
+        }
+        break;
       case SCALE_RUNS: text = getString(R.string.path_lack_scale_runs, s.have, s.want); break;
       case RHYTHM_NOTES:
         text = getString(R.string.path_lack_rhythm_notes, s.part, s.have, s.want, Rhythm.MARK_LOW_BPM, Rhythm.MARK_HIGH_BPM);

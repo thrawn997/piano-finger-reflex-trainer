@@ -151,7 +151,7 @@ public class StatsStoreTest {
     assertEquals(2, StatsStore.forMode(back, StatsStore.RUNS).size());
     assertEquals("a run is not a Finger + key rep", 0, StatsStore.forMode(back, StatsStore.FINGER).size());
     String line = java.nio.file.Files.readAllLines(f.toPath()).get(1);
-    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,,,,,,,,,,,,"));
+    assertTrue(line, line.endsWith(",run,L,1,A,800,1,,2400,88,,,,,,,,,,,,,,"));
   }
 
   @Test public void rowsKeepTheKeyPlayedAndWhichTryItWas() throws Exception {
@@ -161,8 +161,8 @@ public class StatsStoreTest {
     assertTrue(StatsStore.append(f, new Rep(T0 + 500, StatsStore.FINGER, true, 2, "C", 1200, true, -1, -1, -1, true, "C", 2)));
     java.util.List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
     assertTrue(lines.get(0), lines.get(0).contains(",evenness_pct,played,attempt,target_midi,"));
-    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1,,,,,,,,,,,"));
-    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2,,,,,,,,,,,"));
+    assertTrue(lines.get(1), lines.get(1).endsWith(",finger,R,2,C,700,0,,,,D,1,,,,,,,,,,,,"));
+    assertTrue(lines.get(2), lines.get(2).endsWith(",finger,R,2,C,1200,1,,,,C,2,,,,,,,,,,,,"));
     List<Rep> back = StatsStore.load(f);
     assertEquals("D", back.get(0).played);
     assertEquals(1, back.get(0).attempt);
@@ -346,14 +346,14 @@ public class StatsStoreTest {
     String csv = out.toString("UTF-8");
     String[] lines = csv.split("\n");
     assertEquals(StatsStore.HEADER, lines[0]);
-    assertEquals("22 columns, the metre of a rhythm row and the time after the voice", 24, lines[0].split(",", -1).length);
+    assertEquals("22 columns, the metre of a rhythm row, the time after the voice and the slow place of a run", 25, lines[0].split(",", -1).length);
     for (int i = 1; i < lines.length; i++) {
-      assertEquals("row " + i + " should have 24 columns: " + lines[i], 24, lines[i].split(",", -1).length);
+      assertEquals("row " + i + " should have 25 columns: " + lines[i], 25, lines[i].split(",", -1).length);
     }
-    assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1,,"));
-    assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0,,"));
-    assertTrue(lines[3], lines[3].endsWith(",finger,R,5,G,760,1,,,,G,1,0,127,127,grand,60,48,0.5,2,24,,"));
-    assertTrue(lines[4], lines[4].endsWith(",letter,R,0,F,840,1,,,,F,1,,65,91,,,,,,,,"));
+    assertTrue(lines[1], lines[1].endsWith(",staff,R,0,E,1150,0,,,,E,1,76,64,82,treble,72,-35,1.5,1.85,-1,,,"));
+    assertTrue(lines[2], lines[2].endsWith(",staff,L,3,C,980,1,,,,C,1,48,48,1,bass,84,0,2,0,0,,,"));
+    assertTrue(lines[3], lines[3].endsWith(",finger,R,5,G,760,1,,,,G,1,0,127,127,grand,60,48,0.5,2,24,,,"));
+    assertTrue(lines[4], lines[4].endsWith(",letter,R,0,F,840,1,,,,F,1,,65,91,,,,,,,,,"));
 
     List<Rep> back = StatsStore.read(new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)));
     assertEquals(4, back.size());
@@ -437,10 +437,10 @@ public class StatsStoreTest {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     StatsStore.write(out, java.util.Arrays.asList(heard, early, silent));
     String[] lines = out.toString("UTF-8").split("\n");
-    assertTrue(lines[0].endsWith(",metre,after_voice_ms"));
-    assertTrue(lines[1], lines[1].endsWith(",1100"));
-    assertTrue(lines[2], lines[2].endsWith(",0"));
-    assertTrue("not measured: left empty", lines[3].endsWith(","));
+    assertTrue(lines[0].endsWith(",metre,after_voice_ms,slow_gap"));
+    assertTrue(lines[1], lines[1].endsWith(",1100,"));
+    assertTrue(lines[2], lines[2].endsWith(",0,"));
+    assertTrue("not measured: left empty", lines[3].endsWith(",,"));
     java.util.List<TrainerAudioStore.Rep> back = StatsStore.read(new java.io.ByteArrayInputStream(out.toByteArray()));
     assertEquals(1100, back.get(0).afterVoiceMs);
     assertEquals(1100, back.get(0).pathMs());
@@ -448,8 +448,8 @@ public class StatsStoreTest {
     assertEquals(0, back.get(1).pathMs());
     assertEquals(-1, back.get(2).afterVoiceMs);
     assertEquals("no voice: the whole time", 2000, back.get(2).pathMs());
-    // A row from before the column was there.
-    String old = lines[3].substring(0, lines[3].length() - 1);
+    // A row from before the column was there, or the one after it.
+    String old = lines[3].substring(0, lines[3].length() - 2);
     assertEquals(2000, StatsStore.parseLine(old).pathMs());
   }
 }

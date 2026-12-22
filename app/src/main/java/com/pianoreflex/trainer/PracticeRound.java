@@ -1144,6 +1144,7 @@ final class PracticeRound {
           true, StatsStore.normalizeNote(note), promptTries + 1,
           press.targetMidi, press.playedMidi, press.velocity, clef,
           0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING);
+      if (ok && runMs >= 0) recorded.slowGap = press.slowGap;
       history.add(recorded);
     }
     if (ok) {

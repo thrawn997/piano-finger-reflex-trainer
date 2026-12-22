@@ -56,6 +56,11 @@ public class TrainerAudioStore {
      * the row is made, and only for a right answer.
      */
     public int afterVoiceMs = -1;
+    /**
+     * For a finished run, where its longest gap was: 0 is between the first and second notes, 4 is after the
+     * turn on the little finger. -1 where there was no run or it was not kept. Set once, right after the row is made.
+     */
+    public int slowGap = -1;
 
     /** The time the path judges speed by: from the end of the voice where that was measured, else from the prompt. */
     public int pathMs() { return afterVoiceMs >= 0 ? afterVoiceMs : ms; }

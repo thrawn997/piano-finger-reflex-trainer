@@ -25,6 +25,8 @@ final class LessonPath {
   static final int FINGER_PROMPTS = 90, FINGER_FIRST_TRY = 90, FINGER_MEDIAN_MS = 2500, FINGER_SLOWEST_MS = 4000, FINGER_PART_MS = 3000;
   static final int BOTH_PROMPTS = 35, BOTH_FIRST_TRY = 90, BOTH_MEDIAN_MS = 2500, BOTH_GAP_MS = 100;
   static final int RUN_STARTS = 14, RUN_EVENNESS = 80, RUN_WINDOW = 14;
+  /** Fewer runs than this that say where they were slow say nothing about a habit. */
+  static final int RUN_SLOW_LEAST = 6;
   static final int STAFF_PROMPTS = 60, STAFF_FIRST_TRY = 90, STAFF_MEDIAN_MS = 2200, STAFF_SLOWEST_MS = 3500;
   static final int STAFF_PAIR_PROMPTS = 30, STAFF_PAIR_FIRST_TRY = 85, STAFF_PAIR_MEDIAN_MS = 3000;
   static final int STAFF_BASS_PROMPTS = 60, STAFF_BASS_FIRST_TRY = 90, STAFF_BASS_MEDIAN_MS = 2500, STAFF_BASS_SLOWEST_MS = 3800;
@@ -49,6 +51,8 @@ final class LessonPath {
     final String part;
     /** For Rhythm, the beats in a bar of the metre that is short; else 0. */
     int metre;
+    /** For uneven runs, the gap that is the longest in most of them (as {@link Rep#slowGap}), else -1; and in how many of how many. */
+    int slowGap = -1, slowGapIn, slowGapOf;
 
     Standing(int step, Lack lack, int have, int want, int hand, String part) {
       this.step = step; this.lack = lack; this.have = have; this.want = want; this.hand = hand; this.part = part;
@@ -176,12 +180,24 @@ final class LessonPath {
     if (clean < RUN_STARTS) return new Standing(3, Lack.CLEAN_STARTS, clean, RUN_STARTS, 0, "");
     for (int hand = 1; hand <= 2; hand++) {
       List<Integer> even = new ArrayList<>();
+      int[] slow = new int[PracticeRound.RUN_OFFSET.length - 1];
+      int told = 0;
       for (int i = runs.size() - 1; i >= 0 && even.size() < RUN_WINDOW; i--) {
         Rep r = runs.get(i);
-        if (r.rightHand == (hand == 1) && r.correct && r.evenness >= 0) even.add(r.evenness);
+        if (r.rightHand == (hand == 1) && r.correct && r.evenness >= 0) {
+          even.add(r.evenness);
+          if (r.slowGap >= 0 && r.slowGap < slow.length) { slow[r.slowGap]++; told++; }
+        }
       }
       Collections.sort(even);
-      if (!even.isEmpty() && median(even) < RUN_EVENNESS) return new Standing(3, Lack.EVENNESS, median(even), RUN_EVENNESS, hand, "");
+      if (!even.isEmpty() && median(even) < RUN_EVENNESS) {
+        Standing s = new Standing(3, Lack.EVENNESS, median(even), RUN_EVENNESS, hand, "");
+        for (int i = 0; told >= RUN_SLOW_LEAST && i < slow.length; i++) {
+          // More than half of them slow in one place: that place is what there is to work on.
+          if (slow[i] * 2 > told) { s.slowGap = i; s.slowGapIn = slow[i]; s.slowGapOf = told; }
+        }
+        return s;
+      }
     }
     return met(3);
   }

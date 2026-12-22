@@ -179,6 +179,29 @@ public class LessonPathTest {
     assertEquals(13, step(3).have);
   }
 
+  @Test public void unevenRunsSayWhereTheyAreSlowWhenItIsMostlyOnePlace() {
+    for (String note : NOTES) run(true, note, true, 90);
+    for (String note : NOTES) run(false, note, true, 65);
+    assertEquals("rows from before the place was kept say nothing", -1, step(3).slowGap);
+    int[] places = {4, 4, 0, 4, 4, 1, 4};
+    for (int i = 0; i < 5; i++) { run(false, NOTES[i], true, 65); all.get(all.size() - 1).slowGap = 4; }
+    assertEquals("five runs are not yet a habit", -1, step(3).slowGap);
+    for (int i = 0; i < 7; i++) { run(false, NOTES[i], true, 65); all.get(all.size() - 1).slowGap = places[i]; }
+    for (int i = 0; i < 7; i++) { run(false, NOTES[i], true, 65); all.get(all.size() - 1).slowGap = places[i]; }
+    Standing s = step(3);
+    assertEquals(Lack.EVENNESS, s.lack);
+    assertEquals(2, s.hand);
+    assertEquals(4, s.slowGap);
+    assertEquals(10, s.slowGapIn);
+    assertEquals(14, s.slowGapOf);
+    // Slow here one time and there the next: nothing to point at.
+    for (int i = 0; i < 14; i++) { run(false, NOTES[i % 7], true, 65); all.get(all.size() - 1).slowGap = i % 8; }
+    assertEquals(-1, step(3).slowGap);
+    // It is kept in the file.
+    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+    assertEquals(5, StatsStore.parseLine(StatsStore.toLine(all.get(all.size() - 1), fmt)).slowGap);
+  }
+
   @Test public void aStepOnceReachedStaysReachedAndThePointerIsTheFirstNotReached() {
     assertEquals(0, LessonPath.current(0));
     assertEquals("finger passed while letters has not: letters is still the step to be on", 0, LessonPath.current(0b0010));
@@ -295,14 +318,14 @@ public class LessonPathTest {
     rhythm(3, 72, true);
     java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
     String line = StatsStore.toLine(all.get(0), fmt);
-    assertTrue(line, line.endsWith(",3,"));
+    assertTrue(line, line.endsWith(",3,,"));
     assertEquals(3, StatsStore.parseLine(line).metre);
-    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre,after_voice_ms"));
-    // Without the last two columns: the metre, and the time after the voice that came after it.
-    String old = line.substring(0, line.lastIndexOf(",3,"));
+    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre,after_voice_ms,slow_gap"));
+    // Without the last three columns: the metre and the two that came after it.
+    String old = line.substring(0, line.lastIndexOf(",3,,"));
     assertEquals("a row written before the column was there", 0, StatsStore.parseLine(old).metre);
     letter(true, 0, 900, true);
-    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(",,"));
+    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(",,,"));
   }
 
   @Test public void theScaleNeedsThreeRunsInARowAtTheMarkWithEachHand() {
