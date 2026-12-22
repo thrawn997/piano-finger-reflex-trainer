@@ -1,4 +1,5 @@
-<!-- v2.45.0 -->
-Song kinds as a second ring stacked on the song wheel
+<!-- v2.46.0 -->
+Fairer runs that say where you are slow, and a log that keeps the whole session
 
-- In Songs, the kinds of song are now a second ring of small cards stacked on the song wheel, in place of the flat bar that stood across the cards. Tap a kind or pull the ring sideways to change it.
+- After a slip in a run, a pause before you start again no longer counts against how even the run was.
+- On the Runs step, when most of your runs are slow in the same place, the console says where: "Quicker off finger 5" instead of only "Evenness".

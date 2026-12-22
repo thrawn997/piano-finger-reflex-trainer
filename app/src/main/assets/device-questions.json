@@ -1,10 +1,4 @@
 {
-  "release": "2.45.0",
-  "questions": [
-    {
-      "pr": 224,
-      "important": false,
-      "question": "With the kinds as a ring on top of the song wheel, can you read both the song cards and the kinds, all within view?"
-    }
-  ]
+  "release": "2.46.0",
+  "questions": []
 }
