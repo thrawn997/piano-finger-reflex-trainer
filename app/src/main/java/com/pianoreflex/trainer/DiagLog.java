@@ -14,6 +14,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -26,7 +27,12 @@ import java.util.concurrent.Executors;
  * address or anything about the player beyond their practice.
  */
 final class DiagLog {
-  static final int MAX_LINES = 1500;
+  /** The lines about the session: an hour or so of practice. */
+  static final int MAX_LINES = 3000;
+  /** The lines written for every key that is pressed. There are many, so they are counted apart and only push out each other. */
+  static final int MAX_KEY_LINES = 1200;
+  /** Stands between the tag and the text of a line about one key press, in the file as on the page. */
+  private static final String KEY_MARK = " \u00b7 ";
   static final int UNCLEAN_EXIT_TAIL_LINES = 20;
   private static final int MAX_LINE_LENGTH = 400;
 
@@ -35,7 +41,11 @@ final class DiagLog {
   private final ArrayDeque<String> lines = new ArrayDeque<>();
   private final File file;
   private final File exitMarkFile;
-  private final int max;
+  private final int max, maxKeys;
+  /** How many of {@link #lines} are about a single key press. */
+  private int keyLines;
+  /** How many lines were ever added, and how many of them the file already held when it was last written out whole. */
+  private long added, written;
   private final ExecutorService io;
   private final SimpleDateFormat stamp = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
   /** Lines added to the file since it was last written out whole; it is trimmed when this passes {@link #max}. */
@@ -46,10 +56,17 @@ final class DiagLog {
   private String reportedExitMarker;
 
   /** Reads back whatever an earlier run left in {@code file}. With no file the record lives in memory only. */
-  DiagLog(File file, int max) {
+  DiagLog(File file, int max) { this(file, max, max); }
+
+  /**
+   * @param max how many lines about the session are kept
+   * @param maxKeys how many lines about single key presses are kept beside them
+   */
+  DiagLog(File file, int max, int maxKeys) {
     this.file = file;
     this.exitMarkFile = file == null ? null : new File(file.getParentFile(), file.getName() + ".last-exit");
     this.max = Math.max(1, max);
+    this.maxKeys = Math.max(1, maxKeys);
     this.io = file == null ? null : Executors.newSingleThreadExecutor(r -> {
       Thread t = new Thread(r, "diagnostics");
       t.setDaemon(true);
@@ -59,8 +76,7 @@ final class DiagLog {
     try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
       String line;
       while ((line = in.readLine()) != null) {
-        lines.addLast(line);
-        if (lines.size() > this.max) lines.removeFirst();
+        keep(line);
       }
     } catch (Exception ignored) {
       // An unreadable record is simply started again.
@@ -92,16 +108,47 @@ final class DiagLog {
     });
   }
 
-  void add(String tag, String line) {
+  /** Adds a line about one key press to the shared record. However many there are, they never push out the other lines. */
+  static void key(String tag, String line) {
+    DiagLog log = shared;
+    if (log != null) log.addKey(tag, line);
+  }
+
+  void add(String tag, String line) { add(tag, "  ", line); }
+
+  void addKey(String tag, String line) { add(tag, KEY_MARK, line); }
+
+  private static boolean aboutKey(String entry) {
+    int mark = entry.indexOf(KEY_MARK), tag = entry.indexOf("  ") + 2;
+    return tag >= 2 && mark > tag && entry.substring(tag, mark).trim().indexOf(' ') < 0;
+  }
+
+  /** Puts a line at the end, and lets go of the oldest of its own sort if there are now too many of them. */
+  private synchronized void keep(String entry) {
+    lines.addLast(entry);
+    boolean key = aboutKey(entry);
+    if (key) keyLines++;
+    if (key ? keyLines <= maxKeys : lines.size() - keyLines <= max) return;
+    for (Iterator<String> it = lines.iterator(); it.hasNext(); ) {
+      if (aboutKey(it.next()) == key) {
+        it.remove();
+        if (key) keyLines--;
+        return;
+      }
+    }
+  }
+
+  private void add(String tag, String between, String line) {
     String text = line == null ? "" : line.replace('\r', ' ').replace('\n', ' ');
     if (text.length() > MAX_LINE_LENGTH) text = text.substring(0, MAX_LINE_LENGTH) + "…";
     final String entry;
+    final long number;
     synchronized (this) {
-      entry = stamp.format(new Date()) + "  " + pad(tag) + "  " + text;
-      lines.addLast(entry);
-      while (lines.size() > max) lines.removeFirst();
+      entry = stamp.format(new Date()) + "  " + pad(tag) + between + text;
+      keep(entry);
+      number = ++added;
     }
-    if (io != null) io.execute(() -> append(entry));
+    if (io != null) io.execute(() -> append(entry, number));
   }
 
   private static String pad(String tag) {
@@ -117,10 +164,9 @@ final class DiagLog {
     String[] rows = trace.toString().split("\n");
     synchronized (this) {
       String at = stamp.format(new Date()) + "  " + pad("crash") + "  ";
-      lines.addLast(at + "The app crashed on thread " + thread);
+      keep(at + "The app crashed on thread " + thread);
       // The top of the trace names the fault; the rest is the same framework code every time.
-      for (int i = 0; i < Math.min(rows.length, 16); i++) lines.addLast(at + rows[i].replace('\r', ' ').replace('\t', ' ').trim());
-      while (lines.size() > max) lines.removeFirst();
+      for (int i = 0; i < Math.min(rows.length, 16); i++) keep(at + rows[i].replace('\r', ' ').replace('\t', ' ').trim());
     }
     writeAll();
   }
@@ -251,6 +297,7 @@ final class DiagLog {
   void clear() {
     synchronized (this) {
       lines.clear();
+      keyLines = 0;
       uncleanExit = null;
     }
     if (io != null) io.execute(this::writeAll);
@@ -262,8 +309,10 @@ final class DiagLog {
     try { io.submit(() -> {}).get(); } catch (Exception ignored) {}
   }
 
-  private void append(String entry) {
+  private void append(String entry, long number) {
     synchronized (file) {
+      // Written out with the rest while it was waiting its turn: once is enough.
+      if (number <= written) return;
       if (appended >= max) { writeAllLocked(); return; }
       try (Writer out = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
         out.write(entry);
@@ -281,10 +330,13 @@ final class DiagLog {
   }
 
   private void writeAllLocked() {
-    String all = text();
+    String all;
+    long through;
+    synchronized (this) { all = text(); through = added; }
     try (Writer out = new OutputStreamWriter(new FileOutputStream(file, false), StandardCharsets.UTF_8)) {
       out.write(all);
       appended = 0;
+      written = through;
     } catch (Exception ignored) {
     }
   }

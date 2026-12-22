@@ -74,7 +74,7 @@ class DeviceSightProbeTest {
     assertFalse(early, early.contains("sight:"))
 
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8100))
-    repeat(1600) { DiagLog.log("test", "a line of a long session $it") }
+    repeat(DiagLog.MAX_LINES + 100) { DiagLog.log("test", "a line of a long session $it") }
     assertFalse(DiagLog.shared().text().contains("sight: cameras"))
     assertFalse(DiagLog.shared().text().contains("the studio stayed open"))
     val head = activity.diagnosticHeader()

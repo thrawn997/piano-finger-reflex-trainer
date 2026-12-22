@@ -448,7 +448,7 @@ final class BleMidiLink {
     // keyboard that sends a steady stream of timing data can't push everything else out of the record.
     packets++;
     if (packets <= LOGGED_PACKETS) log("packet " + packets + ", " + hex(value, 20) + ", key presses in it " + (notes - before));
-    else if (notes > before) log("packet " + packets + " with a key press, " + hex(value, 12));
+    else if (notes > before) DiagLog.key("ble", name + ": packet " + packets + " with a key press, " + hex(value, 12));
     else if (packets % 500 == 0) log(packets + " packets so far, " + notes + " key presses");
   }
 }

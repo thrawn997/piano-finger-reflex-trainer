@@ -309,7 +309,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
         // and while it cannot, or the presses before it could not, the player is told nothing by it.
         val open = doubted || (learnt != null && mark != null && learnt.elsewhere(mark))
         val verdict = if (open) seen?.unsure() else seen
-        log("finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
+        DiagLog.key("hands", "finger check for $key (asked " + (if (hand == "B") "both hands" else if (hand == "R") "right hand" else "left hand") +
           (if (finger > 0) " finger $finger" else "") + "), " +
           if (verdict == null) "hands not in view" else String.format(Locale.US, "saw %s finger %d, fell %.1f mm, next %.1f mm, %s",
             if (verdict.right) "right" else "left", verdict.finger, verdict.fellMm, verdict.nextMm,
@@ -327,7 +327,7 @@ class HandTracker(private val activity: ComponentActivity, private val onStatus:
           else io.execute {
             try {
               appendRecording(at, prefix, window)
-              log("press of $key (note $midiNote, finger $finger) saved with ${window.size} hand positions")
+              DiagLog.key("hands", "press of $key (note $midiNote, finger $finger) saved with ${window.size} hand positions")
               activity.runOnUiThread { if (generation == recordingGeneration) saved++ }
             } catch (e: java.io.IOException) {
               log("could not save hand recording (${e.javaClass.simpleName})")
