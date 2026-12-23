@@ -577,8 +577,6 @@
   <string name="guide_skip_third">Finish with two Cs</string>
   <string name="guide_other_hand">Other hand</string>
   <string name="guide_finger">%1$d · %2$s</string>
-  <string name="guide_octave_lower">One octave lower</string>
-  <string name="guide_octave_higher">One octave higher</string>
   <string name="guide_hold">Keep holding the key…</string>
   <string name="guide_retry_first">Keep your index finger in view. Play the lower C again and hold it still.</string>
   <string name="guide_retry_second">Keep your index finger in view. Play the higher C again and hold it still.</string>

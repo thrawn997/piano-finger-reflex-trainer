@@ -222,7 +222,7 @@ public class MixedReviewTest {
         // Wrong octave of the same letter must be rejected as an octave miss and recorded under the true staff mode.
         int wrongOctave = pr.curMidi + (pr.curMidi >= 60 ? -12 : 12);
         PracticeRound.InputOutcome missOut = pr.onInput(cfg, history, pr.curNote, -1, false,
-            1000 + (wrongOctave / 12) * 7 + PracticeRound.idxOf(pr.curNote), wrongOctave, 90, t, t, BASE_NOW + t, null);
+            1000 + (wrongOctave / 12) * 7 + PracticeRound.idxOf(pr.curNote), wrongOctave, 90, t, t, BASE_NOW + t);
         assertTrue("staff octave miss detected in Mixed review", pr.lastOctaveMiss);
         assertNotNull(missOut.scored);
         assertFalse(missOut.scored.ok);
@@ -241,7 +241,7 @@ public class MixedReviewTest {
         assertEquals("treble is right hand, bass is left hand", m == StatsStore.STAFF, plan.askedRight);
         pr.holdNumber = 0;
         PracticeRound.InputOutcome okOut = pr.onInput(cfg, history, pr.curNote, -1, false,
-            1000 + (pr.curMidi / 12) * 7 + PracticeRound.idxOf(pr.curNote), pr.curMidi, 92, t, t, BASE_NOW + t, null);
+            1000 + (pr.curMidi / 12) * 7 + PracticeRound.idxOf(pr.curNote), pr.curMidi, 92, t, t, BASE_NOW + t);
         assertNotNull(okOut.scored);
         assertTrue(okOut.scored.ok);
         assertEquals(m, okOut.scored.recorded.mode());
@@ -257,7 +257,7 @@ public class MixedReviewTest {
         assertEquals(0, plan.askedFinger);
         pr.holdNumber = 0;
         PracticeRound.InputOutcome okOut = pr.onInput(cfg, history, enharmonic, -1, false,
-            2000 + midi, midi, 85, t, t, BASE_NOW + t, null);
+            2000 + midi, midi, 85, t, t, BASE_NOW + t);
         assertNotNull(okOut.scored);
         assertTrue(okOut.scored.ok);
         assertEquals(StatsStore.BLACK, okOut.scored.recorded.mode());
@@ -271,7 +271,7 @@ public class MixedReviewTest {
         assertTrue("finger drill waits for verdict when repeatAsAsked is on", plan.wait && plan.number > 0);
         // Exercise the full held-for-finger-check flow in Mixed review: right key + right finger scores under FINGER.
         PracticeRound.InputOutcome heldOut = pr.onInput(cfg, history, pr.curNote, -1, false,
-            1000 + (midi / 12) * 7 + PracticeRound.idxOf(pr.curNote), midi, 88, t, t, BASE_NOW + t, null);
+            1000 + (midi / 12) * 7 + PracticeRound.idxOf(pr.curNote), midi, 88, t, t, BASE_NOW + t);
         pr.holdNumber = 0;
         assertEquals(PracticeRound.OutcomeKind.HELD, heldOut.kind);
         FingerJudge.Verdict good = new FingerJudge.Verdict(pr.curRight, pr.curFinger, 10f, 1f);
@@ -290,7 +290,7 @@ public class MixedReviewTest {
         assertEquals(0, plan.askedFinger);
         pr.holdNumber = 0;
         PracticeRound.InputOutcome okOut = pr.onInput(cfg, history, pr.curNote, -1, false,
-            1000 + (midi / 12) * 7 + PracticeRound.idxOf(pr.curNote), midi, 84, t, t, BASE_NOW + t, null);
+            1000 + (midi / 12) * 7 + PracticeRound.idxOf(pr.curNote), midi, 84, t, t, BASE_NOW + t);
         assertNotNull(okOut.scored);
         assertTrue(okOut.scored.ok);
         assertEquals(StatsStore.LETTERS, okOut.scored.recorded.mode());

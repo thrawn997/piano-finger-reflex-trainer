@@ -1252,8 +1252,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     dock?.notAsAsked(activity.getString(if (again) R.string.guide_card_wrong_finger_again else R.string.guide_card_wrong_finger), again)
   }
 
-  fun guideRunNeedsRoom(white: Int, direction: Int) = guide?.runNeedsRoom(white, direction) == true
-
   fun updateCue() {
     guide?.updateCue()
     // Until there is a card at the keys, the console's own says what to play.

@@ -95,11 +95,6 @@ final class PracticeRound {
     boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffPairs && !staffFingers); }
   }
 
-  /** Whether a real piano's guide leaves too little room to start a run on {@code whiteKey} in {@code direction}. */
-  interface RunSpace {
-    boolean needsRoom(int whiteKey, int direction);
-  }
-
   /** The prompt just chosen to show next. */
   static final class PromptChosen {
     final boolean right;
@@ -182,7 +177,6 @@ final class PracticeRound {
     IGNORED_AWAITING,
     BRUSHED,
     BOTH_FIRST_KEY,
-    RUN_NO_ROOM_GUIDE,
     RUN_NO_ROOM_SCREEN,
     RUN_STEP,
     PAIR_STEP,
@@ -786,13 +780,13 @@ final class PracticeRound {
    * and returns everything the activity should show, sound, log and schedule.
    */
   InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
-      int midiNote, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
-    return onInput(cfg, history, note, keyIndex, synth, keyId, midiNote, 0, eventAt, handledAt, nowWallMs, runSpace);
+      int midiNote, long eventAt, long handledAt, long nowWallMs) {
+    return onInput(cfg, history, note, keyIndex, synth, keyId, midiNote, 0, eventAt, handledAt, nowWallMs);
   }
 
   /** Overload that also carries hardware MIDI velocity (1..127, or 0 when not from MIDI). */
   InputOutcome onInput(Settings cfg, List<Rep> history, String note, int keyIndex, boolean synth, int keyId,
-      int midiNote, int velocity, long eventAt, long handledAt, long nowWallMs, RunSpace runSpace) {
+      int midiNote, int velocity, long eventAt, long handledAt, long nowWallMs) {
     Settings eff = activeSettings(cfg);
     lastOctaveMiss = false;
     boolean playedBlack = StatsStore.isBlackNote(note);
@@ -905,11 +899,6 @@ final class PracticeRound {
       runLastAt = pressedAt;
       // The sweep that slipped ended on this key, and here it is again: this is the real start.
       if (runPlayedOn && runStep == 1 && keyId == runFirstKey) runStep = 0;
-      if (runStep == 0 && ok && keyId >= 1000 && runSpace != null && runSpace.needsRoom(keyId - 1000, dir)) {
-        return new InputOutcome(OutcomeKind.RUN_NO_ROOM_GUIDE, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
-            eventAt, false, false, false, false, false, false, false, cancelOtherHandHint, false, false, false, 0,
-            false, false, null, null, null);
-      }
       if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         return new InputOutcome(OutcomeKind.RUN_NO_ROOM_SCREEN, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,

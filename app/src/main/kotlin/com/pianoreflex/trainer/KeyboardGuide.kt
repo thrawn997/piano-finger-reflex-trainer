@@ -169,12 +169,6 @@ internal class KeyboardSpan private constructor(
     return floatArrayOf((d.y - along * across.y / width) / pitch, (d.x * across.z - d.z * across.x) / width / pitch)
   }
 
-  fun needsOtherOctave(white: Int, direction: Int): Boolean {
-    val other = white - 7 * direction
-    return white in first..last && white + 4 * direction !in first..last &&
-      other in first..last && other + 4 * direction in first..last
-  }
-
   companion object {
     /** Leant back to face a seated player looking down, for something that runs left to right along [across]. */
     fun facing(across: Vector3): Quaternion = facingAt(across, PanelLean.degrees)
