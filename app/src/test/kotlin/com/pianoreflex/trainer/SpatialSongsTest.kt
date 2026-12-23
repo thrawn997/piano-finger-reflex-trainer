@@ -1150,7 +1150,16 @@ class SpatialSongsTest {
     assertEquals("Swoop from sides", s.visuals.path.contentDescription)
     s.play(SongPace.FULL)
     assertTrue(!s.hub.isEnabled() && shown(s.rays) == 0)
-    assertTrue(DiagLog.shared().text().contains("swooping in from the sides"))
+    assertTrue(DiagLog.shared().text().contains("swooping in from the sides, from "))
+    // The notes are under way for twice as long as on the other paths, from far behind the keys, and grow into view as the song starts.
+    val far = s.run
+    assertEquals(2f * far.approachMs, far.farApproachMs.toFloat(), 2f)
+    s.advanceTo(far.started + 40)
+    assertTrue(s.chips[0].isEnabled() && s.chips[0].getScale() < .5f)
+    assertTrue(s.chips[0].getPose().translation.z < s.hub.getPose().translation.z - .1f)
+    s.advanceTo(far.started + 600)
+    assertEquals(1f, s.chips[0].getScale(), 0f)
+    assertTrue("seen earlier than the other paths show it", far.due[0] - far.approachMs > far.started + 600)
     s.tap(s.stop)
     s.click(R.id.studioSongs)
     s.click(R.id.studioSongs)
