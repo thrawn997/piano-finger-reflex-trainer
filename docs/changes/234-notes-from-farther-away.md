@@ -1,1 +1,0 @@
-**Notes from farther away.** On both side paths in Songs, notes now start about 60 cm behind the keys and are on their way for twice as long. "Swoop from sides" comes in wide and curves in late, and "Straight from sides" goes directly to the key, so the two are easy to tell apart.

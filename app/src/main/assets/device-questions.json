@@ -1,4 +1,10 @@
 {
-  "release": "2.46.0",
-  "questions": []
+  "release": "2.47.0",
+  "questions": [
+    {
+      "pr": 237,
+      "important": false,
+      "question": "Playing a song with \"Swoop from sides\", can you see the notes the whole way in?"
+    }
+  ]
 }
