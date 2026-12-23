@@ -58,7 +58,6 @@ internal class RealPianoGuide(
   private var previousPrompt: KeyboardPrompt? = null
   private var previousRoundCue: GuideCue? = null
   private var hint = false
-  private var octaveAdvice: Int? = null
   private var visible = false
   private var aligning = false
   private var low: GuidePoint? = null
@@ -785,7 +784,6 @@ internal class RealPianoGuide(
     if (heldTogether(midi)) return true
     if (!aligning) {
       val measured = span ?: return false
-      octaveAdvice = null
       val white = StudioKeys.whiteIndex(midi)
       val cue = when {
         white in measured.first..measured.last -> GuideCue.Single(white)
@@ -1598,7 +1596,6 @@ internal class RealPianoGuide(
     val prompt = host.keyboardPrompt()
     if (prompt != previousPrompt || roundCue != previousRoundCue) {
       hint = false
-      octaveAdvice = null
     }
     try {
       val between = roundCue == GuideCue.Endpoints
@@ -1606,7 +1603,7 @@ internal class RealPianoGuide(
       cardView?.apply {
         offerSkip(false)
         if (prompt != null) {
-          display(octaveAdvice?.let { prompt.copy(detail = activity.getString(it), finger = 0) } ?: prompt)
+          display(prompt)
         } else if (between) {
           // Between rounds the card is the way back in, so a round can be started without looking up.
           val summary = host.roundSummary()
@@ -1753,14 +1750,6 @@ internal class RealPianoGuide(
     }
   }
 
-  fun runNeedsRoom(white: Int, direction: Int): Boolean {
-    // A guide that is out of sight (the virtual piano, another tab) has no say in where a run may start.
-    // Nor has one that lined itself up, or that came back from last time: its two Cs are not ones the player chose to play between now.
-    if (!visible || learnt != null || recalled || span?.needsOtherOctave(white, direction) != true) return false
-    octaveAdvice = if (direction > 0) R.string.guide_octave_lower else R.string.guide_octave_higher
-    return true
-  }
-
   private fun failed(e: RuntimeException) {
     DiagLog.log("studio", "real key guide unavailable: $e")
     clear()
@@ -1815,7 +1804,6 @@ internal class RealPianoGuide(
     previousPrompt = null
     previousRoundCue = null
     hint = false
-    octaveAdvice = null
     updateButton()
   }
 

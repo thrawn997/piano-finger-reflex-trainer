@@ -163,10 +163,10 @@ class StaffPairsTest {
     // Press both keys within 35 ms and release before finger verdicts arrive -> HELD.
     val p1 = practice.prepareFingerCheck(cfg, 60)
     assertTrue(p1.checked && p1.wait && p1.askedFinger == 1)
-    assertEquals(PracticeRound.OutcomeKind.PAIR_STEP, practice.onInput(cfg, history, "C", -1, false, 1035, 60, 80, 1_500L, 1_500L, wall, null).kind)
+    assertEquals(PracticeRound.OutcomeKind.PAIR_STEP, practice.onInput(cfg, history, "C", -1, false, 1035, 60, 80, 1_500L, 1_500L, wall).kind)
     val p2 = practice.prepareFingerCheck(cfg, 64)
     assertTrue(p2.checked && p2.wait && p2.askedFinger == 3 && p2.number == p1.number)
-    assertEquals(PracticeRound.OutcomeKind.PAIR_STEP, practice.onInput(cfg, history, "E", -1, false, 1037, 64, 84, 1_535L, 1_535L, wall + 35, null).kind)
+    assertEquals(PracticeRound.OutcomeKind.PAIR_STEP, practice.onInput(cfg, history, "E", -1, false, 1037, 64, 84, 1_535L, 1_535L, wall + 35).kind)
     assertNull(practice.onNoteOff(cfg, history, 60, 1_650L, 1_650L, wall + 150))
     val released = practice.onNoteOff(cfg, history, 64, 1_660L, 1_660L, wall + 160)!!
     assertEquals(PracticeRound.OutcomeKind.HELD, released.kind)
@@ -187,9 +187,9 @@ class StaffPairsTest {
 
     // Retry with both fingers right -> scores RIGHT once both verdicts arrive!
     val r1 = practice.prepareFingerCheck(cfg, 60)
-    practice.onInput(cfg, history, "C", -1, false, 1035, 60, 85, 2_300L, 2_300L, wall + 800, null)
+    practice.onInput(cfg, history, "C", -1, false, 1035, 60, 85, 2_300L, 2_300L, wall + 800)
     val r2 = practice.prepareFingerCheck(cfg, 64)
-    practice.onInput(cfg, history, "E", -1, false, 1037, 64, 88, 2_340L, 2_340L, wall + 840, null)
+    practice.onInput(cfg, history, "E", -1, false, 1037, 64, 88, 2_340L, 2_340L, wall + 840)
     // Verdicts arrive BEFORE release (player held chord down): scored immediately on release.
     assertNull(practice.onFingerVerdict(cfg, history, FingerJudge.Verdict(true, 1, 10f, 1f), true, true, 1, r1.number, 2_640L, wall + 1140).scored)
     assertNull(practice.onFingerVerdict(cfg, history, FingerJudge.Verdict(true, 3, 10f, 1f), true, true, 3, r2.number, 2_680L, wall + 1180).scored)

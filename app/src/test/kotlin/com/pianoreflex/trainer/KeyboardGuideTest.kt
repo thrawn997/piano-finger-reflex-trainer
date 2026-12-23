@@ -152,14 +152,6 @@ class KeyboardGuideTest {
     assertEquals(.017f / .0235f, mini.keyScale, .001f)
   }
 
-  @Test fun aRunCanMoveInFromEitherEdgeWithoutRevealingAKey() {
-    assertTrue(span.needsOtherOctave(span.last, 1))
-    assertTrue(span.needsOtherOctave(span.first, -1))
-    assertFalse(span.needsOtherOctave(35, 1))
-    assertFalse(span.needsOtherOctave(35, -1))
-    assertFalse(span.needsOtherOctave(43, 1))
-  }
-
   @Test fun invalidCalibrationCannotCreateAGuide() {
     for (bad in listOf(
       GuidePoint(72, low.tip), GuidePoint(73, high.tip), GuidePoint(36, high.tip),

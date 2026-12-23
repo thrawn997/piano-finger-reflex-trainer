@@ -2411,8 +2411,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
   private void onInput(String note, int keyIndex, boolean synth, int keyId, int midiNote, int velocity, long at) {
     PracticeRound.InputOutcome out = practice.onInput(practiceSettings(), history, note, keyIndex, synth, keyId, midiNote, velocity,
-        at, SystemClock.elapsedRealtime(), System.currentTimeMillis(),
-        studio == null ? null : studio::guideRunNeedsRoom);
+        at, SystemClock.elapsedRealtime(), System.currentTimeMillis());
     applyOutcome(out);
     if (studio != null) studio.updateCue();
   }
@@ -2449,7 +2448,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       case BOTH_FIRST_KEY:
         if (out.scheduleOtherHandHint) ui.postDelayed(otherHandHint, PracticeRound.OTHER_HAND_HINT_MS);
         break;
-      case RUN_NO_ROOM_GUIDE:
       case RUN_NO_ROOM_SCREEN:
         say(getString(R.string.feedback_run_no_room, practice.curNote), false);
         break;

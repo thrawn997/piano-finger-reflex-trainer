@@ -276,14 +276,17 @@ class RealPianoGuideTest {
     practice(activity).curRight = true
     practice(activity).curNote = "C"
     guide.updateCue()
+    // The top C of the two that were held is as good a place to start a run as any: it goes on past the guide.
     press(72)
-    assertTrue(label.contentDescription.toString().contains(activity.getString(R.string.guide_octave_lower)))
-    assertEquals(GuideCue.Note(0, 4, -1), activity.studioHost().guideCue())
-    // The top C leaves no room for a run upwards. Out of sight, the guide has no say in where a run may start.
-    assertTrue(guide.runNeedsRoom(42, 1))
-    guide.show(false)
-    assertFalse(guide.runNeedsRoom(42, 1))
-    guide.show(true)
+    checkPrompt("D")
+    assertEquals(GuideCue.Single(43), activity.studioHost().guideCue())
+    assertEquals(0, visibleMarkers())
+    press(74)
+    checkPrompt("E")
+    click(R.id.btnSkip)
+    practice(activity).curRight = true
+    practice(activity).curNote = "C"
+    guide.updateCue()
     press(60)
     checkPrompt("D")
     assertEquals(GuideCue.Single(36), activity.studioHost().guideCue())
@@ -846,34 +849,6 @@ class RealPianoGuideTest {
       assertTrue(activity.studioHost().roundRunning())
       assertTrue(card!!.isEnabled())
       assertEquals(activity.getString(R.string.guide_hide), button.text.toString())
-      controller.pause().stop().destroy()
-    }
-  }
-
-  @Test fun aGuideThatLinedItselfUpDoesNotSayWhereARunMayStart() {
-    onGlasses()
-    with(Played()) {
-      open()
-      for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note)
-      expect(R.string.guide_found)
-      // Drawn between the Cs at white keys 28 and 42. A run up from the A below the top C goes past
-      // them, but they are not Cs the player chose to stay between.
-      assertFalse(guide.runNeedsRoom(40, 1))
-      assertFalse(guide.runNeedsRoom(30, -1))
-
-      // The same two Cs held by hand are: there, the run is asked to start an octave lower.
-      click(R.id.studioGuide)
-      click(R.id.studioGuide)
-      expect(R.string.guide_first)
-      for (note in listOf(48, 72)) {
-        midi.onNoteOn(note, 90, "Test piano")
-        hands.handListener!!.onHand(true, true, hand(true, keyX(note)))
-        clock.idleFor(Duration.ofMillis(500))
-      }
-      label!!.performClick()
-      clock.idle()
-      expect(R.string.guide_ready)
-      assertTrue(guide.runNeedsRoom(40, 1))
       controller.pause().stop().destroy()
     }
   }
