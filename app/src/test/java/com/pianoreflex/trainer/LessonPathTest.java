@@ -179,6 +179,24 @@ public class LessonPathTest {
     assertEquals(13, step(3).have);
   }
 
+  @Test public void withBothHandsUnevenTheOneFurtherBehindIsNamed() {
+    for (int i = 0; i < 14; i++) { run(true, NOTES[i % 7], true, 76); all.get(all.size() - 1).slowGap = 3; }
+    for (int i = 0; i < 14; i++) { run(false, NOTES[i % 7], true, 60); all.get(all.size() - 1).slowGap = 4; }
+    Standing s = step(3);
+    assertEquals(Lack.EVENNESS, s.lack);
+    assertEquals("the left hand is further from the mark", 2, s.hand);
+    assertEquals(60, s.have);
+    assertEquals("with its own slow place", 4, s.slowGap);
+    // Once it has passed the other, the right hand is the one to work on, and level hands start with the right.
+    for (int i = 0; i < 14; i++) run(false, NOTES[i % 7], true, 78);
+    assertEquals(1, step(3).hand);
+    assertEquals(76, step(3).have);
+    for (int i = 0; i < 14; i++) run(false, NOTES[i % 7], true, 76);
+    assertEquals(1, step(3).hand);
+    for (int i = 0; i < 14; i++) { run(true, NOTES[i % 7], true, 84); run(false, NOTES[i % 7], true, 84); }
+    assertTrue(step(3).met());
+  }
+
   @Test public void unevenRunsSayWhereTheyAreSlowWhenItIsMostlyOnePlace() {
     for (String note : NOTES) run(true, note, true, 90);
     for (String note : NOTES) run(false, note, true, 65);
