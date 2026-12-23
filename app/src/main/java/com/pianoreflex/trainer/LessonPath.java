@@ -178,6 +178,8 @@ final class LessonPath {
       }
     }
     if (clean < RUN_STARTS) return new Standing(3, Lack.CLEAN_STARTS, clean, RUN_STARTS, 0, "");
+    // With both hands short of the mark, the one further from it is the one to work on.
+    Standing behind = null;
     for (int hand = 1; hand <= 2; hand++) {
       List<Integer> even = new ArrayList<>();
       int[] slow = new int[PracticeRound.RUN_OFFSET.length - 1];
@@ -190,16 +192,16 @@ final class LessonPath {
         }
       }
       Collections.sort(even);
-      if (!even.isEmpty() && median(even) < RUN_EVENNESS) {
+      if (!even.isEmpty() && median(even) < (behind == null ? RUN_EVENNESS : behind.have)) {
         Standing s = new Standing(3, Lack.EVENNESS, median(even), RUN_EVENNESS, hand, "");
         for (int i = 0; told >= RUN_SLOW_LEAST && i < slow.length; i++) {
           // More than half of them slow in one place: that place is what there is to work on.
           if (slow[i] * 2 > told) { s.slowGap = i; s.slowGapIn = slow[i]; s.slowGapOf = told; }
         }
-        return s;
+        behind = s;
       }
     }
-    return met(3);
+    return behind == null ? met(3) : behind;
   }
 
   /** Reading single notes from the treble staff. A key in the wrong octave is saved as a miss, so it counts against the first-try share. */
