@@ -58,7 +58,7 @@ Under **Options**, you can shape the view to suit you.
 
 - **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number for each note. In a tune that moves beyond that position, you’ll get a suggested starting finger. With two octaves aligned, the left hand uses the lower octave and the right hand uses the upper.
 - **Key map** adds a small picture of the next key beside its name. It starts off.
-- **Note path** switches between straight **Parallel lanes** and **Hub path**, where the notes fan out from a point above the keys.
+- **Note path** goes round four ways for the notes to come. **Parallel lanes** run straight down to the keys. **Swoop from sides** comes in wide from far behind the keys and curves in late. **Straight from sides** goes from as far back directly to the key. **Hub path** fans the notes out from a point above the keys.
 - **Practice speed** offers 50%, 60%, 75% and 90% for **Step by step**, **Practice** and **Listen**.
 
 You can tap **Stop** on the cue to return to the wheel. If a tap just after playing the piano doesn’t register, lift your hand and tap again. The trainer briefly ignores touches near a key press so playing a note won’t also press a button.

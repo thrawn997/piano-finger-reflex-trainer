@@ -596,6 +596,7 @@ internal class SpatialSongs(
     })
     DiagLog.log("song", "${named(chart)}, ${if (listen) "listening at $bpm BPM" else if (pace.waits) "step by step" else "$bpm BPM"}, base MIDI ${at.base}, " +
       "${chart.notes.size} notes, fingers ${hand.name.lowercase()}, hit line ${Math.round(at.gate * at.scale * 1000)} mm up the keys, ${if (parallel) "parallel lanes" else when (way) { SongWay.SWOOP -> "swooping in from the sides"; SongWay.FAN -> "straight in from the sides"; SongWay.HUB -> "hub path" }}" +
+      (if (parallel || way == SongWay.HUB) "" else ", from ${Math.round(SongLane.FAR_BACK * at.scale * 100)} cm behind it and ${run?.farApproachMs} ms on their way") +
       (if (at.adjustable && slide != 0) ", moved $slide mm along them" else "") +
       if (offset != 0) ", timing offset ${if (offset > 0) "+" else ""}$offset ms" else "")
     if (chart.arrangement != null) DiagLog.log("song", "player ${chart.player}, ${chart.notes.size} notes, " +
