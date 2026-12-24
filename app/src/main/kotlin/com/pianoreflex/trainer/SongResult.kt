@@ -82,7 +82,7 @@ internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit,
    * @param practicePart non-null when a weak part can be practised straight from here.
    */
   fun ask(songId: String, headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
-    artwork = SongLandscape(songId)
+    artwork = SongLandscape.of(songId)
     DiagLog.log("song", "result artwork ready, stars=$stars")
     // Keep the full spoken text, even for a long imported title. The score gets both lines
     // and the entire panel width when it includes timing, wrong notes and a streak.

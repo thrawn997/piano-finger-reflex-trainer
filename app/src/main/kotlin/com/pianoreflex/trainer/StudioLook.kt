@@ -102,6 +102,7 @@ internal object Hue {
   val Mint = Color(Look.MINT)
   val Aqua = Color(Look.AQUA)
   val Gold = Color(Look.GOLD)
+  val Coral = Color(Look.CORAL)
   val Lilac = Color(Look.LILAC)
   val Go = Brush.horizontalGradient(listOf(Mint, Aqua))
 }

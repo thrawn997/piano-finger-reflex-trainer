@@ -8,8 +8,6 @@ import android.graphics.Typeface
 import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.io.File
 import java.io.FileOutputStream
@@ -447,15 +445,25 @@ class SpatialPanelRenderTest {
       val deck = SongDeck(activity, listener)
       val visualsWing = SongVisualsWing(activity, listener) { deck.openAdjust() }
       val playWing = SongPlayWing(activity, listener)
-      deck.onShow = { fingerLine, pathLine, speedLine, adjustable, repeat, playerLine ->
-        visualsWing.show(fingerLine, pathLine, adjustable)
-        playWing.show(speedLine, repeat, playerLine)
+      fun console(name: String, face: SongFace) {
+        deck.show(face)
+        visualsWing.show(face)
+        playWing.show(face)
+        captures += Capture("song-deck$name", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+        captures += Capture("song-visuals-wing$name", renderView(visualsWing, (SongVisualsWing.W * scale).toInt(), (SongVisualsWing.H * scale).toInt()))
+        captures += Capture("song-play-wing$name", renderView(playWing, (SongPlayWing.W * scale).toInt(), (SongPlayWing.H * scale).toInt()))
       }
-      deck.show("Für Elise", "Beethoven", listOf("Step by step" to "waits for each note",
-        "Practice" to "87 BPM · best 44/48", "Full tempo" to "116 BPM"), listOf(3, 2, 0),
-        "Whole song", "Fingers: right hand", "Straight ahead", "Practice speed: 75%",
-        "Hit line 85 mm up the keys", SongRepeat.LOOP, "Both hands", favorited = true)
-      captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
+      val face = SongFace("Für Elise", "Beethoven", listOf("Step by step" to "waits for each note", "Practice" to "87 BPM · best 44/48",
+        "Full tempo" to "116 BPM"), listOf(3, 2, 0), "Whole song", true, SongHand.RIGHT, SongWay.AHEAD, 75, SongRepeat.LOOP, NoteHand.NONE,
+        "Hit line 85 mm up the keys · moved 0 mm")
+      console("", face)
+      console("-new", face.copy(stars = listOf(0, 0, 0), part = null, favorite = false, way = SongWay.FAN, repeat = SongRepeat.ONCE, player = null, adjust = null))
+      console("-part", face.copy(stars = listOf(-1, -1, -1), part = "Part 2 of 4, bars 5–8", way = SongWay.SWOOP, repeat = SongRepeat.RAMP))
+      val index = SongBrowser(activity, SongCatalog(SongChart.library), SongHistory(activity.getSharedPreferences("songs", 0)), { if (it.title.length % 3 == 0) 3 else it.title.length % 3 }, true, {}) {}
+      index.show(SongChart.library.indexOfFirst { it.title == "Ode to Joy" })
+      captures += Capture("song-list", renderView(index, (SongBrowser.W * scale).toInt(), (SongBrowser.H * scale).toInt()))
+      deck.openAdjust()
+      captures += Capture("song-deck-adjust", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
       // The cards of the ring of kinds, in use, waiting and empty, and the flanking live option wings.
       for ((name, kindOf, chosen) in listOf(
         Triple("song-kind-chosen", SongCategory.TWO_HANDS to 26, true),
@@ -466,8 +474,6 @@ class SpatialPanelRenderTest {
         kindCard.show(kindOf.first, kindOf.second, chosen)
         captures += Capture(name, renderView(kindCard, (SongKindCard.W * scale).toInt(), (SongKindCard.H * scale).toInt()))
       }
-      captures += Capture("song-visuals-wing", renderView(visualsWing, (SongVisualsWing.W * scale).toInt(), (SongVisualsWing.H * scale).toInt()))
-      captures += Capture("song-play-wing", renderView(playWing, (SongPlayWing.W * scale).toInt(), (SongPlayWing.H * scale).toInt()))
     }
 
     // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)
@@ -523,11 +529,8 @@ class SpatialPanelRenderTest {
 
     // 6. Device question panel states (ordinary and important)
     run {
-      val qPaletteField = Class.forName("com.pianoreflex.trainer.DeviceQuestionPanelKt")
-        .getDeclaredField("QuestionPalette").apply { isAccessible = true }
-      val qPalette = qPaletteField.get(null) as ColorScheme
       fun question(question: DeviceQuestion, remaining: Int) = renderPanel(activity, DeviceQuestionPanel.UNITS, DeviceQuestionPanel.PANEL_UNITS) {
-        MaterialTheme(colorScheme = qPalette) { DeviceQuestionCard(QuestionPanelFace(question, remaining)) {} }
+        StudioTheme { DeviceQuestionCard(QuestionPanelFace(question, remaining)) {} }
       }
 
       captures += Capture("device-question-important", question(DeviceQuestion(86,

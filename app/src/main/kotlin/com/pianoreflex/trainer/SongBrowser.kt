@@ -2,8 +2,9 @@ package com.pianoreflex.trainer
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.SystemClock
@@ -210,6 +211,8 @@ internal class SongBrowser(
   private var scrolling = false
   private var ignoredSelection = -1
   private var unit = resources.displayMetrics.density
+  private val medium = Look.medium(context)
+  private val semibold = Look.semibold(context)
   private var selected = -1
   private var recentOnly = false
   private var jumping = false
@@ -235,8 +238,9 @@ internal class SongBrowser(
     inputType = InputType.TYPE_CLASS_TEXT
     imeOptions = EditorInfo.IME_ACTION_SEARCH
     setHint(R.string.song_search)
+    typeface = medium
     setTextColor(Color.WHITE)
-    setHintTextColor(PALE)
+    setHintTextColor(Look.SOFT)
   }
   private val toolbar = LinearLayout(context)
   val recent = action(R.string.song_recent) {
@@ -260,9 +264,8 @@ internal class SongBrowser(
   val close = action(R.string.song_list_back) { onPreviewStop?.invoke(); hideKeyboard(); back() }
   private val filterRow = LinearLayout(context).apply { orientation = HORIZONTAL }
   private val filterBar = HorizontalScrollView(context).apply {
-    isHorizontalScrollBarEnabled = true
-    isScrollbarFadingEnabled = false
-    isFillViewport = false
+    // The last kind that fits is cut off by the edge, which says that there are more.
+    isHorizontalScrollBarEnabled = false
     addView(filterRow, FrameLayout.LayoutParams(-2, -2))
   }
   val categories: Map<SongCategory, Button> = SongCategory.entries.associateWith { chip(it) }
@@ -270,12 +273,6 @@ internal class SongBrowser(
     isVerticalScrollBarEnabled = true
     stretchMode = GridView.STRETCH_COLUMN_WIDTH
     setDrawSelectorOnTop(true)
-    selector = StateListDrawable().apply {
-      addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, Color.TRANSPARENT))
-      addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, Color.TRANSPARENT))
-      addState(intArrayOf(android.R.attr.state_focused), outline(WHITE, Color.TRANSPARENT))
-      addState(intArrayOf(), android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-    }
     adapter = entries
     setOnItemClickListener { _, _, position, _ ->
       if (takeTap()) {
@@ -317,7 +314,8 @@ internal class SongBrowser(
     }
   }
   private val empty = TextView(context).apply {
-    setTextColor(PALE)
+    typeface = medium
+    setTextColor(Look.SOFT)
     gravity = Gravity.CENTER
     accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
   }
@@ -326,13 +324,8 @@ internal class SongBrowser(
     id = R.id.songBrowser
     orientation = VERTICAL
     isFocusableInTouchMode = true
-    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(18, 40, 52), Color.rgb(8, 19, 25))).apply {
-      cornerRadius = px(18).toFloat()
-      setStroke(px(2).coerceAtLeast(1), Color.rgb(52, 134, 158))
-    }
-    search.background = outline(Color.rgb(66, 160, 186), Color.rgb(14, 34, 44))
-    search.setPadding(px(12), px(4), px(12), px(4))
-    addView(search, LayoutParams(-1, -2).apply { bottomMargin = px(6) })
+    // Over the piano there is room for all of the upper row, and the songs get what is left.
+    if (spatial) toolbar.addView(search, LayoutParams(0, -2, 2.9f)) else addView(search, LayoutParams(-1, -2))
     addView(toolbar, LayoutParams(-1, -2))
     for (button in listOf(recent, alphabet, close)) toolbar.addView(button, LayoutParams(0, -2, 1f))
     addView(filterBar, LayoutParams(-1, -2))
@@ -360,7 +353,12 @@ internal class SongBrowser(
     entries.notifyDataSetChanged()
   }
 
+  /** Shows the songs from [position] on, without that song being heard. */
   private fun selectQuietly(position: Int) {
+    // A grid that is told of other songs while it shows some stays at the place it was at, whatever it is told to select.
+    // So it starts over, for which it selects the first by itself.
+    ignoredSelection = 0
+    grid.adapter = entries
     ignoredSelection = position
     grid.setSelection(position)
     grid.post { if (ignoredSelection == position) ignoredSelection = -1 }
@@ -431,7 +429,6 @@ internal class SongBrowser(
     for ((cat, button) in categories) {
       val active = !recentOnly && cat == category
       button.isSelected = active
-      button.setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
       if (cat == SongCategory.FAVORITES) {
         button.text = if (favCount > 0) context.getString(R.string.song_category_favorites_count, favCount)
         else context.getString(R.string.song_category_favorites)
@@ -455,17 +452,19 @@ internal class SongBrowser(
   private fun action(label: Int, click: () -> Unit) = Button(context).apply {
     setText(label)
     isAllCaps = false
-    setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(MUTED, WHITE)))
-    background = states()
+    typeface = semibold
+    stateListAnimator = null
+    setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(OUT_OF_USE, Color.WHITE)))
     setOnClickListener { if (takeTap()) click() }
   }
 
   private fun chip(cat: SongCategory) = Button(context).apply {
     setText(cat.label)
     isAllCaps = false
-    setSingleLine(true)
-    setTextColor(WHITE)
-    background = chipStates()
+    typeface = semibold
+    stateListAnimator = null
+    maxLines = 1
+    setTextColor(Color.WHITE)
     setOnClickListener { if (takeTap()) selectCategory(cat) }
   }
 
@@ -487,12 +486,26 @@ internal class SongBrowser(
     unit = if (spatial && width > 0) width / W else resources.displayMetrics.density
     if (measuredUnit != unit) {
       measuredUnit = unit
-      setPadding(px(8), px(4), px(8), px(5))
-      val gap = px(6)
+      // What is drawn is as large as the panel it is on, and is drawn anew when that is another size.
+      background = outline(Look.EDGE, Look.FIELD, ROUND)
+      search.background = states(BUTTON_ROUND)
+      for (button in listOf(recent, alphabet, close) + categories.values) button.background = states(BUTTON_ROUND)
+      val side = px(if (spatial) 12 else 10)
+      setPadding(side, side, side, px(if (spatial) 10 else 8))
+      val gap = px(7)
+      // A grid whose spacing changes goes back to its top.
+      val first = if (grid.childCount > 0) grid.firstVisiblePosition else 0
       grid.verticalSpacing = gap
       grid.horizontalSpacing = gap
+      if (first > 0) selectQuietly(first)
+      grid.selector = StateListDrawable().apply {
+        for (state in TOUCHED) addState(intArrayOf(state), outline(Color.WHITE, Color.TRANSPARENT, ROW_ROUND, 3))
+        addState(intArrayOf(), android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+      }
       search.minHeight = px(if (spatial) 54 else 46)
-      type(search, if (spatial) 22 else 18)
+      search.setPadding(px(20), 0, px(12), 0)
+      type(search, if (spatial) 21 else 17)
+      (search.layoutParams as LayoutParams).let { if (spatial) it.rightMargin = gap else it.bottomMargin = gap }
       type(empty, if (spatial) 21 else 16)
       toolbar.setPadding(0, 0, 0, gap)
       for (button in listOf(recent, alphabet, close)) {
@@ -501,7 +514,7 @@ internal class SongBrowser(
         button.minimumHeight = button.minHeight
         button.setPadding(px(4), 0, px(4), 0)
         val params = button.layoutParams as LayoutParams
-        params.marginEnd = if (button === close) 0 else gap
+        params.rightMargin = if (button === close) 0 else gap
       }
       filterBar.setPadding(0, 0, 0, gap)
       val cats = SongCategory.entries
@@ -512,9 +525,9 @@ internal class SongBrowser(
         button.minimumHeight = button.minHeight
         button.minWidth = px(if (spatial) 64 else 52)
         button.minimumWidth = button.minWidth
-        button.setPadding(px(if (spatial) 14 else 11), 0, px(if (spatial) 14 else 11), 0)
+        button.setPadding(px(if (spatial) 17 else 14), 0, px(if (spatial) 17 else 14), 0)
         val params = button.layoutParams as LayoutParams
-        params.marginEnd = if (idx == cats.lastIndex) 0 else gap
+        params.rightMargin = if (idx == cats.lastIndex) 0 else gap
       }
     }
     val height = if (!spatial && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
@@ -525,37 +538,50 @@ internal class SongBrowser(
     super.onMeasure(widthMeasureSpec, height)
   }
 
-  private fun outline(edge: Int, fill: Int, radius: Int = 8) = GradientDrawable().apply {
+  private fun outline(edge: Int, fill: Int, radius: Int, width: Int = 2) = GradientDrawable().apply {
     setColor(fill)
     cornerRadius = px(radius).toFloat()
-    setStroke(px(2).coerceAtLeast(1), edge)
+    setStroke(px(width).coerceAtLeast(1), edge)
   }
-  private fun states() = StateListDrawable().apply {
-    addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, TEAL))
-    addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, TEAL))
-    addState(intArrayOf(android.R.attr.state_focused), outline(WHITE, TEAL))
-    addState(intArrayOf(android.R.attr.state_activated), outline(GOLD, DARK))
-    addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, DARK))
-    addState(intArrayOf(), outline(MUTED, DARK))
+
+  /** Something to press, as it is everywhere in the studio: its edge turns white under the pointer, and gold when it is chosen. */
+  private fun states(radius: Int) = StateListDrawable().apply {
+    addState(intArrayOf(-android.R.attr.state_enabled), outline(OUT_OF_USE, Look.FIELD, radius))
+    for (state in TOUCHED) addState(intArrayOf(state), outline(Color.WHITE, TOUCHED_FILL, radius, 3))
+    addState(intArrayOf(android.R.attr.state_activated), outline(Look.GOLD, CHOSEN_FILL, radius, 3))
+    addState(intArrayOf(android.R.attr.state_selected), outline(Look.GOLD, CHOSEN_FILL, radius))
+    addState(intArrayOf(), outline(Look.EDGE, Look.RAISED, radius))
   }
-  private fun chipStates() = StateListDrawable().apply {
-    addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, TEAL, 14))
-    addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, TEAL, 14))
-    addState(intArrayOf(android.R.attr.state_focused), outline(WHITE, TEAL, 14))
-    addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, SELECTED_FILL, 14))
-    addState(intArrayOf(), outline(MUTED, DARK, 14))
-  }
-  private fun starStates() = StateListDrawable().apply {
-    addState(intArrayOf(android.R.attr.state_pressed), outline(WHITE, TEAL, 10))
-    addState(intArrayOf(android.R.attr.state_hovered), outline(WHITE, TEAL, 10))
-    addState(intArrayOf(android.R.attr.state_selected), outline(GOLD, GOLD_FILL, 10))
-    addState(intArrayOf(), outline(MUTED, DARK, 10))
+
+  /** The lake of a song, small, at the left end of its row. */
+  private class Cover(context: Context) : View(context) {
+    private val shape = Path()
+    var song: String? = null
+      set(value) {
+        if (field == value) return
+        field = value
+        invalidate()
+      }
+
+    override fun onDraw(canvas: Canvas) {
+      val picture = SongLandscape.of(song ?: return)
+      val scale = maxOf(width / SongLandscape.W, height / SongLandscape.H)
+      val round = height * .2f
+      shape.rewind()
+      shape.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), round, round, Path.Direction.CW)
+      canvas.clipPath(shape)
+      // The water at its foot, and what is on the right of it: the left of the picture is dark, for words to stand on.
+      canvas.translate(width - SongLandscape.W * scale, height - SongLandscape.H * scale)
+      canvas.scale(scale, scale)
+      picture.draw(canvas)
+    }
   }
 
   private inner class Entry : LinearLayout(context) {
     private var boundSong: SongChart? = null
-    private val title = TextView(context).apply { setTextColor(WHITE); setTypeface(Typeface.DEFAULT, Typeface.BOLD); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-    private val detail = TextView(context).apply { setTextColor(PALE) }
+    private val cover = Cover(context)
+    private val title = TextView(context).apply { setTextColor(Color.WHITE); typeface = semibold; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+    private val detail = TextView(context).apply { setTextColor(Look.SOFT); typeface = medium }
     private val textBox = LinearLayout(context).apply {
       orientation = VERTICAL
       addView(title)
@@ -583,11 +609,11 @@ internal class SongBrowser(
 
     private val preview = TextView(context).apply {
       id = R.id.songPreview
+      typeface = semibold
       gravity = Gravity.CENTER
       isFocusable = false
       isFocusableInTouchMode = false
       isClickable = true
-      background = starStates()
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       setOnClickListener {
         val song = boundSong ?: return@setOnClickListener
@@ -601,7 +627,6 @@ internal class SongBrowser(
       isFocusable = false
       isFocusableInTouchMode = false
       isClickable = true
-      background = starStates()
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       setOnClickListener {
         val song = boundSong ?: return@setOnClickListener
@@ -615,9 +640,9 @@ internal class SongBrowser(
       orientation = HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
       descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-      background = states()
       wireButtonHover(preview) { favorite.isHovered }
       wireButtonHover(favorite) { preview.isHovered }
+      addView(cover, LayoutParams(0, 0))
       addView(textBox, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
       addView(preview, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
       addView(favorite, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -633,24 +658,35 @@ internal class SongBrowser(
       return true
     }
 
+    private var drawnAt = -1f
     private fun metrics() {
-      minimumHeight = px(if (spatial) 64 else 56)
-      setPadding(px(12), px(3), px(8), px(3))
+      if (drawnAt == unit) return
+      drawnAt = unit
+      background = states(ROW_ROUND)
+      preview.background = states(BUTTON_ROUND)
+      favorite.background = states(BUTTON_ROUND)
+      minimumHeight = px(if (spatial) 72 else 60)
+      setPadding(px(5), px(4), px(9), px(4))
+      (cover.layoutParams as LayoutParams).let {
+        it.width = px(if (spatial) 86 else 66)
+        it.height = px(if (spatial) 62 else 50)
+        it.rightMargin = px(14)
+      }
       type(title, if (spatial) 23 else 18)
-      type(detail, if (spatial) 18 else 15)
+      type(detail, if (spatial) 17 else 14)
       type(preview, if (spatial) 18 else 14)
       preview.minWidth = px(if (spatial) 74 else 60)
       preview.minimumWidth = preview.minWidth
       preview.minHeight = px(if (spatial) 52 else 44)
       preview.minimumHeight = preview.minHeight
-      preview.setPadding(px(10), 0, px(10), 0)
-      (preview.layoutParams as LayoutParams).marginStart = px(8)
+      preview.setPadding(px(14), 0, px(14), 0)
+      (preview.layoutParams as LayoutParams).leftMargin = px(8)
       type(favorite, if (spatial) 26 else 22)
       favorite.minWidth = px(if (spatial) 56 else 48)
       favorite.minimumWidth = favorite.minWidth
       favorite.minHeight = px(if (spatial) 52 else 44)
       favorite.minimumHeight = favorite.minHeight
-      (favorite.layoutParams as LayoutParams).marginStart = px(8)
+      (favorite.layoutParams as LayoutParams).leftMargin = px(8)
     }
     fun bindLetter(letter: String) {
       metrics()
@@ -660,6 +696,7 @@ internal class SongBrowser(
       title.gravity = Gravity.CENTER
       isActivated = false
       title.text = letter
+      cover.visibility = View.GONE
       detail.visibility = View.GONE
       preview.visibility = View.GONE
       favorite.visibility = View.GONE
@@ -677,11 +714,13 @@ internal class SongBrowser(
       title.gravity = Gravity.START
       isActivated = index == selected
       title.text = song.title
+      cover.visibility = View.VISIBLE
+      cover.song = song.id
       detail.visibility = View.VISIBLE
       preview.visibility = View.VISIBLE
       preview.isSelected = isPreviewing
       preview.setText(if (isPreviewing) R.string.song_stop_short else R.string.song_preview)
-      preview.setTextColor(if (isPreviewing) GOLD else WHITE)
+      preview.setTextColor(if (isPreviewing) Look.GOLD else Color.WHITE)
       preview.contentDescription = context.getString(
         if (isPreviewing) R.string.song_preview_stop else R.string.song_preview_desc,
         song.title,
@@ -689,14 +728,14 @@ internal class SongBrowser(
       favorite.visibility = View.VISIBLE
       favorite.isSelected = isFav
       favorite.text = if (isFav) STAR_FILLED else STAR_HOLLOW
-      favorite.setTextColor(if (isFav) GOLD else PALE)
+      favorite.setTextColor(if (isFav) Look.GOLD else Look.SOFT)
       favorite.contentDescription = context.getString(
         if (isFav) R.string.song_favorite_remove else R.string.song_favorite_add,
         song.title,
       )
       val subtitle = if (song.twoHands) "${song.composer} · ${context.getString(R.string.song_two_hands)}" else song.composer
       detail.text = if (count > 0) android.text.SpannableString("$subtitle   ${STAR_FILLED.repeat(count)}").apply {
-        setSpan(android.text.style.ForegroundColorSpan(GOLD), length - count, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(android.text.style.ForegroundColorSpan(Look.GOLD), length - count, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       } else subtitle
       val earned = resources.getQuantityString(R.plurals.song_stars, count, count)
       contentDescription = listOfNotNull(song.title, song.composer,
@@ -709,15 +748,14 @@ internal class SongBrowser(
   companion object {
     const val W = 720f
     const val H = 440f
+    /** How far the corners are rounded, which the panel the list is on is told as well. */
+    const val ROUND = 30
+    private const val ROW_ROUND = 18
+    private const val BUTTON_ROUND = 27
     private const val STAR_FILLED = "\u2605"
     private const val STAR_HOLLOW = "\u2606"
-    private const val WHITE = Color.WHITE
-    private val GOLD = Color.rgb(255, 203, 92)
-    private val GOLD_FILL = Color.rgb(54, 46, 20)
-    private val TEAL = Color.rgb(32, 86, 99)
-    private val SELECTED_FILL = Color.rgb(40, 74, 86)
-    private val PALE = Color.rgb(189, 235, 242)
-    private val MUTED = Color.rgb(100, 150, 163)
-    private val DARK = Color.rgb(25, 46, 55)
+    private val TOUCHED = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_hovered, android.R.attr.state_focused)
+    private const val TOUCHED_FILL = 0xFF2A377A.toInt()
+    private const val OUT_OF_USE = 0xFF4A5798.toInt()
   }
 }

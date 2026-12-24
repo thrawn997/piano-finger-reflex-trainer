@@ -977,7 +977,8 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     private const val BEYOND = .140f
     private const val OUT_MS = 750f
     private const val UP_MS = 350f
-    private const val LATE_MS = 34L
+    /** A picture this long after the one before it is a late one. */
+    const val LATE_MS = 34L
     private const val CALM_MS = 30L
   }
 }

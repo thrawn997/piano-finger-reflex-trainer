@@ -7,11 +7,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader.TileMode.CLAMP
+import android.util.LruCache
 import androidx.core.graphics.ColorUtils
 import kotlin.random.Random
 
-/** A miniature lake at dusk. The same piece keeps its colours and skyline as the wheel recycles views.
- * Local coordinates cover the rightmost 120 × 132 units of a song card. */
+/** A miniature lake at dusk, [W] by [H] units. The same piece always has the same colours and skyline. */
 internal class SongLandscape(id: String) {
   private enum class Scene { PINES, HARBOR, CITY, TEMPLE, PLANET }
   private val seed = id.hashCode()
@@ -26,6 +26,12 @@ internal class SongLandscape(id: String) {
 
   companion object {
     const val INK = 0xff090f21.toInt()
+    const val W = 120f
+    const val H = 106f
+    private val drawn = LruCache<String, SongLandscape>(48)
+
+    /** The picture of a song. Those seen lately are kept: the wheel and the list go past many of them in a moment. */
+    fun of(id: String): SongLandscape = drawn[id] ?: SongLandscape(id).also { drawn.put(id, it) }
   }
 
   private val random = Random(seed)
@@ -220,6 +226,7 @@ internal class SongLandscape(id: String) {
   }
 
   fun draw(canvas: Canvas) = with(canvas) {
+    paint.color = INK
     paint.shader = sunset
     drawRect(0f, 0f, 120f, 84f, paint)
     paint.shader = halo
