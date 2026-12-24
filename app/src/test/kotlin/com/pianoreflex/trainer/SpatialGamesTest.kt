@@ -48,6 +48,9 @@ class SpatialGamesTest {
     piano.pass(900)
   }
 
+  /** As long as a game goes on, time passes a picture at a time. */
+  private fun play(ms: Long) = repeat((ms / 16).toInt()) { piano.pass(16) }
+
   private fun until(most: Long = 90_000, done: () -> Boolean) {
     val end = SystemClock.elapsedRealtime() + most
     while (!done()) { assertTrue("never came", SystemClock.elapsedRealtime() < end); piano.pass(16) }
@@ -62,7 +65,7 @@ class SpatialGamesTest {
     val history = history()
 
     piano.press(64)
-    piano.pass(200)
+    play(200)
     assertEquals("any key starts it", "PLAYING", phase)
     assertFalse(shown("Game card"))
     assertTrue(shown("Stop the game") && shown("Lanterns"))
@@ -70,9 +73,9 @@ class SpatialGamesTest {
     val first = game!!.stars.single()
     piano.press(first.midi)
     assertEquals(1, game!!.caught)
-    piano.pass(60)
+    play(64)
     assertTrue("light goes up to it", shown("Ray 1") || shown("Ray 2"))
-    piano.pass(1200)
+    play(1200)
     assertFalse("and it is gone", shown("Ray 1") || shown("Ray 2"))
     val score = game!!.score
     assertTrue(score > 0)
@@ -82,7 +85,8 @@ class SpatialGamesTest {
     assertTrue(shown("Game card"))
     assertFalse(shown("Stop the game") || shown("Lanterns"))
     assertEquals(0, stars())
-    assertTrue(log, "stars over: wave 1, 1 stars, $score points, 1 in a row" in log && "pictures, 0 of them late" in log)
+    val told = log.lines().last { "stars over" in it }
+    assertTrue(told, "wave 1, 1 stars, $score points, 1 in a row" in told && told.endsWith("pictures, 0 of them late"))
 
     // Whoever is still playing as it ends does not start another: that takes a C, once the card can have been read.
     piano.press(60)

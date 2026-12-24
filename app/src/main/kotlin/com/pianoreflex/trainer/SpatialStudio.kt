@@ -470,9 +470,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
    * so callers fall back cleanly to the regular stereo [SynthEngine].
    */
   @JvmOverloads
-  fun playSpatialCue(anchorMidi: Int, pitch: Int, cue: SpatialKeyAudio.Cue = SpatialKeyAudio.Cue.CHIME): Boolean {
+  fun playSpatialCue(anchorMidi: Int, pitch: Int, cue: SpatialKeyAudio.Cue = SpatialKeyAudio.Cue.CHIME,
+    velocity: Int = Synth.DEFAULT_VELOCITY, ms: Int = Synth.ALONE): Boolean {
     if (!spatialAudioEnabled || !inStudio || closed) return false
-    return spatialAudio.play(anchorMidi, pitch, cue)
+    return spatialAudio.play(anchorMidi, pitch, cue, velocity, ms)
   }
 
   fun setLabelsVisible(visible: Boolean) {

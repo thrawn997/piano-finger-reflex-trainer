@@ -52,7 +52,8 @@ class SpatialKeyAudio internal constructor(
   }
 
   internal interface StreamHandle {
-    fun enqueue(pitch: Int, cue: Cue)
+    /** [ms] is how long the note is held, as [Synth.noteOn] has it. */
+    fun enqueue(pitch: Int, cue: Cue, velocity: Int, ms: Int)
     fun stop()
   }
 
@@ -77,7 +78,7 @@ class SpatialKeyAudio internal constructor(
    * @return true if the cue was placed and queued on the spatial track; false if the caller should
    * fall back to the regular stereo [SynthEngine].
    */
-  fun play(anchorMidi: Int, pitch: Int, cue: Cue): Boolean {
+  fun play(anchorMidi: Int, pitch: Int, cue: Cue, velocity: Int = Synth.DEFAULT_VELOCITY, ms: Int = Synth.ALONE): Boolean {
     val current = sessionProvider()
     if (current == null) {
       fallbacks++
@@ -109,7 +110,7 @@ class SpatialKeyAudio internal constructor(
     }
     return try {
       entity.setPose(pose)
-      activeStream.enqueue(pitch, cue)
+      activeStream.enqueue(pitch, cue, velocity, ms)
       cuesPlaced++
       if (!loggedFirstCue) {
         loggedFirstCue = true
@@ -196,7 +197,7 @@ class SpatialKeyAudio internal constructor(
   }
 
   internal object SceneCoreBackend : Backend {
-    private data class Request(val midi: Int, val kind: Synth.Kind)
+    private class Request(val midi: Int, val kind: Synth.Kind, val velocity: Int, val ms: Int)
 
     override fun hasSpatialAudio(session: Session): Boolean =
       SpatialCapability.SPATIAL_AUDIO in session.scene.spatialCapabilities
@@ -253,7 +254,7 @@ class SpatialKeyAudio internal constructor(
       val thread = Thread({
         try {
           Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-          val synth = Synth(rate)
+          val synth = Synth(rate, Sounds.shared())
           val mix = FloatArray(burst)
           val pcm = ShortArray(burst)
           var closing = false
@@ -265,7 +266,7 @@ class SpatialKeyAudio internal constructor(
             if (closing && synth.silent()) break
             while (!closing) {
               val req = queue.poll() ?: break
-              synth.noteOn(req.midi, req.kind)
+              synth.noteOn(req.midi, req.kind, req.velocity, req.ms)
             }
             synth.render(mix, burst)
             for (i in 0 until burst) pcm[i] = (mix[i] * 32767f).toInt().toShort()
@@ -287,14 +288,14 @@ class SpatialKeyAudio internal constructor(
       thread.start()
 
       return object : StreamHandle {
-        override fun enqueue(pitch: Int, cue: Cue) {
+        override fun enqueue(pitch: Int, cue: Cue, velocity: Int, ms: Int) {
           if (alive.get()) {
             val kind = when (cue) {
               Cue.PIANO -> Synth.Kind.PIANO
               Cue.CHIME -> Synth.Kind.CHIME
               Cue.HAND_NUDGE -> Synth.Kind.HAND_NUDGE
             }
-            queue.add(Request(pitch, kind))
+            queue.add(Request(pitch, kind, velocity, ms))
           }
         }
 

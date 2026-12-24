@@ -58,7 +58,10 @@ interface StudioHost {
   HandTracker handTracker();
   void keyLine(HandTracker.KeyLine line);
   void startHands();
-  void songTone(int midi);
+  /** Plays a note of a song: how hard, as MIDI has it, and for how many ms. */
+  void songTone(int midi, int velocity, int ms);
+  /** Plays the note of a key that is struck and not let go. */
+  default void songTone(int midi) { songTone(midi, Synth.DEFAULT_VELOCITY, Synth.ALONE); }
   boolean soundOn();
   /** Calibrated audio/MIDI lag in ms for timed song playback (0 when off). */
   default int timingOffsetMs() { return 0; }

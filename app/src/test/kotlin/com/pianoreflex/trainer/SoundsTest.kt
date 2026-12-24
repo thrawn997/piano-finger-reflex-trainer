@@ -1,0 +1,34 @@
+package com.pianoreflex.trainer
+
+import android.content.Context
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The recorded instruments as the app reads them, out of its own package. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SoundsTest {
+  private val assets get() = (RuntimeEnvironment.getApplication() as Context).assets
+
+  @Test
+  fun theInstrumentsComeWithTheAppAndTheLogSaysHowLongTheyTook() {
+    DiagLog.use(DiagLog(null, 10))
+    for (name in listOf("piano", "celesta")) {
+      assertNotNull(name, Sounds.open(assets, name)?.take(60))
+      assertTrue(DiagLog.shared().text().contains("the recorded $name is read, in "))
+    }
+  }
+
+  @Test
+  fun oneThatIsNotThereIsLeftToTheSines() {
+    DiagLog.use(DiagLog(null, 10))
+    assertNull(Sounds.open(assets, "harp"))
+    assertTrue(DiagLog.shared().text().contains("the recorded harp cannot be read"))
+  }
+}

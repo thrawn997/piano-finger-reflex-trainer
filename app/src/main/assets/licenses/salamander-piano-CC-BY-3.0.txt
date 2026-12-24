@@ -1,0 +1,9 @@
+The app's piano is the Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm.
+https://archive.org/details/SalamanderGrandPianoV3
+
+It is licensed under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+
+What was changed: of its recordings the app has 24, one for every third key, all of them struck equally hard. They were mixed to
+one channel, cut where the hammer meets the string and after a few seconds, tuned to one another, brought to one loudness and
+packed. tools/make_sounds.py in the app's source does it.

@@ -860,7 +860,7 @@ internal class SpatialSongs(
     val mark = playing.press(midi, eventAt) ?: return true
     if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
-      if (playing.waits && mark.rightKey) for (tone in playing.partnerMidis(now)) host.songTone(tone)
+      if (playing.waits && mark.rightKey) accompany(playing, now)
       val cheered = mark.rightKey && playing.streak % CHEER_EVERY == 0
       val hue = runway?.feedback(midi, mark.rightKey, now, mark, if (velocity > 0) velocity.coerceAtMost(127) / 127f else UNKNOWN_FORCE)
       if (cheered) {
@@ -978,7 +978,7 @@ internal class SpatialSongs(
     val eighth = note.eighth
     while (true) {
       val current = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth == eighth } ?: break
-      host.songTone(base + current.semitone)
+      host.songTone(base + current.semitone, chart.force(current), chart.held(current))
       tuneNote++
     }
     val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd } ?: return 0L
@@ -1027,17 +1027,26 @@ internal class SpatialSongs(
     for (i in playing.nextExpired until playing.due.size) {
       if (playing.due[i] > now) break
       if (playing.hit(i)) continue
-      val midi = playing.baseMidi + playing.chart.notes[i].semitone
+      val note = playing.chart.notes[i]
+      val midi = playing.baseMidi + note.semitone
       playing.press(midi, playing.due[i])
-      host.songTone(midi)
+      sound(playing, note)
       board.feedback(midi, true, now)
     }
+  }
+
+  private fun sound(playing: SongRun, note: SongNote) =
+    host.songTone(playing.baseMidi + note.semitone, playing.chart.force(note), playing.chart.held(note, playing.bpm))
+
+  /** What the other hand has at this moment, which the app plays. */
+  private fun accompany(playing: SongRun, now: Long) {
+    for (note in playing.partnerNotes(now)) sound(playing, note)
   }
 
   private fun step(playing: SongRun, board: SongRunway, now: Long, animate: Boolean) {
     if (listening) sound(playing, board, now)
     val waiting = playing.hold(now)
-    for (tone in playing.partnerMidis(now)) host.songTone(tone)
+    accompany(playing, now)
     if (waiting && button.keepScreenOn && now - lastPress > IDLE_MS) {
       // A song that waits would otherwise hold the display on for ever. The display may rest now; the song
       // waits on for as long as the device keeps the app in view, and ends with it if it is put away.
