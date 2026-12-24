@@ -1,9 +1,0 @@
-<resources>
-  <string name="sight_probe_title">What the glasses can follow</string>
-  <string name="sight_probe_summary">Ask the glasses once whether they can follow a QR code or flat surfaces, and write each answer to the diagnostic log.</string>
-  <string name="sight_probe_button">Ask the glasses what they can follow</string>
-  <string name="sight_probe_asking">Asking the glasses…</string>
-  <string name="sight_probe_answered">Written to the diagnostic log: %1$s.</string>
-  <string name="sight_probe_timed_out">The glasses did not answer in time. Written to the diagnostic log.</string>
-  <string name="sight_probe_did_not_return">The app closed last time the glasses were asked, so this check isn’t offered again in this version.</string>
-</resources>

@@ -158,18 +158,6 @@ final class Progress {
         new Step(even, 2, !runsR.isEmpty() || !runsL.isEmpty())};
   }
 
-  /** Every key is Instant with each hand on its own in Letters only: time to add fingers. */
-  static boolean readyForFinger(List<Rep> all) {
-    Step[] s = lesson(all);
-    return s[0].mastered() && s[1].mastered();
-  }
-
-  /** Each hand on its own is Instant on every key with a named finger: time to put the hands together. */
-  static boolean readyForBoth(List<Rep> all) { return lesson(all)[2].mastered(); }
-
-  /** Both hands is Instant on every key: time for five-finger runs. */
-  static boolean readyForRuns(List<Rep> all) { return lesson(all)[3].mastered(); }
-
   /** Middle value of the latest measured gaps between the hands, or -1 while there are fewer than three. */
   static int typicalGap(List<Rep> bothReps, int window) { return typical(bothReps, window, r -> r.gapMs); }
 
@@ -298,18 +286,14 @@ final class Progress {
 
   /** One calendar week (Monday to Sunday, local time) of saved practice in a single drill. */
   static final class Week {
-    /** Monday of this week as yyyy-MM-dd in the device's time zone. */
-    final String startDay;
     /** Local epoch milliseconds of Monday 00:00 for this week. */
     final long startMs;
     /** Median correct reaction time for this week, in milliseconds. */
     final int medianMs;
-    /** Total saved presses and correct presses in this week. */
-    final int reps, correct;
 
-    Week(String startDay, long startMs, int medianMs, int reps, int correct) {
-      this.startDay = startDay; this.startMs = startMs;
-      this.medianMs = medianMs; this.reps = reps; this.correct = correct;
+    Week(long startMs, int medianMs) {
+      this.startMs = startMs;
+      this.medianMs = medianMs;
     }
   }
 
@@ -344,12 +328,10 @@ final class Progress {
     if (modeReps.isEmpty()) return new ArrayList<>();
     java.util.TreeMap<String, List<Integer>> timesByWeek = new java.util.TreeMap<>();
     Map<String, Long> startByWeek = new HashMap<>();
-    Map<String, Integer> repsByWeek = new HashMap<>();
     for (Rep r : modeReps) {
       long start = weekStartMs(r.ts);
       String key = dayKey(start);
       startByWeek.putIfAbsent(key, start);
-      repsByWeek.merge(key, 1, Integer::sum);
       if (r.correct) {
         List<Integer> list = timesByWeek.get(key);
         if (list == null) { list = new ArrayList<>(); timesByWeek.put(key, list); }
@@ -362,7 +344,7 @@ final class Progress {
       List<Integer> times = e.getValue();
       int med = medianAny(times);
       if (med >= 0) {
-        all.add(new Week(key, startByWeek.get(key), med, repsByWeek.get(key), times.size()));
+        all.add(new Week(startByWeek.get(key), med));
       }
     }
     if (maxWeeks > 0 && all.size() > maxWeeks) {

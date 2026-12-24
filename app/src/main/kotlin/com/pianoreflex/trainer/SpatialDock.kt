@@ -149,20 +149,6 @@ internal data class DockFace(
   val journeyNear: Float = 0f
 )
 
-internal interface StudioConsole {
-  val shown: Boolean
-  fun home()
-  fun settle(stand: PanelEntity)
-  fun say(text: String)
-  fun cue()
-  fun answered(right: Boolean, time: String?, quick: Boolean)
-  fun notAsAsked(words: String, again: Boolean)
-  fun coach(momentum: Int, of: Int, cheer: String?)
-  fun sprint(left: Int, total: Int) {}
-  fun show(show: Boolean)
-  fun close()
-}
-
 /**
  * Spatial-first Material 3 mini dock rendered on SceneCore 3D panels over the player's piano (or under
  * the app's window until the keys are aligned).
@@ -182,7 +168,7 @@ internal class SpatialDock(
   private val menuOpen: () -> Boolean,
   menu: () -> Unit,
   private val onDocked: () -> Unit = {}
-) : StudioConsole {
+) {
   private val host: StudioHost = activity.studioHost()
   private fun button(id: Int) = activity.findViewById<View>(id)
   private val nowhere = RectF()
@@ -216,7 +202,7 @@ internal class SpatialDock(
   private var prompting = false
   private var tappedAt = -TAP_GAP_MS
   private var failure: String? = null
-  override var shown = false
+  var shown = false
     private set
 
   var face by mutableStateOf(read())
@@ -226,7 +212,7 @@ internal class SpatialDock(
 
   private fun makeComposePanel(width: Float, height: Float, units: Float, name: String, pose: Pose, parent: Entity, cornerRadius: Float,
     content: @Composable () -> Unit): PanelEntity {
-    val host = WatchedFrame(activity, "the console's panel \"$name\"").apply {
+    val host = FrameLayout(activity).apply {
       setBackgroundColor(AndroidColor.TRANSPARENT)
       layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
       setViewTreeLifecycleOwner(activity)
@@ -483,7 +469,7 @@ internal class SpatialDock(
     return changed
   }
 
-  override fun home() {
+  fun home() {
     if (byHand || put != null && moved) DiagLog.log("studio", "console back in its own place")
     held = false
     byHand = false
@@ -494,7 +480,7 @@ internal class SpatialDock(
     cue()
   }
 
-  override fun settle(stand: PanelEntity) {
+  fun settle(stand: PanelEntity) {
     this.stand = stand
     if (put != null && moved) return
     val scene = session.scene
@@ -526,14 +512,14 @@ internal class SpatialDock(
     atKeys = keys
   }
 
-  override fun say(text: String) {
+  fun say(text: String) {
     status = text
     sync()
   }
 
   private val promptWanted get() = shown && !cardAtKeys() && !menuOpen() && !modeOpen
 
-  override fun cue() {
+  fun cue() {
     val wanted = promptWanted
     if (wanted) {
       val asked = host.keyboardPrompt()
@@ -562,7 +548,7 @@ internal class SpatialDock(
     prompt.setEnabled(wanted)
   }
 
-  override fun answered(right: Boolean, time: String?, quick: Boolean) {
+  fun answered(right: Boolean, time: String?, quick: Boolean) {
     if (!prompting) return
     if (right) {
       card.result(time, quick)
@@ -572,19 +558,19 @@ internal class SpatialDock(
     }
   }
 
-  override fun coach(momentum: Int, of: Int, cheer: String?) {
+  fun coach(momentum: Int, of: Int, cheer: String?) {
     if (!prompting) return
     card.momentum(momentum, of)
     if (cheer != null) card.cheer(cheer)
   }
 
-  override fun sprint(left: Int, total: Int) {
+  fun sprint(left: Int, total: Int) {
     card.sprint(left, total)
   }
 
-  override fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
+  fun notAsAsked(words: String, again: Boolean) { if (prompting) card.wrongHand(words, again) }
 
-  override fun show(show: Boolean) {
+  fun show(show: Boolean) {
     if (show == shown) {
       if (show) {
         sync()
@@ -606,7 +592,7 @@ internal class SpatialDock(
     if (show) watch.run()
   }
 
-  override fun close() {
+  fun close() {
     clock.removeCallbacks(watch)
     shown = false
     prompting = false

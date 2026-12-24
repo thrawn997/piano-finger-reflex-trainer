@@ -92,9 +92,6 @@ internal class RealPianoGuide(
   private var timeout: Job? = null
   private var audition: GuideCue? = null
   private var restoreEndpoints: Job? = null
-  private var tip: Vector3? = null
-  private var wrist: Vector3? = null
-  private var observedAt = 0L
   private var message = R.string.guide_first
   private var tooFarNoted = false
   private var manualOffsetNoted = false
@@ -508,8 +505,6 @@ internal class RealPianoGuide(
           aligning = true
           // A guide is wanted again, whichever way it comes to be lined up.
           dismissed = false
-          tip = null
-          wrist = null
           index[0] = null
           index[1] = null
           wrists[0] = null
@@ -693,11 +688,6 @@ internal class RealPianoGuide(
     index[side] = seen
     wrists[side] = seenWrist
     indexAt[side] = now
-    if (right) {
-      tip = seen
-      wrist = seenWrist
-      observedAt = now
-    }
     if (!aligning) return
     val finger = seen ?: return
     val other = 1 - side
@@ -760,8 +750,6 @@ internal class RealPianoGuide(
   }
 
   fun trackingStopped(message: String) {
-    tip = null
-    wrist = null
     index[0] = null
     index[1] = null
     wrists[0] = null
@@ -1522,10 +1510,6 @@ internal class RealPianoGuide(
   private val masterySlabs = mutableMapOf<Int, MutableList<GltfModelEntity>>()
   private val shownMastery = mutableListOf<GltfModelEntity>()
 
-  fun addStrikeModel(kind: Strike, model: GltfModel) {
-    effects.addModel(kind, model)
-  }
-
   fun setMasteryModels(models: Map<Int, GltfModel>) {
     masteryModels = models
     for (list in masterySlabs.values) for (entity in list) try { entity.parent = null } catch (_: IllegalStateException) {}
@@ -1779,8 +1763,6 @@ internal class RealPianoGuide(
     recalled = false
     manualOffsetNoted = false
     cardWhite = null
-    tip = null
-    wrist = null
     wrists[0] = null
     wrists[1] = null
     lastCue = null

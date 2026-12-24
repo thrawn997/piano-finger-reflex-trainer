@@ -135,7 +135,7 @@ class DeviceQuestionsTest {
     val session get() = getField<Session?>(studio, "session")
     val window get() = session!!.scene.mainPanelEntity
     val statsPanel get() = getField<PanelEntity?>(studio, "statsPanel")
-    val dock get() = getField<StudioConsole?>(studio, "dock") as? SpatialDock
+    val dock get() = getField<SpatialDock?>(studio, "dock")
     val guide get() = getField<RealPianoGuide?>(studio, "guide")
     val questionPanel get() = getField<DeviceQuestionPanel?>(studio, "questionPanel")
     val questionEntity get() = questionPanel?.let { getField<PanelEntity?>(it, "panel") }

@@ -34,23 +34,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Dragging [view] sideways turns the wheel: pulled to the left, the next song comes round from the
- * right. A third of the view's width is one song. A touch that turns nothing is a tap.
- *
- * @param once whether a drag turns the wheel one song and no more. A card moves with the wheel, so how
- * far a finger has come along it says nothing once it has turned.
+ * Dragging [view] sideways turns the wheel by one: pulled to the left, the next song comes round from the
+ * right. A third of the view's width is far enough. One drag is one song and no more: a card moves with the
+ * wheel, so how far a finger has come along it says nothing once it has turned. A touch that turns nothing is a tap.
  */
 @SuppressLint("ClickableViewAccessibility")
-internal fun turnByDragging(view: View, once: Boolean, turn: (Int) -> Unit) {
+internal fun turnByDragging(view: View, turn: (Int) -> Unit) {
   var from = 0f
   var turned = false
   view.setOnTouchListener { _, event ->
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> { from = event.x; turned = false }
-      MotionEvent.ACTION_MOVE -> if (!(once && turned)) {
+      MotionEvent.ACTION_MOVE -> if (!turned) {
         val step = view.width.coerceAtLeast(1) / 3f
-        while (event.x - from <= -step && !(once && turned)) { from -= step; turned = true; turn(1) }
-        while (event.x - from >= step && !(once && turned)) { from += step; turned = true; turn(-1) }
+        if (event.x - from <= -step) { turned = true; turn(1) }
+        else if (event.x - from >= step) { turned = true; turn(-1) }
       }
       MotionEvent.ACTION_UP -> if (!turned) view.performClick()
     }
@@ -718,8 +716,6 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
 
   private enum class Page { MAIN, ADJUST }
 
-  private var title = ""
-  private var detail = ""
   private var paceLines = List(3) { "" to "" }
   private var paceStars = List(3) { -1 }
   private var partLine: String? = null
@@ -782,8 +778,6 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
     fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?, repeat: SongRepeat,
     playerLine: String? = null, favorited: Boolean = false) {
     this.favorited = favorited
-    this.title = title
-    this.detail = detail
     this.paceLines = paceLines
     this.paceStars = paceStars
     this.partLine = partLine
@@ -1075,7 +1069,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         catalog.indexOf(card.chart.id)?.let(pick)
       }
     }
-    turnByDragging(card, true) { listener.turn(it) }
+    turnByDragging(card) { listener.turn(it) }
     PanelEntity.create(session, card, FloatSize2d(CARD_WIDTH, CARD_WIDTH * SongCard.H / SongCard.W), "Song card ${i + 1}", parent = stage)
       .apply { rounded(CARD_WIDTH * SongCard.ROUND / SongCard.W); setEnabled(false) }
   }
@@ -1091,7 +1085,7 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
         if (card.count > 0 && card.category != kind) listener.kind(card.category)
       }
     }
-    turnByDragging(card, true) { by -> kindBeside(by)?.let(listener::kind) }
+    turnByDragging(card) { by -> kindBeside(by)?.let(listener::kind) }
     PanelEntity.create(session, card, FloatSize2d(KIND_WIDTH, KIND_WIDTH * SongKindCard.H / SongKindCard.W), "Song kind ${i + 1}", parent = stage)
       .apply { rounded(KIND_WIDTH * SongKindCard.ROUND / SongKindCard.W); setEnabled(false) }
   }

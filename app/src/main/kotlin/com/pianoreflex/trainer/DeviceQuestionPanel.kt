@@ -95,7 +95,7 @@ internal class DeviceQuestionPanel(
 
   private fun ensurePanel(): PanelEntity {
     panel?.let { return it }
-    val host = WatchedFrame(activity, "the device question").apply {
+    val host = FrameLayout(activity).apply {
       setBackgroundColor(AndroidColor.TRANSPARENT)
       layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
       setViewTreeLifecycleOwner(activity)

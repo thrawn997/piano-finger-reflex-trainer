@@ -70,7 +70,7 @@ class SpatialDockTest {
     val window get() = session!!.scene.mainPanelEntity
     val statsPanel get() = getField<PanelEntity?>(studio, "statsPanel")
     val studioWindow get() = getField<StudioWindow?>(studio, "window")
-    val dock get() = getField<StudioConsole?>(studio, "dock") as? SpatialDock
+    val dock get() = getField<SpatialDock?>(studio, "dock")
     val guide get() = getField<RealPianoGuide?>(studio, "guide")
     val console get() = getField<PanelEntity>(dock!!, "panel")
     val under get() = getField<PanelEntity>(dock!!, "under")
