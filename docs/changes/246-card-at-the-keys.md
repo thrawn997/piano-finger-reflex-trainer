@@ -1,1 +1,0 @@
-**A clearer card at the keys.** The card that says what to play is drawn again: a larger letter and finger, a staff over half its width with thicker lines, one gauge for your pace, and nothing that moves for its own sake.

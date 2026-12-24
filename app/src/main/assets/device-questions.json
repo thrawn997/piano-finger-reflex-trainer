@@ -1,10 +1,30 @@
 {
-  "release": "2.47.0",
+  "release": "3.0.0",
   "questions": [
     {
-      "pr": 237,
+      "pr": 244,
+      "important": true,
+      "question": "Can you still see your keys and hands clearly with the lake behind them?"
+    },
+    {
+      "pr": 250,
+      "important": true,
+      "question": "Do the notes land on the keys you are to play?"
+    },
+    {
+      "pr": 245,
       "important": false,
-      "question": "Playing a song with \"Swoop from sides\", can you see the notes the whole way in?"
+      "question": "On opening, can you read the card over the keys and tell from it where you are?"
+    },
+    {
+      "pr": 248,
+      "important": false,
+      "question": "Can you read the letter and the finger on the card at the keys at a glance?"
+    },
+    {
+      "pr": 252,
+      "important": false,
+      "question": "Do the fireworks at the end of a song run smoothly?"
     }
   ]
 }
