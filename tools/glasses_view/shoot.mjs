@@ -14,14 +14,14 @@ import { fileURLToPath } from 'node:url';
 const [film, out, which, settings = '', ...rest] = process.argv.slice(2);
 if (!which) { console.error('usage: shoot.mjs FILM OUT FRAMES [view settings] [--video FPS]'); process.exit(2); }
 const here = path.dirname(fileURLToPath(import.meta.url));
-const studio = path.join(here, '../../app/src/main/assets/studio');
+const assets = path.join(here, '../../app/src/main/assets');
 // Neither library is part of the app: they are taken from NODE_LIBS, a folder where npm has installed them, or from npm's own.
 const libs = [process.env.NODE_LIBS, path.join(path.dirname(process.execPath), '../lib')].filter(Boolean).map(dir => path.join(dir, 'node_modules'));
 const lib = name => libs.map(dir => path.join(dir, name)).find(fs.existsSync) ?? (console.error(`${name} is missing: npm install ${name}, and set NODE_LIBS to the folder it is in`), process.exit(2));
 const { chromium } = createRequire(import.meta.url)(lib('playwright'));
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary' };
-const roots = { three: lib('three'), film: path.resolve(film), studio };
+const roots = { three: lib('three'), film: path.resolve(film), studio: path.join(assets, 'studio'), stage: path.join(assets, 'stage') };
 const server = http.createServer((request, response) => {
   const url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   const [, root, ...under] = url.split('/');

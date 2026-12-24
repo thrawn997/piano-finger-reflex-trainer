@@ -124,6 +124,10 @@ final class StudioBridge implements StudioHost {
     return Math.max(0, (int) ((a.sprintEndMs - SystemClock.elapsedRealtime() + 999L) / 1000L));
   }
 
+  @Override public boolean lake() { return a.prefs.getBoolean("lake", true); }
+
+  @Override public void lake(boolean on) { a.prefs.edit().putBoolean("lake", on).apply(); }
+
   @Override public boolean masteryGlow() { return a.prefs.getBoolean("masteryGlow", true); }
 
   @Override public int[] keyMastery() {

@@ -1,6 +1,5 @@
 package com.pianoreflex.trainer
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.SystemClock
@@ -9,8 +8,6 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.xr.runtime.Session
-import androidx.xr.runtime.SessionCreateSuccess
-import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModelEntity
@@ -22,7 +19,6 @@ import java.io.FileOutputStream
 import java.util.IdentityHashMap
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.runBlocking
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 
@@ -31,8 +27,7 @@ import org.robolectric.util.ReflectionHelpers.getField
  * is and how large, with the panels drawn to pictures. tools/glasses_view draws it from the player's seat:
  * docs/development.md says how.
  */
-internal class RoomFilm(private val activity: MainActivity, private val out: File) {
-  private val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
+internal class RoomFilm(private val activity: MainActivity, private val session: Session, private val out: File) {
   private val ids = IdentityHashMap<Entity, Int>()
   private val since = HashMap<Int, Long>()
   private val pictures = HashMap<Int, Pair<Int, String>>()
@@ -83,6 +78,12 @@ internal class RoomFilm(private val activity: MainActivity, private val out: Fil
     return name
   }
 
+  private fun told(e: PanelEntity, view: PaintedView): String {
+    val size = e.sizeInPixels
+    view.layout(0, 0, size.width, size.height)
+    return view.facts().entries.joinToString(",", "{", "}") { (name, values) -> "\"$name\":" + values.joinToString(",", "[", "]") { n(it) } }
+  }
+
   private fun walk(e: Entity, models: MutableList<String>, panels: MutableList<String>, up: MutableSet<Int>) {
     for (child in e.children.toList()) {
       if (!child.isEnabled(false)) continue
@@ -95,10 +96,12 @@ internal class RoomFilm(private val activity: MainActivity, private val out: Fil
         models += "{\"id\":$id,\"m\":\"$file\",\"since\":$from,${placed(child)}}"
       } else if (child is PanelEntity && !child.isMainPanelEntity) {
         val name = callInstanceMethod<String>(child.rtEntity, "getName")
-        val picture = picture(id, child, callInstanceMethod(child.rtEntity, "getView"))
+        val view = callInstanceMethod<View>(child.rtEntity, "getView")
+        // What a shader paints is not drawn here but written down, for the view to paint with the same shader.
+        val drawn = if (view is PaintedView) "\"shader\":\"${view.picture}\",\"u\":${told(child, view)}" else "\"i\":\"${picture(id, child, view)}\""
         val size = child.size
         seen += name
-        panels += "{\"id\":$id,\"name\":\"$name\",\"i\":\"$picture\",\"w\":${n(size.width)},\"h\":${n(size.height)},${placed(child)}}"
+        panels += "{\"id\":$id,\"name\":\"$name\",$drawn,\"w\":${n(size.width)},\"h\":${n(size.height)},${placed(child)}}"
       }
       walk(child, models, panels, up)
     }

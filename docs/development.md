@@ -48,6 +48,8 @@ It shows shapes, places, sizes and timing truly. It does not show how bright the
 
 - The Android activity, MIDI input, practice logic and CSV storage are in the [Java sources](../app/src/main/java/com/pianoreflex/trainer).
 - The spatial studio, hand tracking, song arrangements and playback are in the [Kotlin sources](../app/src/main/kotlin/com/pianoreflex/trainer).
+- The lake and the sky behind the keys are shaders (AGSL) in [assets/stage](../app/src/main/assets/stage), drawn by ordinary see-through panels that [LakeStage](../app/src/main/kotlin/com/pianoreflex/trainer/LakeStage.kt) puts in the room. The view from the player's seat paints with the same shaders.
+- A test that needs the whole app at a real piano can start from [AtThePiano](../app/src/test/kotlin/com/pianoreflex/trainer/AtThePiano.kt).
 - The phone layout adapts to the window. Wide windows use a navigation rail. On supported foldables in tabletop posture, the controls sit above the hinge and the keyboard sits below. See the [layouts](../app/src/main/res/layout) and the [unit tests](../app/src/test).
 - For context on how overlays, timing and hand tracking have evolved on glasses, the [XR development notes](polish-notes.md) record observations by version. The [v2.23 tracking notes](https://github.com/thrawn997/piano-finger-reflex-trainer/blob/v2.23.0/README.md#what-it-does) include the alignment thresholds and recorded-session measurements.
 

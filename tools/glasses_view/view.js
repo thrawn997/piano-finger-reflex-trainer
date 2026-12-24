@@ -63,6 +63,54 @@ const picture = name => once(pictures, name, async () => {
   return texture;
 });
 
+// What a shader paints in the app is painted here by the same one: AGSL is GLSL but for a few names.
+const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const sheetOf = new THREE.PlaneGeometry(2, 2);
+async function painted(name, uniforms) {
+  const [w, h] = uniforms.size, source = await (await fetch(`/stage/${name}.agsl`)).text();
+  const lengths = Object.fromEntries([...source.matchAll(/uniform float([234]?) (\w+)(?:\[(\d+)\])?/g)].map(([, wide, key, many]) => [key, [+wide || 1, +many || 0]]));
+  const packed = key => {
+    const [wide, many] = lengths[key], values = () => film_[key];
+    if (!many) return wide === 1 ? values()[0] : new THREE[`Vector${wide}`](...values());
+    return Array.from({ length: many }, (_, i) => new THREE[`Vector${wide}`](...values().slice(i * wide, i * wide + wide)));
+  };
+  let film_ = uniforms;
+  const image = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
+  const material = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: Object.fromEntries(Object.keys(lengths).map(key => [key, { value: packed(key) }])),
+    vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `precision highp float; precision highp int;
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define half2 vec2
+#define half3 vec3
+#define half4 vec4
+#define half float
+${source.replace(/half4 main\(/, 'vec4 paint(')}
+out vec4 colour; void main() { colour = paint(vec2(gl_FragCoord.x, size.y - gl_FragCoord.y)); }` });
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(sheetOf, material));
+  // The app's colours are those of a screen, with their light already multiplied by how solid they are.
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { image: { value: image.texture }, alpha: { value: 1 } }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform sampler2D image; uniform float alpha; varying vec2 at;
+      vec3 linear(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
+      void main() { vec4 c = texture2D(image, at); gl_FragColor = vec4(linear(c.rgb), c.a) * alpha; }` }));
+  mesh.renderOrder = -1;
+  virtual.add(mesh);
+  return { mesh, paint(now, alpha) {
+    film_ = now;
+    for (const key in lengths) material.uniforms[key].value = packed(key);
+    mesh.material.uniforms.alpha.value = alpha;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(image);
+    renderer.render(scene, flat);
+    renderer.setRenderTarget(was);
+  } };
+}
+const paints = new Map();
+
 async function show(frame) {
   const up = new Set();
   for (const m of frame.models) {
@@ -87,6 +135,16 @@ async function show(frame) {
   for (const p of frame.panels) {
     if (q.has('hide') && new RegExp(q.get('hide')).test(p.name)) continue;
     up.add(p.id);
+    if (p.shader) {
+      const paint = await once(paints, p.id, () => painted(p.shader, p.u));
+      paint.paint(p.u, p.a);
+      panels.set(p.id, paint.mesh);
+      paint.mesh.visible = true;
+      paint.mesh.position.fromArray(p.p);
+      paint.mesh.quaternion.fromArray(p.q);
+      paint.mesh.scale.set(p.w * p.s[0], p.h * p.s[1], 1);
+      continue;
+    }
     const sheet = once(panels, p.id, () => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
       virtual.add(mesh);
@@ -125,7 +183,6 @@ const lenses = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMat
       gl_FragColor = vec4(shown(min(texture2D(room, at).rgb * dim + clamp(texture2D(light, at).rgb, 0., 1.) * inside, vec3(1.))), 1.);
     }`,
 }));
-const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 renderer.setRenderTarget(seen);
 renderer.render(room, eye);
 

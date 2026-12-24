@@ -404,6 +404,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
           return;
         }
         if (midiSoundOn) audio.noteOn(note, vel);
+        if (studio != null) studio.played(note, vel);
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
         if (rhythm != null && rhythm.noteOn(note, vel, at)) return;
         if (melody != null && melody.noteOn(note, vel, at)) {
@@ -3135,6 +3136,10 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioHost.masteryGlow(), on -> {
         save("masteryGlow", on);
         studio.masteryGlowChanged();
+      });
+      addSwitch(inf, practice, R.string.pref_lake, R.string.pref_lake_summary, studioHost.lake(), on -> {
+        studioHost.lake(on);
+        studio.lakeChanged();
       });
     }
     shapeGroup(practice);

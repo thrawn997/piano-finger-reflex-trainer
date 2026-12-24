@@ -661,6 +661,8 @@
   <string name="pref_remember_keys_summary">In the spatial studio, the note guide comes back where your keys were last time once the glasses know the room again. Check its two amber tips, and hold two Cs together to line it up if they are off. Needs permission to recognise the room, and hand tracking.</string>
   <string name="pref_head_lean">Lean panels toward my head</string>
   <string name="pref_head_lean_summary">In the spatial studio at your own piano, tilts the console, prompt card, and songs back to face where you sit or stand. Needs permission to track your head.</string>
+  <string name="pref_lake">Night lake</string>
+  <string name="pref_lake_summary">Water and a night sky behind your piano, lit by every key you play.</string>
   <string name="pref_mastery_glow">Show key mastery on piano</string>
   <string name="pref_mastery_glow_summary">Lights your piano\'s keys between rounds in amber, cyan and gold to show how well you know each note.</string>
   <string name="card_recap_clean">Clean round! Tap here to go again</string>
