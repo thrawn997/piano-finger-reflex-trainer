@@ -109,7 +109,7 @@ class StrikeModelsTest {
   private val studio = File("src/main/assets/studio")
   private val stills = Strike.values().map { it.asset + "_still" }
   private val masteryModels = listOf("key_white_quick", "key_white_reflex")
-  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + masteryModels + "key_line" + SpatialSongs.ASSETS
+  private val everyModel = Strike.values().map { it.asset } + stills + KeyLight.values().map { it.asset } + masteryModels + "key_line"
 
   /**
    * The glasses' renderer refuses a model whose shapes come without a list of the order to join
@@ -148,38 +148,6 @@ class StrikeModelsTest {
         assertEquals(name, 0, view.getInt("byteOffset") % 4)
         assertTrue(name, view.getInt("byteOffset") + view.getInt("byteLength") <= model.binLength)
       }
-    }
-  }
-
-  /**
-   * The song runway is drawn the way the strike symbols and key lights are: each shape glowing in a
-   * colour of its own. Those are known to show on see-through glasses, where a shape left dark is
-   * simply not there. Colours painted on the corners of an unlit shape are not known to show, and
-   * nothing else in the studio depends on them.
-   */
-  @Test fun theSongRunwayGlowsTheWayTheSymbolsKnownToShowOnTheGlassesDo() {
-    assertEquals(52, SpatialSongs.ASSETS.size)
-    assertTrue(SpatialSongs.ASSETS.containsAll(SpatialSongs.ACCENTS))
-    assertTrue("strike_star_still" in SpatialSongs.ASSETS)
-    for (name in SpatialSongs.ASSETS) {
-      val model = Model(File(studio, "$name.glb"))
-      val used = model.json.getJSONArray("extensionsUsed")
-      assertEquals(name, listOf("KHR_materials_emissive_strength"), (0 until used.length()).map { used.getString(it) })
-      val materials = model.json.getJSONArray("materials")
-      val primitives = model.json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
-      var brightest = 0.0
-      for (p in 0 until primitives.length()) {
-        val primitive = primitives.getJSONObject(p)
-        val attributes = primitive.getJSONObject("attributes")
-        assertEquals(name, setOf("POSITION", "NORMAL"), attributes.keys().asSequence().toSet())
-        val material = materials.getJSONObject(primitive.getInt("material"))
-        assertFalse(name, material.getJSONObject("extensions").has("KHR_materials_unlit"))
-        val glow = material.getJSONArray("emissiveFactor")
-        val base = material.getJSONObject("pbrMetallicRoughness").getJSONArray("baseColorFactor")
-        for (c in 0..2) assertEquals(name, glow.getDouble(c), base.getDouble(c), 0.0)
-        brightest = maxOf(brightest, (0..2).maxOf { glow.getDouble(it) })
-      }
-      assertTrue("$name has nothing bright enough to see", brightest >= .85)
     }
   }
 

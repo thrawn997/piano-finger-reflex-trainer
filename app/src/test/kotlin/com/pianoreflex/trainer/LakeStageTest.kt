@@ -60,12 +60,12 @@ class LakeStageTest {
   @Test fun theWaterShinesWhereAKeyWasPlayedAndTheSkyWithAGoodStreak() {
     val context = RuntimeEnvironment.getApplication()
     val water = Water()
-    val lake = LakeView(context, FloatSize2d(LakeStage.WIDTH, LakeStage.DEPTH), water).apply { seconds = 9f; reveal = 1f }
-    water.settle(1_000L, .016f, LakeStage.DEPTH)
+    val lake = LakeView(context, FloatSize2d(LakeStage.WIDTH, WaterLevel.DEPTH), water).apply { seconds = 9f; reveal = 1f }
+    water.settle(1_000L, .016f, WaterLevel.DEPTH)
     val still = drawn(lake)
     // A quarter of the way in from the left, half a second ago.
     water.play(48, -LakeStage.WIDTH / 4, Glow.PLAIN, 1f, 1_000L)
-    water.settle(1_500L, .016f, LakeStage.DEPTH)
+    water.settle(1_500L, .016f, WaterLevel.DEPTH)
     val picture = drawn(lake)
     fun added(xs: IntRange) = light(picture, xs, 60..135) - light(still, xs, 60..135)
     val there = added(53..62)
@@ -76,7 +76,7 @@ class LakeStageTest {
     val sky = SkyView(context, FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), water, Climb()).apply { seconds = 9f; reveal = 1f }
     val calm = light(drawn(sky), 40..190, 20..70)
     water.goal = 1f
-    repeat(300) { water.settle(9_000L, .016f, LakeStage.DEPTH) }
+    repeat(300) { water.settle(9_000L, .016f, WaterLevel.DEPTH) }
     val lively = light(drawn(sky), 40..190, 20..70)
     assertTrue("calm $calm, lively $lively", lively > calm * 1.5)
     sky.reveal = 0f
@@ -113,7 +113,7 @@ class LakeStageTest {
     val lake = panel("Night lake")!!
     val at = lake.getPose(Space.ACTIVITY).translation
     assertEquals("over the middle of the keys", 7 * AtThePiano.PITCH, at.x, .001f)
-    assertTrue("beyond them", at.z < AtThePiano.KEYS_BACK - LakeStage.BEHIND_KEYS)
+    assertTrue("beyond them", at.z < AtThePiano.KEYS_BACK - WaterLevel.BEHIND_KEYS)
     assertEquals("as wide in the room as it was drawn for", LakeStage.WIDTH, lake.size.width * lake.getScale(Space.ACTIVITY), .002f)
     val pointer = lake.getComponentsOfType(SpatialPointerComponent::class.java).single()
     assertEquals("the device's pointer stays off it", SpatialPointerIcon.NONE, pointer.spatialPointerIcon)
@@ -159,6 +159,25 @@ class LakeStageTest {
     pass(2_000)
     assertEquals(0f, climb.shown, 0f)
     assertFalse(shown("Your step"))
+  }
+
+  @Test fun inASongAKeyHasTheColourOfItsVerdictAndTenInARowSweepTheWaterInGold() = with(atThePiano()) {
+    open()
+    lineUp()
+    pass(4_000)
+    fun hues() = (0 until Water.HITS).filter { water!!.hits[it * 4 + 2] > 0f }.map { slot -> (0..2).fold(0) { rgb, part -> rgb shl 8 or Math.round(water!!.hues[slot * 3 + part] * 255) } }
+    pass(Water.GONE_MS)
+    assertEquals("still water", emptyList<Int>(), hues())
+    press(60)
+    songs.onMark!!(60, Look.CORAL, false)
+    pass(40)
+    assertEquals(listOf(Look.CORAL and 0xFFFFFF), hues())
+    pass(Water.GONE_MS)
+    press(62)
+    songs.onMark!!(62, Look.AQUA, true)
+    pass(Water.SWEEP * Water.SWEEP_STEP_MS + 50)
+    assertEquals(Water.SWEEP, hues().count { it == Glow.GOLD })
+    assertTrue(Look.AQUA and 0xFFFFFF in hues())
   }
 
   @Test fun theSwitchTakesItDownAndPutsItBack() = with(atThePiano()) {

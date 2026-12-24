@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.io.File
 import java.io.FileOutputStream
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Renders every XR spatial panel (prompt card, console, song cue, song card and song result)
+ * Renders every XR spatial panel (prompt card, console, a song's road and sign, song card and song result)
  * in its main states to PNG files under `app/build/reports/spatial-panels/` using Robolectric's
  * native Skia graphics mode so text, icons, gradients and borders are genuinely drawn.
  *
@@ -339,43 +338,26 @@ class SpatialPanelRenderTest {
       capture("console-window-open", face.copy(menuOpen = true, canDock = true))
     }
 
-    // 3. Song cue states (SongReadout — compact during play + expanded with key map)
+    // 3. The road a song's notes come down, and the sign beside it.
     run {
-      val solo = SongChart("single", "Sample", "Piano", 96, "F#2 C2 D2 E2")
-      val duet = SongChart("duet", "Sample", "Piano", 96, "C2 D2 E2 F2", "E2 F2 G2 A2")
-      val compactCue = SongReadout(activity) {}
-      compactCue.show("In time · 12 streak", "Next F♯4 · right 3", solo, listOf(0), KeyboardPromptView.MINT, 0.45f)
-      captures += Capture("song-cue-play", renderView(compactCue, 382 * scale, 104 * scale))
+      fun road(name: String, title: String, way: SongWay, before: Long, tune: DrawnRoad.() -> Unit = {}) {
+        val road = DrawnRoad(activity, SongChart.library.single { it.title == title }, way, perMetre = 1600f)
+        road.tune()
+        captures += Capture(name, road.draw(road.run.due[0] - before))
+      }
+      road("song-road-waiting", "Ode to Joy", SongWay.AHEAD, 1500) { view.waitingFor = activity.getString(R.string.song_ready) }
+      road("song-road-fingers", "Für Elise", SongWay.AHEAD, 300) { view.fingers = chart.notes.indices.map { it % 5 + 1 } }
+      road("song-road-two-hands", "Greensleeves (Two Hands)", SongWay.SWOOP, 100) { view.heat = 1f }
 
-      val cue = SongReadout(activity) {}.apply { keyMap(true) }
-      fun map() = renderView(cue, 520 * scale, 104 * scale)
-      cue.show("A little early", "Next F♯4 · right 3", solo, listOf(0), KeyboardPromptView.AMBER, 0.72f)
-      captures += Capture("song-cue-keymap", map())
-      cue.show("On time · 8/46", "Play L C3 (5) + R E4 (3)", duet, listOf(0, 1), KeyboardPromptView.MINT, 0.35f)
-      captures += Capture("song-cue-two-hands-keymap", map())
-
-      val chord = SongChart("chord", "Sample", "Piano", 96, "(C E G)2 D2 E2 F2", "(E G)2 F2 G2 A2")
-      val prompt = "Play L C3+E3+G3 + R E4+G4"
-      cue.show("On time · 8/46", prompt, chord, (0..4).toList(), KeyboardPromptView.MINT, 0.35f)
-      assertEquals("On time · 8/46. $prompt", cue.contentDescription)
-      // Sample just below the black keys and above the target dots.
-      fun Bitmap.key(white: Int) = getPixel(((17f + (white + .5f) * 122f / 14) * scale).toInt(), 65 * scale)
-      val full = map()
-      captures += Capture("song-cue-chord", full)
-      for (white in listOf(0, 2, 4)) assertEquals(SongReadout.LEFT_AMBER, full.key(white))
-      for (white in listOf(9, 11)) assertEquals(SongReadout.RIGHT_CYAN, full.key(white))
-      val remaining = chord.notes.indexOfFirst { it.semitone == 19 }
-      cue.show("On time · 8/46", "Play R G4", chord, listOf(remaining), KeyboardPromptView.MINT, 0.35f)
-      val partial = map()
-      for (white in listOf(0, 2, 4, 9)) assertEquals(full.key(1), partial.key(white))
-      assertEquals(SongReadout.RIGHT_CYAN, partial.key(11))
-
-      val wide = SongChart("wide", "Sample", "Piano", 96, "D+2 C+2 B2 A2", twoOctaves = true)
-      cue.show("In time · 12 streak", "Next D5 · right 2", wide, listOf(0), KeyboardPromptView.MINT, 0.45f)
-      val melody = map()
-      assertEquals(SongReadout.GOLD, melody.key(8))
-      assertEquals(full.key(1), melody.key(1))
-      captures += Capture("song-cue-wide", melody)
+      fun sign(name: String, played: Int, row: Int, heard: Boolean = false, title: String = "Ode to Joy") {
+        val sign = SongSign(activity) {}
+        sign.tell(title, played, 30, row, heard)
+        captures += Capture(name, renderView(sign, (SongSign.W * scale).toInt(), (SongSign.H * scale).toInt()))
+      }
+      sign("song-sign-start", 0, 0)
+      sign("song-sign-row", 12, 7)
+      sign("song-sign-hot", 23, 21, title = "Variations on a Theme from the Magic Flute")
+      sign("song-sign-listening", 4, 4, heard = true)
     }
 
     // 4. Song card states (SongCard — chosen front card, idle side card & two-hand card)
@@ -430,13 +412,13 @@ class SpatialPanelRenderTest {
       val deck = SongDeck(activity, listener)
       val visualsWing = SongVisualsWing(activity, listener) { deck.openAdjust() }
       val playWing = SongPlayWing(activity, listener)
-      deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
-        visualsWing.show(fingerLine, pathLine, showMap, adjustable)
+      deck.onShow = { fingerLine, pathLine, speedLine, adjustable, repeat, playerLine ->
+        visualsWing.show(fingerLine, pathLine, adjustable)
         playWing.show(speedLine, repeat, playerLine)
       }
       deck.show("Für Elise", "Beethoven", listOf("Step by step" to "waits for each note",
         "Practice" to "87 BPM · best 44/48", "Full tempo" to "116 BPM"), listOf(3, 2, 0),
-        "Whole song", "Fingers: right hand", "Swoop from sides", "Practice speed: 75%", true,
+        "Whole song", "Fingers: right hand", "Straight ahead", "Practice speed: 75%",
         "Hit line 85 mm up the keys", SongRepeat.LOOP, "Both hands", favorited = true)
       captures += Capture("song-deck", renderView(deck, (SongDeck.W * scale).toInt(), (SongDeck.H * scale).toInt()))
       // The cards of the ring of kinds, in use, waiting and empty, and the flanking live option wings.

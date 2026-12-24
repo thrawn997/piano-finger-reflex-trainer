@@ -10,8 +10,6 @@ uniform float3 warm;      // colour of the moon's path and the dusk on the far w
 uniform float3 ridge;     // colour of the mountains, which the far water mirrors
 uniform float4 hits[12];  // x, age in seconds, strength, length of the run (metres)
 uniform float3 hues[12];
-uniform float4 notes[20]; // x, near end, far end, half width: metres
-uniform float3 tints[20];
 uniform float reveal;     // 0 nothing .. 1 all of it, from the keys outwards
 uniform float2 shore;     // eye's height above the water and its distance before the near edge
 
@@ -94,17 +92,6 @@ half4 main(float2 px) {
     }
     // And a pool of light at the key.
     light += hues[i] * h.z * exp(-dist * dist / .0011) * exp(-age * 5.) * .9;
-  }
-
-  // The notes on their way, shining on the water under them.
-  for (int i = 0; i < 20; i++) {
-    float4 n = notes[i];
-    if (n.w <= 0.) continue;
-    float dy = max(max(n.y - p.y, p.y - n.z), 0.);
-    float dx = max(abs(p.x - n.x) - n.w, 0.);
-    float g = exp(-sqrt(dx * dx + dy * dy * .5) / (.010 + .006 * far));
-    float under = exp(-sq((p.x - n.x) / (n.w * 2.6))) * smoothstep(-.16, 0., p.y - n.y) * step(p.y, n.y) * crest;
-    light += tints[i] * (g * .34 + under * .22);
   }
 
   // No edge of the panel is ever seen.

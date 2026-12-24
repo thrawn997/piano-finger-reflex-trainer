@@ -19,6 +19,7 @@ import java.io.FileOutputStream
 import java.util.IdentityHashMap
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 
@@ -56,11 +57,12 @@ internal class RoomFilm(private val activity: MainActivity, private val session:
     return callInstanceMethod<String>(loaded, "getAssetName").removePrefix("studio/")
   }
 
-  /** Panels are drawn as the glasses would draw them, at [PIXELS] to the metre. Compose needs a window to draw in, so each is lent the activity's. */
+  /** Panels are drawn as the glasses would draw them, but finer, with [PIXELS] to the metre. Compose needs a window to draw in, so each is lent the activity's. */
   private fun picture(id: Int, e: PanelEntity, view: View): String {
     val size = e.size
-    val w = (size.width * PIXELS).roundToInt().coerceIn(8, 4096)
-    val h = (size.height * PIXELS).roundToInt().coerceIn(8, 4096)
+    val per = minOf(PIXELS, sqrt(MOST / (size.width * size.height)))
+    val w = (size.width * per).roundToInt().coerceIn(8, 4096)
+    val h = (size.height * per).roundToInt().coerceIn(8, 4096)
     if (view.parent == null) (activity.window.decorView as ViewGroup).addView(view, FrameLayout.LayoutParams(w, h))
     view.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     view.layout(0, 0, w, h)
@@ -126,5 +128,7 @@ internal class RoomFilm(private val activity: MainActivity, private val session:
   private companion object {
     /** Finer than the glasses show, so that a picture taken close to a panel is still sharp. */
     const val PIXELS = 4000f
+    /** But a large one is not made of more than this many, which is what the largest gets on the glasses. */
+    const val MOST = 2_000_000f
   }
 }

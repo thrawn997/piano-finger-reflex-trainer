@@ -58,14 +58,4 @@ class WaterTest {
     assertTrue("still lively a second after a streak ends", after(Water.CALM, 1) > .5f)
     assertEquals(Water.CALM, after(Water.CALM, 8), .01f)
   }
-
-  @Test fun onlyAsManyNotesShineAsThereIsRoomFor() {
-    repeat(Water.NOTES + 5) { water.note(it * .01f, .1f, .2f, .005f, Glow.LEFT_HAND) }
-    water.settle(0L, .016f, .7f)
-    assertEquals(Water.NOTES, (0 until Water.NOTES).count { water.notes[it * 4 + 3] > 0f })
-    water.clearNotes()
-    water.note(0f, .1f, .2f, .005f, Glow.LEFT_HAND)
-    water.settle(0L, .016f, .7f)
-    assertEquals(1, (0 until Water.NOTES).count { water.notes[it * 4 + 3] > 0f })
-  }
 }

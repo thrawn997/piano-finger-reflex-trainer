@@ -836,7 +836,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         guide?.onKeys = { memory.keep(it); maybeStartHeadLean() }
         guide?.onRemoved = { songs?.resetAdjustment(); memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
-        songs = SpatialSongs(activity, current, { hand, song, twoHands ->
+        songs = SpatialSongs(activity, current, { headLean.eyes }, { hand, song, twoHands ->
           when {
             !realPiano -> SongPlacement.virtual(board)
             !host.midiConnected() -> { say(R.string.song_connect); null }
@@ -868,17 +868,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           home()
           showJourney()
         }, { say(it) })
-        // At a real piano a key played in a song gets the same flourish above it as in a round: the burst for
-        // one on time, the quiet tick for one that was only the right key, the cross for a wrong one.
-        songs?.onMark = { midi, mark, cheered ->
-          if (realPiano) {
-            guide?.songStrike(midi, when (mark) {
-              SongRun.Mark.PERFECT -> Strike.RIGHT
-              SongRun.Mark.WRONG, SongRun.Mark.MISSED -> Strike.WRONG
-              else -> Strike.STEP
-            })
-            if (cheered) guide?.songStrike(midi, Strike.MILESTONE)
-            lit(midi, if (mark == SongRun.Mark.WRONG || mark == SongRun.Mark.MISSED) Strike.WRONG else if (cheered) Strike.MILESTONE else Strike.STEP)
+        // The road answers every key itself. At a real piano the water does too, and at every tenth in a row gold runs across it.
+        songs?.onMark = { midi, hue, cheered ->
+          if (realPiano && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            stage?.judge(midi, hue)
+            if (cheered) stage?.sweep(Glow.GOLD)
           }
         }
         songs?.onFinishStars = { earned, baseMidi ->
@@ -1184,7 +1178,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val all = LessonPath.STEPS
     if (step == 0) sky.path(all, 1f, activity.getString(R.string.sky_all_done, all), activity.getString(R.string.sky_all_done_name))
     else sky.path(step - 1, host.pathProgress(), activity.getString(R.string.sky_step, step, all), host.pathName())
-    sky.showPath(if (songs?.active == true || songs?.showing == true) 0f else if (host.roundRunning()) .35f else 1f)
+    val inSongs = songs?.active == true || songs?.showing == true
+    sky.showPath(if (inSongs) 0f else if (host.roundRunning()) .35f else 1f)
+    sky.aside = inSongs
   }
 
   private fun lowerStage() {

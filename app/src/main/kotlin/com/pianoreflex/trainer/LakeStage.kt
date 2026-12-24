@@ -15,13 +15,10 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
-import androidx.xr.runtime.math.IntSize2d
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.PanelEntity
-import androidx.xr.scenecore.SpatialPointerComponent
-import androidx.xr.scenecore.SpatialPointerIcon
 import androidx.xr.scenecore.scene
 import kotlin.math.PI
 import kotlin.math.cos
@@ -30,8 +27,6 @@ import kotlin.math.sin
 
 /** The colours a key can be lit in on the water. */
 internal object Glow {
-  const val RIGHT_HAND = 0x6FF7FF
-  const val LEFT_HAND = 0xFFC65C
   const val BLACK_KEY = 0xC79BFF
   const val RIGHT = 0x6DFFB4
   const val WRONG = 0xFF5D73
@@ -55,19 +50,15 @@ internal class Night(val night: Int, val ridge: Int, val dusk: Int, val light: I
 }
 
 /**
- * What is going on on the water, apart from how it is drawn: the light from the last keys played, the
- * notes that are on their way, and how lively it all is. Places are metres to the right of the middle
- * of the water, and metres out from its near edge.
+ * What is going on on the water, apart from how it is drawn: the light from the last keys played, and how
+ * lively it all is. Places are metres to the right of the middle of the water, and metres out from its near edge.
  */
 internal class Water {
   val hits = FloatArray(HITS * 4)
   val hues = FloatArray(HITS * 3)
-  val notes = FloatArray(NOTES * 4)
-  val tints = FloatArray(NOTES * 3)
   private val midis = IntArray(HITS) { -1 }
   private val at = LongArray(HITS) { -GONE_MS }
   private val strength = FloatArray(HITS)
-  private var noteCount = 0
 
   /** 0 for still water and a quiet sky, 1 for the best there is; [settle] lets it follow gently. */
   var goal = CALM
@@ -99,19 +90,6 @@ internal class Water {
     return true
   }
 
-  fun clearNotes() { noteCount = 0 }
-
-  /** One more note shining on the water at [x], from [near] to [far]. */
-  fun note(x: Float, near: Float, far: Float, half: Float, hue: Int) {
-    if (noteCount == NOTES) return
-    val i = noteCount++ * 4
-    notes[i] = x
-    notes[i + 1] = near
-    notes[i + 2] = far
-    notes[i + 3] = half
-    paint(tints, i / 4, hue)
-  }
-
   /** Brings everything to [now], for the next picture. */
   fun settle(now: Long, elapsed: Float, reach: Float) {
     energy += (goal - energy) * (1f - exp(-elapsed * if (goal > energy) 2.2f else .8f))
@@ -121,11 +99,10 @@ internal class Water {
       hits[i * 4 + 2] = if (age in 0 until GONE_MS) strength[i] else 0f
       hits[i * 4 + 3] = reach
     }
-    for (i in noteCount until NOTES) notes[i * 4 + 3] = 0f
   }
 
   /** Whether anything is moving quickly enough to want every picture the display can show. */
-  fun busy(now: Long) = noteCount > 0 || at.any { now - it < GONE_MS }
+  fun busy(now: Long) = at.any { now - it < GONE_MS }
 
   private fun paint(into: FloatArray, slot: Int, rgb: Int) {
     for (part in 0..2) into[slot * 3 + part] = (rgb shr (16 - 8 * part) and 255) / 255f
@@ -134,7 +111,6 @@ internal class Water {
   companion object {
     /** As many as the shader has room for. */
     const val HITS = 12
-    const val NOTES = 20
     const val CALM = .22f
     const val SWEEP = 9
     const val SWEEP_STEP_MS = 55L
@@ -217,8 +193,6 @@ internal class LakeView(context: Context, metres: FloatSize2d, private val water
     tellColour("ridge", scene.ridge)
     tellAll("hits", water.hits)
     tellAll("hues", water.hues)
-    tellAll("notes", water.notes)
-    tellAll("tints", water.tints)
   }
 }
 
@@ -298,7 +272,7 @@ internal class LakeStage(
 ) {
   val water = Water()
   val climb = Climb()
-  private val lakeSize = FloatSize2d(WIDTH, DEPTH)
+  private val lakeSize = FloatSize2d(WIDTH, WaterLevel.DEPTH)
   private val skySize = FloatSize2d(SKY_WIDTH, SKY_HEIGHT)
   private val lakeView = LakeView(context, lakeSize, water)
   private val skyView = SkyView(context, skySize, water, climb)
@@ -314,6 +288,9 @@ internal class LakeStage(
   private var placedAt = 0L
   private var put: Pose? = null
   private var above: Pose? = null
+
+  /** Something else is being watched, and drawn many times a second: the water makes do with fewer pictures. */
+  var aside = false
 
   private var wanted = false
   private var shown = false
@@ -386,7 +363,7 @@ internal class LakeStage(
       if (openedAt == 0L) openedAt = now
     }
     if (!shown) return PLACE_MS
-    water.settle(now, elapsed, DEPTH)
+    water.settle(now, elapsed, WaterLevel.DEPTH)
     val seconds = (now - openedAt) / 1000f
     val reveal = (seconds / REVEAL_S).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
     if (reveal > .8f) climb.settle(elapsed)
@@ -394,7 +371,7 @@ internal class LakeStage(
     val busy = reveal < 1f || water.busy(now)
     if (busy && wasBusy) {
       pictures++
-      if (now - lakeAt > LATE_MS) late++
+      if (!aside && now - lakeAt > LATE_MS) late++
     }
     wasBusy = busy
     lakeAt = now
@@ -414,7 +391,7 @@ internal class LakeStage(
       pictures = 0
       late = 0
     }
-    return if (busy || climb.moving) BUSY_WAIT_MS else CALM_WAIT_MS
+    return if (!busy && !climb.moving) CALM_WAIT_MS else if (aside) ASIDE_WAIT_MS else BUSY_WAIT_MS
   }
 
   /** Puts both where [span], which is in the space the keys were measured in, says they belong. */
@@ -427,23 +404,23 @@ internal class LakeStage(
     val back = span.standBack.let { Vector3(it.x, 0f, it.z) }.let { it / it.length }
     val level = KeyboardSpan.level(across)
     middle = (low + high) * .5f
-    val near = middle + back * BEHIND_KEYS + Vector3.Up * ABOVE_KEYS
+    val near = middle + back * WaterLevel.BEHIND_KEYS + Vector3.Up * WaterLevel.at(WaterLevel.BEHIND_KEYS)
     // Lying down with its far end a little higher, so that more of it is seen from over the keys.
-    val slope = SLOPE_DEG * PI.toFloat() / 180f
+    val slope = WaterLevel.DEGREES * PI.toFloat() / 180f
     val out = back * cos(slope) + Vector3.Up * sin(slope)
     val scene = session.scene
     fun drawn(at: Pose) = scene.perceptionSpace.transformPoseTo(at, scene.activitySpace)
-    val water = drawn(Pose(near + out * (DEPTH / 2f), level * Quaternion.fromAxisAngle(Vector3.Right, SLOPE_DEG - 90f)))
-    val above = drawn(Pose(near + out * DEPTH + back * .01f + Vector3.Up * (SKY_HEIGHT / 2f), level))
+    val water = drawn(Pose(near + out * (WaterLevel.DEPTH / 2f), level * Quaternion.fromAxisAngle(Vector3.Right, WaterLevel.DEGREES - 90f)))
+    val above = drawn(Pose(near + out * WaterLevel.DEPTH + back * .01f + Vector3.Up * (SKY_HEIGHT / 2f), level))
     val was = put
     if (was != null && (was.translation - water.translation).length < MOVED_M &&
       was.rotation.dot(water.rotation).let { it * it } > STEADY) return
     put = water
     this.above = above
     if (lake == null) {
-      sky = panel(skyView, skySize, SKY_PIXELS, "Night sky", above)
-      lake = panel(lakeView, lakeSize, LAKE_PIXELS, "Night lake", water)
-      name = panel(nameView, FloatSize2d(NAME_WIDTH, NAME_HEIGHT), NAME_PIXELS, "Your step", above)
+      sky = picturePanel(session, skyView, skySize, SKY_PIXELS, "Night sky", scene.activitySpace, above, log)
+      lake = picturePanel(session, lakeView, lakeSize, LAKE_PIXELS, "Night lake", scene.activitySpace, water, log)
+      name = picturePanel(session, nameView, FloatSize2d(NAME_WIDTH, NAME_HEIGHT), NAME_PIXELS, "Your step", scene.activitySpace, above, log)
     } else {
       sky?.setPose(above)
       lake?.setPose(water)
@@ -477,27 +454,6 @@ internal class LakeStage(
     name?.setPose(Pose(sky.translation + sky.rotation * Vector3(x, y, .02f), sky.rotation))
   }
 
-  private fun panel(view: View, size: FloatSize2d, perMetre: Float, name: String, pose: Pose): PanelEntity =
-    PanelEntity.create(session, view, size, name, pose, session.scene.activitySpace).apply {
-      setEnabled(false)
-      // The device chooses how many pixels a metre gets; this many is enough for water and costs less to draw.
-      val before = sizeInPixels
-      try {
-        sizeInPixels = IntSize2d((size.width * perMetre).toInt(), (size.height * perMetre).toInt())
-        setScale(size.width / this.size.width)
-      } catch (e: RuntimeException) {
-        log("the $name panel keeps its own pixels: $e")
-      }
-      rounded(0f)
-      try {
-        // Said once it belongs to the panel: on joining one it goes back to the device's own.
-        SpatialPointerComponent.create(session).let { if (addComponent(it)) it.spatialPointerIcon = SpatialPointerIcon.NONE }
-      } catch (e: RuntimeException) {
-        log("the $name panel keeps the device's pointer: $e")
-      }
-      log("the $name panel is up: ${sizeInPixels.width} by ${sizeInPixels.height} pixels, ${before.width} by ${before.height} left to the device")
-    }
-
   /** How far right of the middle of the water a point is, in the space the keys were measured in. */
   fun along(point: Vector3) = (point.x - middle.x) * across.x + (point.z - middle.z) * across.z
 
@@ -517,10 +473,12 @@ internal class LakeStage(
     wake()
   }
 
-  /** Light runs along all the keys: they have been found, or a round has been finished. */
+  /** Light runs along all the keys: they have been found, a round has been finished, or ten in a row played in a song. */
   fun sweep(hue: Int, now: Long = SystemClock.uptimeMillis()) {
     val span = known ?: return
+    if (!shown) return
     water.sweep(along(span.at(span.first)), along(span.at(span.last)), hue, now)
+    wake()
   }
 
   /** How it is going, from 0 to 1. */
@@ -541,14 +499,10 @@ internal class LakeStage(
   }
 
   companion object {
-    /** Metres, in the room: the water starts behind the keys and reaches out over the back of the piano. */
+    /** Metres, in the room: the water starts behind the keys and reaches out over the back of the piano, as [WaterLevel] says. */
     const val WIDTH = 1.15f
-    const val DEPTH = .72f
     const val SKY_WIDTH = 1.7f
     const val SKY_HEIGHT = .55f
-    const val BEHIND_KEYS = .150f
-    const val ABOVE_KEYS = .022f
-    const val SLOPE_DEG = 4f
     const val MOON = .20f
     /** Where the eye of someone seated is, from the near edge of the water: what its rows are spaced for. */
     const val EYE_UP = .39f
@@ -570,6 +524,7 @@ internal class LakeStage(
     /** How long a beat waits before it asks for the next: a little less than two pictures of a display that makes 120 a second. */
     private const val BUSY_WAIT_MS = 10L
     private const val CALM_WAIT_MS = 30L
+    private const val ASIDE_WAIT_MS = 22L
     private const val SKY_MS = 30L
     private const val LATE_MS = 34L
     private const val SAY_MS = 60_000L

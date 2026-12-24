@@ -94,6 +94,9 @@ internal class HeadLean(
   var quietUntil = 0L
   var state = "not asked for"
     private set
+  /** Where the head is, as last heard, in the space the keys were measured in. Null while nobody is asking or the device does not say. */
+  var eyes: Vector3? = null
+    private set
 
   private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     val unasked = !granted && SystemClock.uptimeMillis() - askedAt < NO_QUESTION_MS
@@ -153,6 +156,7 @@ internal class HeadLean(
   fun stop() {
     job?.cancel()
     job = null
+    eyes = null
     average = Float.NaN
     lastSeenMs = 0L
     settledMs = 0L
@@ -196,6 +200,7 @@ internal class HeadLean(
 
   /** The head is at [eyes] at [nowMs], in the space the keys were measured in. */
   internal fun head(eyes: Vector3, nowMs: Long = SystemClock.uptimeMillis()) {
+    this.eyes = eyes
     val span = keys() ?: return
     val stand = span.standPose.translation
     val wanted = PanelLean.toFace(eyes, stand, span.standBack) ?: return

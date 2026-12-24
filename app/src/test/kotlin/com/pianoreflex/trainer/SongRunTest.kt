@@ -12,9 +12,9 @@ class SongRunTest {
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
       if (song.spanTwoOctaves) {
-        assertTrue(song.title, song.lanes.size <= SongRunway.TWO_HAND_LANES && song.lanes.all { it in 0..23 })
+        assertTrue(song.title, song.lanes.all { it in 0..23 })
       } else {
-        assertTrue(song.title, song.lanes.size <= SongRunway.LANES && song.lanes.all { it in 0..12 })
+        assertTrue(song.title, song.lanes.all { it in 0..12 })
       }
       assertEquals(song.title, 0, song.eighths % song.barUnits)
       for (pace in SongPace.values()) {
@@ -676,7 +676,7 @@ class SongRunTest {
     assertEquals(125L, wideRun.due[1] - wideRun.due[0])
     assertEquals(500L, wideRun.straightTimeFor(wide.beatUnits))
     val beats = mutableListOf<Pair<Long, Boolean>>()
-    wideRun.visibleBeats(wideRun.firstBeat) { remaining, isBar -> beats += remaining to isBar }
+    wideRun.beatsAhead(wideRun.firstBeat, SongTraffic.travelMs(wideRun)) { remaining, isBar -> beats += remaining to isBar }
     assertTrue(beats.any { it.second })
   }
 }

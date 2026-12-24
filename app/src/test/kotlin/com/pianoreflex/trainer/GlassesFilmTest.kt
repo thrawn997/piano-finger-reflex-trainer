@@ -142,7 +142,7 @@ class GlassesFilmTest {
           press(base + note.semitone, 70 + i * 13 % 50)
         }
       }
-    }?.run { assertTrue("$seen", seen.any { it.startsWith("song_note") } && "Song timing" in seen) }
+    }?.run { assertTrue("$seen", "Song road" in seen && "Song sign" in seen) }
   }
 
   private companion object {
