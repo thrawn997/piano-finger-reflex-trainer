@@ -2,7 +2,6 @@ package com.pianoreflex.trainer
 
 import android.content.Context
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.TextView
 import androidx.xr.arcore.HandJointType
@@ -360,11 +359,9 @@ class RealPianoGuideTest {
     fun strikes() = effects().filter { it.getPose().translation.y > .815f }
     fun lights() = effects().filter { it.getPose().translation.y < .815f }
 
-    // The finger check is on, and the device has a voice.
+    // The finger check is on.
     setField(hands, "job", kotlinx.coroutines.Job())
-    callInstanceMethod<Unit>(activity, "ensureTts")
-    activity.onInit(TextToSpeech.SUCCESS)
-    val voice = shadowOf(getField<TextToSpeech>(activity, "tts"))
+    val voice = SaidAloud(activity)
     val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
 
     /** Plays the higher C with the right index finger, the left hand resting two octaves below, and waits for the hand to be judged. */
@@ -398,7 +395,7 @@ class RealPianoGuideTest {
     assertEquals(0, shown(Strike.RIGHT))
     // On the card, along the bottom, without disturbing the prompt; and aloud.
     assertEquals(activity.getString(R.string.guide_card_wrong_hand_again), label.cautionShown)
-    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
+    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.last)
     // The right key, not played as asked: it counts as wrong, as a wrong key does, and like one it
     // leaves the same prompt up to be played again.
     assertEquals(0, activity.studioHost().roundDone())
@@ -432,7 +429,7 @@ class RealPianoGuideTest {
     assertNull(label.cautionShown)
     assertEquals(1, getField<Int>(getField<Any>(activity, "round"), "againHand"))
     assertFalse(said.text.toString(), said.text.toString().contains(activity.getString(R.string.hand_left_word)))
-    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.lastSpokenText)
+    assertEquals(activity.getString(R.string.voice_wrong_hand), voice.last)
     // No later than it used to: 460 ms after the key, the next prompt is up.
     clock.idleFor(Duration.ofMillis(90))
     assertFalse(practice(activity).awaiting)
@@ -636,7 +633,6 @@ class RealPianoGuideTest {
 
       // A round, started from the card. The right key with the hand that was not asked for is told
       // at the key, by what the playing found.
-      activity.onInit(TextToSpeech.ERROR)
       label!!.performClick()
       clock.idle()
       assertTrue(activity.studioHost().roundRunning())
@@ -956,11 +952,9 @@ class RealPianoGuideTest {
       open()
       for (note in listOf(48, 52, 55, 59, 62, 65, 69, 72)) play(note, right = note >= 60)
       expect(R.string.guide_found)
-      // A Finger + key round, and a device with a voice.
+      // A Finger + key round.
       setField(activity, "lettersOnly", false)
-      callInstanceMethod<Unit>(activity, "ensureTts")
-      activity.onInit(TextToSpeech.SUCCESS)
-      val voice = shadowOf(getField<TextToSpeech>(activity, "tts"))
+      val voice = SaidAloud(activity)
       val said = activity.findViewById<TextView>(R.id.tvFingerCheck)
       label!!.performClick()
       clock.idle()
@@ -985,7 +979,7 @@ class RealPianoGuideTest {
       play(64, finger = 2)
       assertEquals(activity.getString(R.string.finger_check_wrong, 2, 3), said.text.toString())
       assertEquals(activity.getString(R.string.guide_card_wrong_finger_again), label!!.cautionShown)
-      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
+      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.last)
       assertEquals(keyX(64), lights().single().getPose().translation.x, .0005f)
       // Above the key stands the right hand with its middle finger lit.
       val shown = getField<List<Any>>(getField<PianoStrikeEffects>(guide, "effects"), "glyphs")
@@ -1008,9 +1002,8 @@ class RealPianoGuideTest {
       // With prompts read aloud, the words about the finger are followed by the prompt, read out again.
       setField(activity, "voiceOn", true)
       play(64, finger = 2)
-      assertEquals(TextToSpeech.QUEUE_ADD, voice.queueMode)
-      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.spokenTextList[voice.spokenTextList.size - 2])
-      assertEquals(activity.getString(R.string.hand_right_title) + " 3, E", voice.lastSpokenText)
+      assertEquals(listOf(activity.getString(R.string.voice_wrong_finger), "Right 3, E"), voice.words.takeLast(2))
+      assertEquals(listOf(false, true), voice.waited.takeLast(2))
       setField(activity, "voiceOn", false)
       assertEquals(2, count("againFinger"))
       clock.idleFor(Duration.ofMillis(KeyboardPromptView.CAUTION_MS + 400))
@@ -1043,11 +1036,11 @@ class RealPianoGuideTest {
       assertEquals(activity.getString(R.string.guide_card_wrong_finger), label!!.cautionShown)
       assertEquals(1, count("wrongFinger"))
       assertEquals(5, count("againFinger"))
-      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
+      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.last)
       clock.idleFor(Duration.ofMillis(300))
-      assertEquals(TextToSpeech.QUEUE_ADD, voice.queueMode)
-      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.spokenTextList[voice.spokenTextList.size - 2])
-      assertNotEquals(activity.getString(R.string.voice_wrong_finger), voice.lastSpokenText)
+      assertEquals(activity.getString(R.string.voice_wrong_finger), voice.words[voice.words.size - 2])
+      assertTrue(voice.last, voice.last!!.startsWith("Right ") || voice.last!!.startsWith("Left "))
+      assertTrue(voice.waited.last())
       setField(activity, "voiceOn", false)
 
       // A Letters round asks for no finger, so none can be the wrong one.

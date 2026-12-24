@@ -465,7 +465,24 @@
   <string name="timing_calib_unsteady">Measured %1$s, but taps varied by ±%2$d ms — try again steadily.</string>
   <string name="timing_calib_done">Measured %1$s (±%2$d ms spread across %3$d taps).</string>
   <string name="pref_voice">Speak prompts</string>
-  <string name="pref_voice_summary">Reads each prompt aloud so you can keep your eyes on the keys.</string>
+  <string name="pref_voice_summary">At once reads every prompt aloud, so that you can keep your eyes on the keys. When I\'m slow lets you read the card first, and speaks only if you have not played after two seconds.</string>
+  <string-array name="voice_options">
+    <item>At once</item>
+    <item>When I\'m slow</item>
+    <item>Off</item>
+  </string-array>
+  <string-array name="voice_options_short">
+    <item>At once</item>
+    <item>If slow</item>
+    <item>Off</item>
+  </string-array>
+  <string name="dock_voice">Voice: %1$s</string>
+  <string name="voice_both">Both</string>
+  <string name="voice_hold">%1$s, hold %2$s with %3$d, then %4$d, %5$s</string>
+  <string name="voice_round_and_path">%1$s. %2$s</string>
+  <string name="summary_alone">Without the voice</string>
+  <string name="summary_alone_value">%1$d of %2$d</string>
+  <string name="home_alone">%1$d of %2$d without the voice</string>
   <string name="pref_learn_keys">Find my keys from my playing</string>
   <string name="pref_learn_keys_summary">With the finger check on, the app finds your real piano\'s keys from a few notes. The hand and finger check then goes by where they are, and in the spatial studio the note guide lines itself up on them and follows them. Off, the keys are only where you align the guide by hand.</string>
   <string name="pref_repeat_as_asked">Play it again after the wrong hand or finger</string>

@@ -12,6 +12,9 @@ interface StudioHost {
   boolean bothHandsMode();
   void cycleRoundLength();
   void cycleHands();
+  /** When the prompts are read out: {@link MainActivity#VOICE_NOW}, {@link MainActivity#VOICE_LATE} or {@link MainActivity#VOICE_OFF}. */
+  int voiceWhen();
+  void cycleVoice();
   void panelNeeded(String why);
   void returnToPractice();
   boolean midiConnected();

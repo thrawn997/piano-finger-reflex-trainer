@@ -101,7 +101,7 @@ internal class SpatialDock(
   private fun makePanel(height: Float, name: String, pose: Pose, parent: Entity, content: @Composable () -> Unit) =
     StudioPanel(activity, session, name, FloatSize2d(WIDTH, height), UNITS, pose, parent, content = content)
 
-  private val actions = ConsoleActions(::tap, ::open, ::chooseDrill, ::backToPath, ::cycleLength, ::cycleHands, ::dockHome)
+  private val actions = ConsoleActions(::tap, ::open, ::chooseDrill, ::backToPath, ::cycleLength, ::cycleHands, ::cycleVoice, ::dockHome)
 
   private val strip = makePanel(STRIP_HEIGHT, "Piano controls", Pose(), session.scene.activitySpace) { ConsoleStrip(face, actions) }
   private val panel = strip.entity
@@ -246,6 +246,14 @@ internal class SpatialDock(
     sync()
   }
 
+  fun cycleVoice() {
+    if (!shown || host.roundRunning() || !takeTap()) return
+    host.cycleVoice()
+    host.uiTick(1)
+    DiagLog.log("studio", "console: voice cycled to ${voiceText()}")
+    sync()
+  }
+
   private fun dockHome() {
     if (!shown || !byHand || !takeTap()) return
     if (keys() == null && !atKeys) {
@@ -280,6 +288,8 @@ internal class SpatialDock(
     2 -> activity.getString(R.string.hand_left_title)
     else -> activity.getString(R.string.hands_both)
   }
+
+  private fun voiceText(): String = activity.resources.getStringArray(R.array.voice_options_short)[host.voiceWhen()]
 
   private fun read(): DockFace {
     fun of(control: DockControl, display: String = control.text) =
@@ -344,6 +354,12 @@ internal class SpatialDock(
       lengthLabel = lengthText(),
       handsLabel = handsText(),
       handsUsable = !host.bothHandsMode(),
+      voiceLabel = voiceText(),
+      voiceMark = when (host.voiceWhen()) {
+        MainActivity.VOICE_NOW -> Mark.VOICE
+        MainActivity.VOICE_LATE -> Mark.VOICE_LATE
+        else -> Mark.VOICE_OFF
+      },
       done = host.roundDone(),
       length = length.coerceAtLeast(0),
       clock = if (running && length < 0) host.sprintLeftSeconds() else -1,

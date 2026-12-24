@@ -36,8 +36,55 @@ final class Synth {
   private static final double SILENT = 3e-4;
   private static final float REVERB_SILENT = 1.5e-4f;
 
+  /** Words recorded beforehand, to be said one after another. The samples are shared and never written to. */
+  static final class Line {
+    /** What is said. */
+    final String text;
+    final short[] samples;
+    final int rate;
+    /** Which parts of the samples are said, one after another, and how long it is quiet before each, in ms. */
+    final int[] from, until, restMs;
+    /** From -1 at the player's left to 1 at the right. */
+    final float pan;
+    /** Told when it is heard, or null. */
+    final Told told;
+
+    Line(String text, short[] samples, int rate, int[] from, int[] until, int[] restMs, float pan, Told told) {
+      this.text = text;
+      this.samples = samples;
+      this.rate = rate;
+      this.from = from;
+      this.until = until;
+      this.restMs = restMs;
+      this.pan = Math.max(-1f, Math.min(1f, pan));
+      this.told = told;
+    }
+
+    /** How long it takes to say, in ms. */
+    int ms() {
+      long ms = 0;
+      for (int i = 0; i < from.length; i++) ms += (i == 0 ? 0 : restMs[i]) + (until[i] - from[i]) * 1000L / rate;
+      return (int) ms;
+    }
+  }
+
+  /** Someone who wants to know when a line is heard. The times are what the caller of the synthesizer makes of the frame it happens in. */
+  interface Told {
+    void began(long at);
+    /** {@code whole} is false where something else was said in the middle of it. */
+    void ended(long at, boolean whole);
+  }
+
+  /** What the synthesizer reports of a line, with the number of the frame since it was made. */
+  interface Heard {
+    void began(Line line, long frame);
+    void ended(Line line, long frame, boolean whole);
+  }
+
+  Heard heard;
   private final int sampleRate;
   private final Voice[] voices = new Voice[VOICES];
+  private final Speech speech;
   private final HallReverb reverb;
   private long clock;
   private boolean sustainPedal;
@@ -53,6 +100,7 @@ final class Synth {
   Synth(int sampleRate) {
     this.sampleRate = sampleRate;
     for (int i = 0; i < VOICES; i++) voices[i] = new Voice();
+    this.speech = new Speech();
     this.reverb = new HallReverb(sampleRate);
     this.reverbFadeStep = 1f / (0.012f * sampleRate);
   }
@@ -141,6 +189,15 @@ final class Synth {
 
   boolean isSustaining() { return sustainPedal; }
 
+  /**
+   * Says {@code line}: at once, in place of what is being said, or as soon as that is over where it
+   * {@code follows}. Only one can wait: a second takes the place of the first.
+   */
+  void say(Line line, boolean follows) { speech.say(line, follows); }
+
+  /** Breaks off what is being said. */
+  void hush() { speech.hush(); }
+
   /** Fades everything out over a few milliseconds (used when the app goes to the background). */
   void allOff() {
     sustainPedal = false;
@@ -154,6 +211,7 @@ final class Synth {
       }
     }
     if (reverbActive) reverbReleasing = true;
+    speech.hush();
   }
 
   private static int clampVelocity(int velocity) {
@@ -162,7 +220,7 @@ final class Synth {
 
   boolean silent() {
     for (Voice v : voices) if (v.active) return false;
-    return !reverbActive;
+    return !reverbActive && speech.silent();
   }
 
   /** Fills {@code out[0..frames)} with the next block of mono audio in the range -1..1. */
@@ -228,6 +286,7 @@ final class Synth {
         }
       }
     }
+    speech.renderStereo(interleaved, frames);
     for (int i = 0; i < frames * 2; i++) interleaved[i] = limit(interleaved[i]);
     clock += frames;
   }
@@ -472,6 +531,140 @@ final class Synth {
       } else {
         active = false;
       }
+    }
+  }
+
+  /**
+   * Says one line at a time over everything else, which steps back a little meanwhile. One more can wait
+   * its turn. Heard with two ears, a voice at one side is louder in the near one and reaches the other a
+   * moment later.
+   */
+  private final class Speech {
+    /** What is left of everything else meanwhile, and how many seconds it takes to step back and to return. */
+    private static final float BACK = .5f, BACK_S = .030f, FORTH_S = .280f;
+    /** How long it is quiet before a line that cuts another off, and between two that follow each other. */
+    private static final float CUT_S = .025f, BREATH_S = .090f;
+    private Take now = new Take(), cut = new Take();
+    private Line next;
+    private float others = 1f;
+
+    boolean silent() { return now.line == null && cut.line == null; }
+
+    void say(Line line, boolean follows) {
+      if (follows && now.line != null) {
+        drop();
+        next = line;
+        return;
+      }
+      boolean talking = now.line != null;
+      hush();
+      now.begin(line, talking ? CUT_S : 0f);
+    }
+
+    void hush() {
+      drop();
+      if (now.line == null) return;
+      Take leaving = now;
+      now = cut;
+      cut = leaving;
+      cut.leaving = true;
+      now.line = null;
+      ended(cut.line, clock, false);
+    }
+
+    /** Whatever was waiting is not going to be said. */
+    private void drop() {
+      if (next != null) ended(next, clock, false);
+      next = null;
+    }
+
+    private void ended(Line line, long frame, boolean whole) {
+      if (heard != null && line.told != null) heard.ended(line, frame, whole);
+    }
+
+    void renderStereo(float[] interleaved, int frames) {
+      if (silent() && others >= 1f) return;
+      for (int i = 0; i < frames; i++) {
+        others = now.line != null ? Math.max(BACK, others - (1f - BACK) / (BACK_S * sampleRate))
+            : Math.min(1f, others + (1f - BACK) / (FORTH_S * sampleRate));
+        interleaved[i * 2] *= others;
+        interleaved[i * 2 + 1] *= others;
+        if (cut.line != null && !cut.add(interleaved, i)) cut.line = null;
+        if (now.line != null && !now.add(interleaved, i)) {
+          ended(now.line, clock + i, true);
+          now.line = null;
+          if (next != null) now.begin(next, BREATH_S);
+          next = null;
+        }
+      }
+    }
+  }
+
+  /** A line on its way out. */
+  private final class Take {
+    /** The way round the head, for a voice right beside the player, and how long one that is cut off takes to fade. */
+    private static final double AROUND_S = .00045, FADE_S = .010;
+    private final float[] late = new float[(int) Math.ceil(AROUND_S * sampleRate) + 1];
+    Line line;
+    boolean leaving;
+    private int part, rest, around, lateAt;
+    private double at, step;
+    private float near, far, fade;
+    private boolean begun;
+
+    void begin(Line line, float quietSeconds) {
+      this.line = line;
+      leaving = begun = false;
+      part = 0;
+      at = 0;
+      rest = Math.round(quietSeconds * sampleRate);
+      step = line.rate / (double) sampleRate;
+      fade = 1f;
+      double angle = (Math.abs(line.pan) + 1.0) * (Math.PI / 4.0);
+      near = (float) Math.sin(angle);
+      far = (float) Math.cos(angle);
+      around = (int) Math.round(AROUND_S * Math.abs(line.pan) * sampleRate);
+      Arrays.fill(late, 0f);
+    }
+
+    /** The sample at {@code at} of the part that is being said, on a smooth curve through the four around it. */
+    private float sample() {
+      short[] s = line.samples;
+      int a = line.from[part], b = line.until[part], i = (int) at;
+      float t = (float) (at - i);
+      float p0 = i > 0 ? s[a + i - 1] : 0f, p1 = s[a + i], p2 = a + i + 1 < b ? s[a + i + 1] : 0f, p3 = a + i + 2 < b ? s[a + i + 2] : 0f;
+      float c1 = .5f * (p2 - p0), c2 = p0 - 2.5f * p1 + 2f * p2 - .5f * p3, c3 = .5f * (p3 - p0) + 1.5f * (p1 - p2);
+      return (((c3 * t + c2) * t + c1) * t + p1) / 32768f;
+    }
+
+    /** Adds its next frame to the {@code i}th of {@code interleaved}, or says that there is no more. */
+    boolean add(float[] interleaved, int i) {
+      if (part >= line.from.length) return false;
+      float s = 0f;
+      if (rest > 0) {
+        rest--;
+      } else {
+        if (!begun && !leaving && heard != null && line.told != null) heard.began(line, clock + i);
+        begun = true;
+        s = sample();
+        at += step;
+        if (at >= line.until[part] - line.from[part]) {
+          at = 0;
+          if (++part < line.from.length) rest = Math.round(line.restMs[part] / 1000f * sampleRate);
+        }
+      }
+      if (leaving) {
+        fade -= 1f / (float) (FADE_S * sampleRate);
+        if (fade <= 0f) return false;
+        s *= fade;
+      }
+      late[lateAt] = s;
+      float behind = late[Math.floorMod(lateAt - around, late.length)];
+      lateAt = (lateAt + 1) % late.length;
+      boolean right = line.pan >= 0f;
+      interleaved[i * 2] += right ? behind * far : s * near;
+      interleaved[i * 2 + 1] += right ? s * near : behind * far;
+      return true;
     }
   }
 

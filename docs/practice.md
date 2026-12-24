@@ -18,6 +18,12 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
 
+**Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Drills** on the card over your piano has them too:
+
+- **At once** says every prompt as it comes up, so that you can keep your eyes on the keys.
+- **When I’m slow** leaves the card to you. The voice helps only if you have not played after two seconds, and the end of the round tells you how many prompts you managed without it.
+- **Off** leaves you with the card alone.
+
 The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
 
 ## Read notes from the staff
@@ -28,7 +34,7 @@ Switch to **Pairs** inside Staff notes to practise two stacked white-key notes n
 
 Switch to **Bass** inside Staff notes to read the left hand's staff: one note on the bass staff from the G on its bottom line up to middle C, played with your left hand. The octave counts here too. **Bass notes down to low C** in Settings reaches below the staff to the C two short lines under it. These notes lie below the on-screen keys, so the Bass round needs a MIDI keyboard; at your own piano a note below the keys you lined up is still judged, it just has no key to light.
 
-At your own piano the note (or pair) is drawn on the card by the keys and no key lights up. With spoken prompts on, the voice names the hand (and fingers) but never the notes. **Settings → Finger numbers on staff notes** prints a finger number with each single note and checks it as Finger + key does; pairs always show both finger numbers.
+At your own piano the note (or pair) is drawn on the card by the keys and no key lights up. The voice names the hand (and fingers) here, but never the notes. **Settings → Finger numbers on staff notes** prints a finger number with each single note and checks it as Finger + key does; pairs always show both finger numbers.
 
 ## Keep time with the click
 
@@ -79,7 +85,7 @@ Each step has a mark, judged on your most recent prompts, so early slow rounds d
 | Bass staff notes (Lesson 4) | 60 notes, 90% right first time, typically 2.5 s or quicker, the slowest tenth within 3.8 s |
 | Scale, right hand, then left hand (Lesson 4) | Three finished runs in a row at the Scale drill's mark |
 
-Times run from the prompt appearing, so with the voice on they include the time it takes to say the prompt. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
+Times run from the prompt appearing. When the voice reads every prompt at once, the marks for speed go by the time from the end of its last word instead, since you cannot play what you have not heard yet. When a round finishes a step, the summary says so and names the next one. A step once done stays done, and nothing is locked: any drill can be chosen at any time. **Progress** shows the whole path.
 
 ## Connect a MIDI keyboard
 

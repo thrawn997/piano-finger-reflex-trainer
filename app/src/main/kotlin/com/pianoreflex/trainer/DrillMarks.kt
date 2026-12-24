@@ -8,13 +8,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
 /** Small silhouettes read above a real keyboard, even when two accent colours wash out to white. */
-internal enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, MIXED, LENGTH, EXIT, DOCK }
+internal enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, MIXED, LENGTH, EXIT, DOCK, VOICE, VOICE_LATE, VOICE_OFF }
 
 /** The mark for a drill, by its number in [StatsStore]. */
 internal fun markOf(mode: Int): Mark = when (mode) {
@@ -122,6 +123,34 @@ internal fun DrillMark(mark: Mark, ink: Color, edge: Int = 22, under: Color = Hu
           line(10f, 12f, 21f, 12f)
           line(16f, 7f, 21f, 12f)
           line(16f, 17f, 21f, 12f)
+        }
+        Mark.VOICE, Mark.VOICE_LATE, Mark.VOICE_OFF -> {
+          drawPath(Path().apply {
+            moveTo(2f, 9f)
+            lineTo(6f, 9f)
+            lineTo(11.5f, 4f)
+            lineTo(11.5f, 20f)
+            lineTo(6f, 15f)
+            lineTo(2f, 15f)
+            close()
+          }, ink)
+          fun wave(r: Float) = drawArc(ink, -48f, 96f, false, Offset(11f - r, 12f - r), Size(2f * r, 2f * r), style = Stroke(2.2f, cap = StrokeCap.Round))
+          when (mark) {
+            Mark.VOICE -> {
+              wave(5f)
+              wave(9.6f)
+            }
+            Mark.VOICE_LATE -> {
+              // A clock: it lets the player go first.
+              drawCircle(ink, 4.6f, Offset(18.4f, 12f), style = Stroke(1.8f))
+              line(18.4f, 12f, 18.4f, 9.6f, 1.5f)
+              line(18.4f, 12f, 20f, 13f, 1.5f)
+            }
+            else -> {
+              line(15.5f, 9f, 21.5f, 15f, 2.3f)
+              line(21.5f, 9f, 15.5f, 15f, 2.3f)
+            }
+          }
         }
         Mark.DOCK -> {
           line(3f, 16f, 3f, 21f)

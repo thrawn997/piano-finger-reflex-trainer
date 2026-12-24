@@ -36,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
+import org.robolectric.util.ReflectionHelpers.setField
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -115,6 +116,7 @@ class PhoneAccessibilityTest {
     round.wrongHand = 1
     round.wrongFinger = 2
     round.levelUps.add("C♯ · Getting quick")
+    setField(activity, "roundResult", RoundResult(3, 75, 1670, -1, 0, 0, false, 2))
     callInstanceMethod<Unit>(activity, "showSummary")
     clock.idle()
     layoutRoot(root, widthPx, heightPx, clock)

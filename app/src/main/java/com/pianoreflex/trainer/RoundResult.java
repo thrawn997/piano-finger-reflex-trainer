@@ -12,9 +12,11 @@ final class RoundResult {
   final int reached;
   /** More answered against the clock than ever before. */
   final boolean best;
+  /** How many of the prompts were played before a voice that waits had to help, or -1 where it did not wait. */
+  final int alone;
 
-  RoundResult(int done, int accuracy, int averageMs, int even, int quicker, int reached, boolean best) {
+  RoundResult(int done, int accuracy, int averageMs, int even, int quicker, int reached, boolean best, int alone) {
     this.done = done; this.accuracy = accuracy; this.averageMs = averageMs; this.even = even;
-    this.quicker = quicker; this.reached = reached; this.best = best;
+    this.quicker = quicker; this.reached = reached; this.best = best; this.alone = alone;
   }
 }
