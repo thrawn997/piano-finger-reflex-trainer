@@ -138,7 +138,7 @@ class DeviceQuestionsTest {
     val dock get() = getField<SpatialDock?>(studio, "dock")
     val guide get() = getField<RealPianoGuide?>(studio, "guide")
     val questionPanel get() = getField<DeviceQuestionPanel?>(studio, "questionPanel")
-    val questionEntity get() = questionPanel?.let { getField<PanelEntity?>(it, "panel") }
+    val questionEntity get() = questionPanel?.let { getField<StudioPanel?>(it, "panel") }?.entity
 
     init {
       click(R.id.studioSpace)

@@ -1,29 +1,15 @@
 package com.pianoreflex.trainer
 
-import android.graphics.Color as AndroidColor
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Checkable
-import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.Density
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -82,10 +68,11 @@ internal class SpatialDock(
   private val startControl = DockControl("Start", button(R.id.btnStart))
   private val pathControl = DockControl("Path", button(R.id.btnPath))
   private val songsControl = DockControl("Songs", button(R.id.studioSongs))
+  private val gamesControl = DockControl("Games", button(R.id.studioGames))
   private val guideControl = DockControl("Note guide", button(R.id.studioGuide))
   private val menuControl = DockControl("Menu", null, act = menu)
   private val leaveControl = DockControl("Leave", button(R.id.studioSpace), { activity.getString(R.string.dock_leave) })
-  val controls = drillControls + listOf(startControl, pathControl, songsControl, guideControl, menuControl, leaveControl)
+  val controls = drillControls + listOf(startControl, pathControl, songsControl, gamesControl, guideControl, menuControl, leaveControl)
   private val byName = controls.associateBy { it.name }
 
   private var notice = ""
@@ -111,41 +98,16 @@ internal class SpatialDock(
   var face by mutableStateOf(read())
     private set
 
-  private val composeViews = mutableListOf<ComposeView>()
-
-  private fun makePanel(height: Float, name: String, pose: Pose, parent: Entity, content: @Composable () -> Unit): PanelEntity {
-    val host = FrameLayout(activity).apply {
-      setBackgroundColor(AndroidColor.TRANSPARENT)
-      layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-    }
-    val compose = ComposeView(activity).apply {
-      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(activity))
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-      setContent {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-          val density = (constraints.maxWidth / UNITS).takeIf { it > 0f } ?: LocalDensity.current.density
-          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) { StudioTheme(content) }
-        }
-      }
-    }
-    composeViews += compose
-    host.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    return PanelEntity.create(session, host, FloatSize2d(WIDTH, height), name, pose, parent).apply {
-      cornerRadius = 0f
-      setEnabled(false)
-    }
-  }
+  private fun makePanel(height: Float, name: String, pose: Pose, parent: Entity, content: @Composable () -> Unit) =
+    StudioPanel(activity, session, name, FloatSize2d(WIDTH, height), UNITS, pose, parent, content = content)
 
   private val actions = ConsoleActions(::tap, ::open, ::chooseDrill, ::backToPath, ::cycleLength, ::cycleHands, ::dockHome)
 
-  private val panel = makePanel(STRIP_HEIGHT, "Piano controls", Pose(), session.scene.activitySpace) { ConsoleStrip(face, actions) }
+  private val strip = makePanel(STRIP_HEIGHT, "Piano controls", Pose(), session.scene.activitySpace) { ConsoleStrip(face, actions) }
+  private val panel = strip.entity
 
-  private val cardPanel = makePanel(CARD_HEIGHT, "Piano trainer", Pose(Vector3(0f, CARD_UP, CARD_FORWARD)), panel) { HomeCard(face, actions) }
+  private val home = makePanel(CARD_HEIGHT, "Piano trainer", Pose(Vector3(0f, CARD_UP, CARD_FORWARD)), panel) { HomeCard(face, actions) }
+  private val cardPanel = home.entity
 
   /** The note to play, where the card was, for as long as there is no card at the keys to show it on. */
   val card = KeyboardPromptView(activity).apply {
@@ -370,6 +332,7 @@ internal class SpatialDock(
       }), usable = if (onPath) pathControl.usable else startControl.usable),
       again = result != null && result.reached == 0,
       songs = of(songsControl),
+      games = of(gamesControl),
       guide = of(guideControl, shortGuideLabel(guideControl.text)),
       leave = of(leaveControl),
       back = if (!onPath && step > 0) activity.getString(R.string.home_back_to_step, step) else "",
@@ -527,24 +490,9 @@ internal class SpatialDock(
     clock.removeCallbacks(putCardAway)
     shown = false
     prompting = false
-    for (view in composeViews) {
-      try {
-        view.disposeComposition()
-        view.setViewTreeLifecycleOwner(null)
-        view.setViewTreeViewModelStoreOwner(null)
-        view.setViewTreeSavedStateRegistryOwner(null)
-        (view.parent as? ViewGroup)?.let { host ->
-          host.removeView(view)
-          host.setViewTreeLifecycleOwner(null)
-          host.setViewTreeViewModelStoreOwner(null)
-          host.setViewTreeSavedStateRegistryOwner(null)
-        }
-      } catch (_: Throwable) { }
-    }
-    composeViews.clear()
-    for (entity in listOf(prompt, cardPanel, panel)) {
-      try { entity.parent = null } catch (e: RuntimeException) { DiagLog.log("studio", "console already unavailable: $e") }
-    }
+    try { prompt.parent = null } catch (e: RuntimeException) { DiagLog.log("studio", "the console was already gone: $e") }
+    home.close()
+    strip.close()
   }
 
   companion object {

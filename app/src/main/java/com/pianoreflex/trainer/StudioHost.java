@@ -39,6 +39,10 @@ interface StudioHost {
   void countTick(boolean accent);
   void uiTick(int step);
   void songFanfare(int stars);
+  /** A falling star was caught with the key {@code midi}. {@code times} is how often its points now count, where that has just gone up, else 0. */
+  void starCaught(int midi, int times);
+  /** One went out in the water. */
+  void starLost();
   boolean handsRunning();
   boolean guideDismissed();
   void guideDismissed(boolean dismissed);

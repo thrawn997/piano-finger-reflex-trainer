@@ -798,7 +798,7 @@ class SpatialSongsTest {
     s.piano()
     s.click(R.id.studioSongs)
     s.settle()
-    val eye = Vector3(s.where.wheel.x, SongRoad.EYE_UP, SongRoad.EYE_BACK)
+    val eye = Vector3(s.where.wheel.x, SongPlacement.EYE_UP, SongPlacement.EYE_BACK)
     val front = s.panel(s.wheel.chosen)
     val middle = front.getPose().translation
     val cards = s.panels.filter { it.isEnabled() }

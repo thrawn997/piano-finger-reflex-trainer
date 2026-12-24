@@ -76,14 +76,15 @@ internal data class TargetMm(val tag: String, val left: Float, val top: Float, v
   }
 }
 
-/** Everything that can be pressed on a panel of the console, [height] metres high. */
-internal fun targetsMm(activity: MainActivity, height: Float, content: @Composable () -> Unit): List<TargetMm> {
+/** Everything that can be pressed on a panel [height] metres high, as wide as the console unless [width] says otherwise. */
+internal fun targetsMm(activity: MainActivity, height: Float, width: Float = SpatialDock.WIDTH, units: Float = SpatialDock.UNITS,
+  content: @Composable () -> Unit): List<TargetMm> {
   val scale = 2
-  val wide = (SpatialDock.UNITS * scale).toInt()
-  val high = (SpatialDock.UNITS * height / SpatialDock.WIDTH * scale).toInt()
-  return asPanel(activity, SpatialDock.UNITS, wide, high, content) { compose ->
+  val wide = (units * scale).toInt()
+  val high = (units * height / width * scale).toInt()
+  return asPanel(activity, units, wide, high, content) { compose ->
     val root = (0 until compose.childCount).map { compose.getChildAt(it) }.filterIsInstance<RootForTest>().single()
-    val mm = SpatialDock.WIDTH * 1000f / wide
+    val mm = width * 1000f / wide
     val found = mutableListOf<TargetMm>()
     fun walk(node: SemanticsNode) {
       if (node.config.getOrNull(SemanticsActions.OnClick) != null) {

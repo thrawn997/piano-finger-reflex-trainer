@@ -498,6 +498,13 @@ internal class LakeStage(
     wake()
   }
 
+  /** Something has fallen into the water near the keys, [x] to the right of its middle. */
+  fun splash(x: Float, hue: Int, now: Long = SystemClock.uptimeMillis()) {
+    if (!shown) return
+    water.play(-1, x, hue, 1.1f, now)
+    wake()
+  }
+
   /** The night over the lake turns slowly into [to]: every song has its own. */
   fun night(to: Night) {
     if (to === night) return

@@ -698,8 +698,8 @@ class SpatialDockTest {
     val stand = Pose(span.standPose.translation - span.standPose.rotation * Vector3(0f, (SpatialDock.HEIGHT - SpatialDock.STRIP_HEIGHT) / 2, 0f), span.standPose.rotation)
     val card = Pose(stand.translation + stand.rotation * s.home.getPose().translation, stand.rotation)
 
-    fun check(name: String, panel: Pose, height: Float, targets: List<TargetMm>, clear: Float) {
-      val wide = SpatialDock.WIDTH * 1000f
+    fun check(name: String, panel: Pose, height: Float, targets: List<TargetMm>, clear: Float, width: Float = SpatialDock.WIDTH) {
+      val wide = width * 1000f
       val high = height * 1000f
       assertTrue(name, targets.isNotEmpty())
       for (t in targets) {
@@ -730,11 +730,21 @@ class SpatialDockTest {
       return found
     }
 
-    val home = card("the card", face, "dock_start", "dock_songs", "dock_drills")
+    val home = card("the card", face, "dock_start", "dock_songs", "dock_games", "dock_drills")
     val start = home.single { it.tag == "dock_start" }
     for (other in home) assertTrue("Play is the largest thing on it", start.width >= other.width)
     card("the card with a drill picked by hand", face.copy(byPath = false, back = s.text(R.string.home_back_to_step, 10), title = s.text(R.string.mode_staff_bass)),
-      "dock_start", "dock_songs", "dock_drills", "dock_path")
+      "dock_start", "dock_songs", "dock_games", "dock_drills", "dock_path")
+
+    // The card of a game stands where this one did, and its Stop behind the right end of the keys.
+    for ((name, end) in listOf("before a game" to null, "after one" to GameEnd(12_340, 12, 148, 61, "F sharp", false))) {
+      val found = targetsMm(s.activity, SpatialDock.CARD_HEIGHT) { GameCard(GameFace(99_990, end), {}) {} }
+      assertEquals(name, setOf("game_start", "game_leave"), found.map { it.tag }.toSet())
+      check(name, card, SpatialDock.CARD_HEIGHT, found, 5.9f)
+    }
+    val aside = eyes + Vector3(SpatialGames.STOP_ASIDE, SpatialGames.STOP_UP - .37f, -.30f - SpatialGames.STOP_BACK)
+    check("in a game", Pose(aside), SpatialGames.STOP_HEIGHT, targetsMm(s.activity, SpatialGames.STOP_HEIGHT, SpatialGames.STOP_WIDTH, SpatialGames.STOP_UNITS) { GameStop {} },
+      5.9f, SpatialGames.STOP_WIDTH)
     val eight = face.drills.map { it.button.name } + s.text(R.string.mode_mixed_short)
     assertEquals(StatsStore.MODES + 1, eight.distinct().size)
     card("the drills", face.copy(page = Page.DRILLS, drills = eight.map { DrillTile(DockButton(it, it), Mark.LETTER) }),
