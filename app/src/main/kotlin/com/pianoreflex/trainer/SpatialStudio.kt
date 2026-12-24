@@ -850,7 +850,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         }, ::changeover, { say(it) })
         games = SpatialGames(activity, current, { headLean.eyes }, {
           keysFor(current, board, SongWaiting(null, SystemClock.uptimeMillis() + SONG_WAITS_MS, game = true))
-        }, ::changeover)
+        }, ::changeover, gameWorld())
         // The road answers every key itself. At a real piano the water does too, and at every tenth in a row gold runs across it.
         songs?.onMark = { midi, hue, cheered ->
           if (realPiano && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -862,14 +862,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           songs?.onSong = { stage?.liven(0f); showNight() }
           songs?.onStreak = { stage?.liven(it / STREAK_BRIGHTEST) }
           songs?.onFinishStars = { stage?.celebrate(it) }
-          games?.apply {
-            onMark = { midi, hue -> stage?.judge(midi, hue) }
-            onHeat = { stage?.liven(it) }
-            onWave = { stage?.night(it?.let { song -> Night.of(song.id) } ?: Night.LAKE) }
-            onSplash = { stage?.splash(it, Glow.WRONG) }
-            onCleared = { stage?.sweep(Glow.GOLD) }
-            onBest = { stage?.celebrate(3) }
-          }
         }
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { dock?.anchorPose() } }
@@ -899,6 +891,16 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         space.isEnabled = true
       }
     }
+  }
+
+  /** The lake, as the games see it. */
+  private fun gameWorld(): GameWorld = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) object : GameWorld {} else object : GameWorld {
+    override fun mark(midi: Int, hue: Int) { stage?.judge(midi, hue) }
+    override fun heat(of: Float) { stage?.liven(of) }
+    override fun night(song: SongChart?) { stage?.night(song?.let { Night.of(it.id) } ?: Night.LAKE) }
+    override fun splash(x: Float) { stage?.splash(x, Glow.WRONG) }
+    override fun cleared() { stage?.sweep(Glow.GOLD) }
+    override fun best() { stage?.celebrate(3) }
   }
 
   /** A part the studio can do without: its failure is written down and the rest carries on. */

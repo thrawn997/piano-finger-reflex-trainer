@@ -146,24 +146,47 @@ class GlassesFilmTest {
     songs.stop()
     pass(600)
 
+    val games = getField<SpatialGames>(piano.studio, "games")
     piano.click(R.id.studioGames)
     pass(900)
     film("game") {
       frame()
       press(60)
-      val games = getField<SpatialGames>(piano.studio, "games")
       var seen = 0
       var last = 0L
       roll(if (folder == null) 7000 else ms) {
         // Every star is played well before the water, but for the fourth, which is left to fall.
         val now = SystemClock.elapsedRealtime()
-        val star = getField<StarGame?>(games, "game")?.stars?.firstOrNull { it.id != 4 && it.down(now) > .45f && now - last > 700 }
+        val star = getField<StarGame?>(getField<StarPlay>(games, "game"), "game")?.stars?.firstOrNull { it.id != 4 && it.down(now) > .45f && now - last > 700 }
         if (star != null) {
           last = now
           press(star.midi, 70 + 13 * seen++ % 50)
         }
       }
     }?.run { assertTrue("$seen", seen.containsAll(listOf("Game card", "Star 1", "Star words", "Star score", "Lanterns", "Stop the game")) && ("Ray 1" in seen || "Ray 2" in seen)) }
+
+    if (getField<Any>(games, "phase").toString() != "READY") {
+      games.stop()
+      pass(400)
+      piano.click(R.id.studioGames)
+      pass(900)
+    }
+    callInstanceMethod<Unit>(games, "choose", from(Int::class.javaPrimitiveType, 1))
+    pass(900)
+    film("echo") {
+      frame()
+      press(60)
+      if (folder == null) pass(3500)
+      var last = 0L
+      roll(if (folder == null) 1500 else ms) {
+        val echo = getField<EchoGame?>(getField<EchoPlay>(games, "game"), "game") ?: return@roll
+        val now = SystemClock.elapsedRealtime()
+        if (echo.turn && now - last > 430) {
+          last = now
+          press(echo.notes[echo.played].midi, 70 + echo.played * 7 % 40)
+        }
+      }
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Game card", "Constellation", "Whose turn", "Lanterns at the keys", "Constellations found"))) }
   }
 
   private companion object {

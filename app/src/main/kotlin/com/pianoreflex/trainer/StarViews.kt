@@ -23,7 +23,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-private fun faded(rgb: Int, alpha: Float) = ColorUtils.setAlphaComponent(rgb, (alpha.coerceIn(0f, 1f) * 255f).toInt())
+internal fun faded(rgb: Int, alpha: Float) = ColorUtils.setAlphaComponent(rgb, (alpha.coerceIn(0f, 1f) * 255f).toInt())
 
 /** A star of five points with its corners rounded off, [r] from its middle to the end of a point before they were. */
 private fun starPath(r: Float, waist: Float = .62f): Path {
@@ -48,13 +48,96 @@ private fun starPath(r: Float, waist: Float = .62f): Path {
 }
 
 /**
+ * The body of a star with a note on it, [HEAD] millimetres from its middle to a point: what falls in one game and stands in the sky of
+ * another. It is drawn round the origin.
+ */
+internal class StarHead(context: Context) {
+  private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
+  }
+  private val bold = Look.bold(context)
+  val body = starPath(HEAD)
+
+  private fun line(color: Int, wide: Float) {
+    ink.shader = null
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = wide
+    ink.color = color
+  }
+
+  /** Burning, with its [name] on it, if it has one. [strength]: of all of it. */
+  fun lit(c: Canvas, name: String?, hue: Int, edge: Int = Color.WHITE, wide: Float = 3f, strength: Float = 1f) {
+    line(faded(hue, .26f * strength), 17f)
+    c.drawPath(body, ink)
+    line(faded(hue, .50f * strength), 8f)
+    c.drawPath(body, ink)
+    ink.style = Paint.Style.FILL
+    ink.color = Color.WHITE
+    ink.shader = RadialGradient(0f, 2f, HEAD * .92f, intArrayOf(faded(Night.mix(hue, Color.WHITE, .80f), strength),
+      faded(Night.mix(hue, Color.WHITE, .35f), strength), faded(hue, strength)), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+    c.drawPath(body, ink)
+    line(faded(edge, strength), wide)
+    c.drawPath(body, ink)
+    if (name != null) letter(c, name, faded(Look.INK, strength))
+  }
+
+  /** Only its edge, round the dark. */
+  fun hollow(c: Canvas, name: String?, hue: Int, strength: Float) {
+    ink.shader = null
+    ink.style = Paint.Style.FILL
+    ink.color = faded(Look.FIELD, .85f * strength)
+    c.drawPath(body, ink)
+    line(faded(hue, .30f * strength), 11f)
+    c.drawPath(body, ink)
+    line(faded(hue, strength), 4.5f)
+    c.drawPath(body, ink)
+    if (name != null) letter(c, name, faded(Color.WHITE, strength))
+  }
+
+  /** The letter, with a sharp set up beside it. */
+  private fun letter(c: Canvas, name: String, color: Int) {
+    ink.shader = null
+    ink.style = Paint.Style.FILL
+    ink.color = color
+    ink.typeface = bold
+    ink.textAlign = Paint.Align.LEFT
+    ink.textSize = LETTER
+    val sharp = name.length > 1
+    val wide = ink.measureText(name, 0, 1)
+    val sign = if (sharp) LETTER * .46f else 0f
+    val left = -(wide + sign) / 2f
+    // Capitals are seven tenths of the type's size.
+    c.drawText(name, 0, 1, left, 1.5f + LETTER * .35f, ink)
+    if (sharp) sharp(c, left + wide + sign * .56f, 1.5f - LETTER * .15f, LETTER * .40f)
+  }
+
+  /** Drawn and not written: the typeface has none of its own. */
+  private fun sharp(c: Canvas, x: Float, y: Float, high: Float) {
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.BUTT
+    ink.strokeWidth = high * .13f
+    val across = high * .17f
+    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x + side * across, y - high / 2f - side * high * .06f, x + side * across, y + high / 2f - side * high * .06f, ink)
+    ink.strokeWidth = high * .19f
+    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x - high * .37f, y + side * high * .17f + high * .08f, x + high * .37f, y + side * high * .17f - high * .08f, ink)
+    ink.strokeCap = Paint.Cap.ROUND
+  }
+
+  companion object {
+    const val HEAD = 41f
+    private const val LETTER = 43f
+  }
+}
+
+/**
  * One falling star: the note on it, the light it trails, and how it ends. It is drawn once when it sets out and again
  * only when something about it changes; its way down is its panel's. Everything is in millimetres.
  */
 internal class StarView(context: Context) : View(context) {
   private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val bold = Look.bold(context)
-  private val body = starPath(HEAD)
+  private val body = StarHead(context)
   private val tail = Path()
   private val plate = RectF()
   private var star: FallingStar? = null
@@ -181,44 +264,7 @@ internal class StarView(context: Context) : View(context) {
       Staff.draw(c, star.clef, intArrayOf(star.midi), 2f, 0f, 9.6f, PLATE - 20f, Color.WHITE, Look.GOLD)
       return
     }
-    line(faded(hue, .26f), 17f)
-    c.drawPath(body, ink)
-    line(faded(hue, .50f), 8f)
-    c.drawPath(body, ink)
-    solid(hue)
-    ink.shader = RadialGradient(0f, 2f, HEAD * .92f, intArrayOf(Night.mix(hue, Color.WHITE, .80f), Night.mix(hue, Color.WHITE, .35f), hue),
-      floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-    c.drawPath(body, ink)
-    line(if (low) Look.CORAL else Color.WHITE, if (low) 5f else 3f)
-    c.drawPath(body, ink)
-    letter(c, star.name, 0f, 1.5f, 43f, Look.INK)
-  }
-
-  /** The letter, with a sharp set up beside it. */
-  private fun letter(c: Canvas, name: String, x: Float, y: Float, size: Float, color: Int) {
-    solid(color)
-    ink.typeface = bold
-    ink.textAlign = Paint.Align.LEFT
-    ink.textSize = size
-    val sharp = name.length > 1
-    val wide = ink.measureText(name, 0, 1)
-    val sign = if (sharp) size * .46f else 0f
-    val left = x - (wide + sign) / 2f
-    // Capitals are seven tenths of the type's size.
-    c.drawText(name, 0, 1, left, y + size * .35f, ink)
-    if (sharp) sharp(c, left + wide + sign * .56f, y - size * .15f, size * .40f)
-  }
-
-  /** Drawn and not written: the typeface has none of its own. */
-  private fun sharp(c: Canvas, x: Float, y: Float, high: Float) {
-    ink.style = Paint.Style.STROKE
-    ink.strokeCap = Paint.Cap.BUTT
-    ink.strokeWidth = high * .13f
-    val across = high * .17f
-    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x + side * across, y - high / 2f - side * high * .06f, x + side * across, y + high / 2f - side * high * .06f, ink)
-    ink.strokeWidth = high * .19f
-    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x - high * .37f, y + side * high * .17f + high * .08f, x + high * .37f, y + side * high * .17f - high * .08f, ink)
-    ink.style = Paint.Style.FILL
+    body.lit(c, star.name, hue, if (low) Look.CORAL else Color.WHITE, if (low) 5f else 3f)
   }
 
   /** It bursts: a flash, a ring, its pieces flying off, and over it all what it was worth. */
@@ -247,7 +293,7 @@ internal class StarView(context: Context) : View(context) {
             val was = size / HEAD
             c.scale(was, was)
             solid(color)
-            c.drawPath(body, ink)
+            c.drawPath(body.body, ink)
           } else spark(c, 0f, 0f, size * .8f, color, 1f)
         }
       }
@@ -300,8 +346,7 @@ internal class StarView(context: Context) : View(context) {
     const val H = 340f
     /** Where the middle of the star is, from the top: its tail over it, and room round it to burst in. */
     const val HEAD_Y = 236f
-    /** From its middle to a point. */
-    const val HEAD = 41f
+    private const val HEAD = StarHead.HEAD
     private const val TAIL = 226f
     private const val PLATE = 116f
     private const val PLATE_HIGH = 92f
@@ -317,21 +362,23 @@ internal class StarView(context: Context) : View(context) {
 }
 
 /**
- * Light between a key, at the left of the picture, and a star. Either the ray that goes up from a key that has been played,
- * or the thread that hangs from a star to the key it wants. Everything is in millimetres.
+ * Light between a key and a star. Either a ray that goes from one, at the left of the picture, to the other, or the thread that
+ * hangs from a star to the key it wants, which is then at the left. Everything is in millimetres.
  */
 internal class RayView(context: Context) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
   private var hue = Look.GOLD
   private var long = 0f
   private var ray = -1f
+  private var lands = false
   private var phase = 0f
 
-  /** A ray to something [metres] away, [t] of the way through its life. */
-  fun ray(metres: Float, t: Float, hue: Int) {
+  /** A ray to something [metres] away, [t] of the way through its life. [lands]: it lights up the place it comes to until its life is over. */
+  fun ray(metres: Float, t: Float, hue: Int, lands: Boolean = false) {
     long = metres * 1000f
     ray = t
     this.hue = hue
+    this.lands = lands
     invalidate()
   }
 
@@ -354,7 +401,8 @@ internal class RayView(context: Context) : View(context) {
 
   private fun beam(c: Canvas) {
     val head = min(1f, ray / HEAD_BY)
-    val left = 1f - ((ray - HEAD_BY) / (1f - HEAD_BY)).coerceIn(0f, 1f)
+    val gone = ((ray - HEAD_BY) / (1f - HEAD_BY)).coerceIn(0f, 1f)
+    val left = 1f - if (lands) min(1f, gone * 2f) else gone
     // Its foot leaves the key as it fades.
     val from = long * (1f - left).pow(2) * .7f
     val to = long * head
@@ -370,6 +418,22 @@ internal class RayView(context: Context) : View(context) {
     ink.color = faded(Color.WHITE, left)
     c.drawCircle(0f, 0f, 8f * left, ink)
     if (head < 1f) c.drawCircle(to, 0f, 9f, ink)
+    if (lands && head == 1f) landed(c, gone)
+  }
+
+  /** The place it came to: a ring that spreads, and a light that stays. */
+  private fun landed(c: Canvas, t: Float) {
+    val spread = 1f - (1f - t).pow(3)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 1f + 4f * (1f - spread)
+    ink.color = faded(hue, 1f - spread)
+    c.drawCircle(long, 0f, 9f + 16f * spread, ink)
+    ink.style = Paint.Style.FILL
+    val light = min(1f, (1f - t) / .15f)
+    for ((r, color) in listOf(15f to faded(hue, .35f * light), 10f to faded(hue, light), 5.5f to faded(Color.WHITE, light))) {
+      ink.color = color
+      c.drawCircle(long, 0f, r, ink)
+    }
   }
 
   private fun thread(c: Canvas) {
@@ -395,7 +459,7 @@ internal class RayView(context: Context) : View(context) {
     /** Longer than any ray there can be. */
     const val W = 1240f
     const val H = 56f
-    /** Where the key is, from the left. */
+    /** Where it comes from, from the left. */
     const val START = 28f
     /** The part of its life in which a ray reaches the star. */
     const val HEAD_BY = .28f
@@ -405,7 +469,7 @@ internal class RayView(context: Context) : View(context) {
 }
 
 /** The lanterns on the water: as many burn as there are stars that may still be lost. Everything is in millimetres. */
-internal class LanternsView(context: Context) : View(context) {
+internal class LanternsView(context: Context, private val apart: Float = APART) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val paper = Path()
   /** How brightly each burns, from 0 to 1, on its way to where it should be. */
@@ -438,8 +502,8 @@ internal class LanternsView(context: Context) : View(context) {
 
   override fun onDraw(canvas: Canvas) {
     canvas.withSave {
-      scale(width / W, height / H)
-      for (i in lit.indices) withTranslation(W / 2f + (i - 1) * APART, FLOAT_Y) { lantern(this, i, lit[i]) }
+      scale(width / wide(apart), height / H)
+      for (i in lit.indices) withTranslation(wide(apart) / 2f + (i - 1) * apart, FLOAT_Y) { lantern(this, i, lit[i]) }
     }
   }
 
@@ -505,18 +569,19 @@ internal class LanternsView(context: Context) : View(context) {
   }
 
   companion object {
-    const val W = 780f
     const val H = 136f
     /** The waterline, from the top. */
     const val FLOAT_Y = 98f
-    private const val APART = 330f
-    const val WIDTH = W / 1000f
+    const val APART = 330f
     const val HEIGHT = H / 1000f
+
+    /** With the lanterns so far from each other, there is the room of one at either end. */
+    fun wide(apart: Float) = 2f * apart + 120f
   }
 }
 
 /** Words that stand clear of whatever is behind them, with an edge of night round them. */
-private class Lettering(context: Context) {
+internal class Lettering(context: Context) {
   private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     fontFeatureSettings = EVEN_FIGURES
     strokeJoin = Paint.Join.ROUND

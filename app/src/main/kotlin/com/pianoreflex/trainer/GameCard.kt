@@ -29,8 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,28 +40,24 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** How a game went: null on the card that offers one. */
-internal data class GameEnd(val score: Int, val wave: Int, val caught: Int, val row: Int, val hardest: String?, val won: Boolean)
-
-/** What the card of a game says. [best] is the most points there have been, or 0 before the first game. */
-internal data class GameFace(val best: Int, val end: GameEnd? = null)
+/** What the card of the games says: which there are and which of them is chosen, or how that one went. */
+internal data class GamesFace(val offers: List<GameOffer>, val chosen: Int, val end: GameEnd? = null)
 
 /** The card before a game and after it. It has the size of the card over the piano that it was opened from, and stands in its place. */
 @Composable
-internal fun GameCard(face: GameFace, start: () -> Unit, leave: () -> Unit) {
+internal fun GameCard(face: GamesFace, choose: (Int) -> Unit, start: () -> Unit, leave: () -> Unit) {
   Box(Modifier.fillMaxSize().studioCard()) {
-    AnimatedContent(face, transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(280, 60), .95f)) togetherWith fadeOut(tween(100)) }, label = "game") { now ->
+    AnimatedContent(face.end, transitionSpec = { (fadeIn(tween(240, 60)) + scaleIn(tween(280, 60), .95f)) togetherWith fadeOut(tween(100)) }, label = "game") { end ->
       Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
-        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-          if (now.end == null) Offer(now.best) else Went(now.end, now.best)
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
-          GoButton(stringResource(if (now.end == null) R.string.game_start else R.string.game_again), start,
-            Modifier.width(220.dp).fillMaxHeight().testTag("game_start"), icon = if (now.end == null) Icons.Filled.PlayArrow else Icons.Filled.Refresh)
-          Words(stringResource(if (now.end == null) R.string.game_any_key else R.string.game_play_c), 21.sp, Modifier.weight(1f).padding(start = 18.dp),
+        if (end == null) Offers(face, choose, Modifier.weight(1f))
+        else Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) { Went(end) }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
+          GoButton(stringResource(if (end == null) R.string.game_start else R.string.game_again), start,
+            Modifier.width(220.dp).fillMaxHeight().testTag("game_start"), icon = if (end == null) Icons.Filled.PlayArrow else Icons.Filled.Refresh)
+          Words(stringResource(if (end == null) R.string.game_any_key else R.string.game_play_c), 21.sp, Modifier.weight(1f).padding(start = 18.dp),
             Hue.Soft)
-          DoorButton(stringResource(if (now.end == null) R.string.game_back else R.string.game_done), leave,
+          DoorButton(stringResource(if (end == null) R.string.game_back else R.string.game_done), leave,
             Modifier.width(140.dp).fillMaxHeight().testTag("game_leave"))
         }
       }
@@ -69,36 +65,45 @@ internal fun GameCard(face: GameFace, start: () -> Unit, leave: () -> Unit) {
   }
 }
 
+/** The games side by side, and under them what there is to do in the one that is chosen. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Offer(best: Int) {
-  FallingStarMark(Modifier.size(96.dp))
-  Spacer(Modifier.width(18.dp))
-  Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-    Words(stringResource(R.string.game_stars), 40.sp, weight = FontWeight.SemiBold, line = 46.sp)
-    Words(stringResource(R.string.game_stars_how), 21.sp, color = Hue.Soft, lines = 2, line = 26.sp)
-  }
-  if (best > 0) {
-    Spacer(Modifier.width(14.dp))
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Words(stringResource(R.string.game_best).uppercase(), 15.sp, color = Hue.Sky, weight = FontWeight.SemiBold, spacing = .09.em)
-      Words(StarScoreView.points(best), 30.sp, color = Hue.Gold, weight = FontWeight.SemiBold, figures = true)
+private fun Offers(face: GamesFace, choose: (Int) -> Unit, modifier: Modifier) {
+  Column(modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      for ((i, offer) in face.offers.withIndex()) {
+        val chosen = i == face.chosen
+        Pressable({ choose(i) }, Modifier.weight(1f).fillMaxHeight().testTag("game_$i"), shape = RoundedCornerShape(24.dp),
+          fill = SolidColor(if (chosen) Color(0xFF3A3110) else Hue.Raised), edge = if (chosen) Hue.Gold else Hue.Edge) {
+          Spacer(Modifier.width(12.dp))
+          GameSign(offer.mark, Modifier.size(50.dp))
+          Spacer(Modifier.width(12.dp))
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Words(offer.name, 25.sp, weight = FontWeight.SemiBold, line = 29.sp)
+            if (offer.best != null) Words(offer.best, 19.sp, color = Hue.Gold, weight = FontWeight.SemiBold, line = 23.sp, figures = true)
+          }
+        }
+      }
     }
+    Spacer(Modifier.height(9.dp))
+    Words(face.offers.getOrNull(face.chosen)?.how.orEmpty(), 21.sp, Modifier.padding(start = 6.dp).testTag("game_how"), Hue.Soft, line = 26.sp)
   }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Went(end: GameEnd, best: Int) {
+private fun androidx.compose.foundation.layout.RowScope.Went(end: GameEnd) {
   Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-    val over = if (end.won) stringResource(R.string.game_new_best) else stringResource(R.string.game_wave_number, end.wave)
-    Words(over.uppercase(), 17.sp, color = if (end.won) Hue.Gold else Hue.Sky, weight = FontWeight.SemiBold, spacing = .09.em)
-    Words(StarScoreView.points(end.score), 62.sp, Modifier.testTag("game_score"), weight = FontWeight.Bold, line = 68.sp, figures = true)
+    Words(end.heading.uppercase(), 17.sp, color = if (end.won) Hue.Gold else Hue.Sky, weight = FontWeight.SemiBold, spacing = .09.em)
+    Row {
+      Words(end.figure, 62.sp, Modifier.alignByBaseline().testTag("game_score"), weight = FontWeight.Bold, line = 68.sp, figures = true)
+      if (end.unit != null) Words(end.unit, 25.sp, Modifier.alignByBaseline().padding(start = 12.dp), weight = FontWeight.SemiBold)
+    }
   }
   Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-    Words(pluralStringResource(R.plurals.game_stars_caught, end.caught, end.caught) + " · " + stringResource(R.string.game_row, end.row), 21.sp,
-      color = Hue.Soft, figures = true)
-    if (end.hardest != null) Words(stringResource(R.string.game_watch, end.hardest), 24.sp, color = Hue.Coral, weight = FontWeight.SemiBold)
-    Words(if (end.won) stringResource(R.string.game_wave_number, end.wave) else stringResource(R.string.game_best) + " " + StarScoreView.points(best), 21.sp,
-      color = Hue.Gold, figures = true)
+    for (line in end.lines) when (line.of) {
+      GameLine.Of.PLAIN -> Words(line.text, 21.sp, color = Hue.Soft, figures = true)
+      GameLine.Of.WATCH -> Words(line.text, 24.sp, color = Hue.Coral, weight = FontWeight.SemiBold)
+      GameLine.Of.BEST -> Words(line.text, 21.sp, color = Hue.Gold, figures = true)
+    }
   }
 }
 
@@ -130,4 +135,19 @@ internal fun FallingStarMark(modifier: Modifier, star: Color = Hue.Gold, tail: C
   points.close()
   drawPath(points, star)
   drawPath(points, star, style = androidx.compose.ui.graphics.drawscope.Stroke(2f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+/** Five stars and the lines between them. */
+@Composable
+internal fun ConstellationMark(modifier: Modifier, star: Color = Hue.Gold, line: Color = Hue.Sky) = Canvas(modifier) {
+  val u = size.minDimension / 24f
+  val at = listOf(2.8f to 18.5f, 7.6f to 8.6f, 13f to 13.6f, 17.4f to 4.6f, 21.4f to 15.6f).map { (x, y) -> androidx.compose.ui.geometry.Offset(x * u, y * u) }
+  for ((a, b) in at.zipWithNext()) drawLine(line, a, b, 1.5f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+  for ((i, middle) in at.withIndex()) drawCircle(star, (if (i % 2 == 0) 2.5f else 3.3f) * u, middle)
+}
+
+@Composable
+internal fun GameSign(mark: GameMark, modifier: Modifier) = when (mark) {
+  GameMark.STAR -> FallingStarMark(modifier)
+  GameMark.CONSTELLATION -> ConstellationMark(modifier)
 }

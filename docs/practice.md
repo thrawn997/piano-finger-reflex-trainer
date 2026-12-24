@@ -112,9 +112,13 @@ Once the guide is in place, the card near the keys shows what to play. Tap the c
 
 When you feel like playing a tune, open **Songs** on the card. [Song guide](songs.md)
 
-## Catch falling stars in Android XR
+## Play games in Android XR
 
-For a break from rounds, choose **Games** on the card over your piano. Notes fall out of the sky as stars. Play the note on a star, in any octave, before it reaches the water. If a star shows its note on a staff, play exactly that key.
+For a break from rounds, choose **Games** on the card over your piano, and then one of the games. Any key starts it, and when it is over a C starts another. **Stop** is behind the right end of the keys. What you reach in a game is kept on its tile, but a game changes no level, no step of the path and no statistics, so there is nothing to lose by playing badly.
+
+### Falling stars
+
+Notes fall out of the sky as stars. Play the note on a star, in any octave, before it reaches the water. If a star shows its note on a staff, play exactly that key.
 
 ![Stars with letters on them fall towards a dark lake with three paper lanterns on it. A ray of light has just risen from the keys and burst one of them, for 420 points.](xr-falling-stars.webp)
 
@@ -126,7 +130,19 @@ For a break from rounds, choose **Games** on the card over your piano. Notes fal
 - The stars of a wave are the opening notes of a song. You find out which one when the wave is over.
 - Waves start with letters. Black keys join later on, and notes on the staff once you have reached them on the path.
 
-Any key starts the first game, and a C starts another. **Stop** is behind the right end of the keys. Your best score is kept, but a game changes no level, no step of the path and no statistics, so there is nothing to lose by playing badly.
+### Echo
+
+A game for your ears. You hear the first notes of a song. When it says **Your turn**, play them back, in any octave and as slowly as you like. Then you hear a few more, until you have played the whole opening. The song tells you its name, and its notes fly up as a constellation that stays in your sky.
+
+![A treble staff of light stands over a dark lake. Two notes E on it burn as gold stars, joined by a line, and four stars after them are still empty. A ray of light runs from the piano key just played to its star.](xr-echo.webp)
+
+*Two of six notes played back, as the app draws it. The room and the piano are drawn too.*
+
+- At first a light shows the key of every note you hear. From melody to melody fewer are shown, until you get only the first note and find the rest by ear.
+- The stars stand where the notes are written, so you can see which way the tune goes.
+- A wrong key puts out one of three lanterns. You then hear the same notes again with their keys shown. A melody without a mistake lights one lantern again.
+- If you look for a note for a while, a dotted line leads to its key. That costs nothing.
+- There are 64 constellations so far. The ones you don’t have yet come first.
 
 ## Save your practice or get help
 

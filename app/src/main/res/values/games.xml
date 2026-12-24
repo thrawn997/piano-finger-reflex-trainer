@@ -27,4 +27,25 @@
         <item quantity="one">%1$d star</item>
         <item quantity="other">%1$d stars</item>
     </plurals>
+
+    <!-- Echoes: the opening of a song is heard, a little more of it every time, and is to be played back. Found, it is a constellation. -->
+    <string name="echo_name">Echo</string>
+    <string name="echo_how">Hear a tune, then play it back by ear</string>
+    <!-- So many constellations found of all there are. -->
+    <string name="echo_of">%1$d of %2$d</string>
+    <!-- One of these stands behind the keys while it is played. -->
+    <string name="echo_listen">Listen</string>
+    <string name="echo_your_turn">Your turn</string>
+    <string name="echo_again">Once more</string>
+    <plurals name="echo_constellations">
+        <item quantity="one">constellation</item>
+        <item quantity="other">constellations</item>
+    </plurals>
+    <!-- Of a melody, played back at one go. -->
+    <string name="echo_longest">Longest: %1$d notes</string>
+    <plurals name="echo_fresh">
+        <item quantity="one">%1$d new to your sky</item>
+        <item quantity="other">%1$d new to your sky</item>
+    </plurals>
+    <string name="echo_in_sky">%1$d of %2$d in your sky</string>
 </resources>
