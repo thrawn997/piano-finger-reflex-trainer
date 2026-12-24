@@ -1,30 +1,15 @@
 {
-  "release": "3.0.0",
+  "release": "3.1.0",
   "questions": [
     {
-      "pr": 244,
-      "important": true,
-      "question": "Can you still see your keys and hands clearly with the lake behind them?"
-    },
-    {
-      "pr": 250,
-      "important": true,
-      "question": "Do the notes land on the keys you are to play?"
-    },
-    {
-      "pr": 245,
+      "pr": 259,
       "important": false,
-      "question": "On opening, can you read the card over the keys and tell from it where you are?"
+      "question": "In Echo, can you tell from the light which key each note is on?"
     },
     {
-      "pr": 248,
+      "pr": 262,
       "important": false,
-      "question": "Can you read the letter and the finger on the card at the keys at a glance?"
-    },
-    {
-      "pr": 252,
-      "important": false,
-      "question": "Do the fireworks at the end of a song run smoothly?"
+      "question": "Does the app's own piano sound good through the glasses?"
     }
   ]
 }

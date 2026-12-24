@@ -1,1 +1,0 @@
-**A real piano.** Everything the app plays, from *Listen* and *Echo* to the studio's own keys, is now a recorded grand piano in a hall. Notes end when a song says they do, the left hand stays under the tune, and the chimes are a celesta.
