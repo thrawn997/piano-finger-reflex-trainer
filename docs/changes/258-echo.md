@@ -1,0 +1,1 @@
+**Echo, a game for your ears.** Hear the opening of a song and play it back, a few notes more each time. At first light shows you the keys, later you find them by ear. When you have the whole opening the song tells you its name and becomes a constellation that stays in your sky, one for each of 64 songs. You find it beside *Falling stars* under **Games**.

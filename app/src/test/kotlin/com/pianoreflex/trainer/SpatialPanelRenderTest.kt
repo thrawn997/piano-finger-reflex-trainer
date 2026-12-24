@@ -552,15 +552,22 @@ class SpatialPanelRenderTest {
         "Do the two gold stars appear beside the check every ten right notes?", important = false), 1))
     }
 
-    // 7. Falling stars: its cards, and everything that is seen of it at the keys.
+    // 7. The games: their card, and everything that is seen of them at the keys.
     run {
-      fun card(name: String, face: GameFace) {
-        captures += Capture(name, renderConsole(activity, SpatialDock.CARD_HEIGHT) { GameCard(face, {}) {} })
+      fun face(chosen: Int, stars: String?, echo: String?, end: GameEnd? = null) = GamesFace(listOf(
+        GameOffer(GameMark.STAR, activity.getString(R.string.game_stars), activity.getString(R.string.game_stars_how), stars),
+        GameOffer(GameMark.CONSTELLATION, activity.getString(R.string.echo_name), activity.getString(R.string.echo_how), echo)), chosen, end)
+      fun card(name: String, face: GamesFace) {
+        captures += Capture(name, renderConsole(activity, SpatialDock.CARD_HEIGHT) { GameCard(face, {}, {}) {} })
       }
-      card("game-card-first", GameFace(0))
-      card("game-card", GameFace(12_340))
-      card("game-over", GameFace(12_340, GameEnd(8_460, 6, 58, 21, "F sharp", false)))
-      card("game-over-best", GameFace(18_920, GameEnd(18_920, 9, 104, 37, "B", true)))
+      card("game-card-first", face(0, null, null))
+      card("game-card", face(1, "12,340", "7 of 43"))
+      card("game-over", face(0, "12,340", null, GameEnd("Wave 6", "8,460", null,
+        listOf(GameLine("58 stars \u00B7 21 in a row"), GameLine("Look out for F sharp", GameLine.Of.WATCH), GameLine("Best 12,340", GameLine.Of.BEST)), false)))
+      card("game-over-best", face(0, "18,920", null, GameEnd("New best", "18,920", null,
+        listOf(GameLine("104 stars \u00B7 37 in a row"), GameLine("Look out for B", GameLine.Of.WATCH), GameLine("Wave 9", GameLine.Of.BEST)), true)))
+      card("echo-over", face(1, null, "9 of 43", GameEnd("New best", "3", "constellations",
+        listOf(GameLine("Longest: 10 notes"), GameLine("2 new to your sky", GameLine.Of.BEST), GameLine("9 of 43 in your sky")), true)))
       captures += Capture("game-stop", renderPanel(activity, SpatialGames.STOP_UNITS, SpatialGames.STOP_UNITS * SpatialGames.STOP_HEIGHT / SpatialGames.STOP_WIDTH) { GameStop {} })
 
       val star = StarView(activity)
@@ -589,7 +596,7 @@ class SpatialPanelRenderTest {
       val lanterns = LanternsView(activity)
       lanterns.tell(3, 1000, 9f, false)
       lanterns.tell(2, 1400, .35f, true)
-      captures += Capture("game-lanterns", renderView(lanterns, LanternsView.W.toInt() * 2, LanternsView.H.toInt() * 2))
+      captures += Capture("game-lanterns", renderView(lanterns, LanternsView.wide(LanternsView.APART).toInt() * 2, LanternsView.H.toInt() * 2))
       val score = StarScoreView(activity)
       score.tell(7, 12_480, 19, 0f)
       captures += Capture("game-score", renderView(score, StarScoreView.W.toInt() * 4, StarScoreView.H.toInt() * 4))
@@ -600,6 +607,38 @@ class SpatialPanelRenderTest {
       captures += Capture("game-words", renderView(words, StarWordsView.W.toInt() * 2, StarWordsView.H.toInt() * 2))
       words.tell(activity.getString(R.string.game_that_was), "Symphony No. 9, New World (Largo)")
       captures += Capture("game-words-song", renderView(words, StarWordsView.W.toInt() * 2, StarWordsView.H.toInt() * 2))
+
+      val tunes = EchoGame.tunes(SongChart.library)
+      val melody = ConstellationView(activity)
+      fun melody(name: String, now: Long, help: Int = -1, away: Float = 0f) {
+        melody.tell(now, help, away, true)
+        captures += Capture("echo-$name", renderView(melody, EchoShape.W.toInt() * 2, EchoShape.H.toInt() * 2))
+      }
+      val notes = StarGame.phrase(tunes.first { it.title == "Ode to Joy" }, 10).map { EchoNote(60 + it.semitone, it.eighth * 220L, it.length * 220L) }
+      melody.melody(notes, 1000)
+      for (i in 0..5) melody.sound(i, i < 4, 2000L + 440 * i)
+      melody("heard", 4260)
+      melody.turn(5000)
+      for (i in 0..2) melody.right(i, 5400L + 300 * i)
+      melody("playing", 6080)
+      melody("helped", 11_300, help = 3)
+      melody.wrong(3, 12_000)
+      melody("wrong", 12_120)
+      for (i in notes.indices) melody.sound(i, true, 13_000)
+      melody.turn(14_000)
+      for (i in notes.indices) melody.right(i, 14_100)
+      melody.found("Ode to Joy", 14_100)
+      for (i in 0..6) melody.sound(i, true, 15_000L + 220 * i)
+      melody("found", 16_400)
+      melody("going", 18_000, away = .6f)
+      val turn = EchoTurnView(activity)
+      for (what in EchoTurnView.Turn.values().drop(1)) {
+        turn.tell(what, 3, 7, 0f)
+        captures += Capture("echo-turn-${what.name.lowercase()}", renderView(turn, EchoTurnView.W.toInt() * 7, EchoTurnView.H.toInt() * 7))
+      }
+      val atlas = AtlasView(activity, tunes)
+      atlas.tell(tunes.associate { it.id to EchoGame.opening(it, 8).size })
+      captures += Capture("echo-atlas", renderView(atlas, AtlasView.W.toInt(), AtlasView.H.toInt()))
     }
 
     // Write every PNG over black and additive mid-grey, plus a combined contact sheet.

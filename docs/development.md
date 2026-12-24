@@ -31,7 +31,7 @@ To add a new recording (only when the repository owner asks to add one):
 
 ### See a change from the player's seat
 
-The studio can be looked at without the glasses. [GlassesFilmTest](../app/src/test/kotlin/com/pianoreflex/trainer/GlassesFilmTest.kt) plays the real app at a simulated piano, through the opening, a round, the wheel of songs, a song and the game, and writes down every model and panel in the room. [glasses_view](../tools/glasses_view) then draws that from where a seated player's eyes are, as light added to a dimmed room, with the field of view of the glasses.
+The studio can be looked at without the glasses. [GlassesFilmTest](../app/src/test/kotlin/com/pianoreflex/trainer/GlassesFilmTest.kt) plays the real app at a simulated piano, through the opening, a round, the wheel of songs, a song and the games, and writes down every model and panel in the room. [glasses_view](../tools/glasses_view) then draws that from where a seated player's eyes are, as light added to a dimmed room, with the field of view of the glasses.
 
 ```sh
 GLASSES_FILM=/tmp/film gradle :app:testDebugUnitTest --rerun --tests "*GlassesFilmTest*"
@@ -40,7 +40,7 @@ NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/round /tmp/round
 NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/song /tmp/song all --video 30
 ```
 
-`GLASSES_SCENES` picks from `opening,round,wheel,song,game`; `GLASSES_SONG`, `GLASSES_PACE` (`STEP`, `PRACTICE` or `FULL`) and `GLASSES_MS` say which song is played, how and for how long. The view takes settings after the frames, such as `"look=.16,.93,-1&fov=60"`: a point to look at in metres, and a wider view with the edge of the glasses drawn in. The video needs `ffmpeg`.
+`GLASSES_SCENES` picks from `opening,round,wheel,song,game,echo`; `GLASSES_SONG`, `GLASSES_PACE` (`STEP`, `PRACTICE` or `FULL`) and `GLASSES_MS` say which song is played, how and for how long. The view takes settings after the frames, such as `"look=.16,.93,-1&fov=60"`: a point to look at in metres, and a wider view with the edge of the glasses drawn in. The video needs `ffmpeg`.
 
 It shows shapes, places, sizes and timing truly. It does not show how bright the lenses are, how the room behind them looks, or whether the glasses can keep up, so a picture from it is never a reason to call something tested on the glasses. Keep films and pictures out of the repository.
 

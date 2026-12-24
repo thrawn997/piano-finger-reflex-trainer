@@ -1,37 +1,16 @@
 package com.pianoreflex.trainer
 
-import android.animation.ValueAnimator
-import android.content.Context
-import android.view.View
-import androidx.xr.runtime.Session
-import androidx.xr.runtime.math.FloatSize2d
-import androidx.xr.runtime.math.Pose
-import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
-import androidx.xr.scenecore.Entity
-import androidx.xr.scenecore.PanelEntity
-import androidx.xr.scenecore.scene
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.sin
 
 /**
  * The falling stars where they are seen: over the water, between its far shore and the keys. Each star is a panel of its
- * own that comes nearer as it falls. The panels are made when a game is first opened and used again for every star: they are
- * only moved, drawn, shown and hidden. Lengths are metres, X to the right along the keys, Y up and -Z away from the player.
+ * own that comes nearer as it falls.
  */
-internal class StarField(context: Context, private val session: Session) {
-  val stage = Entity.create(session, "Falling stars").apply { setEnabled(false) }
-
-  private class Picture<V : View>(val view: V, val panel: PanelEntity) {
-    /** What the panel was given to be the size it was asked for. */
-    val scale = panel.getScale()
-    fun show(on: Boolean) { if (panel.isEnabled(false) != on) panel.setEnabled(on) }
-  }
-
+internal class StarField(private val stage: GameStage) {
   private inner class Slot(val picture: Picture<StarView>) {
     var star: FallingStar? = null
     /** When it was caught or lost, or 0 while it is falling, and what for. */
@@ -42,27 +21,13 @@ internal class StarField(context: Context, private val session: Session) {
     val busy get() = star != null
   }
 
-  private inner class Ray(val picture: Picture<RayView>) {
-    var from = Vector3.Zero
-    var to = Vector3.Zero
-    var hue = 0
-    var at = 0L
-  }
+  private val context = stage.context
+  private val lanterns = stage.picture(LanternsView(context), LanternsView.wide(LanternsView.APART) / 1000f, LanternsView.HEIGHT, 1300f, "Lanterns")
+  private val words = stage.picture(StarWordsView(context), StarWordsView.WIDTH, StarWordsView.HEIGHT, 1300f, "Star words")
+  private val score = stage.picture(StarScoreView(context), StarScoreView.WIDTH, StarScoreView.HEIGHT, 2200f, "Star score")
+  private val thread = stage.picture(RayView(context), RayView.WIDTH, RayView.HEIGHT, 800f, "Thread to the key")
+  private val slots = List(StarGame.MOST + 1) { Slot(stage.picture(StarView(context), StarView.WIDTH, StarView.HEIGHT, 1600f, "Star ${it + 1}")) }
 
-  private fun <V : View> picture(view: V, width: Float, height: Float, perMetre: Float, name: String) =
-    Picture(view, picturePanel(session, view, FloatSize2d(width, height), perMetre, name, stage) { DiagLog.log("game", it) })
-
-  private val lanterns = picture(LanternsView(context), LanternsView.WIDTH, LanternsView.HEIGHT, 1300f, "Lanterns")
-  private val words = picture(StarWordsView(context), StarWordsView.WIDTH, StarWordsView.HEIGHT, 1300f, "Star words")
-  private val score = picture(StarScoreView(context), StarScoreView.WIDTH, StarScoreView.HEIGHT, 2200f, "Star score")
-  private val thread = picture(RayView(context), RayView.WIDTH, RayView.HEIGHT, 800f, "Thread to the key")
-  private val rays = List(2) { Ray(picture(RayView(context), RayView.WIDTH, RayView.HEIGHT, 800f, "Ray ${it + 1}")) }
-  private val slots = List(StarGame.MOST + 1) { Slot(picture(StarView(context), StarView.WIDTH, StarView.HEIGHT, 1600f, "Star ${it + 1}")) }
-
-  private lateinit var placement: SongPlacement
-  private var middle = 0f
-  /** Where the player's eyes are, on the stage. */
-  private var eye = Vector3.Zero
   private var hand = -1
   private var drawnAt = 0L
   private var lanternsAt = 0L
@@ -72,46 +37,16 @@ internal class StarField(context: Context, private val session: Session) {
   private var saidUntil = 0L
   private var caughtAt = 0L
 
-  /** Puts it all at the keys, with nothing in the air. [eye] is where it is seen from, on the stage. */
-  fun place(where: SongPlacement, eye: Vector3) {
-    placement = where
-    this.eye = eye
-    middle = where.wheel.x
-    stage.parent = where.parent
-    if (where.parent === session.scene.activitySpace) refresh() else stage.setPose(where.origin)
-    val centre = middle / size
-    stand(words, Vector3(centre, WORDS_UP, -WORDS_BACK))
-    stand(score, Vector3(centre, SCORE_UP, -SCORE_BACK))
-    stand(lanterns, Vector3(centre, WaterLevel.at(LANTERNS_BACK) + LanternsView.FLOAT_Y / 1000f - LanternsView.HEIGHT / 2f, -LANTERNS_BACK))
-  }
-
-  /** Puts a picture that stays where it is [at] a place on the stage, facing the player. */
-  private fun stand(picture: Picture<*>, at: Vector3) {
-    val there = at * size
-    picture.panel.setPose(Pose(there, facing(there)))
-    picture.panel.setScale(picture.scale * size)
-  }
-
-  /** A length, or a place, for keys of the size there are. */
-  private val size get() = placement.scale
-
-  /** The keys were measured in perception space, and the stage goes where that goes. */
-  fun refresh() {
-    val scene = session.scene
-    if (!::placement.isInitialized || stage.parent !== scene.activitySpace) return
-    val at = scene.perceptionSpace.transformPoseTo(placement.origin, scene.activitySpace)
-    if (stage.getPose() != at) stage.setPose(at)
-  }
-
-  /** The sky is empty, for the card of the game. */
-  fun open() {
-    clear()
-    stage.setEnabled(true)
+  /** Puts what stays where it is at the keys, once the stage is there. */
+  fun lay() {
+    stage.stand(words, stage.at(0f, WORDS_UP, WORDS_BACK))
+    stage.stand(score, stage.at(0f, SCORE_UP, SCORE_BACK))
+    stage.stand(lanterns, stage.at(0f, WaterLevel.at(LANTERNS_BACK) + LanternsView.FLOAT_Y / 1000f - LanternsView.HEIGHT / 2f, LANTERNS_BACK))
   }
 
   /** A game begins: the lanterns are lit one after another. */
   fun begin(now: Long) {
-    open()
+    clear()
     hand = -1
     burning = 0
     lightingAt = now
@@ -122,15 +57,10 @@ internal class StarField(context: Context, private val session: Session) {
     score.show(true)
   }
 
-  fun hide() {
-    clear()
-    stage.setEnabled(false)
-  }
-
-  private fun clear() {
+  /** The sky is empty. */
+  fun clear() {
     for (slot in slots) empty(slot)
-    for (ray in rays) { ray.at = 0L; ray.picture.show(false) }
-    for (picture in listOf(thread, words, score, lanterns)) picture.show(false)
+    stage.clear()
   }
 
   private fun empty(slot: Slot) {
@@ -138,21 +68,10 @@ internal class StarField(context: Context, private val session: Session) {
     slot.picture.show(false)
   }
 
-  /** Turned to face the eyes, and otherwise upright. */
-  private fun facing(at: Vector3): Quaternion {
-    val to = eye - at
-    val far = to.length
-    if (far < .01f) return Quaternion.Identity
-    val round = Math.toDegrees(atan2(to.x, to.z).toDouble()).toFloat()
-    val back = Math.toDegrees(asin((to.y / far).coerceIn(-1f, 1f)).toDouble()).toFloat()
-    return Quaternion.fromAxisAngle(Vector3.Up, round) * Quaternion.fromAxisAngle(Vector3.Right, -back)
-  }
-
   /** Where a star is that is [t] of the way down. */
   private fun way(star: FallingStar, t: Float): Vector3 {
     val low = WaterLevel.at(TO_BACK) + TO_CLEAR
-    return Vector3(middle / size + (star.from + (star.to - star.from) * t) * HALF, FROM_UP + (low - FROM_UP) * t.pow(1.12f),
-      -(FROM_BACK + (TO_BACK - FROM_BACK) * t)) * size
+    return stage.at((star.from + (star.to - star.from) * t) * HALF, FROM_UP + (low - FROM_UP) * t.pow(1.12f), FROM_BACK + (TO_BACK - FROM_BACK) * t)
   }
 
   fun born(star: FallingStar) {
@@ -160,7 +79,7 @@ internal class StarField(context: Context, private val session: Session) {
     slot.star = star
     slot.endedAt = 0L
     // Which way its tail points, as it is seen from here half way down.
-    val turned = facing(way(star, .5f)).inverse
+    val turned = stage.facing(way(star, .5f)).inverse
     val from = turned * (way(star, .3f) - way(star, .7f))
     slot.picture.view.show(star, Math.toDegrees(atan2(from.x, from.y).toDouble()).toFloat())
   }
@@ -171,11 +90,7 @@ internal class StarField(context: Context, private val session: Session) {
     val slot = slots.firstOrNull { it.star === star } ?: return
     slot.endedAt = now
     slot.points = points
-    val ray = rays.minBy { it.at }
-    ray.at = now
-    ray.hue = hue
-    ray.from = placement.top(key)
-    ray.to = slot.at
+    stage.ray(stage.placement.top(key), slot.at, hue, now)
     caughtAt = now
   }
 
@@ -189,7 +104,7 @@ internal class StarField(context: Context, private val session: Session) {
   fun played(key: Int) { hand = key }
 
   /** Where along the keys a star landed, from the middle of the water. */
-  fun along(star: FallingStar) = way(star, 1f).x - middle
+  fun along(star: FallingStar) = way(star, 1f).x - stage.middle
 
   /** A few words over the far shore, until [until]. */
   fun say(small: String, large: String, until: Long) {
@@ -200,7 +115,7 @@ internal class StarField(context: Context, private val session: Session) {
 
   /** The next picture. */
   fun frame(game: StarGame?, now: Long) {
-    val animate = ValueAnimator.areAnimatorsEnabled()
+    val animate = GameStage.animate
     val elapsed = if (drawnAt == 0L) 0f else ((now - drawnAt) / 1000f).coerceIn(0f, .1f)
     drawnAt = now
     if (now >= saidUntil) words.show(false)
@@ -212,7 +127,7 @@ internal class StarField(context: Context, private val session: Session) {
       lanternsAt = now
     }
     for (slot in slots) draw(slot, now, animate)
-    for (ray in rays) draw(ray, now, animate)
+    stage.frame(now, animate)
     draw(game?.helped(now), now, animate)
   }
 
@@ -230,63 +145,30 @@ internal class StarField(context: Context, private val session: Session) {
       }
     } else {
       // The ray is on its way: it falls on until that has reached it.
-      val since = now - slot.endedAt - if (slot.points > 0) RAY_MS * RayView.HEAD_BY else 0f
+      val since = now - slot.endedAt - if (slot.points > 0) GameStage.RAY_MS * RayView.HEAD_BY else 0f
       val t = if (animate) since / (if (slot.points > 0) BURST_MS else SINK_MS) else 1f
       if (t >= 1f) return empty(slot)
       if (t >= 0f) view.end(t, slot.points)
     }
-    val turned = facing(slot.at)
-    val scale = large * size
-    slot.picture.panel.setPose(Pose(slot.at + turned * Vector3(0f, StarView.HEAD_DOWN * scale, 0f), turned))
-    slot.picture.panel.setScale(slot.picture.scale * scale)
+    val turned = stage.facing(slot.at)
+    val scale = large * stage.size
+    slot.picture.put(slot.at + turned * Vector3(0f, StarView.HEAD_DOWN * scale, 0f), turned, scale)
     slot.picture.show(true)
-  }
-
-  private fun draw(ray: Ray, now: Long, animate: Boolean) {
-    if (ray.at == 0L) return
-    val t = (now - ray.at) / RAY_MS
-    if (t >= 1f || !animate) {
-      ray.at = 0L
-      ray.picture.show(false)
-      return
-    }
-    ray.picture.view.ray(aim(ray.picture, ray.from, ray.to), t, ray.hue)
-    ray.picture.show(true)
   }
 
   /** The thread from a star to the key it wants. */
   private fun draw(star: FallingStar?, now: Long, animate: Boolean) {
     val slot = star?.let { slots.firstOrNull { slot -> slot.star === it && slot.endedAt == 0L } }
     if (star == null || slot == null) return thread.show(false)
-    val key = placement.top(keyOf(star))
-    thread.view.thread(aim(thread, key, slot.at), if (animate) now % THREAD_MS / THREAD_MS.toFloat() else 0f, if (star.sharp) Look.LILAC else Look.MINT)
+    val key = stage.placement.top(keyOf(star))
+    thread.view.thread(stage.aim(thread, key, slot.at), if (animate) now % THREAD_MS / THREAD_MS.toFloat() else 0f, if (star.sharp) Look.LILAC else Look.MINT)
     thread.show(true)
   }
 
   /** The key a star wants: of those that will do, the one nearest to where the player's hands are. */
   fun keyOf(star: FallingStar): Int {
     if (star.clef != null || hand < 0) return star.midi
-    return placement.midiRange.filter { star.answers(it) }.minByOrNull { abs(it - hand) } ?: star.midi
-  }
-
-  /** Lays a long panel from [from] to [to] with its face to the player, and returns how far that is as the panel measures. */
-  private fun aim(picture: Picture<RayView>, from: Vector3, to: Vector3): Float {
-    val way = to - from
-    val far = way.length.coerceAtLeast(.01f)
-    val right = way / far
-    val lying = Quaternion.fromRotation(Vector3.Right, right)
-    val face = lying * Vector3.Backward
-    val seen = (eye - (from + to) * .5f).let { it - right * it.dot(right) }.toNormalized()
-    val roll = atan2(face.cross(seen).dot(right), face.dot(seen))
-    val turned = Quaternion.fromAxisAngle(right, roll * 180f / PI.toFloat()) * lying
-    picture.panel.setPose(Pose(from + right * ((RayView.WIDTH / 2f - RayView.START / 1000f) * size), turned))
-    picture.panel.setScale(picture.scale * size)
-    return far / size
-  }
-
-  fun close() {
-    for (picture in listOf(lanterns, words, score, thread) + rays.map { it.picture } + slots.map { it.picture }) picture.panel.parent = null
-    stage.parent = null
+    return stage.placement.midiRange.filter { star.answers(it) }.minByOrNull { abs(it - hand) } ?: star.midi
   }
 
   companion object {
@@ -307,7 +189,6 @@ internal class StarField(context: Context, private val session: Session) {
     private const val GROW_MS = 420f
     const val BURST_MS = 720f
     const val SINK_MS = 760f
-    const val RAY_MS = 330f
     private const val THREAD_MS = 520L
     private const val FRESH_MS = 260f
     private const val FLICKER_MS = 60L

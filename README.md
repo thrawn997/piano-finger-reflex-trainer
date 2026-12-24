@@ -26,7 +26,7 @@ Every arrangement fits within one octave, from *Für Elise* to *Glasswater*, a p
 
 *Greensleeves for two hands, as the app draws it: pink for the left hand, blue for the right. The room and the piano are drawn too.*
 
-When you want a break from rounds, choose **Games**. In *Falling stars*, notes drop out of the night sky and you play each one before it reaches the water. [How the game works](docs/practice.md#catch-falling-stars-in-android-xr)
+When you want a break from rounds, choose **Games**. In *Falling stars*, notes drop out of the night sky and you play each one before it reaches the water. In *Echo*, you hear the opening of a song, play it back by ear, and keep it as a constellation in your sky. [How the games work](docs/practice.md#play-games-in-android-xr)
 
 ## Questions and feedback
 
