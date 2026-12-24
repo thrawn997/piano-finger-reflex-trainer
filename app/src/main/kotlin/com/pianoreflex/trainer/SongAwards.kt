@@ -41,10 +41,11 @@ internal class SongAwards {
     star.close()
   }
 
-  fun draw(canvas: Canvas, earned: Int, reveal: Float) {
+  /** [come] is how far each of the [earned] stars has come, from 0 where only its outline is there to 1. */
+  fun draw(canvas: Canvas, earned: Int, come: (Int) -> Float) {
     for (index in 0..2) canvas.withSave {
       translate(36f + index * 44f, 28f)
-      val t = if (index < earned) (reveal * 3 - index).coerceIn(0f, 1f) else 0f
+      val t = if (index < earned) come(index) else 0f
       if (t == 0f) {
         ink.color = 0xff92a6c7.toInt()
         ink.style = Paint.Style.STROKE

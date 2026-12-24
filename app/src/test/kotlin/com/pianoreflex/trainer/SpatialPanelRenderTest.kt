@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
 import androidx.compose.material3.ColorScheme
@@ -12,13 +13,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.io.File
 import java.io.FileOutputStream
+import java.time.Duration
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Renders every XR spatial panel (prompt card, console, a song's road and sign, song card and song result)
@@ -196,6 +201,36 @@ class SpatialPanelRenderTest {
       y = top + blackBmp.height + rowGap
     }
     return sheet
+  }
+
+  @Test fun theStarsOnTheCardLightUpOneByOneEachAsItsFireworkOpens() {
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val looper = shadowOf(Looper.getMainLooper())
+    val card = SongResult(activity, {}, {}, {})
+    fun lit(): Int {
+      val picture = renderView(card, SongResult.W.toInt(), SongResult.H.toInt())
+      return (0..2).count { star -> picture.getPixel(36 + 44 * star, 34).let { Color.red(it) > 200 && Color.blue(it) < 160 } }
+    }
+    fun gold() = renderView(card, SongResult.W.toInt(), SongResult.H.toInt()).getPixel(220, 1).let { Color.red(it) > Color.blue(it) }
+    for (earned in 1..3) {
+      card.ask("fur-elise", "Für Elise", "100% in time", earned, "Next song")
+      // The stars are lit by an animation, which begins with the first picture.
+      looper.idleFor(Duration.ofMillis(16))
+      assertEquals(0, lit())
+      var passed = 0L
+      for (star in 0 until earned) {
+        looper.idleFor(Duration.ofMillis(Fireworks.opensAt(star) - 60 - passed))
+        assertEquals("star $star of $earned, just before its firework opens", star, lit())
+        looper.idleFor(Duration.ofMillis(410))
+        passed = Fireworks.opensAt(star) + 350L
+        assertEquals("star $star of $earned, once it has", star + 1, lit())
+        assertEquals("the edge turns gold with the third star", star == 2, gold())
+      }
+    }
+    controller.pause().stop().destroy()
   }
 
   @Test fun renderSpatialPanelsToPngArtifacts() = withReducedMotion {

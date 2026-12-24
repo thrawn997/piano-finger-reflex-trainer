@@ -15,7 +15,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withSave
 
@@ -39,7 +39,8 @@ internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit,
   private var score: StaticLayout? = null
   private val scoreInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Look.medium(context); color = Look.SOFT }
   private var stars = -1
-  private var starProgress = 1f
+  /** How long the card has been up, in ms, while its stars light up one after another. */
+  private var since = Float.MAX_VALUE
   private var starReveal: ValueAnimator? = null
   private val againLabel = context.getString(R.string.song_again)
   private val doneLabel = context.getString(R.string.song_done)
@@ -105,19 +106,21 @@ internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit,
     contentDescription = listOfNotNull(earned, headline, result).joinToString(". ")
     starReveal?.cancel()
     if (stars > 0 && ValueAnimator.areAnimatorsEnabled()) {
-      starProgress = 0f
-      starReveal = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 900L
-        interpolator = DecelerateInterpolator(1.2f)
-        addUpdateListener { starProgress = it.animatedValue as Float; invalidate() }
+      since = 0f
+      starReveal = ValueAnimator.ofFloat(0f, Fireworks.opensAt(stars - 1) + POP_MS).apply {
+        duration = Fireworks.opensAt(stars - 1) + POP_MS.toLong()
+        interpolator = LinearInterpolator()
+        addUpdateListener { since = it.animatedValue as Float; invalidate() }
         start()
       }
     } else {
-      starProgress = 1f
+      since = Float.MAX_VALUE
     }
     requestLayout()
     invalidate()
   }
+
+  private fun come(star: Int) = ((since - Fireworks.opensAt(star)) / POP_MS).coerceIn(0f, 1f)
 
   override fun onDetachedFromWindow() {
     starReveal?.cancel()
@@ -163,9 +166,9 @@ internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit,
     }
     ink.style = Paint.Style.STROKE
     ink.strokeWidth = 3f
-    ink.color = if (stars >= 3) Look.GOLD else Look.EDGE
+    ink.color = if (stars >= 3) Night.mix(Look.EDGE, Look.GOLD, come(2)) else Look.EDGE
     canvas.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND - 1.5f, ROUND - 1.5f, ink)
-    if (stars >= 0) awards.draw(canvas, stars, starProgress)
+    if (stars >= 0) awards.draw(canvas, stars, ::come)
     title?.let {
       canvas.withSave {
         translate(20f, (if (stars >= 0) 65f else 48f) - it.height * .5f)
@@ -226,5 +229,6 @@ internal class SongResult(context: Context, again: () -> Unit, next: () -> Unit,
     private const val BUTTON_LEFT = 11f
     private const val BUTTON_TOP = 124f
     private const val GAP = 7f
+    private const val POP_MS = 340f
   }
 }

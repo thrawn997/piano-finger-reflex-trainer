@@ -34,21 +34,6 @@ internal object Glow {
   const val PLAIN = 0x8FEFFF
 }
 
-/** The night the stage stands in: the sky at its top, the far mountains, the dusk behind them, and the light. */
-internal class Night(val night: Int, val ridge: Int, val dusk: Int, val light: Int) {
-  /** The light the moon and the dusk lay on the water. */
-  val warm = mix(dusk, light, .45f)
-
-  companion object {
-    val LAKE = Night(0x18235B, 0x525CCC, 0xFF91A5, 0xFFEFC1)
-
-    fun mix(a: Int, b: Int, t: Float): Int {
-      fun part(shift: Int) = ((a shr shift and 255) + ((b shr shift and 255) - (a shr shift and 255)) * t).toInt() shl shift
-      return part(16) or part(8) or part(0)
-    }
-  }
-}
-
 /**
  * What is going on on the water, apart from how it is drawn: the light from the last keys played, and how
  * lively it all is. Places are metres to the right of the middle of the water, and metres out from its near edge.
@@ -182,7 +167,8 @@ internal abstract class PaintedView(context: Context, val picture: String, priva
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal class LakeView(context: Context, metres: FloatSize2d, private val water: Water) : PaintedView(context, "lake", metres) {
+internal class LakeView(context: Context, metres: FloatSize2d, private val water: Water, private val fireworks: Fireworks) :
+  PaintedView(context, "lake", metres) {
   override fun feed() {
     super.feed()
     tell("energy", water.energy)
@@ -193,11 +179,14 @@ internal class LakeView(context: Context, metres: FloatSize2d, private val water
     tellColour("ridge", scene.ridge)
     tellAll("hits", water.hits)
     tellAll("hues", water.hues)
+    tellAll("air", scene.air)
+    tellAll("bursts", fireworks.bursts)
+    tellAll("fires", fireworks.hues)
   }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal class SkyView(context: Context, metres: FloatSize2d, private val water: Water, private val climb: Climb) :
+internal class SkyView(context: Context, metres: FloatSize2d, private val water: Water, private val climb: Climb, private val fireworks: Fireworks) :
   PaintedView(context, "sky", metres) {
   override fun feed() {
     super.feed()
@@ -207,11 +196,14 @@ internal class SkyView(context: Context, metres: FloatSize2d, private val water:
     tellColour("ridge", scene.ridge)
     tellColour("dusk", scene.dusk)
     tellColour("pale", scene.light)
+    tellAll("air", scene.air)
     tellAll("steps", Climb.STARS)
     tell("path", climb.shown)
     tell("climb", climb.at)
     tell("near", climb.near)
     tell("flash", climb.flash)
+    tellAll("bursts", fireworks.bursts)
+    tellAll("fires", fireworks.hues)
   }
 }
 
@@ -272,10 +264,11 @@ internal class LakeStage(
 ) {
   val water = Water()
   val climb = Climb()
+  private val fireworks = Fireworks()
   private val lakeSize = FloatSize2d(WIDTH, WaterLevel.DEPTH)
   private val skySize = FloatSize2d(SKY_WIDTH, SKY_HEIGHT)
-  private val lakeView = LakeView(context, lakeSize, water)
-  private val skyView = SkyView(context, skySize, water, climb)
+  private val lakeView = LakeView(context, lakeSize, water, fireworks)
+  private val skyView = SkyView(context, skySize, water, climb, fireworks)
   private val nameView = StepNameView(context)
   private var name: PanelEntity? = null
   private var nameShown = false
@@ -292,6 +285,11 @@ internal class LakeStage(
   /** Something else is being watched, and drawn many times a second: the water makes do with fewer pictures. */
   var aside = false
 
+  private var night = Night.LAKE
+  private var before = Night.LAKE
+  /** How far the sky has turned from the night it had [before] to the one it is to have, from 0 to 1. */
+  private var turned = 1f
+
   private var wanted = false
   private var shown = false
   private var ticking = false
@@ -305,6 +303,9 @@ internal class LakeStage(
   private var pictures = 0
   private var late = 0
   private var saidAt = 0L
+  /** The same for the fireworks by themselves, which are the most there is to draw at once: -1 when there are none. */
+  private var festivePictures = -1
+  private var festiveLate = 0
 
   private val beat = object : Choreographer.FrameCallback {
     override fun doFrame(frameTimeNanos: Long) {
@@ -364,21 +365,37 @@ internal class LakeStage(
     }
     if (!shown) return PLACE_MS
     water.settle(now, elapsed, WaterLevel.DEPTH)
+    fireworks.settle(now)
     val seconds = (now - openedAt) / 1000f
     val reveal = (seconds / REVEAL_S).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-    if (reveal > .8f) climb.settle(elapsed)
+    if (reveal > .8f && climb.settle(elapsed)) fireworks.show(3, now)
     nameTheStep(climb.settled && climb.shown > .9f)
-    val busy = reveal < 1f || water.busy(now)
+    if (turned < 1f) {
+      turned = (turned + elapsed / TURN_S).coerceAtMost(1f)
+      val at = if (turned == 1f) night else before.towards(night, turned * turned * (3f - 2f * turned))
+      lakeView.scene = at
+      skyView.scene = at
+    }
+    val festive = fireworks.busy(now)
+    val busy = reveal < 1f || festive || water.busy(now)
     if (busy && wasBusy) {
       pictures++
       if (!aside && now - lakeAt > LATE_MS) late++
     }
     wasBusy = busy
+    if (festive) {
+      festivePictures++
+      if (festivePictures > 0 && now - lakeAt > LATE_MS) festiveLate++
+    } else if (festivePictures >= 0) {
+      log("the fireworks are over: $festivePictures pictures, $festiveLate of them late")
+      festivePictures = -1
+      festiveLate = 0
+    }
     lakeAt = now
     lakeView.seconds = seconds % WRAP_S
     lakeView.reveal = reveal
     lakeView.invalidate()
-    if (reveal < 1f || climb.moving || now - skyAt >= SKY_MS) {
+    if (reveal < 1f || climb.moving || festive || now - skyAt >= SKY_MS) {
       skyAt = now
       skyView.seconds = seconds % WRAP_S
       skyView.reveal = reveal
@@ -391,7 +408,7 @@ internal class LakeStage(
       pictures = 0
       late = 0
     }
-    return if (!busy && !climb.moving) CALM_WAIT_MS else if (aside) ASIDE_WAIT_MS else BUSY_WAIT_MS
+    return if (!busy && !climb.moving) CALM_WAIT_MS else if (aside && !festive) ASIDE_WAIT_MS else BUSY_WAIT_MS
   }
 
   /** Puts both where [span], which is in the space the keys were measured in, says they belong. */
@@ -481,6 +498,22 @@ internal class LakeStage(
     wake()
   }
 
+  /** The night over the lake turns slowly into [to]: every song has its own. */
+  fun night(to: Night) {
+    if (to === night) return
+    before = skyView.scene
+    night = to
+    turned = 0f
+    to.weather?.let { log("the weather over the lake: ${it.name.lowercase()}") }
+  }
+
+  /** Fireworks over the far shore, one for each of the [stars] that were earned. */
+  fun celebrate(stars: Int, now: Long = SystemClock.uptimeMillis()) {
+    if (!shown) return
+    fireworks.show(stars, now)
+    wake()
+  }
+
   /** How it is going, from 0 to 1. */
   fun liven(to: Float) {
     water.goal = Water.CALM + (1f - Water.CALM) * to.coerceIn(0f, 1f)
@@ -519,6 +552,7 @@ internal class LakeStage(
     private const val MOVED_M = .0015f
     private const val STEADY = .99999f
     private const val REVEAL_S = 3.2f
+    private const val TURN_S = 1.8f
     /** The shader's time starts again after this long, so that it never runs out of digits. */
     private const val WRAP_S = 1800f
     /** How long a beat waits before it asks for the next: a little less than two pictures of a display that makes 120 a second. */

@@ -12,6 +12,9 @@ uniform float4 hits[12];  // x, age in seconds, strength, length of the run (met
 uniform float3 hues[12];
 uniform float reveal;     // 0 nothing .. 1 all of it, from the keys outwards
 uniform float2 shore;     // eye's height above the water and its distance before the near edge
+uniform float4 air;       // snow, petals, rain and lanterns, as the sky is told of them
+uniform float4 bursts[6]; // fireworks in the sky, as it is told of them
+uniform float3 fires[6];
 
 float sq(float x) { return x * x; }
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -59,6 +62,38 @@ half4 main(float2 px) {
   float curtain = noise((p.x + sway * 2.) * 9. + 3. * sin(time * .17 + p.x * 3.2)) * (.35 + .9 * noise(p.x * 3.6 - time * .30));
   light += mix(float3(.25, 1., .72), float3(.72, .42, 1.), smoothstep(.75, .30, deep)) * curtain * (.25 + .75 * curtain)
       * smoothstep(.12, .60, deep) * (.12 + .88 * crest) * (.06 + 1.1 * energy * energy);
+  // Fireworks shine down the water from under where they open, and for a moment on all of it.
+  float3 glare = float3(0.);
+  for (int i = 0; i < 6; i++) {
+    float4 b = bursts[i];
+    if (b.w <= 0. || b.z < 0.) continue;
+    float x = b.x * (.55 + .45 * deep);
+    float bright = (1. - exp(-b.z * 30.)) * exp(-b.z * 1.5) * b.w / .13;
+    glare += fires[i] * bright * (exp(-sq((p.x - x) / (.030 + .085 * (1. - deep)))) + .10 * exp(-b.z * 3.));
+  }
+  light += glare * (.20 + 1.5 * dashes(p.x / (grain * .8) + 41., row, .85, 3.)) * (.10 + .90 * crest);
+  // Petals lie on it and drift, rain makes rings in it, and lanterns shine in it.
+  if (air.y > 0.) {
+    float s = .060;
+    float2 at = float2(p.x - time * .008 + .010 * sin(time * .4 + p.y * 9.), p.y);
+    float2 c = floor(at / s), f = at - (c + .5) * s;
+    float h = hash2(c.x, c.y), a = h * 6.28 + time * .15;
+    f += (float2(h, hash(h * 91.)) - .5) * s * .6;
+    float2 e = float2(cos(a) * f.x + sin(a) * f.y, cos(a) * f.y - sin(a) * f.x);
+    light += air.y * float3(1., .60, .76) * step(.45, h) * smoothstep(1.1, .7, length(e / float2(.0062, .0042))) * .85;
+  }
+  if (air.z > 0.) for (int k = 0; k < 2; k++) {
+    float n = float(k), s = .075 + .030 * n;
+    float2 at = p + float2(3.1 * n, 1.7 * n), c = floor(at / s), f = at - (c + .5) * s;
+    float beat = time * 1.1 + hash2(c.x + 9. * n, c.y), h = hash2(c.x + 5. * n, c.y + floor(beat)), age = beat - floor(beat);
+    f += (float2(h, hash(h * 77.)) - .5) * s * .4;
+    float ring = exp(-sq((length(f) - s * .30 * sqrt(age)) / (.0012 + .0012 * age))) * sq(1. - age);
+    light += air.z * float3(.62, .84, 1.) * step(.45, h) * ring * .75;
+  }
+  if (air.w > 0.) {
+    float under = noise(p.x * 11. + 3. + time * .05) * noise(p.x * 5. - time * .03);
+    light += air.w * float3(1., .55, .20) * dashes(p.x / (grain * .7) + 27., row, .55, .5) * crest * smoothstep(.12, .50, under) * (.35 + .75 * deep);
+  }
   float shown = smoothstep(0., .25, reveal * 1.25 - deep);
   light *= shown;
   light += mix(cool, float3(1.), .5) * exp(-sq((deep - reveal * 1.25 + .125) / .035)) * step(reveal, .999) * (.35 + .65 * crest) * .8;

@@ -14,6 +14,9 @@ uniform float path;        // how strongly the path is drawn, 0 not at all
 uniform float climb;       // how many steps are done; on its way to the next one while that is being lit
 uniform float near;        // how close the step being worked on is to its mark, 0..1
 uniform float flash;       // 1 as a step is reached, dying away
+uniform float4 air;        // what is in it for some songs, 0..1 of each: snow, petals, rain, lanterns
+uniform float4 bursts[6];  // fireworks: metres right of the middle and up, seconds since it opened (under 0 while it climbs), how wide it opens
+uniform float3 fires[6];   // their colours
 
 float sq(float x) { return x * x; }
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -86,6 +89,95 @@ float3 constellation(float2 p, float3 pale) {
     // A step reached: a ring of light goes out from its star.
     float just = 1. - clamp(abs(climb - k - 1.), 0., 1.);
     light += just * flash * (gold * .9 * exp(-away / .016) + pale * smoothstep(.0030, .0, abs(away - .055 * (1. - flash))));
+  }
+  return light;
+}
+
+// One of the fireworks: a bead that climbs with sparks behind it, and opens into two rings of them. The outer one
+// of a large one is in the shape of a star. Each spark is found from the direction p lies in, so many cost no more than one.
+float3 firework(float2 p, float4 b, float3 hue) {
+  float age = b.z;
+  float3 hot = hue * .5 + .5;
+  if (age < 0.) {
+    float t = clamp(1. + age / .75, 0., 1.);
+    float2 q = p - float2(b.x + .010 * sin(t * 8. + b.x * 40.) * (1. - t), .05 + (b.y - .05) * (1. - sq(1. - t)));
+    float behind = max(-q.y, 0.);
+    float glitter = .55 + .45 * hash2(floor(p.y * 260.), floor(time * 30.));
+    float tail = step(q.y, 0.) * exp(-behind / .070) * smoothstep(.0020 + .016 * behind, .0, abs(q.x)) * glitter;
+    return (hot * exp(-dot(q, q) / .000022) * 1.4 + hue * tail) * step(.001, t);
+  }
+  float2 q = p - b.xy;
+  q.y += .045 * age * age;
+  float r = length(q);
+  float open = b.w * (1. - exp(-age * 3.4));
+  float edge = smoothstep(b.w * 1.3, b.w * .5, r);
+  float3 light = (mix(hue, float3(1.), .6) * exp(-r / .034) * exp(-age * 7.) * 1.8 + hue * exp(-sq(r / (b.w * .8))) * exp(-age * 3.5) * .34) * edge;
+  if (r > open * 1.10 + .015) return light;
+  float a = atan(q.x, q.y) / 6.2831853 + .5;
+  float left = smoothstep(2.4, 1.1, age);
+  float star = step(.10, b.w);
+  for (int k = 0; k < 2; k++) {
+    float many = k == 0 ? mix(24., 55., star) : mix(11., 20., star);
+    float i = floor(a * many), h = hash(i + 31. * float(k) + b.x * 57.);
+    float off = ((a * many - i) - .5) / many * 6.2831853;
+    float five = abs(fract((i + .5) / many * 5. + .5) * 2. - 1.);        // 1 at a point of the star, 0 between two
+    float reach = open * (k == 0 ? mix(.86 + .14 * h, .42 + .58 * five * sqrt(five), star) : .30 + .12 * h);
+    float across = off * r, along = r - reach;
+    float size = (k == 0 ? .0036 : .0028) * (.8 + .5 * h);
+    float away = sq(across) + sq(along);
+    // It draws a streak behind it while it flies.
+    float run = reach * (.80 * exp(-age * 1.6) + .10);
+    float streak = step(along, 0.) * smoothstep(-run, 0., along) * smoothstep(size * .60, 0., abs(across));
+    float twinkle = mix(1., .30 + .70 * step(.45, hash2(i, floor(time * 14.) + h * 9.)), smoothstep(.8, 1.4, age));
+    light += (hot * exp(-away / sq(size)) * 1.35 + hue * (streak * .95 + .38 * exp(-away / sq(size * 2.6)))) * twinkle * left;
+  }
+  return light;
+}
+
+// What comes down before it all for some songs, or goes up. Each is one of a grid that moves, the nearer grids larger and quicker.
+float3 weather(float2 p) {
+  float3 light = float3(0.);
+  if (air.x > 0.) for (int k = 0; k < 3; k++) {
+    float n = float(k), s = .032 + .020 * n;
+    float2 q = p + float2(.013 * sin(time * (.5 + .2 * n) + p.y * 9. + n * 2.), time * (.024 + .016 * n));
+    float2 c = floor(q / s), f = q - (c + .5) * s;
+    float h = hash2(c.x + 17. * n, c.y);
+    f += (float2(h, hash(h * 91.)) - .5) * s * .7;
+    light += air.x * float3(.90, .95, 1.) * step(.30, h) * smoothstep(.0021 + .0010 * n, .0006, length(f)) * (.45 + .25 * n);
+  }
+  if (air.y > 0.) for (int k = 0; k < 2; k++) {
+    float n = float(k), s = .066 + .030 * n;
+    float2 q = p + float2(.022 * sin(time * .7 + p.y * 7. + n * 3.) - time * (.022 + .012 * n), time * (.020 + .012 * n));
+    float2 c = floor(q / s), f = q - (c + .5) * s;
+    float h = hash2(c.x + 29. * n, c.y), g = hash(h * 91.);
+    f += (float2(h, g) - .5) * s * .6;
+    // It rocks and turns over on its way down.
+    float a = g * 6.28 + sin(time * (.9 + h) + g * 30.) * 1.4;
+    float2 e = float2(cos(a) * f.x + sin(a) * f.y, cos(a) * f.y - sin(a) * f.x) / (1. + .35 * n);
+    e.x = abs(e.x) - .0016;
+    float turn = .35 + .65 * abs(cos(time * (.8 + .6 * h) + h * 40.));
+    float petal = smoothstep(1.1, .75, length(e / float2(.0044, .0036 * turn)));
+    light += air.y * mix(float3(1., .52, .70), float3(1., .86, .92), turn * .8) * step(.40, h) * petal * (.70 + .30 * n);
+  }
+  if (air.z > 0.) for (int k = 0; k < 2; k++) {
+    float n = float(k), w = .013 + .010 * n, tall = .13;
+    float u = (p.x + p.y * .07) / w, col = floor(u), h = hash(col + 40. * n);
+    float v = p.y / tall + time * (6. + 3. * h) + h * 7., drop = floor(v);
+    v -= drop;
+    float streak = smoothstep(0., .03, v) * smoothstep(.34, .03, v);
+    light += air.z * float3(.62, .80, 1.) * step(.62, hash2(col, drop + 3. * n)) * streak * smoothstep(.0013, .0004, abs(u - col - .5) * w) * (.42 + .22 * n);
+  }
+  if (air.w > 0.) for (int k = 0; k < 3; k++) {
+    float n = float(k), s = .125 + .035 * n, big = .72 + .30 * n;
+    float2 q = p + float2(.012 * sin(time * .33 + n * 2.1 + p.y * 3.), 3.7 * n - time * (.010 + .005 * n));
+    float2 c = floor(q / s), f = q - (c + .5) * s;
+    float h = hash2(c.x + 13. * n, c.y);
+    f = (f + (float2(h, hash(h * 77.)) - .5) * s * .45) / big;
+    // A paper drum, wider at its top, with a flame low inside it.
+    float wide = .0058 + .14 * f.y;
+    float body = smoothstep(wide + .0007, wide - .0007, abs(f.x)) * smoothstep(.0098, .0088, abs(f.y));
+    float flame = exp(-sq(f.x / .0042) - sq((f.y + .0052) / .0050)), flicker = .85 + .15 * sin(time * (3. + 2. * h) + h * 50.);
+    light += air.w * step(.45, h) * flicker * (float3(1., .50, .16) * (body * .80 + .34 * exp(-length(f) / .0125)) + float3(1., .84, .50) * body * flame * .9);
   }
   return light;
 }
@@ -164,9 +256,25 @@ half4 main(float2 px) {
     light = light * (1. - .55 * path * clamp(max(stars.r, stars.g) * 1.2, 0., 1.)) + stars * path * dawn;
   }
 
+  // Fireworks go up from behind the hills, and light them.
+  float3 fire = float3(0.), glare = float3(0.);
+  for (int i = 0; i < 6; i++) {
+    float4 b = bursts[i];
+    if (b.w <= 0.) continue;
+    if (b.z > 0.) glare += fires[i] * exp(-b.z * 2.6) * exp(-sq((p.x - b.x) / .34));
+    if (abs(p.x - b.x) < b.w * 1.3 + .02) fire += firework(p, b, fires[i]);
+  }
+  fire *= 1. - max(in1 * rise, wood);
+  light += glare * (exp(-sq(e1 / .0016)) * .9 + in1 * (.05 + .22 * lit + .30 * snow) + .05) * (1. - wood);
+  light *= 1. - .75 * clamp(max(fire.r, max(fire.g, fire.b)), 0., 1.);
+
+  if (dot(air, air) > 0.) light += weather(p) * dawn;
+
   float sides = smoothstep(1., .60, abs(p.x) / (metres.x * .5));
   light *= sides * smoothstep(1., .72, up);
   float a = min(max(light.r, max(light.g, light.b)) * 1.25, 1.);
   a = max(a, max(in1 * rise, wood) * sides * .9);
+  light += fire;
+  a = max(a, min(max(fire.r, max(fire.g, fire.b)), 1.));
   return half4(min(light, float3(a)), a);
 }

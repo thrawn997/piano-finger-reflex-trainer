@@ -875,14 +875,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
             if (cheered) stage?.sweep(Glow.GOLD)
           }
         }
-        songs?.onFinishStars = { earned, baseMidi ->
-          if (realPiano && earned >= 3) {
-            for ((i, offset) in listOf(0, 4, 7, 12).withIndex()) {
-              status.postDelayed({
-                if (!closed && realPiano && songs?.active == true) guide?.songStrike(baseMidi + offset, Strike.MILESTONE)
-              }, 105L * i)
-            }
-          }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          songs?.onSong = { stage?.liven(0f); showNight() }
+          songs?.onStreak = { stage?.liven(it / STREAK_BRIGHTEST) }
+          songs?.onFinishStars = { stage?.celebrate(it) }
         }
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { dock?.anchorPose() } }
@@ -1181,6 +1177,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val inSongs = songs?.active == true || songs?.showing == true
     sky.showPath(if (inSongs) 0f else if (host.roundRunning()) .35f else 1f)
     sky.aside = inSongs
+    showNight()
+  }
+
+  /** In Songs the lake lies in the night of the song that is on its card, and otherwise in its own. */
+  private fun showNight() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stage?.night(songs?.song?.let { Night.of(it.id) } ?: Night.LAKE)
   }
 
   private fun lowerStage() {
@@ -1680,6 +1682,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     /** The lake is begun this long after the rest of the studio, and taken to be safely up this long after that. */
     const val STAGE_AFTER_MS = 1200L
     const val STAGE_RISEN_MS = 6000L
+    /** So many right keys in a row in a song, and the aurora is as bright as it gets. */
+    const val STREAK_BRIGHTEST = 20f
     const val STAGE_RISING = "lakeRising"
     /** An app stopped within this long of its window being put away was stopped by that. */
     const val PUT_AWAY_TRIAL_MS = 1500L

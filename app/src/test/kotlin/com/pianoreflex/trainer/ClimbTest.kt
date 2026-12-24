@@ -48,6 +48,18 @@ class ClimbTest {
     assertFalse(climb.moving)
   }
 
+  @Test fun onlyAStepReachedWhileItIsLookedAtIsToldOf() {
+    fun Climb.told(seconds: Float) = (0 until (seconds / .016f).toInt()).count { settle(.016f) }
+    val climb = Climb().apply { goal = 1f; tell(3, .6f) }
+    assertEquals("those done before are not news", 0, climb.told(8f))
+    climb.tell(4, .1f)
+    assertEquals(1, climb.told(6f))
+    climb.tell(6, 0f)
+    assertEquals(2, climb.told(9f))
+    climb.tell(0, 0f)
+    assertEquals(0, climb.told(4f))
+  }
+
   @Test fun aHistoryThatWasClearedIsNotAClimbAndTheLastStepIsTheLast() {
     val climb = Climb().apply { goal = 1f; tell(6, .4f); pass(8f) }
     climb.tell(0, 0f)

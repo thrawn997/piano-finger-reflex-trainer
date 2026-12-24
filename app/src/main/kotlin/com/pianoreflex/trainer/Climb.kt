@@ -41,27 +41,30 @@ internal class Climb {
     known = true
   }
 
-  fun settle(elapsed: Float) {
+  /** Moves everything on by [elapsed] seconds. True as a step reached since it was last told is lit, and not one lit on opening. */
+  fun settle(elapsed: Float): Boolean {
     val most = elapsed * SHOW_RATE
     shown += (goal - shown).coerceIn(-most, most)
     flash = (flash - elapsed / FLASH_S).coerceAtLeast(0f)
-    if (!known || shown < .5f && goal > 0f) return
+    if (!known || shown < .5f && goal > 0f) return false
     if (at < done) {
       if (!opening && near < 1f && at % 1f == 0f) {
         near = min(1f, near + elapsed / FILL_S)
-        return
+        return false
       }
       val star = at.toInt() + 1
       at = min(star.toFloat(), at + elapsed * if (opening) OPENING_RATE else CLIMB_RATE)
       if (at == star.toFloat()) {
         near = 0f
         flash = if (opening && star < done) .45f else 1f
+        return !opening
       }
     } else {
       opening = false
       near += (close - near) * (1f - exp(-elapsed * NEAR_RATE))
       if (kotlin.math.abs(close - near) < .002f) near = close
     }
+    return false
   }
 
   companion object {
