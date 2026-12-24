@@ -105,7 +105,7 @@ internal class EchoPlay(private val host: StudioHost, private val stage: GameSta
         val key = event.note.midi + shift
         // In gold once it is the player's.
         val hue = if (event.note.sharp) Look.LILAC else if (game.found) Look.GOLD else Look.SKY
-        host.songTone(key)
+        host.songTone(key, Synth.DEFAULT_VELOCITY, event.note.length.toInt())
         sky.sound(event.index, key.takeIf { event.shown }, event.note, hue, now)
         if (event.shown) world.mark(key, hue and 0xffffff)
       }

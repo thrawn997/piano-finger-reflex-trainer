@@ -599,6 +599,25 @@ class SongRunTest {
     }
   }
 
+  @Test fun whatTheAppPlaysIsHeldAsWrittenAndLeansOnTheBar() {
+    val song = SongChart("lean", "Lean", "Test", 60, "C8 | G8", "E1 F1 G2 A4 | C8")
+    val (left, right) = song.notes.partition { it.hand == NoteHand.LEFT }
+    assertEquals(listOf(4000, 4000), left.map { song.held(it) })
+    assertEquals(listOf(500, 500, 1000, 2000, 4000), right.map { song.held(it) })
+    assertEquals("at twice the speed", listOf(250, 250, 500, 1000, 2000), right.map { song.held(it, 120) })
+    // The first of a bar, what falls between two beats, two other beats, and the first of the next bar.
+    val (one, off, two, three, next) = right.map { song.force(it) }
+    assertTrue(one > two && two > off)
+    assertEquals(two, three)
+    assertEquals(one, next)
+    assertTrue("the left hand stays under the tune", left.all { song.force(it) < off })
+    // An upbeat is not the first of its bar.
+    val upbeat = SongChart("upbeat", "Upbeat", "Test", 60, "G2 | C4 E4 | G6", pickup = 2)
+    assertEquals(listOf(two, one, two, one), upbeat.notes.map { upbeat.force(it) })
+    val swung = SongChart("swung", "Swung", "Test", 60, "C1 D1 E2 G4", swing = 1f / 3f)
+    assertEquals(listOf(667, 333, 1000, 2000), swung.notes.map { swung.held(it) })
+  }
+
   @Test fun withinHandChordsParseScoreInAnyOrderKeepRibbonsAndPlayAllPartnerNotes() {
     val chart = SongChart(
       id = "chord-study",

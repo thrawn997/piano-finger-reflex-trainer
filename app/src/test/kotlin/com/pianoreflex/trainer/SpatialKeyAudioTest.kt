@@ -132,6 +132,7 @@ class SpatialKeyAudioTest {
 
     // Wire a recording StreamHandle over the real SceneCore Entity + PointSourceParams builder configuration.
     val played = mutableListOf<Pair<Int, SpatialKeyAudio.Cue>>()
+    val touched = mutableListOf<Pair<Int, Int>>()
     var createdAnchor: Entity? = null
     var configuredBuilder = false
     val recordingBackend = object : SpatialKeyAudio.Backend {
@@ -162,7 +163,10 @@ class SpatialKeyAudioTest {
           .setTransferMode(AudioTrack.MODE_STREAM)
         configureBuilder(session, builder, anchor)
         return object : SpatialKeyAudio.StreamHandle {
-          override fun enqueue(pitch: Int, cue: SpatialKeyAudio.Cue) { played += pitch to cue }
+          override fun enqueue(pitch: Int, cue: SpatialKeyAudio.Cue, velocity: Int, ms: Int) {
+            played += pitch to cue
+            touched += velocity to ms
+          }
           override fun stop() {}
         }
       }
@@ -175,7 +179,8 @@ class SpatialKeyAudioTest {
     assertNotNull("anchor entity created", createdAnchor)
     assertEquals("low C positioned on left", lowPose.translation.x, createdAnchor!!.getPose().translation.x, .001f)
 
-    activity.studioHost().songTone(72)
+    activity.studioHost().songTone(72, 80, 640)
+    assertEquals("a key that is struck, and a note of a song", listOf(Synth.DEFAULT_VELOCITY to Synth.ALONE, 80 to 640), touched)
     assertEquals("high C repositions anchor entity right", highPose!!.translation.x, createdAnchor!!.getPose().translation.x, .001f)
     assertEquals("spatial cues do not double-sound on stereo SynthEngine", 0, stereoQueue.size)
     assertEquals(listOf(48 to SpatialKeyAudio.Cue.PIANO, 72 to SpatialKeyAudio.Cue.PIANO), played)

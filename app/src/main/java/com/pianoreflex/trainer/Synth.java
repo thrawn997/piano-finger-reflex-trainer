@@ -3,19 +3,24 @@ package com.pianoreflex.trainer;
 import java.util.Arrays;
 
 /**
- * A stereo acoustic synthesizer for the trainer: warm felt-hammer piano tones with natural stereo
- * keyboard placement, a shimmering celesta bell for milestones and fanfares, crisp wooden studio
- * metronome ticks for song count-ins, subtle glass droplet clicks for spatial UI controls, warm
- * double-knock hand nudges, and soft muted thuds for wrong keys — all feeding a lightweight stereo
- * concert-hall reverb. Pure Java (no Android classes) so it can be unit tested; {@link SynthEngine}
- * feeds its output to the speaker.
+ * Everything the app plays: a grand piano and a celesta from recordings, laid out as they lie before the
+ * player, and small sounds of its own making, a wooden tick for the metronome, a drop of glass for the
+ * controls, a knock for the wrong hand and a dull thud for a wrong key. They are heard in a {@link Hall},
+ * and over them a voice may speak. While there is no recording its notes are made of sines. Pure Java
+ * (no Android classes) so it can be unit tested; {@link SynthEngine} feeds its output to the speaker.
  *
  * Not thread safe: call everything from the one audio thread.
  */
 final class Synth {
-  static final int VOICES = 12;
+  static final int VOICES = 24;
   /** Reference MIDI velocity for fire-and-forget piano notes (on-screen taps, previews, accompaniment). */
   static final int DEFAULT_VELOCITY = 96;
+  /** For how long a note is held, in place of a number of ms: until it is let go, or as one that nobody lets go. */
+  static final int HELD = -1, ALONE = 0;
+  /** A note nobody lets go rings this long, and then dies away in a second or so. */
+  private static final int RINGS_MS = 550;
+  /** How fast a damper hushes middle C, in powers of e a second, and how fast a note dies away that nobody lets go. */
+  private static final double DAMPER = 28, HUSH = 5;
 
   enum Kind {
     PIANO,
@@ -35,6 +40,8 @@ final class Synth {
   /** Once its slowest partial has fallen this far (-70 dB) a voice takes its last few ms to fade to zero. */
   private static final double SILENT = 3e-4;
   private static final float REVERB_SILENT = 1.5e-4f;
+  /** Louder than this it does not get. Then all of it steps back, stays there until it has been quieter for a moment, and takes its time to return. */
+  private static final float LOUDEST = .68f, STAY_S = .03f, RETURN_S = .3f;
 
   /** Words recorded beforehand, to be said one after another. The samples are shared and never written to. */
   static final class Line {
@@ -84,8 +91,9 @@ final class Synth {
   Heard heard;
   private final int sampleRate;
   private final Voice[] voices = new Voice[VOICES];
+  private final Sounds sounds;
   private final Speech speech;
-  private final HallReverb reverb;
+  private final Hall hall;
   private long clock;
   private boolean sustainPedal;
   private boolean reverbActive;
@@ -96,12 +104,18 @@ final class Synth {
   private float[] wetL = new float[0];
   private float[] wetR = new float[0];
   private float[] monoStereo = new float[0];
+  /** What is left of the sound at the moment, and for how many more frames at least. */
+  private float room = 1f;
+  private int stay;
 
-  Synth(int sampleRate) {
+  Synth(int sampleRate) { this(sampleRate, new Sounds()); }
+
+  Synth(int sampleRate, Sounds sounds) {
     this.sampleRate = sampleRate;
+    this.sounds = sounds;
     for (int i = 0; i < VOICES; i++) voices[i] = new Voice();
     this.speech = new Speech();
-    this.reverb = new HallReverb(sampleRate);
+    this.hall = new Hall(sampleRate);
     this.reverbFadeStep = 1f / (0.012f * sampleRate);
   }
 
@@ -114,9 +128,9 @@ final class Synth {
     noteOn(midi, miss ? Kind.MISS : Kind.PIANO);
   }
 
-  /** Starts a velocity-sensitive piano note (MIDI velocity 1..127). */
+  /** Starts a velocity-sensitive piano note (MIDI velocity 1..127), to be let go with {@link #noteOff}. */
   void noteOn(int midi, int velocity) {
-    noteOn(midi, Kind.PIANO, velocity);
+    noteOn(midi, Kind.PIANO, velocity, HELD);
   }
 
   /** Starts a synthesized sound of the given timbre at the requested MIDI pitch. */
@@ -124,8 +138,13 @@ final class Synth {
     noteOn(midi, kind, DEFAULT_VELOCITY);
   }
 
-  /** Starts a synthesized sound of the given timbre and MIDI velocity (1..127 for {@link Kind#PIANO}). */
+  /** Starts a sound of the given timbre and MIDI velocity (1..127 for {@link Kind#PIANO}). */
   void noteOn(int midi, Kind kind, int velocity) {
+    noteOn(midi, kind, velocity, ALONE);
+  }
+
+  /** The same, and lets it go after {@code ms}, unless that is {@link #HELD} or {@link #ALONE}. */
+  void noteOn(int midi, Kind kind, int velocity, int ms) {
     int vel = clampVelocity(velocity);
     Voice free = null, oldestReleasing = null, oldest = null;
     for (Voice v : voices) {
@@ -137,11 +156,11 @@ final class Synth {
       }
       if (oldest == null || v.started < oldest.started) oldest = v;
     }
-    if (free != null) free.start(midi, kind, vel, clock);
-    else (oldestReleasing != null ? oldestReleasing : oldest).restartAfterFade(midi, kind, vel);
+    if (free != null) free.start(midi, kind, vel, ms, clock);
+    else (oldestReleasing != null ? oldestReleasing : oldest).restartAfterFade(midi, kind, vel, ms);
     if (reverbSendFor(kind) > 0f) {
       if (reverbReleasing) {
-        reverb.clear();
+        hall.clear();
         reverbReleasing = false;
       }
       reverbActive = true;
@@ -226,10 +245,9 @@ final class Synth {
   /** Fills {@code out[0..frames)} with the next block of mono audio in the range -1..1. */
   void render(float[] out, int frames) {
     if (monoStereo.length < frames * 2) monoStereo = new float[frames * 2];
-    renderStereo(monoStereo, frames);
-    for (int i = 0; i < frames; i++) {
-      out[i] = limit(0.5f * (monoStereo[i * 2] + monoStereo[i * 2 + 1]) * 1.38f);
-    }
+    mix(monoStereo, frames);
+    for (int i = 0; i < frames; i++) out[i] = 0.5f * (monoStereo[i * 2] + monoStereo[i * 2 + 1]) * 1.38f;
+    fit(out, frames, 1);
   }
 
   /**
@@ -237,6 +255,34 @@ final class Synth {
    * across the piano keyboard perspective and blending a gentle concert-hall tail.
    */
   void renderStereo(float[] interleaved, int frames) {
+    mix(interleaved, frames);
+    fit(interleaved, frames, 2);
+  }
+
+  /**
+   * Many notes at once would be too loud. They are turned down together, before the first moment that is, and so
+   * stay as clean as one. To cut off peaks, as {@link #limit} does, is only for what little is left over then.
+   */
+  private void fit(float[] mix, int frames, int channels) {
+    int count = frames * channels, first = -1;
+    float most = 0f, before = room;
+    for (int i = 0; i < count; i++) {
+      float a = Math.abs(mix[i]);
+      if (a > most) most = a;
+      if (first < 0 && a * before > LOUDEST) first = i / channels;
+    }
+    float fits = most > LOUDEST ? LOUDEST / most : 1f;
+    if (fits < before) room = fits;
+    else if (stay <= 0) room = Math.min(1f, before + (fits - before) * frames / (RETURN_S * sampleRate) + 1e-5f);
+    stay = most > LOUDEST && fits < before * 1.03f ? (int) (STAY_S * sampleRate) : Math.max(0, stay - frames);
+    int turning = first < 0 ? frames : Math.max(Math.min(32, frames), first);
+    for (int i = 0; i < count; i++) {
+      float along = Math.min(1f, (i / channels + 1f) / turning);
+      mix[i] = limit(mix[i] * (before + (room - before) * along));
+    }
+  }
+
+  private void mix(float[] interleaved, int frames) {
     Arrays.fill(interleaved, 0, frames * 2, 0f);
     boolean anyVoice = false;
     if (reverbActive) {
@@ -257,13 +303,13 @@ final class Synth {
     if (reverbActive) {
       float tailPeak = 0f;
       for (int i = 0; i < frames; i++) {
-        float rl = reverb.processLeft(wetL[i]);
-        float rr = reverb.processRight(wetR[i]);
+        hall.next(wetL[i], wetR[i]);
+        float rl = hall.l, rr = hall.r;
         if (reverbReleasing) {
           reverbFade -= reverbFadeStep;
           if (reverbFade <= 0f) {
             reverbFade = 0f;
-            reverb.clear();
+            hall.clear();
             reverbActive = false;
             reverbReleasing = false;
             break;
@@ -287,7 +333,6 @@ final class Synth {
       }
     }
     speech.renderStereo(interleaved, frames);
-    for (int i = 0; i < frames * 2; i++) interleaved[i] = limit(interleaved[i]);
     clock += frames;
   }
 
@@ -302,8 +347,8 @@ final class Synth {
 
   private static float reverbSendFor(Kind kind) {
     switch (kind) {
-      case PIANO: return 0.14f;
-      case CHIME: return 0.24f;
+      case PIANO: return 0.28f;
+      case CHIME: return 0.32f;
       default: return 0f;
     }
   }
@@ -341,10 +386,25 @@ final class Synth {
     private boolean releasing;
     private double fade, fadeStep;
 
-    void start(int midi, Kind kind, int velocity, long now) {
+    /** What it plays, where that is a recording: how far it has got in it, and how far each frame takes it. */
+    private Instrument.Take take;
+    private double at, pace;
+    /**
+     * How hard a key is struck is heard in the treble most of all. {@code open} is how much of the way to the next sample each of
+     * two filters goes that take the treble away, or 1 for none, and {@code bright} how much of it is given back: more than all
+     * of it for a key that was struck harder than the one in the recording.
+     */
+    private double open, bright, once, twice;
+    /** So many frames until the note is let go, or -1, and whether nobody does. */
+    private int hold, pendingHold;
+    private boolean alone;
+
+    void start(int midi, Kind kind, int velocity, int ms, long now) {
       this.midi = midi; this.kind = kind; started = now;
       active = true; pending = false; releasing = false; fade = 1;
       sustained = false; damping = false;
+      alone = ms == ALONE;
+      hold = ms > 0 ? (int) (ms / 1000.0 * sampleRate) : -1;
       pendingSustained = false; pendingDamp = false;
       attack = 0;
       double pan = panFor(midi, kind);
@@ -352,6 +412,13 @@ final class Synth {
       panL = Math.cos(angle);
       panR = Math.sin(angle);
       reverbSend = reverbSendFor(kind);
+
+      Instrument of = kind == Kind.PIANO ? sounds.piano : kind == Kind.CHIME ? sounds.celesta : null;
+      take = of == null ? null : of.take(midi);
+      if (take != null) {
+        play(velocity);
+        return;
+      }
 
       double f0 = 440.0 * Math.pow(2.0, (midi - 69) / 12.0);
       oscCount = 0;
@@ -439,15 +506,64 @@ final class Synth {
           if (f0 * 3.72 < sampleRate * 0.42) add(f0 * 3.72, 0.04 * hammer, 180.0);
           double attackSec = 0.006 - 0.004 * v;
           attackStep = 1.0 / (attackSec * sampleRate);
-          // Perceptual velocity curve (~24 dB range) so soft notes stay clear on small speakers without clipping at 127.
-          double velGain = 0.06 + 0.94 * Math.pow(v, 1.75);
           // The ear hears high notes as louder, so ease them back a little.
-          gain = 0.62 * velGain / total * Math.pow(2.0, -(midi - 60) / 36.0);
+          gain = 0.62 * strength(velocity) / total * Math.pow(2.0, -(midi - 60) / 36.0);
           break;
         }
       }
       env = 1;
       envStep = Math.exp(-slowest / sampleRate);
+    }
+
+    /** Perceptual velocity curve (~24 dB range) so soft notes stay clear on small speakers without clipping at 127. */
+    private double strength(int velocity) { return 0.06 + 0.94 * Math.pow(clampVelocity(velocity) / 127.0, 1.75); }
+
+    /** Plays the recording there is of it. */
+    private void play(int velocity) {
+      at = 0;
+      pace = take.pace(midi, sampleRate);
+      once = twice = 0;
+      open = 1;
+      gain = take.gain;
+      if (kind == Kind.PIANO) {
+        gain *= strength(velocity) / strength(DEFAULT_VELOCITY);
+        int harder = velocity - DEFAULT_VELOCITY;
+        if (harder != 0) {
+          // As in recordings of the same piano played more softly: 28 less take away half of what is at 2300 Hz, and more above.
+          double edge = harder > 0 ? 2300 : Math.max(3 * 440 * Math.pow(2, (midi - 69) / 12.0), 500 + 15500 * Math.pow(2, harder / 9.0));
+          open = 1 - Math.exp(-2 * Math.PI * Math.min(edge, sampleRate * .45) / sampleRate);
+          bright = harder > 0 ? 1 + .8 * harder / (127 - DEFAULT_VELOCITY) : 0;
+        }
+        if (alone) hold = (int) (RINGS_MS / 1000.0 * sampleRate);
+      }
+      attack = 1;
+      env = 1;
+      envStep = Math.pow(take.left, 1.0 / sampleRate);
+    }
+
+    /** The next of the recording, on a smooth curve through the four samples around it. */
+    private double next() {
+      int i = (int) at;
+      if (i >= take.samples.length) {
+        release();
+        return 0;
+      }
+      double t = at - i, p0 = i > 0 ? take.samples[i - 1] : 0, p1 = take.samples[i], p2 = ahead(i + 1), p3 = ahead(i + 2);
+      double c1 = .5 * (p2 - p0), c2 = p0 - 2.5 * p1 + 2 * p2 - .5 * p3, c3 = .5 * (p3 - p0) + 1.5 * (p1 - p2);
+      double s = ((c3 * t + c2) * t + c1) * t + p1;
+      at += pace;
+      if (take.loop >= 0 && at >= take.samples.length) at -= take.samples.length - take.loop;
+      if (open < 1) {
+        once += (s - once) * open;
+        twice += (once - twice) * open;
+        s = twice + (s - twice) * bright;
+      }
+      return s * env;
+    }
+
+    private double ahead(int i) {
+      int past = i - take.samples.length;
+      return past < 0 ? take.samples[i] : take.loop < 0 ? 0 : take.samples[take.loop + past];
     }
 
     private double add(double freq, double amp, double decayPerSecond) {
@@ -463,9 +579,9 @@ final class Synth {
       if (damping || releasing) return;
       damping = true;
       sustained = false;
-      double rate = 28.0 * Math.pow(2.0, (midi - 60) / 36.0);
-      rate = Math.max(18.0, Math.min(50.0, rate));
-      for (int k = 0; k < oscCount; k++) {
+      double rate = Math.max(18.0, Math.min(50.0, DAMPER * Math.pow(2.0, (midi - 60) / 36.0)));
+      if (take != null && alone) rate = HUSH;
+      for (int k = 0; take == null && k < oscCount; k++) {
         // Felt dampers hush upper partials slightly faster than the fundamental, warming the release.
         double extra = Math.exp(-rate * (1.0 + 0.12 * k) / sampleRate);
         stepRe[k] *= extra;
@@ -482,16 +598,17 @@ final class Synth {
     }
 
     /** Every voice is busy: fade this one out, then reuse it for the new note. */
-    void restartAfterFade(int midi, Kind kind, int velocity) {
-      pending = true; pendingMidi = midi; pendingKind = kind; pendingVelocity = velocity;
+    void restartAfterFade(int midi, Kind kind, int velocity, int ms) {
+      pending = true; pendingMidi = midi; pendingKind = kind; pendingVelocity = velocity; pendingHold = ms;
       pendingSustained = false; pendingDamp = false;
       release();
     }
 
     void renderStereo(float[] interleaved, float[] wetL, float[] wetR, int frames) {
+      if (hold >= 0 && (hold -= frames) < 0) damp();
       for (int i = 0; i < frames; i++) {
-        double s = 0;
-        for (int k = 0; k < oscCount; k++) {
+        double s = take != null ? next() : 0;
+        for (int k = 0; take == null && k < oscCount; k++) {
           double r = re[k] * stepRe[k] - im[k] * stepIm[k];
           im[k] = re[k] * stepIm[k] + im[k] * stepRe[k];
           re[k] = r;
@@ -525,7 +642,7 @@ final class Synth {
       if (pending) {
         boolean dampNow = pendingDamp;
         boolean susNow = pendingSustained;
-        start(pendingMidi, pendingKind, pendingVelocity, clock);
+        start(pendingMidi, pendingKind, pendingVelocity, pendingHold, clock);
         if (dampNow) damp();
         else if (susNow) sustained = true;
       } else {
@@ -665,105 +782,6 @@ final class Synth {
       interleaved[i * 2] += right ? behind * far : s * near;
       interleaved[i * 2 + 1] += right ? s * near : behind * far;
       return true;
-    }
-  }
-
-  /**
-   * Zero-allocation stereo Schroeder concert-hall reverberator: 4 damped feedback comb filters per
-   * channel with prime-spaced L/R delay lengths into 2 series allpass diffusers. Subtle enough to stay
-   * musical on headphones or XR glasses speakers while giving notes natural room air.
-   */
-  private static final class HallReverb {
-    private final Comb[] combL, combR;
-    private final Allpass[] apL, apR;
-
-    HallReverb(int sampleRate) {
-      double scale = sampleRate / 48000.0;
-      int[] baseComb = {1213, 1381, 1559, 1747};
-      int[] baseAp = {241, 557};
-      combL = new Comb[baseComb.length];
-      combR = new Comb[baseComb.length];
-      for (int i = 0; i < baseComb.length; i++) {
-        int lenL = Math.max(16, (int) Math.round(baseComb[i] * scale));
-        int lenR = Math.max(16, (int) Math.round((baseComb[i] + 29) * scale));
-        combL[i] = new Comb(lenL, 0.72f, 0.30f);
-        combR[i] = new Comb(lenR, 0.72f, 0.30f);
-      }
-      apL = new Allpass[baseAp.length];
-      apR = new Allpass[baseAp.length];
-      for (int i = 0; i < baseAp.length; i++) {
-        int lenL = Math.max(8, (int) Math.round(baseAp[i] * scale));
-        int lenR = Math.max(8, (int) Math.round((baseAp[i] + 17) * scale));
-        apL[i] = new Allpass(lenL, 0.5f);
-        apR[i] = new Allpass(lenR, 0.5f);
-      }
-    }
-
-    float processLeft(float x) {
-      float sum = 0f;
-      for (Comb c : combL) sum += c.process(x);
-      float y = sum * 0.25f;
-      for (Allpass a : apL) y = a.process(y);
-      return y;
-    }
-
-    float processRight(float x) {
-      float sum = 0f;
-      for (Comb c : combR) sum += c.process(x);
-      float y = sum * 0.25f;
-      for (Allpass a : apR) y = a.process(y);
-      return y;
-    }
-
-    void clear() {
-      for (Comb c : combL) c.clear();
-      for (Comb c : combR) c.clear();
-      for (Allpass a : apL) a.clear();
-      for (Allpass a : apR) a.clear();
-    }
-
-    private static final class Comb {
-      private final float[] buf;
-      private final float feedback, damp, keep;
-      private int idx;
-      private float filter;
-
-      Comb(int len, float feedback, float damp) {
-        this.buf = new float[len];
-        this.feedback = feedback;
-        this.damp = damp;
-        this.keep = 1f - damp;
-      }
-
-      float process(float in) {
-        float out = buf[idx];
-        filter = out * keep + filter * damp;
-        if (Math.abs(filter) < 1e-18f) filter = 0f;
-        buf[idx] = in + filter * feedback;
-        if (++idx >= buf.length) idx = 0;
-        return out;
-      }
-
-      void clear() { Arrays.fill(buf, 0f); filter = 0f; idx = 0; }
-    }
-
-    private static final class Allpass {
-      private final float[] buf;
-      private final float gain;
-      private int idx;
-
-      Allpass(int len, float gain) { this.buf = new float[len]; this.gain = gain; }
-
-      float process(float in) {
-        float delayed = buf[idx];
-        float out = delayed - in;
-        float stored = in + delayed * gain;
-        buf[idx] = Math.abs(stored) < 1e-18f ? 0f : stored;
-        if (++idx >= buf.length) idx = 0;
-        return out;
-      }
-
-      void clear() { Arrays.fill(buf, 0f); idx = 0; }
     }
   }
 }

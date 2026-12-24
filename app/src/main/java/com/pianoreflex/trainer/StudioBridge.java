@@ -280,9 +280,9 @@ final class StudioBridge implements StudioHost {
 
   @Override public void startHands() { a.startStudioHands(); }
 
-  @Override public void songTone(int midi) {
+  @Override public void songTone(int midi, int velocity, int ms) {
     if (!a.soundOn) return;
-    if (a.studio == null || !a.studio.playSpatialCue(midi, midi, SpatialKeyAudio.Cue.PIANO)) a.audio.note(midi);
+    if (a.studio == null || !a.studio.playSpatialCue(midi, midi, SpatialKeyAudio.Cue.PIANO, velocity, ms)) a.audio.note(midi, velocity, ms);
   }
 
   @Override public boolean soundOn() { return a.soundOn; }

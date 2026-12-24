@@ -126,19 +126,16 @@ internal class UserSongsUi @JvmOverloads constructor(
     if (groups.isEmpty()) return
     val baseMidi = if (chart.twoHands) 48 else 60
     val firstEighth = groups[0][0].eighth
-    for (note in groups[0]) {
-      host.songTone(baseMidi + note.semitone)
+    fun play(group: List<SongNote>) {
+      for (note in group) host.songTone(baseMidi + note.semitone, chart.force(note), chart.held(note))
     }
+    play(groups[0])
     val now = SystemClock.uptimeMillis()
     for (i in 1 until groups.size) {
       val group = groups[i]
       val delayMs = chart.timeFor(group[0].eighth - firstEighth).coerceIn(1L, PREVIEW_MAX_MS)
       ui.postAtTime({
-        if (!activity.isFinishing && !activity.isDestroyed) {
-          for (note in group) {
-            host.songTone(baseMidi + note.semitone)
-          }
-        }
+        if (!activity.isFinishing && !activity.isDestroyed) play(group)
       }, previewToken, now + delayMs)
     }
   }

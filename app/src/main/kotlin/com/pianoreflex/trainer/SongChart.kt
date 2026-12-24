@@ -137,6 +137,19 @@ internal class SongChart private constructor(val id: String, val title: String, 
     return Math.round((units + shift) * 60_000.0 / rate)
   }
 
+  /** How long [note] is held, in ms. */
+  fun held(note: SongNote, tempo: Int = bpm): Int = (timeFor(note.eighth + note.length, tempo) - timeFor(note.eighth, tempo)).toInt()
+
+  /**
+   * How hard [note] is struck where the app plays it, as MIDI has it: the first of a bar a little harder than what is on the other
+   * beats, what falls between them softer, and what the left hand has under the tune softer still.
+   */
+  fun force(note: SongNote): Int {
+    val inBar = (note.eighth - pickup).mod(barUnits)
+    val force = if (inBar == 0) 102 else if (inBar % beatUnits == 0) 94 else 86
+    return if (note.hand == NoteHand.LEFT) force - 22 else force
+  }
+
   /** Whether each playing hand stays on C–G throughout without moving: thumb or little finger on C, a finger to each key up to G. */
   val fiveFinger: Boolean by lazy {
     whole?.fiveFinger ?: if (twoHands) {
@@ -444,10 +457,10 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
 
   /**
    * Consume each partner onset once, on the same moving clock as the beat lines, returning all
-   * simultaneous MIDI notes in the latest due chord (empty if none is due or already expired).
+   * simultaneous notes in the latest due chord (empty if none is due or already expired).
    * A slow frame skips obsolete attacks. In Step a shared onset belongs to the player until they strike.
    */
-  fun partnerMidis(now: Long): List<Int> {
+  fun partnerNotes(now: Long): List<SongNote> {
     val line = chart.accompaniment
     if (partnerIndex >= line.size || now >= end) return emptyList()
     val elapsed = now - (end - straightTimeFor(chart.eighths))
@@ -459,16 +472,8 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     val onset = line[partnerIndex - 1].eighth
     var first = partnerIndex - 1
     while (first > before && line[first - 1].eighth == onset) first--
-    val out = mutableListOf<Int>()
-    for (k in first until partnerIndex) {
-      val note = line[k]
-      if (elapsed < timeFor(note.eighth + note.length)) out += baseMidi + note.semitone
-    }
-    return out
+    return line.subList(first, partnerIndex).filter { elapsed < timeFor(it.eighth + it.length) }
   }
-
-  /** Convenience wrapper returning the top pitch of [partnerMidis] for single-note partner callers. */
-  fun partnerMidi(now: Long): Int? = partnerMidis(now).lastOrNull()
 
   fun straightTimeFor(units: Int) = chart.straightTimeFor(units, bpm)
   fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)

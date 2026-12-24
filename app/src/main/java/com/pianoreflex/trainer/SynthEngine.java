@@ -27,16 +27,19 @@ final class SynthEngine implements PromptVoice.Mouth {
     final int midi;
     final Synth.Kind kind;
     final int velocity;
+    /** How long the note is held, as {@link Synth#noteOn(int, Synth.Kind, int, int)} has it. */
+    final int ms;
     final boolean sustainDown;
     final Synth.Line line;
     final boolean follows;
     final long at = System.nanoTime();
 
-    Request(int midi, Synth.Kind kind, int velocity) {
+    Request(int midi, Synth.Kind kind, int velocity, int ms) {
       this.action = Action.NOTE_ON;
       this.midi = midi;
       this.kind = kind;
       this.velocity = velocity;
+      this.ms = ms;
       this.sustainDown = false;
       this.line = null;
       this.follows = false;
@@ -47,6 +50,7 @@ final class SynthEngine implements PromptVoice.Mouth {
       this.midi = midi;
       this.kind = null;
       this.velocity = 0;
+      this.ms = 0;
       this.sustainDown = sustainDown;
       this.line = null;
       this.follows = false;
@@ -58,6 +62,7 @@ final class SynthEngine implements PromptVoice.Mouth {
       this.midi = -1;
       this.kind = null;
       this.velocity = 0;
+      this.ms = 0;
       this.sustainDown = false;
       this.line = line;
       this.follows = follows;
@@ -79,6 +84,7 @@ final class SynthEngine implements PromptVoice.Mouth {
     final int rate = clamp(property(am, AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE, 48000), 22050, 96000);
     final int burst = clamp(property(am, AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER, 256), 64, 2048);
     queue.clear();
+    Sounds.read(context);
     Thread t = new Thread(() -> run(mine, rate, burst), "synth");
     t.setDaemon(true);
     t.start();
@@ -92,18 +98,21 @@ final class SynthEngine implements PromptVoice.Mouth {
   }
 
   private void enqueue(int midi, Synth.Kind kind) {
-    enqueue(midi, kind, Synth.DEFAULT_VELOCITY);
+    enqueue(midi, kind, Synth.DEFAULT_VELOCITY, Synth.ALONE);
   }
 
-  private void enqueue(int midi, Synth.Kind kind, int velocity) {
-    queue.add(new Request(midi, kind, velocity));
+  private void enqueue(int midi, Synth.Kind kind, int velocity, int ms) {
+    queue.add(new Request(midi, kind, clamp(velocity, 1, 127), ms));
   }
 
   /** Plays a fire-and-forget piano note at the default reference velocity. */
-  void note(int midi) { enqueue(midi, Synth.Kind.PIANO, Synth.DEFAULT_VELOCITY); }
+  void note(int midi) { enqueue(midi, Synth.Kind.PIANO); }
 
-  /** Plays a velocity-sensitive piano note (MIDI velocity 1..127) that can be damped with {@link #noteOff}. */
-  void noteOn(int midi, int velocity) { enqueue(midi, Synth.Kind.PIANO, clamp(velocity, 1, 127)); }
+  /** Plays a piano note as hard as MIDI's {@code velocity} says and lets it go after {@code ms}. */
+  void note(int midi, int velocity, int ms) { enqueue(midi, Synth.Kind.PIANO, velocity, ms); }
+
+  /** Plays a velocity-sensitive piano note (MIDI velocity 1..127) that rings until {@link #noteOff}. */
+  void noteOn(int midi, int velocity) { enqueue(midi, Synth.Kind.PIANO, velocity, Synth.HELD); }
 
   /** Smoothly damps an active piano note, or holds it if the sustain pedal is down. */
   void noteOff(int midi) { queue.add(new Request(Action.NOTE_OFF, midi, false)); }
@@ -152,7 +161,7 @@ final class SynthEngine implements PromptVoice.Mouth {
       track.setBufferSizeInFrames(target);
       track.play();
 
-      Synth synth = new Synth(rate);
+      Synth synth = new Synth(rate, Sounds.shared());
       AudioTimestamp stamp = new AudioTimestamp();
       long written = 0, nextStamp = 0;
       boolean stamped = false;
@@ -170,7 +179,7 @@ final class SynthEngine implements PromptVoice.Mouth {
         while (!closing && (request = queue.poll()) != null) {
           if (request.action == Action.NOTE_ON) {
             timing.record(request.at, System.nanoTime(), written, stamped ? stamp.framePosition : -1, stamp.nanoTime);
-            synth.noteOn(request.midi, request.kind, request.velocity);
+            synth.noteOn(request.midi, request.kind, request.velocity, request.ms);
           } else if (request.action == Action.NOTE_OFF) {
             synth.noteOff(request.midi);
           } else if (request.action == Action.SUSTAIN) {

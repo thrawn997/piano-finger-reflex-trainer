@@ -57,3 +57,9 @@ class PlayAlongTest {
     assertNull(SongRun(song, 60, 88, 0).partnerMidi(at))
   }
 }
+
+/** What the app plays for the other hand at [now], as the keys it is played with. */
+internal fun SongRun.partnerMidis(now: Long): List<Int> = partnerNotes(now).map { baseMidi + it.semitone }
+
+/** The highest of them. */
+internal fun SongRun.partnerMidi(now: Long): Int? = partnerMidis(now).lastOrNull()
