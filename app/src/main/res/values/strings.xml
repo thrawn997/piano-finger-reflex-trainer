@@ -33,7 +33,6 @@
   <string name="hint_idle_runs">Tap Start. Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_idle_hold">Tap Start, hold the anchor key down, and play each key with the other fingers of that hand.</string>
   <string name="hint_idle_mixed">Tap Start to mix prompts across the drills you have started, focusing on weak and overdue keys.</string>
-  <string name="hint_next_runs">Your hands are landing on every key. Try Runs next.</string>
   <string name="hint_round_start_runs">Thumb on the key shown, then five keys out and back.</string>
   <string name="hint_round_start_black">Play each sharp or flat as it appears.</string>
   <string name="hint_round_start_hold">Hold the anchor key down with that finger, then play the prompted keys without lifting it.</string>
@@ -47,8 +46,6 @@
   <string name="feedback_hold_need_anchor">Hold %1$s with finger %2$d first, then play %3$s.</string>
   <string name="feedback_hold_lifted">Lifted %1$s — hold %1$s with finger %2$d down again.</string>
   <string name="hint_idle_both">Tap Start, then play the key in both hands at once, using the finger shown.</string>
-  <string name="hint_next_finger">Every key is instant with each hand. Try Finger + key next.</string>
-  <string name="hint_next_both">Each hand is instant on its own. Try Both hands next.</string>
   <string name="hint_round_start_both">Play each key with both hands together.</string>
   <string name="hint_other_hand">Now the other hand, on another %1$s.</string>
   <string name="feedback_correct">%1$s · %2$s</string>
@@ -149,7 +146,6 @@
   <string name="summary_levels">Levelled up</string>
   <string name="summary_hands">Hands apart</string>
   <string name="summary_hands_value">%1$d ms · %2$d/%3$d together</string>
-  <string name="summary_next">Ready for</string>
   <string name="summary_even">Evenness</string>
   <string name="summary_run_time">Run time</string>
   <string name="summary_key_time">%1$s · %2$s</string>
@@ -540,8 +536,6 @@
   <string name="dock_status_real_removed">Play your own keyboard. You removed the note guide: hold two Cs together with an index finger on each, or choose Align note guide, to have one again.</string>
   <string name="dock_card_ready">Ready</string>
   <string name="dock_card_ready_detail">Tap here or Start\nto begin a round.</string>
-  <string name="dock_menu">Menu</string>
-  <string name="dock_menu_hide">Hide menu</string>
   <string name="dock_more">More</string>
   <string name="dock_fold">Fold</string>
   <string name="dock_leave">Exit</string>

@@ -70,9 +70,6 @@ class SpatialKeyAudio internal constructor(
   /** Number of cues successfully placed and queued spatially since last open. */
   val placedCount: Int get() = cuesPlaced
 
-  /** Number of cues that fell back to stereo while spatial audio was requested. */
-  val fallbackCount: Int get() = fallbacks
-
   /**
    * Attempts to play a cue of [kind] at [pitch] positioned in 3D space at [anchorMidi]'s aligned
    * key pose. Must be called on the main thread (SceneCore entity poses are main-thread only).

@@ -76,11 +76,6 @@ internal data class KeyboardNotice(val badge: Badge, val title: String, val deta
  * from the colour alone before any word.
  */
 internal class KeyboardPromptView(context: Context) : View(context) {
-  override fun dispatchHoverEvent(event: android.view.MotionEvent): Boolean {
-    PointerWatch.over("the card at the keys", event)
-    return super.dispatchHoverEvent(event)
-  }
-
   /** The device's white dot has no business on the card while the hands are on the keys under it. */
   override fun onResolvePointerIcon(event: android.view.MotionEvent, pointerIndex: Int): android.view.PointerIcon? =
     PointerWatch.iconWhilePlaying(context, "the card at the keys") ?: super.onResolvePointerIcon(event, pointerIndex)

@@ -14,7 +14,7 @@ public final class StudioKeys {
   public static final int KEY_COUNT = 24;
   /** Distance from one white key to the next. */
   public static final float PITCH = .046f;
-  public static final float WHITE_HALF_WIDTH = .022f, WHITE_HALF_LENGTH = .0915f, WHITE_TOP = .011f;
+  public static final float WHITE_HALF_LENGTH = .0915f, WHITE_TOP = .011f;
   public static final float BLACK_HALF_WIDTH = .013f, BLACK_TOP = .032f;
   /** A black key sits this far right of, above and behind the white key on its left. */
   public static final float BLACK_DX = PITCH / 2, BLACK_DY = .019f, BLACK_DZ = -.034f;

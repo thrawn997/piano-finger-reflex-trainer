@@ -112,7 +112,6 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/pathRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/space_sm"
@@ -473,7 +472,6 @@
           android:visibility="gone">
 
         <TextView
-            android:id="@+id/tvSummaryTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:accessibilityHeading="true"
@@ -570,7 +568,6 @@
         app:minColumnWidth="96sp">
 
       <include
-          android:id="@+id/tileMomentum"
           layout="@layout/tile_momentum" />
 
       <Space

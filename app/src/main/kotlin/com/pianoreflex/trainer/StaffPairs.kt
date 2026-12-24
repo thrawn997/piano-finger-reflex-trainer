@@ -59,11 +59,6 @@ object StaffPairs {
     }
   }
 
-  /** Valid (lowFinger, highFinger) pairs for a diatonic step [span] (1 = 2nd .. 5 = 6th). */
-  @JvmStatic
-  fun fingeringsForSpan(span: Int): Array<IntArray> =
-    if (span in 1..MAX_SPAN) FINGERINGS[span] else emptyArray()
-
   /** Diatonic step distance between two white keys, or -1 if either key is black or not ordered. */
   @JvmStatic
   fun span(lowMidi: Int, highMidi: Int): Int {

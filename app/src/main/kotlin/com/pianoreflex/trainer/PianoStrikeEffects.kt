@@ -79,22 +79,17 @@ enum class KeyLight(val asset: String) {
 internal class PianoStrikeEffects(
   private val activity: MainActivity,
   private val session: Session,
-  initialModels: Map<Strike, GltfModel>,
+  private val models: Map<Strike, GltfModel>,
   private val lights: Map<KeyLight, GltfModel> = emptyMap(),
   /** How long after these are set up, which is as the studio opens, before any is built ahead of time. */
   quietMs: Long = 0L,
   private val create: (GltfModel) -> GltfModelEntity = { GltfModelEntity.create(session, it) },
 ) {
-  private val models = initialModels.toMutableMap()
   /**
    * On the glasses, building these in the first second or two after the studio opened closed the app
    * with a crash in native code, every time; built later they never have. So none is built before this.
    */
   private val quietUntil = SystemClock.uptimeMillis() + quietMs
-
-  fun addModel(kind: Strike, model: GltfModel) {
-    models[kind] = model
-  }
 
   private class Glyph(val entity: GltfModelEntity, val kind: Strike, val clip: GltfAnimation?) {
     var midi = -1

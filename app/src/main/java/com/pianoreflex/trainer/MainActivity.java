@@ -148,7 +148,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
   MaterialSwitch rememberKeysSwitch;
   MaterialSwitch headLeanSwitch;
-  private MaterialSwitch masteryGlowSwitch;
   boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
@@ -870,21 +869,12 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     ui.postAtTime(action, round, SystemClock.uptimeMillis() + delayMs);
   }
 
-  /** The awards by their number, as they are named in the diagnostic log. */
-  static final String[] AWARD_NAMES = PracticeRound.AWARD_NAMES;
-
   boolean handsRunning() { return hands.getRunning(); }
 
   /** Starts following the hands for the studio's fingertip keys, asking for permission if need be. */
   void startStudioHands() {
     hands.start();
     showHandsButton();
-  }
-
-  /** The device's pointer on the app's own window: the log says so when it is there while a real piano is played. */
-  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
-    PointerWatch.over("the app's own window", event);
-    return super.dispatchGenericMotionEvent(event);
   }
 
   void playStudioKey(int semitone, int whiteIndex) { studioHost.dispatchKey(semitone, whiteIndex); }
@@ -923,8 +913,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   boolean promptStaffNotes() {
     return mixedReview ? (practice.activeMode == StatsStore.STAFF || practice.activeMode == StatsStore.STAFF_BASS) : staffNotes;
   }
-
-  boolean promptStaffBass() { return mixedReview ? practice.activeMode == StatsStore.STAFF_BASS : (staffNotes && staffBass); }
 
   boolean promptNoFinger() {
     if (!mixedReview) return practiceSettings().noFinger();
@@ -1039,8 +1027,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   private int staffRoundButton() { return staffPairs ? R.id.staffPairs : staffBass ? R.id.staffBass : R.id.staffSingle; }
-
-  private void setStaffPairs(boolean pairs) { setStaffRound(pairs, false); }
 
   /** Which round Staff notes gives: single treble notes, treble pairs, or single bass notes for the left hand. */
   private void setStaffRound(boolean pairs, boolean bass) {
@@ -1828,7 +1814,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       history.add(rep);
       persistRecorded(rep);
     }
-    if (scale.getShape() != Scale.Shape.EVEN) { scaleShapeFinished(r, streak); return; }
+    if (scale.getShape() != Scale.Shape.EVEN) { scaleShapeFinished(r); return; }
     Scale.Lack lack = r.getLack();
     String crossings = (crossTime == 0 ? "crossing notes reached in the same time as the rest"
             : "crossing notes reached " + Math.abs(crossTime) + "% " + (crossTime > 0 ? "slower" : "quicker") + " than the rest")
@@ -1879,7 +1865,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** The result of a run that was asked to get louder and softer: the rise and fall over each half, with the timing. */
-  private void scaleShapeFinished(Scale.Run r, int streak) {
+  private void scaleShapeFinished(Scale.Run r) {
     Scale.Shape shape = scale.getShape();
     Integer up = r.change(true), back = r.change(false);
     int timing = r.getTimingEvenness(), wrong = r.getWrongFingerStep();
@@ -2192,27 +2178,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private void setIdleHint() {
     if (mixedReview) { say(getString(R.string.hint_idle_mixed), false); return; }
     if (newcomer() && lettersOnly) { say(getString(R.string.hint_idle_first), false); return; }
-    // Once a stage is in hand and the next one is still untouched, point at it.
-    int next = nextStep();
-    if (next == StatsStore.FINGER) say(getString(R.string.hint_next_finger), true);
-    else if (next == StatsStore.BOTH) say(getString(R.string.hint_next_both), true);
-    else if (next == StatsStore.RUNS) say(getString(R.string.hint_next_runs), true);
-    else say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? R.string.hint_idle_staff_pairs : staffBass ? R.string.hint_idle_staff_bass : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
+    say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? R.string.hint_idle_staff_pairs : staffBass ? R.string.hint_idle_staff_bass : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
   }
-
-  /** The mode to move on to, or -1 if this one still needs work or the next has already been started. */
-  private int nextStep() {
-    if (mixedReview) return -1;
-    int m = mode();
-    if (m == StatsStore.RUNS || m == StatsStore.BLACK || m == StatsStore.HOLD || m == StatsStore.STAFF) return -1;
-    if (StatsStore.forMode(history, m + 1).size() >= NEXT_STEP_QUIET) return -1;
-    boolean ready = m == StatsStore.LETTERS ? Progress.readyForFinger(history)
-        : m == StatsStore.FINGER ? Progress.readyForBoth(history) : Progress.readyForRuns(history);
-    return ready ? m + 1 : -1;
-  }
-
-  /** After this many presses in the next mode the player has clearly found it, so the pointer stops. */
-  private static final int NEXT_STEP_QUIET = 20;
 
   /** Shown when one hand is down and the other hasn't followed. */
   private final Runnable otherHandHint = () -> {
@@ -2725,14 +2692,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       summaryRow(rows, 70, R.string.summary_work_on, getString(R.string.summary_key_time, keyNames[slowest], Ui.seconds(round.keyAverage(slowest))));
     }
     if (!round.levelUps.isEmpty()) summaryRow(rows, 30, R.string.summary_levels, String.join(", ", round.levelUps));
-    // The pointer to the next mode leads the list and is the one row that is never dropped for space.
-    int next = nextStep();
-    if (next >= 0) {
-      View row = summaryRow(rows, Integer.MAX_VALUE, R.string.summary_next, getString(MODE_NAME[next]));
-      ((TextView) row.findViewById(R.id.summaryValue)).setTextColor(ContextCompat.getColor(this, R.color.tier_fast));
-      rows.removeView(row);
-      rows.addView(row, 0);
-    }
 
     promptContent.setVisibility(View.GONE);
     summaryContent.setVisibility(View.VISIBLE);
@@ -2944,8 +2903,6 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     File recording = hands.recording();
     if (recording != null) sb.append(", recording at checkpoint ").append(recording.length() / 1024).append(" KB");
     if (studio != null) sb.append("\nSpatial studio: ").append(studio.summary());
-    // Found once as the studio opened: said here so that a long session's log still has them.
-    if (studio != null) for (String fact : studio.standingFacts()) sb.append('\n').append(fact);
     sb.append("\n---- oldest first, newest last ----\n");
     return sb.toString();
   }
@@ -3175,7 +3132,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         save("headLean", on);
         studio.headLeanChanged(on);
       });
-      masteryGlowSwitch = addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioHost.masteryGlow(), on -> {
+      addSwitch(inf, practice, R.string.pref_mastery_glow, R.string.pref_mastery_glow_summary, studioHost.masteryGlow(), on -> {
         save("masteryGlow", on);
         studio.masteryGlowChanged();
       });

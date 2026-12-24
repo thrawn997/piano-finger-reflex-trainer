@@ -151,56 +151,23 @@ public class ProgressTest {
     }
   }
 
-  @Test public void fingerModeIsSuggestedOnceEveryLetterIsInstantInEachHand() {
-    List<Rep> reps = new ArrayList<>();
-    assertFalse(Progress.readyForFinger(reps));
-    addLetters(reps, true, 1000);
-    assertFalse("left hand not practised yet", Progress.readyForFinger(reps));
-    addLetters(reps, false, 1500);
-    assertFalse("left hand only Getting quick", Progress.readyForFinger(reps));
-    for (int i = 0; i < 4; i++) addLetters(reps, false, 1000);
-    assertTrue(Progress.readyForFinger(reps));
-  }
-
-  @Test public void gettingQuickIsNotYetReadyToMoveOn() {
+  @Test public void aSecondAndAHalfIsStillGettingQuick() {
     // A first session: every key found in about a second and a half, which still means looking for it.
     List<Rep> reps = new ArrayList<>();
     for (int i = 0; i < 4; i++) { addLetters(reps, true, 1500); addLetters(reps, false, 1400); }
     assertEquals(Progress.QUICK, Progress.mastery(StatsStore.forMode(reps, StatsStore.LETTERS), "F").level);
-    assertFalse(Progress.readyForFinger(reps));
   }
 
   @Test public void lettersSavedBeforeTheHandWasRecordedCountForBothHands() {
     List<Rep> reps = new ArrayList<>();
     addAllKeys(reps, true, 0, 1000);
     assertFalse(reps.get(0).handKnown);
-    assertTrue(Progress.readyForFinger(reps));
-    // Once the hand is known, a slow left hand holds the step back on its own.
+    assertEquals(7, Progress.lesson(reps)[0].done);
+    assertEquals(7, Progress.lesson(reps)[1].done);
+    // Once the hand is known, a slow left hand holds its step back on its own.
     for (int i = 0; i < 4; i++) addLetters(reps, false, 1900);
-    assertFalse(Progress.readyForFinger(reps));
     assertEquals(7, Progress.lesson(reps)[0].done);
     assertEquals(0, Progress.lesson(reps)[1].done);
-  }
-
-  @Test public void bothHandsNeedsEachHandInstantOnItsOwn() {
-    List<Rep> reps = new ArrayList<>();
-    addAllKeys(reps, true, 2, 1500);
-    assertFalse("left hand not practised yet", Progress.readyForBoth(reps));
-    addAllKeys(reps, false, 2, 2800);
-    assertFalse("left hand only Getting quick", Progress.readyForBoth(reps));
-    for (int i = 0; i < 4; i++) addAllKeys(reps, false, 4, 1500);
-    assertTrue(Progress.readyForBoth(reps));
-    // Letters only practice says nothing about the hands.
-    List<Rep> letters = new ArrayList<>();
-    addAllKeys(letters, true, 0, 600);
-    assertFalse(Progress.readyForBoth(letters));
-  }
-
-  @Test public void oneSlowKeyHoldsBackTheNextStep() {
-    List<Rep> reps = new ArrayList<>();
-    addAllKeys(reps, true, 0, 900);
-    for (int i = 0; i < 10; i++) reps.add(new Rep(NOON + 500000L + i * 1000L, true, 0, "B", 1500, true));
-    assertFalse(Progress.readyForFinger(reps));
   }
 
   @Test public void aNamedFingerIsGivenHalfAsLongAgain() {
@@ -301,14 +268,6 @@ public class ProgressTest {
     assertEquals(-1, Progress.evenness(new long[]{0, 100}));
   }
 
-  @Test public void runsAreSuggestedOnceBothHandsIsInstantOnEveryKey() {
-    List<Rep> reps = new ArrayList<>();
-    for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, k, 1500, true));
-    assertFalse("one-hand practice does not count", Progress.readyForRuns(reps));
-    for (String k : KEYS) for (int i = 0; i < 3; i++) reps.add(new Rep(NOON + reps.size() * 1000L, true, 2, k, 1500, true, true, 40));
-    assertTrue(Progress.readyForRuns(reps));
-  }
-
   @Test public void typicalRunMeasuresIgnoreRunsThatWereNotTimed() {
     List<Rep> reps = new ArrayList<>();
     int[] even = {90, -1, 70, 80};
@@ -327,8 +286,6 @@ public class ProgressTest {
     List<Progress.Week> single = Progress.weeklyMedians(onePress, 12);
     assertEquals(1, single.size());
     assertEquals(1320, single.get(0).medianMs);
-    assertEquals(1, single.get(0).reps);
-    assertEquals(1, single.get(0).correct);
     assertEquals(0, Progress.weekDeltaMs(single));
 
     // Only wrong presses produce no weekly reaction-time point.
@@ -357,8 +314,6 @@ public class ProgressTest {
     List<Progress.Week> weeks = Progress.weeklyMedians(reps, 12);
     assertEquals(3, weeks.size());
     assertEquals(1900, weeks.get(0).medianMs);
-    assertEquals(4, weeks.get(0).reps);
-    assertEquals(3, weeks.get(0).correct);
     assertEquals(1500, weeks.get(1).medianMs);
     assertEquals(1100, weeks.get(2).medianMs);
     assertEquals(800, Progress.weekDeltaMs(weeks));

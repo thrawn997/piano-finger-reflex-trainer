@@ -276,8 +276,6 @@ final class StudioBridge implements StudioHost {
   @Override public void setLayout(boolean active) {
     if (a.studioActive == active) return;
     a.studioActive = active;
-    // Read from the glasses' log before a spoken memo is built: what the device has to record and transcribe with.
-    if (active) MainActivity.log(VoiceMemoProbe.describe(a));
     a.pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
     a.arranged = false;
     a.adapt(a.root.getWidth(), a.pages.getHeight() - a.pages.getPaddingTop() - a.pages.getPaddingBottom());

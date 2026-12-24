@@ -1,7 +1,6 @@
 package com.pianoreflex.trainer
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -13,7 +12,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -26,7 +24,6 @@ import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.FloatSize3d
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
-import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.InputEvent
@@ -70,7 +67,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private val instrument = activity.findViewById<Button>(R.id.studioInstrument)
   private val reach = activity.findViewById<Button>(R.id.studioReach)
   private val status = activity.findViewById<TextView>(R.id.studioStatus)
-  val statsHost: FrameLayout = WatchedFrame(activity, "the statistics panel")
+  val statsHost = FrameLayout(activity)
 
   private var session: Session? = null
   private var statsPanel: PanelEntity? = null
@@ -80,7 +77,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   internal var questions = DeviceQuestions(activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE), DeviceQuestions.fromAssets(activity))
   private var questionPanel: DeviceQuestionPanel? = null
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
-  private var dock: StudioConsole? = null
+  private var dock: SpatialDock? = null
   /** Shows the app's window or puts it away. */
   private fun seen(stand: PanelEntity, on: Boolean) = stand.setEnabled(on)
   /** The player asked for the app's own window beside the console, or something had to be shown in it. */
@@ -117,23 +114,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** The player asked for the studio's own keyboard with theirs connected: it stays, whatever the connection does, until they ask for their own. */
   private var virtualAsked = false
   private var midiWas = false
-  /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
   /** Whether the studio has stayed open long enough this launch to be thought safely open. */
   private var stayedOpen = false
-  /** What the device gives the app to see the room with, as written down once the studio had stayed open. */
-  private var sight: List<String> = emptyList()
-  /** Explicit Settings check for QR code and flat-surface tracking, never run unless pressed. */
-  internal var trackingProbe = DeviceTrackingProbe(
-    prefs = activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE),
-    version = DeviceTrackingProbe.appVersion(activity),
-    log = ::log,
-    scenePermissionHeld = {
-      ContextCompat.checkSelfPermission(activity, KeyboardMemory.PERMISSION) == PackageManager.PERMISSION_GRANTED
-    },
-  )
-  internal var trackingTargetProvider: (suspend () -> TrackingTarget)? = null
-  private var sightProbeRowBound = false
-  private var sightProbeJob: Job? = null
   private var spatialAudioRowBound = false
   private val spatialPrefs = activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE)
   private var spatialAudioEnabled = spatialPrefs.getBoolean(SpatialKeyAudio.PREF_KEY, false)
@@ -141,21 +123,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** Opt-in SceneCore PointSourceParams audio path for Full Space key cues, with silent fallback to stereo SynthEngine. */
   internal var spatialAudio = SpatialKeyAudio(activity, { if (inStudio && !closed) session else null }, { spatialAudioPose(it) })
 
-  /** Facts found once as the studio opened, one to a line, for the head of the diagnostic log. */
-  fun standingFacts(): List<String> = sight + trackingProbe.facts
-
   private val settled = Runnable {
     if (!closed && inStudio) {
       log("the studio stayed open")
       host.unsettled(false)
-      // Only now, with the studio known to stay open: nothing more is done in its first seconds than must be.
-      val seen = listOf(DeviceSightProbe.cameras(activity), DeviceSightProbe.features(activity))
-      seen.forEach(::log)
-      // Kept for the head of the log as well: a long session drops what was written as the studio opened.
       stayedOpen = true
-      sight = seen
     }
   }
+  /** Something the app said in passing is on the console; this puts back what the trainer was saying before. */
   private val unheard = Runnable { dock?.say(brief(status.text.toString())) }
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
   /**
@@ -416,7 +391,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun setPracticeVisible(visible: Boolean) {
-    bindSightProbe()
     bindSpatialAudioSetting()
     if (visible != practiceVisible && (inStudio || loading)) {
       log(if (visible) "the Practice page is in view again" else "the Practice page went out of view with the studio " + (if (inStudio) "open" else "opening"))
@@ -425,57 +399,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (!visible) questionPanel?.hide()
     if (!visible && !inStudio && !loading) clearStartUpTiming()
     refresh()
-  }
-
-  /** Adds the explicit room-tracking check button under Troubleshooting in Settings on XR devices. */
-  private fun bindSightProbe() {
-    if (sightProbeRowBound) return
-    val group = activity.findViewById<LinearLayout>(R.id.groupDiag) ?: return
-    sightProbeRowBound = true
-    val row = LayoutInflater.from(activity).inflate(R.layout.row_sight_probe, group, false)
-    group.addView(row)
-    SettingsRows.shapeGroup(group)
-    val button = row.findViewById<MaterialButton>(R.id.btnSightProbe)
-    val statusView = row.findViewById<TextView>(R.id.tvSightProbe)
-    if (trackingProbe.blocked) {
-      trackingProbe.recordBlockedIfNeeded()
-      button.visibility = View.GONE
-      statusView.setText(R.string.sight_probe_did_not_return)
-      statusView.visibility = View.VISIBLE
-      host.updateLogCopy()
-      return
-    }
-    button.setOnClickListener {
-      if (sightProbeJob?.isActive == true || trackingProbe.blocked || trackingProbe.timedOut) return@setOnClickListener
-      button.isEnabled = false
-      statusView.setText(R.string.sight_probe_asking)
-      statusView.visibility = View.VISIBLE
-      sightProbeJob = activity.lifecycleScope.launch {
-        try {
-          val openTarget = trackingTargetProvider ?: { (session ?: openSession()).asTrackingTarget() }
-          when (val result = trackingProbe.ask(openTarget)) {
-            is DeviceTrackingProbe.Outcome.Answered -> {
-              if (!closed && !activity.isDestroyed) {
-                statusView.text = activity.getString(R.string.sight_probe_answered, result.summary)
-                statusView.visibility = View.VISIBLE
-                button.isEnabled = true
-              }
-            }
-            is DeviceTrackingProbe.Outcome.TimedOut -> {
-              if (!closed && !activity.isDestroyed) {
-                statusView.setText(R.string.sight_probe_timed_out)
-                statusView.visibility = View.VISIBLE
-                button.isEnabled = false
-              }
-            }
-            DeviceTrackingProbe.Outcome.Skipped -> Unit
-          }
-          if (!closed && !activity.isDestroyed) host.updateLogCopy()
-        } catch (e: CancellationException) {
-          throw e
-        }
-      }
-    }
   }
 
   fun deviceQuestionsChanged(on: Boolean) {
@@ -664,7 +587,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   /** The compact Material mini dock that stands in for the app's window at a real piano. */
-  private fun makeConsole(current: Session): StudioConsole {
+  private fun makeConsole(current: Session): SpatialDock {
     val keys = { guide?.songSpan() }
     val cardAtKeys = { guide?.cardUp == true || songs?.active == true }
     val menu = {
@@ -945,7 +868,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           }
         }
         // Last, and done without: with no console the app's window simply stays where it is.
-        attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { (dock as? SpatialDock)?.anchorPose() } }
+        attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { dock?.anchorPose() } }
         attempt("preparing key lights") {
           for ((name, model) in flashModels) makeLight(current, model, name.startsWith("flash_white"))
         }
@@ -990,10 +913,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     keys[semitone] = key
     entity.contentDescription = name(semitone)
     val attached = entity.addComponent(InteractableComponent.create(current, ContextCompat.getMainExecutor(activity)) { event ->
-      // A key of the virtual keyboard that is put away is shown to no one, but the device's pointer may still find it.
-      if (event.action == InputEvent.Action.HOVER_ENTER || event.action == InputEvent.Action.DOWN) {
-        PointerWatch.over(if (virtualVisible) "a key of the virtual keyboard" else "a key of the virtual keyboard, which is put away")
-      }
       if (closed || !virtualVisible) return@create
       when (event.action) {
         InputEvent.Action.DOWN -> {
@@ -1491,7 +1410,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   private fun questionAnchor(): Pair<Pose, Float>? =
-    (dock as? SpatialDock)?.takeIf { it.shown }?.anchorPose()
+    dock?.takeIf { it.shown }?.anchorPose()
 
   private fun maybeOfferQuestion() {
     val current = session ?: return
@@ -1631,7 +1550,6 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   override fun onDestroy(owner: LifecycleOwner) {
     closed = true
-    sightProbeJob?.cancel()
     val current = session ?: return
     try {
       current.scene.removeSpatialCapabilitiesChangedListener(capabilitiesChanged)

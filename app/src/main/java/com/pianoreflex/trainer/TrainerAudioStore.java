@@ -135,12 +135,6 @@ public class TrainerAudioStore {
     return list;
   }
 
-  public static int avgNote(List<Rep> history, String n) {
-    long s = 0; int c = 0;
-    for (Rep r : history) if (r.correct && r.note.equals(n)) { s += r.ms; c++; }
-    return c == 0 ? 0 : (int) (s / c);
-  }
-
   public static int avgFinger(List<Rep> history, int f) {
     long s = 0; int c = 0;
     for (Rep r : history) if (r.correct && r.finger == f) { s += r.ms; c++; }
