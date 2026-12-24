@@ -9,6 +9,11 @@ uniform float3 ridge;
 uniform float3 dusk;
 uniform float3 pale;
 uniform float reveal;      // 0 nothing .. 1 all of it, from the waterline up
+uniform float2 steps[10];  // the path's stars: metres right of the middle, and up from the waterline
+uniform float path;        // how strongly the path is drawn, 0 not at all
+uniform float climb;       // how many steps are done; on its way to the next one while that is being lit
+uniform float near;        // how close the step being worked on is to its mark, 0..1
+uniform float flash;       // 1 as a step is reached, dying away
 
 float sq(float x) { return x * x; }
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -34,6 +39,55 @@ float pines(float x, float y) {
     inside = max(inside, step(0., t) * step(t, 1.) * smoothstep(half_ + .0006, half_ - .0006, abs(u + (h - .5) * w * .2)));
   }
   return inside;
+}
+
+// How far p is from the line a-b, and in y how far along it that is, 0..1.
+float2 line(float2 p, float2 a, float2 b) {
+  float2 pa = p - a, ba = b - a;
+  float t = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+  return float2(length(pa - ba * t), t);
+}
+
+// The path through the lessons: a star for each step, climbing to the moon.
+float3 constellation(float2 p, float3 pale) {
+  float3 gold = float3(1., .82, .40), blue = float3(.56, .68, 1.), mint = float3(.43, 1., .71);
+  float3 light = float3(0.);
+  float2 moonAt = float2(moon, metres.y * .54);
+  for (int i = 0; i < 10; i++) {
+    float k = float(i);
+    float2 at = steps[i];
+    float2 q = p - at;
+    float away = length(q);
+    // The way on from this star, lit as far as the climb has come.
+    float2 next = moonAt;
+    if (i < 9) next = steps[i + 1];
+    float2 way = line(p, at, next);
+    float clear = smoothstep(.012, .017, away) * smoothstep(i < 9 ? .012 : .050, i < 9 ? .017 : .056, length(p - next));
+    float lit = step(way.y, climb - k);
+    light += mix(blue * .30 * step(.45, fract(way.y * 7.)), gold * .80, lit) * smoothstep(.0014, .0006, way.x) * clear;
+    if (away > .08) continue;
+    float done = clamp(climb - k, 0., 1.);
+    float here = 1. - clamp(abs(climb - k), 0., 1.);
+    // Done: a gold star with a white heart and four rays.
+    float2 e = abs(q);
+    float rays = smoothstep(.0014, .0, min(e.x, e.y)) * smoothstep(.024, .002, max(e.x, e.y));
+    float beat = .88 + .12 * sin(time * 1.6 + k * 1.7);
+    light += done * (gold * (exp(-sq(away / .0090)) * 1.1 + .26 * exp(-away / .015)) + float3(1.) * smoothstep(.0056, .0038, away) + mix(gold, pale, .5) * rays * .9) * beat;
+    // Ahead: an empty ring.
+    float open_ = (1. - done) * (1. - here);
+    light += open_ * blue * .80 * smoothstep(.0014, .0005, abs(away - .0056));
+    // The one being worked on: a bright heart that breathes, in a ring that fills.
+    float pulse = .5 + .5 * sin(time * 2.6);
+    float turn = fract(atan(q.x, q.y) / 6.2831853);
+    float band = smoothstep(.0028, .0017, abs(away - .0220));
+    light += here * (float3(1.) * smoothstep(.0084, .0064, away) + mint * exp(-sq(away / (.0120 + .0025 * pulse))) * .9);
+    light += here * band * mix(blue * .34, gold, step(turn, near));
+    light += here * mint * .35 * smoothstep(.0014, .0003, abs(away - .0220 - .022 * fract(time * .42))) * (1. - fract(time * .42));
+    // A step reached: a ring of light goes out from its star.
+    float just = 1. - clamp(abs(climb - k - 1.), 0., 1.);
+    light += just * flash * (gold * .9 * exp(-away / .016) + pale * smoothstep(.0030, .0, abs(away - .055 * (1. - flash))));
+  }
+  return light;
 }
 
 half4 main(float2 px) {
@@ -102,6 +156,13 @@ half4 main(float2 px) {
   light += dusk * rim * .35 * rise;
   // Mist where the water meets it.
   light += mix(dusk, pale, .3) * exp(-p.y / .0045) * (.45 + .35 * noise(p.x * 9. + time * .12)) * rise;
+
+  // The path stands before all of it.
+  if (path > 0.) {
+    float3 stars = constellation(p, pale);
+    // The night is darker just behind a star, so that it is told from the aurora.
+    light = light * (1. - .55 * path * clamp(max(stars.r, stars.g) * 1.2, 0., 1.)) + stars * path * dawn;
+  }
 
   float sides = smoothstep(1., .60, abs(p.x) / (metres.x * .5));
   light *= sides * smoothstep(1., .72, up);

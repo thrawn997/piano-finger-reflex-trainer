@@ -61,7 +61,9 @@ class LessonPathScreenTest {
     val go = activity.findViewById<View>(R.id.btnPath)
     assertEquals("Lesson 1, step 1 of 10 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
     assertEquals(View.VISIBLE, go.visibility)
-    assertEquals("Lesson 1\nLetters", activity.studioHost().pathLabel())
+    assertEquals("Letters only", activity.studioHost().pathName())
+    assertEquals(1, activity.studioHost().pathLesson())
+    assertEquals("the drill whose button is the step", R.id.modeLetters, activity.studioHost().pathButton())
     assertEquals("0 of 40 prompts, right hand", activity.studioHost().pathJourney())
     assertEquals(1, activity.studioHost().pathStepNumber())
     assertEquals(0f, activity.studioHost().pathProgress(), 0f)
@@ -96,7 +98,8 @@ class LessonPathScreenTest {
     // It stays moved when the app is opened again, even before the saved presses say so.
     activity = open()
     assertTrue(activity.pathText(), activity.pathText().startsWith("Lesson 1, step 2 of 10 · Finger + key — "))
-    assertEquals("Lesson 1\nFinger", activity.studioHost().pathLabel())
+    assertEquals("Finger + key", activity.studioHost().pathName())
+    assertEquals(R.id.modeFinger, activity.studioHost().pathButton())
   }
 
   @Test
@@ -113,7 +116,9 @@ class LessonPathScreenTest {
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
     assertEquals("Lesson 3, step 7 of 10 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
-    assertEquals("Lesson 3\nRhythm", activity.studioHost().pathLabel())
+    assertEquals("Rhythm", activity.studioHost().pathName())
+    assertEquals(3, activity.studioHost().pathLesson())
+    assertEquals("it has a card of its own and no drill", 0, activity.studioHost().pathButton())
 
     val drill = getField<RhythmDrill>(activity, "rhythm")
     callInstanceMethod<Unit>(activity, "setRhythm", ClassParameter.from(Int::class.javaPrimitiveType, 3), ClassParameter.from(Int::class.javaPrimitiveType, 60))
@@ -142,7 +147,8 @@ class LessonPathScreenTest {
     getField<android.content.SharedPreferences>(activity, "prefs").edit().putInt("pathReached", 0b11111111).apply()
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
     assertEquals("Lesson 4, step 9 of 10 · Scale, right hand — 0 of 3 runs in a row at the mark", activity.pathText())
-    assertEquals("Lesson 4\nScale", activity.studioHost().pathLabel())
+    assertEquals("Scale, right hand", activity.studioHost().pathName())
+    assertEquals(4, activity.studioHost().pathLesson())
 
     val drill = getField<ScaleDrill>(activity, "scale")
     activity.findViewById<View>(R.id.btnPath).performClick()

@@ -423,12 +423,11 @@ class KeyboardGuideTest {
     assertTrue("away rises cleanly along +X and +Y", away.x > .99f && away.y > .08f && kotlin.math.abs(away.z) < .001f)
     assertTrue("surface normal tilts toward player (-X)", normal.x < -.08f && normal.y > .99f)
 
-    // Seated player sightline (eyes 37 cm above keys, 30 cm in front): Mini Dock lower pill bar clears the Play card top.
+    // Seated player sightline (eyes 37 cm above keys, 30 cm in front): the foot of the console clears the top of the card at the keys.
     val flat = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)), GuidePoint(72, Vector3(.329f, .80f, -.50f)))!!
     val cardTopUp = (flat.promptPose.translation.y - .80f) + RealPianoGuide.CARD_HEIGHT / 2f
-    val underOffset = SpatialDock.HEIGHT / 2f + SpatialDock.ORBITER_GAP + SpatialDock.UNDER_HEIGHT
-    val dockBottomUp = (flat.standPose.translation.y - .80f) - underOffset * kotlin.math.cos(Math.toRadians(26.0)).toFloat()
-    assertTrue("mini dock bottom ($dockBottomUp m) clears Play card top ($cardTopUp m)", dockBottomUp > cardTopUp)
+    val dockBottomUp = (flat.standPose.translation.y - .80f) - SpatialDock.HEIGHT / 2f * kotlin.math.cos(Math.toRadians(26.0)).toFloat()
+    assertTrue("the foot of the console ($dockBottomUp m) clears the card at the keys ($cardTopUp m)", dockBottomUp > cardTopUp)
   }
 
   @Test fun blackKeyGuideCueAndMarkerLandOnMatchingBlackKeysBetweenTheTwoCs() {

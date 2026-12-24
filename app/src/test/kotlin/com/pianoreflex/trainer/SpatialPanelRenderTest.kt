@@ -5,25 +5,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.Density
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
@@ -32,12 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Renders every XR spatial panel (prompt card, mini dock, song cue, song card and song result)
+ * Renders every XR spatial panel (prompt card, console, song cue, song card and song result)
  * in its main states to PNG files under `app/build/reports/spatial-panels/` using Robolectric's
  * native Skia graphics mode so text, icons, gradients and borders are genuinely drawn.
  *
@@ -66,12 +51,6 @@ class SpatialPanelRenderTest {
     return dir
   }
 
-  private fun dockPalette(): ColorScheme {
-    val cls = Class.forName("com.pianoreflex.trainer.SpatialDockKt")
-    val field = cls.getDeclaredField("DockPalette").apply { isAccessible = true }
-    return field.get(null) as ColorScheme
-  }
-
   private fun renderView(view: View, width: Int, height: Int): Bitmap {
     view.measure(
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
@@ -83,59 +62,18 @@ class SpatialPanelRenderTest {
     return bmp
   }
 
-  private fun renderCompose(
-    activity: MainActivity,
-    palette: ColorScheme,
-    units: Float,
-    width: Int,
-    height: Int,
-    content: @Composable () -> Unit,
-  ): Bitmap {
-    val host = FrameLayout(activity).apply {
-      setBackgroundColor(Color.TRANSPARENT)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-    }
-    val compose = ComposeView(activity).apply {
-      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-      setContent {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-          val density = (constraints.maxWidth.toFloat() / units).takeIf { it > 0f } ?: LocalDensity.current.density
-          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
-            MaterialTheme(colorScheme = palette, content = content)
-          }
-        }
-      }
-    }
-    host.addView(compose, FrameLayout.LayoutParams(width, height))
-    val decor = activity.window.decorView as ViewGroup
-    decor.addView(host, ViewGroup.LayoutParams(width, height))
-    try {
-      host.measure(
-        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-      )
-      host.layout(0, 0, width, height)
-      shadowOf(Looper.getMainLooper()).idle()
-      // Re-measure/layout after initial Compose frame settles.
-      host.measure(
-        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-      )
-      host.layout(0, 0, width, height)
-      shadowOf(Looper.getMainLooper()).idle()
-      val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-      compose.draw(Canvas(bmp))
-      return bmp
-    } finally {
-      compose.disposeComposition()
-      decor.removeView(host)
+  /** A panel [units] wide and [high] high, once it has come to rest. */
+  private fun renderPanel(activity: MainActivity, units: Float, high: Float, content: @Composable () -> Unit): Bitmap {
+    val w = (units * scale).toInt()
+    val h = (high * scale).toInt()
+    return asPanel(activity, units, w, h, content) { panel ->
+      Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { panel.draw(Canvas(it)) }
     }
   }
+
+  /** A panel of the console, [height] metres high. */
+  private fun renderConsole(activity: MainActivity, height: Float, content: @Composable () -> Unit): Bitmap =
+    renderPanel(activity, SpatialDock.UNITS, SpatialDock.UNITS * height / SpatialDock.WIDTH, content)
 
   /** Stacks panel bitmaps vertically, centered horizontally, with [gap] px between them. */
   private fun stackVertical(bitmaps: List<Bitmap>, gap: Int): Bitmap {
@@ -211,55 +149,20 @@ class SpatialPanelRenderTest {
     return count
   }
 
-  private fun sampleDockFace(
-    status: String,
-    activeMode: String = "Letters",
-    running: Boolean = false,
-    modeOpen: Boolean = false,
-    menuOpen: Boolean = false,
-    canDock: Boolean = false,
-    today: String = "",
-    todayFraction: Float = 0f,
-    goalMet: Boolean = false,
-    path: String = "",
-    journey: String = "",
-    journeyStep: Int = 0,
-    journeyNear: Float = 0f,
-  ): DockFace {
-    val modes = listOf("Letters", "Finger + key", "Both hands", "Runs", "Black keys", "Hold").map { label ->
-      DockButton(
-        name = label,
-        text = label,
-        look = DockControl.Look.MODE,
-        shown = true,
-        usable = !running,
-        checked = label == activeMode,
-        stopping = false,
-      )
-    }
+  /** The console on step 4 of the path, with the longest words its line is asked to hold. */
+  private fun sampleFace(activity: MainActivity): DockFace {
+    fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
+    val names = listOf(R.string.mode_letters_short to Mark.LETTER, R.string.mode_finger to Mark.FINGER, R.string.mode_both to Mark.BOTH,
+      R.string.mode_runs to Mark.RUN, R.string.mode_black to Mark.BLACK, R.string.mode_hold_short to Mark.HOLD, R.string.mode_staff_short to Mark.STAFF,
+      R.string.mode_mixed_short to Mark.MIXED)
     return DockFace(
-      status = status,
-      activeMode = activeMode,
-      modes = modes,
-      start = DockButton("Start", if (running) "Stop" else "Start", DockControl.Look.GO, shown = true, usable = true, checked = false, stopping = running),
-      songs = DockButton("Songs", "Songs", DockControl.Look.BRIGHT, shown = !running, usable = !running, checked = false, stopping = false),
-      guide = DockButton("Guide", if (running) "Remove guide" else "Align", DockControl.Look.QUIET, shown = true, usable = !running, checked = false, stopping = false),
-      leave = DockButton("Leave", "Exit", DockControl.Look.QUIET, shown = true, usable = true, checked = false, stopping = false),
-      today = today,
-      todayFraction = todayFraction,
-      goalMet = goalMet,
-      menuOpen = menuOpen,
-      modeOpen = modeOpen,
-      canDock = canDock,
-      lengthLabel = "20 keys",
-      lengthUsable = !running,
-      handsLabel = "Both hands",
-      handsUsable = !running,
-      path = DockButton("Path", path, DockControl.Look.BRIGHT, shown = path.isNotEmpty() && !running, usable = !running, checked = false, stopping = false),
-      journey = journey,
-      journeyStep = journeyStep,
-      journeyNear = journeyNear,
-    )
+      kicker = text(R.string.home_step, 1, 4, 10), title = text(R.string.mode_runs),
+      line = text(R.string.path_lack_hand, text(R.string.path_short_even_at, 1, 2, 67, 80), text(R.string.hand_right_word)),
+      step = 4, near = .84f, byPath = true, play = DockButton("Path", text(R.string.home_play)),
+      songs = DockButton("Songs", text(R.string.song_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
+      leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
+      drills = names.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark, mark == Mark.RUN) },
+      lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both), today = 34, goal = 50)
   }
 
   private fun buildOverview(captures: List<Capture>): Bitmap {
@@ -299,7 +202,6 @@ class SpatialPanelRenderTest {
   @Test fun renderSpatialPanelsToPngArtifacts() = withReducedMotion {
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
     val activity = controller.get()
-    val palette = dockPalette()
     val captures = mutableListOf<Capture>()
 
     val promptW = (KeyboardPromptView.W * scale).toInt()
@@ -408,84 +310,33 @@ class SpatialPanelRenderTest {
       captures += Capture("prompt-notice-align", renderView(alignNotice, promptW, promptH))
     }
 
-    // 2. Mini dock states (SpatialDock Compose Material 3 panels)
+    // 2. The console: its card over its strip, as they stand in the room.
     run {
-      val mainW = (SpatialDock.UNITS * scale).toInt()
-      val mainH = (SpatialDock.PANEL_UNITS * scale).toInt()
-      val underW = (SpatialDock.UNDER_UNITS * scale).toInt()
-      val underH = (SpatialDock.UNDER_PANEL_UNITS * scale).toInt()
-      val wingH = (SpatialDock.WING_PANEL_UNITS * scale).toInt()
-      val gapPx = 16
-
-      fun captureDock(name: String, face: DockFace) {
-        val parts = mutableListOf<Bitmap>()
-        if (face.modeOpen) {
-          parts += renderCompose(activity, palette, SpatialDock.UNITS, mainW, wingH) {
-            ModeWingBar(face) {}
-          }
-        }
-        parts += renderCompose(activity, palette, SpatialDock.UNITS, mainW, mainH) {
-          DockPanel(face, {}, {}, {})
-        }
-        parts += renderCompose(activity, palette, SpatialDock.UNDER_UNITS, underW, underH) {
-          UnderPillBar(face, {}, {}, {})
-        }
-        captures += Capture(name, stackVertical(parts, gapPx))
+      val none = ConsoleActions({}, {}, {}, {}, {}, {}, {})
+      val res = activity.resources
+      val face = sampleFace(activity)
+      fun capture(name: String, face: DockFace) {
+        val strip = renderConsole(activity, SpatialDock.STRIP_HEIGHT) { ConsoleStrip(face, none) }
+        val gap = (SpatialDock.GAP / SpatialDock.WIDTH * strip.width).toInt()
+        val parts = if (face.cardUp) listOf(renderConsole(activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) }, strip) else listOf(strip)
+        captures += Capture(name, stackVertical(parts, gap))
+      }
+      fun after(round: RoundResult, next: String = "") = roundWords(res, round, next).let { (kicker, title, line) ->
+        face.copy(kicker = kicker, title = title, line = line, won = round.reached > 0 || round.best, again = round.reached == 0,
+          play = face.play.copy(text = res.getString(if (round.reached > 0) R.string.home_next_step else R.string.home_again)))
       }
 
-      captureDock(
-        "dock-idle",
-        sampleDockFace(
-          status = activity.getString(R.string.guide_ready),
-          activeMode = "Letters",
-          canDock = true,
-        ),
-      )
-      captureDock(
-        "dock-path",
-        sampleDockFace(
-          status = activity.getString(R.string.guide_ready),
-          activeMode = "Finger + key",
-          canDock = true,
-          path = "Lesson 1\nLetters",
-          journey = "Speed 2.88 s → 2.50 s",
-          journeyStep = 3,
-          journeyNear = 2.5f / 2.88f,
-        ),
-      )
-      // The longest words the row is asked to hold.
-      captureDock(
-        "dock-path-runs",
-        sampleDockFace(
-          status = activity.getString(R.string.guide_ready),
-          activeMode = "Runs",
-          canDock = true,
-          path = "Lesson 1\nRuns",
-          journey = activity.getString(R.string.path_lack_hand,
-            activity.getString(R.string.path_short_even_at, 1, 2, 67, 80), activity.getString(R.string.hand_right_word)),
-          journeyStep = 4,
-          journeyNear = 67f / 80f,
-        ),
-      )
-      captureDock(
-        "dock-running",
-        sampleDockFace(
-          status = activity.getString(R.string.guide_active),
-          activeMode = "Finger + key",
-          running = true,
-          today = "34 / 50 today",
-          todayFraction = 34f / 50f,
-        ),
-      )
-      captureDock(
-        "dock-modes-open",
-        sampleDockFace(
-          status = "Choose a drill or tap Start.",
-          activeMode = "Both hands",
-          modeOpen = true,
-          menuOpen = true,
-        ),
-      )
+      capture("console-path", face)
+      capture("console-find-keys", face.copy(notice = res.getString(R.string.say_find_keys), guide = face.guide.copy(text = res.getString(R.string.dock_align_short))))
+      capture("console-long-notice", face.copy(notice = res.getString(R.string.say_room), canDock = true))
+      capture("console-by-hand", face.copy(byPath = false, back = res.getString(R.string.home_back_to_step, 4), kicker = res.getString(R.string.home_free),
+        title = res.getString(R.string.mode_black), line = res.getString(R.string.home_free_line, "20 keys", res.getString(R.string.home_hands_both)), mark = Mark.BLACK))
+      capture("console-round-done", after(RoundResult(20, 95, 780, -1, 120, 0, false)).copy(today = 54))
+      capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false), res.getString(R.string.mode_staff)).copy(step = 5, near = .1f))
+      capture("console-drills", face.copy(page = Page.DRILLS))
+      capture("console-playing", face.copy(running = true, done = 12, length = 20))
+      capture("console-playing-sprint", face.copy(running = true, done = 12, clock = 42))
+      capture("console-window-open", face.copy(menuOpen = true, canDock = true))
     }
 
     // 3. Song cue states (SongReadout — compact during play + expanded with key map)
@@ -658,31 +509,14 @@ class SpatialPanelRenderTest {
       val qPaletteField = Class.forName("com.pianoreflex.trainer.DeviceQuestionPanelKt")
         .getDeclaredField("QuestionPalette").apply { isAccessible = true }
       val qPalette = qPaletteField.get(null) as ColorScheme
-      val qW = (DeviceQuestionPanel.UNITS * scale).toInt()
-      val qH = (DeviceQuestionPanel.PANEL_UNITS * scale).toInt()
+      fun question(question: DeviceQuestion, remaining: Int) = renderPanel(activity, DeviceQuestionPanel.UNITS, DeviceQuestionPanel.PANEL_UNITS) {
+        MaterialTheme(colorScheme = qPalette) { DeviceQuestionCard(QuestionPanelFace(question, remaining)) {} }
+      }
 
-      captures += Capture(
-        "device-question-important",
-        renderCompose(activity, qPalette, DeviceQuestionPanel.UNITS, qW, qH) {
-          DeviceQuestionCard(
-            QuestionPanelFace(
-              DeviceQuestion(86, "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?", important = true),
-              remaining = 3,
-            ),
-          ) {}
-        },
-      )
-      captures += Capture(
-        "device-question-normal",
-        renderCompose(activity, qPalette, DeviceQuestionPanel.UNITS, qW, qH) {
-          DeviceQuestionCard(
-            QuestionPanelFace(
-              DeviceQuestion(42, "Do the two gold stars appear beside the check every ten right notes?", important = false),
-              remaining = 1,
-            ),
-          ) {}
-        },
-      )
+      captures += Capture("device-question-important", question(DeviceQuestion(86,
+        "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?", important = true), 3))
+      captures += Capture("device-question-normal", question(DeviceQuestion(42,
+        "Do the two gold stars appear beside the check every ten right notes?", important = false), 1))
     }
 
     // Write every PNG over black and additive mid-grey, plus a combined contact sheet.

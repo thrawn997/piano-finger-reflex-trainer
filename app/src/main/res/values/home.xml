@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The console at the piano. It is read over a keyboard, often in the middle of something: a few words each. -->
+<resources>
+  <string name="home_step">Lesson %1$d · Step %2$d of %3$d</string>
+  <string name="home_free">Free practice</string>
+  <string name="home_free_line">%1$s, %2$s</string>
+  <string name="home_hands_both">both hands</string>
+  <string name="home_hand_right">right hand</string>
+  <string name="home_hand_left">left hand</string>
+  <string name="home_play">Play</string>
+  <string name="home_again">Again</string>
+  <string name="home_next_step">Next step</string>
+  <string name="home_drills">Drills</string>
+  <string name="home_back">Back</string>
+  <string name="home_back_to_step">Step %1$d</string>
+  <string name="home_today">%1$d/%2$d today</string>
+
+  <string name="home_round_done">Round done</string>
+  <string name="home_best">New best!</string>
+  <string name="home_flawless">Flawless!</string>
+  <string name="home_quicker">Quicker!</string>
+  <string name="home_nice">Nice round</string>
+  <string name="home_good">Good work</string>
+  <string name="home_even">%1$d%% even</string>
+  <string name="home_step_done">Step %1$d done</string>
+  <string name="home_step_done_title">You did it!</string>
+  <string name="home_next">Next: %1$s</string>
+
+  <string name="sky_step">STEP %1$d OF %2$d</string>
+  <string name="sky_all_done">ALL %1$d STEPS</string>
+  <string name="sky_all_done_name">To the moon</string>
+
+  <string name="say_connect">Turn your piano on, or connect it in More</string>
+  <string name="say_find_keys">Hold two Cs, an index finger on each</string>
+  <string name="say_first_c">Hold the lowest C, near its front</string>
+  <string name="say_second_c">Now a C one or two octaves up</string>
+  <string name="say_black_key">Now the tip of a black key between them</string>
+  <string name="say_hold">Keep holding…</string>
+  <string name="say_hold_again">Didn’t catch that. Hold it still</string>
+  <string name="say_nearer_c">Too far apart. Try a nearer C</string>
+  <string name="say_spacing">That looks off. Hold the higher C again</string>
+  <string name="say_black_spacing">That looks off. Hold a black key’s tip</string>
+  <string name="say_both_still">Hold two Cs at once, and keep still</string>
+  <string name="say_not_octave">Those two aren’t whole octaves apart</string>
+  <string name="say_hands">Turn hand tracking on in Settings</string>
+  <string name="say_timeout">That took too long. Try again</string>
+  <string name="say_stop_first">Stop the round first</string>
+  <string name="say_lost">Lost your keys. Keep playing</string>
+  <string name="say_no_markers">Couldn’t place the markers. Play on without</string>
+  <string name="say_song_align">Hold two Cs first, an index finger on each</string>
+  <string name="say_song_hands">Songs need hand tracking. Tap Align</string>
+  <string name="say_room">Let the glasses know this room, and they find your keys next time</string>
+  <string name="say_room_no">Hold two Cs each time, then</string>
+</resources>

@@ -26,6 +26,11 @@ interface StudioHost {
   void lake(boolean on);
   int[] keyMastery();
   String[] roundSummary();
+  /** How the last round went, or null before one has been played long enough to say, and while one is being played. */
+  RoundResult roundResult();
+  /** The drill picked by hand: its name, and its number in {@link StatsStore}, or -1 for Mixed review. */
+  String drillName();
+  int drillMode();
   void startRound();
   void speak(String text);
   void chime(int step);
@@ -53,8 +58,10 @@ interface StudioHost {
   void playKey(int semitone, int whiteIndex);
   void releaseKey(int semitone, int whiteIndex);
   void setLayout(boolean active);
-  /** The lesson of the step to be on, and under it the drill. Empty when every step is done. */
-  String pathLabel();
+  /** The step of the path to be on: its name, its lesson, and the button of its drill, or 0 for one that has none. Empty and 0 when every step is done. */
+  String pathName();
+  int pathLesson();
+  int pathButton();
   /** Where the player is on the path and what is still needed to move on, in one line. */
   String pathJourney();
   /** The step being worked on, counted from 1, or 0 when every step is done. */

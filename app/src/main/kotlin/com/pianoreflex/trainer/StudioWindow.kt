@@ -21,9 +21,9 @@ import java.util.Locale
 /**
  * Where the app's own window stands in the room. The device puts it wherever the player was looking when
  * the app was opened, at the size of something seen from across a room: neither has anything to do with
- * the piano. Once the player taps More on the mini dock (or a dialog needs the window over the piano),
- * the window unfurls compactly from the top rim of the mini dock, hinged gently outward toward the player's
- * eyes so it reads as an attached folio rather than a standalone background screen. It can still be grabbed
+ * the piano. Once the player taps More on the console (or a dialog needs the window over the piano),
+ * the window unfurls compactly from the top edge of the console's strip, where its card was, hinged gently
+ * outward toward the player's eyes so it reads as an attached folio rather than a standalone background screen. It can still be grabbed
  * and moved by hand, and returns to its normal size and place away from the piano.
  *
  * @param keys where the lined-up keys are, in the space they were measured in.
@@ -150,9 +150,9 @@ internal class StudioWindow(
     return dockAnchor() ?: overKeys?.let { scene.perceptionSpace.transformPoseTo(it, scene.activitySpace) to 1f }
   }
 
-  /** Computes the hinged pose above [console] tilted gently outward by [tiltDeg] around the dock's top rim. */
+  /** The pose above the strip at [console], tilted gently outward by [tiltDeg] about the strip's top edge. */
   private fun hingedPose(console: Pose, dockScale: Float, height: Float, scale: Float, tiltDeg: Float): Pose {
-    val hinge = console.translation + console.rotation * Vector3(0f, (SpatialDock.HEIGHT / 2 + GAP) * dockScale, 0f)
+    val hinge = console.translation + console.rotation * Vector3(0f, (SpatialDock.STRIP_HEIGHT / 2 + GAP) * dockScale, 0f)
     val rot = console.rotation * Quaternion.fromAxisAngle(Vector3.Right, tiltDeg)
     return Pose(hinge + rot * Vector3(0f, height * scale / 2f, 0f), rot)
   }

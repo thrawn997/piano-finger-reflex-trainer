@@ -37,7 +37,15 @@ internal class AtThePiano(before: (Context) -> Unit = {}) : AutoCloseable {
   val session = runBlocking { (Session.create(activity as Context) as SessionCreateSuccess).session }
 
   fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
-  fun pass(ms: Long) = clock.idleFor(Duration.ofMillis(ms))
+  /** In small steps: a clock with nothing waiting for it goes straight to the end, past every picture on the way. */
+  fun pass(ms: Long) {
+    var left = ms
+    while (left > 0) {
+      val step = minOf(left, 50L)
+      clock.idleFor(Duration.ofMillis(step))
+      left -= step
+    }
+  }
   fun press(note: Int, velocity: Int = 88) = midi.onNoteOn(note, velocity, "Test piano")
   fun connect(on: Boolean = true) = midi.onDevicesChanged(if (on) listOf("Test piano") else emptyList())
 

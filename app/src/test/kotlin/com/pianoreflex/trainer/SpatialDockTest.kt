@@ -3,28 +3,6 @@ package com.pianoreflex.trainer
 import android.content.SharedPreferences
 import android.os.Looper
 import android.view.View
-import android.view.View.MeasureSpec
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.node.RootForTest
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
@@ -34,7 +12,6 @@ import androidx.xr.scenecore.scene
 import com.google.android.material.navigation.NavigationBarView
 import java.time.Duration
 import kotlin.math.cos
-import kotlin.math.hypot
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -73,8 +50,7 @@ class SpatialDockTest {
     val dock get() = getField<SpatialDock?>(studio, "dock")
     val guide get() = getField<RealPianoGuide?>(studio, "guide")
     val console get() = getField<PanelEntity>(dock!!, "panel")
-    val under get() = getField<PanelEntity>(dock!!, "under")
-    val modeWing get() = getField<PanelEntity>(dock!!, "modeWing")
+    val home get() = getField<PanelEntity>(dock!!, "cardPanel")
     val prompt get() = getField<PanelEntity>(dock!!, "prompt")
     val card get() = dock!!.card
     val songs get() = getField<SpatialSongs>(studio, "songs")
@@ -96,10 +72,27 @@ class SpatialDockTest {
       clock.idle()
     }
 
-    fun toggleModes() {
+    fun drills(open: Boolean = true) {
       pass(SpatialDock.TAP_GAP_MS)
-      dock!!.toggleModes()
+      dock!!.open(if (open) Page.DRILLS else Page.HOME)
       clock.idle()
+    }
+
+    fun choose(drill: Int) {
+      drills()
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.chooseDrill(text(drill))
+      clock.idle()
+    }
+
+    /** The drill the app will start, as the console names it. */
+    fun chosen() = dock!!.face.drills.single { it.button.checked }.button.text
+
+    fun layBare(low: GuidePoint = GuidePoint(48, Vector3(-.20f, .82f, -.52f)), high: GuidePoint = GuidePoint(60, Vector3(-.0355f, .82f, -.52f))): KeyboardSpan {
+      val span = KeyboardSpan.measure(low, high)!!
+      setField(guide!!, "span", span)
+      callInstanceMethod<Unit>(studio, "refresh")
+      return span
     }
 
     fun cycleLength() {
@@ -179,34 +172,46 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun virtualPianoKeepsWindowAndRealPianoPutsUnifiedMaterialMiniDockUpBeforeAlignment() {
+  @Test fun aRealPianoPutsTheConsoleUpInPlaceOfTheWindowBeforeAnyKeyIsFound() {
     val s = Studio()
-    // Virtual studio: full window remains visible, and lazy mini dock is not allocated until real-piano mode.
+    // On the virtual piano the app's window stays, and there is no console yet.
     assertTrue(s.window.isEnabled())
     assertNull(s.dock)
 
-    // Real piano: mini dock & depth-offset floating pill bar replace the window and sidebar stats.
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
     assertFalse(s.statsPanel?.isEnabled() == true)
-    assertNotNull(s.dock)
     assertTrue(s.dock!!.shown)
     assertTrue(s.console.isEnabled())
-    assertTrue(s.under.isEnabled())
-    assertSame(s.console, s.under.parent)
-    assertEquals(SpatialDock.ORBITER_FORWARD, s.under.getPose().translation.z, .0001f)
-    assertTrue(s.under.getPose().translation.y < 0f)
-    assertFalse(s.modeWing.isEnabled(false))
+    // The card stands on the strip and is carried by it, with a sliver of the room between them.
+    assertSame(s.console, s.home.parent)
+    assertTrue(s.home.isEnabled())
+    val up = s.home.getPose().translation.y - s.home.size.height / 2 - s.console.size.height / 2
+    assertEquals(SpatialDock.GAP, up, .0001f)
+    assertFalse("the note to play has its place only while there is one", s.prompt.isEnabled(false))
 
     val face = s.dock!!.face
-    assertTrue(face.status.contains("Play your own keyboard"))
+    assertEquals(Page.HOME, face.page)
+    assertEquals("Lesson 1 · Step 1 of 10", face.kicker)
+    assertEquals("the step to be on is what the card is called", "Letters only", face.title)
+    assertEquals("0 of 40 prompts, right hand", face.line)
+    assertEquals("Path", face.play.name)
+    assertEquals(s.text(R.string.home_play), face.play.text)
+    assertEquals("nothing else to say about where the path is", "", face.back)
+    assertEquals("a piano is wanted before anything else", s.text(R.string.say_connect), face.notice)
     assertEquals(s.text(R.string.dock_align_short), face.guide.text)
     assertEquals(s.text(R.string.song_open), face.songs.text)
     assertEquals(s.text(R.string.dock_leave), face.leave.text)
-    assertEquals(s.text(R.string.dock_more), s.control("Menu").text)
     assertFalse(face.menuOpen)
-    assertFalse(face.modeOpen)
     assertFalse(face.canDock)
+
+    // With a piano to play, what is wanted is its keys; and with those found there is nothing left to ask for.
+    s.midi().onDevicesChanged(listOf("MIDI piano"))
+    s.pass(300)
+    assertEquals(s.text(R.string.say_find_keys), s.dock!!.face.notice)
+    s.layBare()
+    s.pass(300)
+    assertEquals("", s.dock!!.face.notice)
     s.controller.pause().stop().destroy()
   }
 
@@ -222,25 +227,25 @@ class SpatialDockTest {
     org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(dock, "dockHome")
     s.clock.idle()
     assertEquals(near.translation, s.console.getPose().translation)
-    assertEquals(s.text(R.string.dock_needs_keys), dock.face.status)
+    assertEquals(s.text(R.string.dock_needs_keys), dock.face.notice)
     assertTrue(dock.face.canDock)
     assertTrue(DiagLog.shared().text().contains("Dock tapped with no keys lined up: the console stays where it was put"))
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun moreUnfurlsCompactWindowAboveMiniDockEvenBeforeAlignmentAndFoldPutsItAway() {
+  @Test fun moreUnfoldsTheWindowOverTheStripInTheCardsPlaceAndFoldPutsItAway() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertFalse(s.window.isEnabled())
     val homeScale = s.window.getScale()
     val homePose = s.window.getPose()
 
-    // Tapping More unfurls the app window compactly directly above the mini dock, even with no aligned keys yet.
+    // More unfolds the app's window directly above the strip, even with no keys lined up yet. The card makes way for it.
     s.tap("Menu")
     assertTrue(s.window.isEnabled() && s.console.isEnabled())
     assertTrue(s.statsPanel?.isEnabled() == true)
-    assertEquals(s.text(R.string.dock_fold), s.control("Menu").text)
     assertTrue(s.dock!!.face.menuOpen)
+    assertFalse(s.dock!!.face.cardUp)
     assertTrue(s.studioWindow!!.atKeys)
     // Frame 0 already starts compactly at the dock hinge (never flashing giant at homeScale).
     assertTrue(s.window.getScale() < homeScale)
@@ -248,22 +253,24 @@ class SpatialDockTest {
     val dockPose = s.console.getPose()
     val dockScale = s.console.getScale()
     assertEquals(StudioWindow.WIDTH * dockScale, s.window.size.width * s.window.getScale(), .002f)
-    val hinge = dockPose.translation + dockPose.rotation * Vector3(0f, (SpatialDock.HEIGHT / 2 + StudioWindow.GAP) * dockScale, 0f)
+    val hinge = dockPose.translation + dockPose.rotation * Vector3(0f, (SpatialDock.STRIP_HEIGHT / 2 + StudioWindow.GAP) * dockScale, 0f)
     val expectedRot = dockPose.rotation * Quaternion.fromAxisAngle(Vector3.Right, StudioWindow.UNFURL_TILT_DEG)
     val expected = hinge + expectedRot * Vector3(0f, s.window.size.height * s.window.getScale() / 2f, 0f)
     assertEquals(expected.x, s.window.getPose().translation.x, .002f)
     assertEquals(expected.y, s.window.getPose().translation.y, .002f)
     assertEquals(expected.z, s.window.getPose().translation.z, .002f)
     assertTrue(expectedRot.dot(s.window.getPose().rotation).let { it * it } > .9999f)
+    assertFalse("nothing unseen is left in front of the window", s.home.isEnabled(false))
 
-    // Fold hides the window again and restores its scale/pose on release.
+    // Fold hides the window again and restores its scale/pose on release, and the card comes back.
     s.tap("Menu")
     assertFalse(s.window.isEnabled())
+    assertTrue(s.home.isEnabled())
     assertFalse(s.statsPanel?.isEnabled() == true)
     assertFalse(s.studioWindow!!.atKeys)
     assertEquals(homeScale, s.window.getScale(), .001f)
     assertEquals(homePose.translation.x, s.window.getPose().translation.x, .001f)
-    assertEquals(s.text(R.string.dock_more), s.control("Menu").text)
+    assertFalse(s.dock!!.face.menuOpen)
 
     // Anything needing the window unfurls it too, and Fold hides it again.
     s.activity.studioHost().panelNeeded("a test")
@@ -287,96 +294,85 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun modeWingAndQuickPillsControlPracticeAndHideDuringActiveRound() {
+  @Test fun theDrillsPageChoosesADrillALengthAndAHandAndARoundFoldsTheCardAway() {
     val s = Studio()
     s.click(R.id.studioInstrument)
-    assertEquals(s.text(R.string.mode_letters_short), s.dock!!.face.activeMode)
+    s.drills()
+    assertEquals(Page.DRILLS, s.dock!!.face.page)
+    assertEquals(StatsStore.MODES, s.dock!!.face.drills.size)
+    assertEquals(s.text(R.string.mode_letters_short), s.chosen())
+    assertEquals("the step of the path carries the star", listOf(s.text(R.string.mode_letters_short)),
+      s.dock!!.face.drills.filter { it.next }.map { it.button.text })
     assertEquals(s.text(R.string.dock_length_keys, 20), s.dock!!.face.lengthLabel)
     assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
-    assertTrue(s.dock!!.face.lengthUsable && s.dock!!.face.handsUsable)
+    s.drills(open = false)
+    assertEquals(Page.HOME, s.dock!!.face.page)
 
-    // Opening the mode wing places it above the dock and hides the prompt card so they do not overlap.
-    assertTrue(s.prompt.isEnabled(false))
-    s.toggleModes()
-    assertTrue(s.dock!!.face.modeOpen)
-    assertTrue(s.modeWing.isEnabled(false))
-    assertSame(s.console, s.modeWing.parent)
-    assertFalse(s.prompt.isEnabled(false))
-
-    // Choosing Both hands checks R.id.modeBoth, locks Hands to Both, and lets cue() return when wing closes.
-    s.tap(s.text(R.string.mode_both))
-    setField(s.dock!!, "modeOpen", false)
-    callInstanceMethod<Boolean>(s.dock!!, "sync")
-    s.dock!!.cue()
-    assertEquals(s.text(R.string.mode_both), s.dock!!.face.activeMode)
-    assertFalse(s.dock!!.face.handsUsable)
+    // A drill picked by hand goes on the card, and nothing is begun. Both hands leaves no hand to choose.
+    s.choose(R.string.mode_both)
+    var face = s.dock!!.face
+    assertEquals(Page.HOME, face.page)
+    assertEquals(s.text(R.string.home_free), face.kicker)
+    assertEquals(s.text(R.string.mode_both), face.title)
+    assertEquals("20 keys, both hands", face.line)
+    assertEquals("Start", face.play.name)
+    assertFalse(face.byPath)
+    assertFalse(s.activity.studioHost().roundRunning())
+    assertFalse(face.handsUsable)
     s.cycleHands()
     assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
 
-    // Switching to Runs re-enables hand filtering and cycling hands + round length updates prefs.
-    s.toggleModes()
-    s.tap(s.text(R.string.mode_runs))
-    setField(s.dock!!, "modeOpen", false)
-    callInstanceMethod<Boolean>(s.dock!!, "sync")
-    s.dock!!.cue()
-    assertEquals(s.text(R.string.mode_runs), s.dock!!.face.activeMode)
-    assertTrue(s.dock!!.face.handsUsable)
-
-    // Black keys drill is selectable from the spatial dock mode wing and keeps hand filtering enabled.
-    s.toggleModes()
-    assertEquals(StatsStore.MODES, s.dock!!.face.modes.size)
-    s.tap(s.text(R.string.mode_black))
-    setField(s.dock!!, "modeOpen", false)
-    callInstanceMethod<Boolean>(s.dock!!, "sync")
-    s.dock!!.cue()
-    assertEquals(s.text(R.string.mode_black), s.dock!!.face.activeMode)
+    s.choose(R.string.mode_black)
     assertEquals(StatsStore.BLACK, callInstanceMethod<Int>(s.activity, "mode"))
     assertTrue(s.dock!!.face.handsUsable)
+    s.choose(R.string.mode_runs)
+    assertEquals(s.text(R.string.mode_runs), s.chosen())
 
-    // Return to Runs before checking hand and length cyclers below.
-    s.toggleModes()
-    s.tap(s.text(R.string.mode_runs))
-    setField(s.dock!!, "modeOpen", false)
-    callInstanceMethod<Boolean>(s.dock!!, "sync")
-    s.dock!!.cue()
-    assertEquals(s.text(R.string.mode_runs), s.dock!!.face.activeMode)
+    for (hand in listOf(R.string.hand_right_title, R.string.hand_left_title, R.string.hands_both)) {
+      s.cycleHands()
+      assertEquals(s.text(hand), s.dock!!.face.handsLabel)
+    }
+    for (length in listOf(s.text(R.string.dock_length_keys, 30), s.text(R.string.dock_length_sprint), s.text(R.string.dock_length_endless),
+      s.text(R.string.dock_length_keys, 10))) {
+      s.cycleLength()
+      assertEquals(length, s.dock!!.face.lengthLabel)
+    }
 
-    s.cycleHands()
-    assertEquals(s.text(R.string.hand_right_title), s.dock!!.face.handsLabel)
-    s.cycleHands()
-    assertEquals(s.text(R.string.hand_left_title), s.dock!!.face.handsLabel)
-    s.cycleHands()
-    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
+    // One touch goes back to the path; so does choosing its drill among the others.
+    assertEquals("Step 1", s.dock!!.face.back)
+    s.pass(SpatialDock.TAP_GAP_MS)
+    s.dock!!.backToPath()
+    assertTrue(s.dock!!.face.byPath)
+    assertEquals("Path", s.dock!!.face.play.name)
+    s.choose(R.string.mode_runs)
+    assertFalse(s.dock!!.face.byPath)
+    s.choose(R.string.mode_letters_short)
+    face = s.dock!!.face
+    assertTrue(face.byPath)
+    assertEquals("Letters only", face.title)
 
-    s.cycleLength()
-    assertEquals(s.text(R.string.dock_length_keys, 30), s.dock!!.face.lengthLabel)
-    s.cycleLength()
-    assertEquals(s.text(R.string.dock_length_sprint), s.dock!!.face.lengthLabel)
-    s.cycleLength()
-    assertEquals(s.text(R.string.dock_length_endless), s.dock!!.face.lengthLabel)
-    s.cycleLength()
-    assertEquals(s.text(R.string.dock_length_keys, 10), s.dock!!.face.lengthLabel)
-
-    // Starting a round shows today/goal progress (lighting gold once the daily goal is reached) and locks pills & mode wing.
+    // In a round the strip counts it, and nothing on the card can be reached: it is put away once it has folded.
+    s.choose(R.string.mode_runs)
     setField(s.activity, "todayCount", 49)
     s.tap("Start")
     assertTrue(s.activity.studioHost().roundRunning())
-    assertFalse(s.dock!!.face.lengthUsable)
-    assertFalse(s.dock!!.face.handsUsable)
-    assertFalse(s.dock!!.face.modeOpen)
-    assertEquals("49/50 " + s.text(R.string.dock_today), s.dock!!.face.today)
-    assertFalse(s.dock!!.face.goalMet)
-    s.toggleModes()
-    assertFalse(s.dock!!.face.modeOpen)
+    face = s.dock!!.face
+    assertTrue(face.running)
+    assertFalse(face.cardUp)
+    assertEquals(10, face.length)
+    assertEquals(49, face.today)
+    assertEquals(50, face.goal)
+    s.pass(300)
+    assertFalse(s.home.isEnabled(false))
+    s.drills()
+    assertEquals(Page.HOME, s.dock!!.face.page)
     s.cycleLength()
     assertEquals(s.text(R.string.dock_length_keys, 10), s.dock!!.face.lengthLabel)
-
     setField(s.activity, "todayCount", 50)
     s.pass(300)
-    assertEquals("50/50 " + s.text(R.string.dock_today), s.dock!!.face.today)
-    assertTrue(s.dock!!.face.goalMet)
+    assertEquals(50, s.dock!!.face.today)
 
-    // Double-tap and cross-panel tap guard ignore rapid taps on dock controls.
+    // Double-tap and cross-panel tap guard ignore rapid taps on the console's controls.
     val other = View(s.activity)
     PanelTaps.of(s.activity).taken(other)
     s.pass(100)
@@ -388,6 +384,8 @@ class SpatialDockTest {
     s.dock!!.tap("Start")
     s.clock.idle()
     assertFalse(s.activity.studioHost().roundRunning())
+    assertTrue("the card is back as soon as the round is over", s.home.isEnabled())
+    assertFalse("a drill picked by hand stays on it", s.dock!!.face.byPath)
     assertTrue(PanelTaps.of(s.activity).stray(other))
     assertFalse(PanelTaps.of(s.activity).stray(s.dock!!))
     s.pass(PanelTaps.GAP_MS)
@@ -395,7 +393,68 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun alignedKeysAndDraggedDockAnchorUnfurledWindowAndDockBringsBothBack() {
+  @Test fun theCardSaysHowARoundWentAndWhenAStepIsDone() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val activity = s.activity
+    fun finish(result: RoundResult?) {
+      setField(activity, "roundResult", result)
+      s.pass(300)
+    }
+
+    // A round just played is news: its words, and Again. The step it was played for is still there in the ring and the dots.
+    finish(RoundResult(20, 95, 780, -1, 120, 0, false))
+    var face = s.dock!!.face
+    assertEquals(s.text(R.string.home_round_done), face.kicker)
+    assertEquals(s.text(R.string.home_quicker), face.title)
+    assertEquals("0.78 s · 95% right · 0.12 s faster", face.line)
+    assertEquals(s.text(R.string.home_again), face.play.text)
+    assertTrue(face.again && face.byPath)
+    assertFalse(face.won)
+    // Gone somewhere else, it is not news any more.
+    s.drills()
+    s.drills(open = false)
+    assertEquals("Letters only", s.dock!!.face.title)
+    assertEquals(s.text(R.string.home_play), s.dock!!.face.play.text)
+
+    // Every right answer, an even run, and a best each have their own word.
+    finish(RoundResult(20, 100, 900, -1, 0, 0, false))
+    assertEquals(s.text(R.string.home_flawless), s.dock!!.face.title)
+    finish(RoundResult(10, 92, 900, 84, 0, 0, false))
+    assertEquals(s.text(R.string.home_nice), s.dock!!.face.title)
+    assertEquals("84% even · 92% right", s.dock!!.face.line)
+    finish(RoundResult(41, 96, 900, -1, 0, 0, true))
+    assertEquals(s.text(R.string.home_best), s.dock!!.face.title)
+    assertTrue(s.dock!!.face.won)
+
+    // And a step done is told above everything else, with the next one to press.
+    s.prefs.edit().putInt("pathReached", 1).commit()
+    callInstanceMethod<Unit>(activity, "refreshPath", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    finish(RoundResult(20, 95, 780, -1, 0, 1, true))
+    face = s.dock!!.face
+    assertEquals("Step 1 done", face.kicker)
+    assertEquals(s.text(R.string.home_step_done_title), face.title)
+    assertEquals("Next: Finger + key", face.line)
+    assertEquals(s.text(R.string.home_next_step), face.play.text)
+    assertEquals(2, face.step)
+    assertTrue(face.won && !face.again)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun everythingTheConsoleIsToldIsSaidInAFewWords() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val short = getField<Lazy<Map<String, String>>>(s.studio, "short\$delegate").value
+    assertTrue(short.size > 20)
+    for ((long, said) in short) assertTrue("\"$said\" is a line, not \"$long\"", said.length <= 66)
+    // Whatever the note guide can say is among them: none of its sentences reaches the console as it was written for the window.
+    val strings = R.string::class.java.fields.filter { it.name.startsWith("guide_") }.associate { it.name to s.activity.getString(it.getInt(null)) }
+    val sentences = strings.filter { (name, text) -> text.length > 66 && !name.startsWith("guide_card") }
+    assertEquals(emptyList<String>(), sentences.filter { it.value !in short }.keys.toList())
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theConsoleStandsOverTheKeysAndTheWindowFollowsItWhenItIsDraggedAndDockedAgain() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     val low = GuidePoint(48, Vector3(-.20f, .82f, -.52f))
@@ -408,9 +467,11 @@ class SpatialDockTest {
     callInstanceMethod<Unit>(s.studio, "refresh")
     s.pass(300)
     assertEquals(s.text(R.string.dock_remove_short), s.dock!!.face.guide.text)
-    // Aligned keys place the dock above the piano at scale 1 and hide the prompt card above the dock (guide card takes over).
+    // Lined-up keys place the console above the piano at scale 1, its middle where a console belongs.
     assertEquals(1f, s.console.getScale(), .001f)
     assertEquals(span.standPose.translation.x, s.console.getPose().translation.x, .001f)
+    val foot = s.console.getPose() .let { it.translation - it.rotation * Vector3(0f, SpatialDock.STRIP_HEIGHT / 2, 0f) }
+    assertEquals(0f, (foot + span.standPose.rotation * Vector3(0f, SpatialDock.HEIGHT / 2, 0f) - span.standPose.translation).length, .0005f)
     assertFalse(s.prompt.isEnabled(false))
     val guideCard = getField<PanelEntity>(s.guide!!, "card")
     assertTrue("idle Play card visible between rounds while menu is closed", guideCard.isEnabled())
@@ -429,7 +490,7 @@ class SpatialDockTest {
     assertTrue(s.window.isEnabled())
     // Opening More suppresses the floating idle Play card so it never sits in front of the menu.
     assertFalse("idle Play card hides while More menu is open", guideCard.isEnabled())
-    val hinge = moved.translation + moved.rotation * Vector3(0f, SpatialDock.HEIGHT / 2 + StudioWindow.GAP, 0f)
+    val hinge = moved.translation + moved.rotation * Vector3(0f, SpatialDock.STRIP_HEIGHT / 2 + StudioWindow.GAP, 0f)
     val expectedRot = moved.rotation * Quaternion.fromAxisAngle(Vector3.Right, StudioWindow.UNFURL_TILT_DEG)
     val expected = hinge + expectedRot * Vector3(0f, s.window.size.height * s.window.getScale() / 2f, 0f)
     assertEquals(expected.x, s.window.getPose().translation.x, .002f)
@@ -595,28 +656,29 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun promptCardAboveConsoleStartsRoundsCoachesAndHidesWhenSongsOpen() {
+  @Test fun theNoteToPlayTakesTheCardsPlaceWhileThereIsNoneAtTheKeysAndSongsPutTheConsoleAway() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     assertSame(s.console, s.prompt.parent)
-    assertTrue(s.prompt.isEnabled(false))
-    assertEquals(s.text(R.string.dock_card_ready), s.card.contentDescription.toString().substringBefore('.'))
+    assertFalse(s.prompt.isEnabled(false))
 
-    // Tapping the ready card starts a round and delivers coach/answer/sprint/wrong-hand feedback to the card.
-    s.card.performClick()
-    s.clock.idle()
+    // No keys are lined up, so nothing can be shown at them: the note to play stands where the card was.
+    s.tap("Path")
     assertTrue(s.activity.studioHost().roundRunning())
+    assertTrue(s.prompt.isEnabled(false))
+    assertTrue(s.card.contentDescription.toString().isNotEmpty())
     s.dock!!.answered(true, "240 ms", true)
     s.dock!!.coach(3, 4, "3 in a row!")
     s.dock!!.notAsAsked("Right hand", false)
     s.dock!!.sprint(42, 60)
     s.tap("Start")
     assertFalse(s.activity.studioHost().roundRunning())
+    assertFalse(s.prompt.isEnabled(false))
+    assertTrue("a round begun from the path leaves the player on it", s.dock!!.face.byPath)
 
-    // Opening Songs (once MIDI and key alignment exist) replaces the mini dock with the Songs carousel until closed.
+    // Songs, once there is a piano and its keys are lined up, take the console's place until they are closed.
     s.midi().onDevicesChanged(listOf("MIDI piano"))
-    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(-.20f, .82f, -.52f)), GuidePoint(60, Vector3(-.0355f, .82f, -.52f)))!!
-    setField(s.guide!!, "span", span)
+    s.layBare()
     callInstanceMethod<Unit>(s.guide!!, "updateButton")
     s.tap("Songs")
     assertTrue(s.songs.showing)
@@ -625,245 +687,78 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  private data class TargetRectMm(val tag: String, val left: Float, val top: Float, val right: Float, val bottom: Float) {
-    val width get() = right - left
-    val height get() = bottom - top
-  }
-
-  private fun dockPalette(): ColorScheme {
-    val field = Class.forName("com.pianoreflex.trainer.SpatialDockKt").getDeclaredField("DockPalette").apply { isAccessible = true }
-    return field.get(null) as ColorScheme
-  }
-
-  private fun measurePanelTargetsMm(
-    activity: MainActivity,
-    widthMeters: Float,
-    heightMeters: Float,
-    units: Float,
-    content: @Composable () -> Unit,
-  ): List<TargetRectMm> {
-    val scale = 2
-    val widthPx = (units * scale).toInt()
-    val heightPx = (units * (heightMeters / widthMeters) * scale).toInt()
-    val palette = dockPalette()
-    val host = FrameLayout(activity).apply {
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-    }
-    val compose = ComposeView(activity).apply {
-      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-      setContent {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-          val density = (constraints.maxWidth.toFloat() / units).takeIf { it > 0f } ?: LocalDensity.current.density
-          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
-            MaterialTheme(colorScheme = palette, content = content)
-          }
-        }
-      }
-    }
-    host.addView(compose, FrameLayout.LayoutParams(widthPx, heightPx))
-    val decor = activity.window.decorView as ViewGroup
-    decor.addView(host, ViewGroup.LayoutParams(widthPx, heightPx))
-    try {
-      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-      repeat(2) {
-        host.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
-        host.layout(0, 0, widthPx, heightPx)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-      }
-      val rootForTest = (0 until compose.childCount).map { compose.getChildAt(it) }.filterIsInstance<RootForTest>().single()
-      val mmPerPxX = widthMeters * 1000f / widthPx
-      val mmPerPxY = heightMeters * 1000f / heightPx
-      val out = mutableListOf<TargetRectMm>()
-      fun walk(node: SemanticsNode) {
-        if (node.config.getOrNull(SemanticsActions.OnClick) != null) {
-          val b = node.boundsInRoot
-          val tag = node.config.getOrNull(SemanticsProperties.TestTag)
-            ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
-            ?: "node#${node.id}"
-          out += TargetRectMm(tag, b.left * mmPerPxX, b.top * mmPerPxY, b.right * mmPerPxX, b.bottom * mmPerPxY)
-        }
-        for (child in node.children) walk(child)
-      }
-      walk(rootForTest.semanticsOwner.rootSemanticsNode)
-      return out
-    } finally {
-      compose.disposeComposition()
-      decor.removeView(host)
-    }
-  }
-
-  private fun assertTargetsMeetSizeAndStayInsidePanel(
-    targets: List<TargetRectMm>,
-    panelWidthMm: Float,
-    panelHeightMm: Float,
-    panelWorldPose: Pose,
-    eyes: Vector3,
-    label: String,
-  ) {
-    assertTrue("$label: expected at least one interactive target", targets.isNotEmpty())
-    val dockDpMinMm = SpatialDock.MIN_TARGET_DP * SpatialDock.MM_PER_DP
-    for (t in targets) {
-      val localX = ((t.left + t.right) / 2f - panelWidthMm / 2f) / 1000f
-      val localY = (panelHeightMm / 2f - (t.top + t.bottom) / 2f) / 1000f
-      val targetWorld = panelWorldPose.translation + panelWorldPose.rotation * Vector3(localX, localY, 0f)
-      val targetDistanceM = (targetWorld - eyes).length
-      val minMm = maxOf(SpatialDock.minTargetMm(targetDistanceM), dockDpMinMm)
-      assertTrue("$label/${t.tag}: width ${t.width} mm must be >= $minMm mm (56 dp at %.3f m)".format(targetDistanceM), t.width >= minMm)
-      assertTrue("$label/${t.tag}: height ${t.height} mm must be >= $minMm mm (56 dp at %.3f m)".format(targetDistanceM), t.height >= minMm)
-      assertTrue("$label/${t.tag}: inside horizontal panel bounds [0, $panelWidthMm] (got ${t.left}..${t.right})",
-        t.left >= 0f && t.right <= panelWidthMm + .05f)
-      assertTrue("$label/${t.tag}: inside vertical panel bounds [0, $panelHeightMm] (got ${t.top}..${t.bottom})",
-        t.top >= 0f && t.bottom <= panelHeightMm + .05f)
-    }
-    for (i in targets.indices) {
-      for (j in i + 1 until targets.size) {
-        val a = targets[i]
-        val b = targets[j]
-        val separated = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
-        assertTrue("$label: ${a.tag} and ${b.tag} must not overlap", separated)
-      }
-    }
-  }
-
-  @Test fun everyMiniDockTargetMeets56dpAtReadingDistanceAndSeparatesNeighbourControls() {
+  @Test fun everythingOnTheConsoleIsLargeEnoughToPressAndClearOfItsNeighbours() {
     val s = Studio()
     s.click(R.id.studioInstrument)
-
-    // Measure actual seated reading distance from the player's eyes (30 cm in front, 37 cm above the keys)
-    // to each mini-dock panel and each control's exact 3D center over a real two-octave keyboard span.
+    // From the eyes of a seated player, 30 cm in front of the keys and 37 cm above them, to the console over a real keyboard.
     val span = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)), GuidePoint(72, Vector3(.329f, .80f, -.50f)))!!
     val eyes = Vector3(span.standPose.translation.x, .80f + .37f, -.50f + .30f)
-    val panelWorldPose = span.standPose
-    val panelDistanceM = (panelWorldPose.translation - eyes).length
-    assertEquals(SpatialDock.READING_DISTANCE_M, panelDistanceM, .001f)
-    val underLocal = s.under.getPose()
-    val underWorldPose = Pose(panelWorldPose.translation + panelWorldPose.rotation * underLocal.translation, panelWorldPose.rotation * underLocal.rotation)
-    val wingLocal = s.modeWing.getPose()
-    val wingWorldPose = Pose(panelWorldPose.translation + panelWorldPose.rotation * wingLocal.translation, panelWorldPose.rotation * wingLocal.rotation)
-    val promptLocal = s.prompt.getPose()
-    val promptWorldPose = Pose(panelWorldPose.translation + panelWorldPose.rotation * promptLocal.translation, panelWorldPose.rotation * promptLocal.rotation)
+    assertEquals(SpatialDock.READING_DISTANCE_M, (span.standPose.translation - eyes).length, .001f)
+    assertTrue("read from about half a metre", SpatialDock.READING_DISTANCE_M in .50f.. .65f)
+    val stand = Pose(span.standPose.translation - span.standPose.rotation * Vector3(0f, (SpatialDock.HEIGHT - SpatialDock.STRIP_HEIGHT) / 2, 0f), span.standPose.rotation)
+    val card = Pose(stand.translation + stand.rotation * s.home.getPose().translation, stand.rotation)
 
-    // 1. Main DockPanel: shortest drill name ("Runs") with Dock pill visible, longest drill name ("Finger + key")
-    //    with longest guide label ("Remove guide"), and active round ("Stop").
-    val baseFace = s.dock!!.face.copy(canDock = true)
-    assertEquals("the pill names the lesson over the drill", "Lesson 1\nLetters", baseFace.path.text)
-    assertEquals("the first step is the one being worked on", 1, baseFace.journeyStep)
-    assertEquals("a few words, not a sentence", "0 of 40 prompts, right hand", baseFace.journey)
-    assertEquals("nothing played: the bar is empty", 0f, baseFace.journeyNear, 0f)
-    val panelCases = listOf(
-      "Runs" to baseFace.copy(activeMode = s.text(R.string.mode_runs)),
-      "Finger+Remove" to baseFace.copy(activeMode = s.text(R.string.mode_finger),
-        guide = baseFace.guide.copy(text = s.text(R.string.dock_remove_short))),
-    )
-    for ((name, faceCase) in panelCases) {
-      val targets = measurePanelTargetsMm(s.activity, SpatialDock.WIDTH, SpatialDock.HEIGHT, SpatialDock.UNITS) {
-        DockPanel(faceCase, {}, {}, {})
+    fun check(name: String, panel: Pose, height: Float, targets: List<TargetMm>, clear: Float) {
+      val wide = SpatialDock.WIDTH * 1000f
+      val high = height * 1000f
+      assertTrue(name, targets.isNotEmpty())
+      for (t in targets) {
+        val at = Vector3(((t.left + t.right) / 2 - wide / 2) / 1000f, (high / 2 - (t.top + t.bottom) / 2) / 1000f, 0f)
+        val away = (panel.translation + panel.rotation * at - eyes).length
+        val least = maxOf(SpatialDock.minTargetMm(away), SpatialDock.MIN_TARGET_DP * SpatialDock.MM_PER_DP) - .01f
+        assertTrue("$name/${t.tag}: ${t.width} by ${t.height} mm at $away m, and it takes $least", t.width >= least && t.height >= least)
+        assertTrue("$name/${t.tag} is on the panel", t.left >= 0 && t.top >= 0 && t.right <= wide + .05f && t.bottom <= high + .05f)
       }
-      assertTargetsMeetSizeAndStayInsidePanel(targets, SpatialDock.WIDTH * 1000f, SpatialDock.HEIGHT * 1000f, panelWorldPose, eyes, "DockPanel($name)")
-      val byTag = targets.associateBy { it.tag }
-      assertEquals(setOf("dock_mode_toggle", "dock_path", "dock_home", "dock_start", "dock_songs", "dock_guide"), byTag.keys)
-      assertTrue("the step to go to stands clear of the drill pill, with the grab handle between them",
-        byTag.getValue("dock_path").left - byTag.getValue("dock_mode_toggle").right >= 30f)
-      assertTrue("the step to go to and Dock do not touch",
-        byTag.getValue("dock_home").left - byTag.getValue("dock_path").right >= 3f)
-      assertTrue("drill pill and Dock stay far apart across the grab handle",
-        byTag.getValue("dock_home").left - byTag.getValue("dock_mode_toggle").right >= 100f)
-      assertTrue("Start and Songs have clear horizontal separation",
-        byTag.getValue("dock_songs").left - byTag.getValue("dock_start").right >= 7.5f)
-      assertTrue("Songs and Align have clear horizontal separation",
-        byTag.getValue("dock_guide").left - byTag.getValue("dock_songs").right >= 7.5f)
-      assertTrue("top row and CTA row have generous vertical separation",
-        byTag.getValue("dock_start").top - byTag.getValue("dock_mode_toggle").bottom >= 30f)
+      for (i in targets.indices) for (j in i + 1 until targets.size) {
+        val gap = targets[i].gapTo(targets[j])
+        assertTrue("$name: ${targets[i].tag} and ${targets[j].tag} are $gap mm apart, and $clear is wanted", gap >= clear)
+      }
     }
 
-    val runningFace = baseFace.copy(
-      start = baseFace.start.copy(text = s.text(R.string.stop), stopping = true),
-      songs = baseFace.songs.copy(shown = false),
-      guide = baseFace.guide.copy(text = s.text(R.string.dock_remove_short), usable = false),
-      today = "34/50 " + s.text(R.string.dock_today),
-      todayFraction = 34f / 50f,
-      lengthUsable = false,
-      handsUsable = false,
-      canDock = false,
-    )
-    val runningTargets = measurePanelTargetsMm(s.activity, SpatialDock.WIDTH, SpatialDock.HEIGHT, SpatialDock.UNITS) {
-      DockPanel(runningFace, {}, {}, {})
+    val none = ConsoleActions({}, {}, {}, {}, {}, {}, {})
+    val face = s.dock!!.face
+    fun card(name: String, face: DockFace, vararg tags: String): List<TargetMm> {
+      val found = targetsMm(s.activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) }
+      assertEquals(name, tags.toSet(), found.map { it.tag }.toSet())
+      check(name, card, SpatialDock.CARD_HEIGHT, found, 5.9f)
+      return found
     }
-    assertTargetsMeetSizeAndStayInsidePanel(runningTargets, SpatialDock.WIDTH * 1000f, SpatialDock.HEIGHT * 1000f, panelWorldPose, eyes, "DockPanel(running)")
-
-    // 2. UnderPillBar: both More and Fold states, checking 56dp size and wide non-clickable dead zones
-    // separating More/Fold, Length, Hands, and Exit so neighbours cannot be hit by accident.
-    val moreTargets = measurePanelTargetsMm(s.activity, SpatialDock.UNDER_WIDTH, SpatialDock.UNDER_HEIGHT, SpatialDock.UNDER_UNITS) {
-      UnderPillBar(baseFace.copy(menuOpen = false, lengthLabel = s.text(R.string.dock_length_endless), handsLabel = s.text(R.string.hands_both)), {}, {}, {})
-    }
-    val foldTargets = measurePanelTargetsMm(s.activity, SpatialDock.UNDER_WIDTH, SpatialDock.UNDER_HEIGHT, SpatialDock.UNDER_UNITS) {
-      UnderPillBar(baseFace.copy(menuOpen = true, lengthLabel = s.text(R.string.dock_length_keys, 20), handsLabel = s.text(R.string.hand_right_title)), {}, {}, {})
-    }
-    for ((state, targets) in listOf("More" to moreTargets, "Fold" to foldTargets)) {
-      assertTargetsMeetSizeAndStayInsidePanel(targets, SpatialDock.UNDER_WIDTH * 1000f, SpatialDock.UNDER_HEIGHT * 1000f, underWorldPose, eyes, "UnderPillBar($state)")
-      val byTag = targets.associateBy { it.tag }
-      assertEquals(setOf("dock_menu", "dock_length", "dock_hands", "dock_leave"), byTag.keys)
-      val menu = byTag.getValue("dock_menu")
-      val length = byTag.getValue("dock_length")
-      val hands = byTag.getValue("dock_hands")
-      val leave = byTag.getValue("dock_leave")
-      assertTrue("$state: More/Fold and Length separated by >= 14 mm dead zone (got ${length.left - menu.right} mm)",
-        length.left - menu.right >= 14f)
-      assertTrue("$state: Length and Hands separated by >= 12 mm dead zone (got ${hands.left - length.right} mm)",
-        hands.left - length.right >= 12f)
-      assertTrue("$state: Hands and Exit separated by >= 14 mm dead zone (got ${leave.left - hands.right} mm)",
-        leave.left - hands.right >= 14f)
-    }
-    // Toggling between More and Fold keeps button positions steady so Length never shifts under a tap.
-    val moreByTag = moreTargets.associateBy { it.tag }
-    val foldByTag = foldTargets.associateBy { it.tag }
-    for (tag in moreByTag.keys) {
-      assertEquals("$tag left steady across More/Fold", moreByTag.getValue(tag).left, foldByTag.getValue(tag).left, .5f)
-      assertEquals("$tag right steady across More/Fold", moreByTag.getValue(tag).right, foldByTag.getValue(tag).right, .5f)
+    fun strip(name: String, face: DockFace, vararg tags: String): List<TargetMm> {
+      val found = targetsMm(s.activity, SpatialDock.STRIP_HEIGHT) { ConsoleStrip(face, none) }
+      assertEquals(name, tags.toSet(), found.map { it.tag }.toSet())
+      check(name, stand, SpatialDock.STRIP_HEIGHT, found, 5.9f)
+      return found
     }
 
-    // 3. ModeWingBar: all 5 drill chips meet 56dp at the wing's reading distance and stay cleanly separated.
-    val wingTargets = measurePanelTargetsMm(s.activity, SpatialDock.WIDTH, SpatialDock.WING_HEIGHT, SpatialDock.UNITS) {
-      ModeWingBar(baseFace.copy(modeOpen = true)) {}
-    }
-    assertTargetsMeetSizeAndStayInsidePanel(wingTargets, SpatialDock.WIDTH * 1000f, SpatialDock.WING_HEIGHT * 1000f, wingWorldPose, eyes, "ModeWingBar")
-    assertEquals(StatsStore.MODES, wingTargets.size)
-    val sortedWing = wingTargets.sortedBy { it.left }
-    for (i in 0 until sortedWing.lastIndex) {
-      val gap = sortedWing[i + 1].left - sortedWing[i].right
-      assertTrue("mode chips ${sortedWing[i].tag} and ${sortedWing[i + 1].tag} separated by >= 6 mm (got $gap mm)", gap >= 6f)
-    }
+    val home = card("the card", face, "dock_start", "dock_songs", "dock_drills")
+    val start = home.single { it.tag == "dock_start" }
+    for (other in home) assertTrue("Play is the largest thing on it", start.width >= other.width)
+    card("the card with a drill picked by hand", face.copy(byPath = false, back = s.text(R.string.home_back_to_step, 10), title = s.text(R.string.mode_staff_bass)),
+      "dock_start", "dock_songs", "dock_drills", "dock_path")
+    val eight = face.drills.map { it.button.name } + s.text(R.string.mode_mixed_short)
+    assertEquals(StatsStore.MODES + 1, eight.distinct().size)
+    card("the drills", face.copy(page = Page.DRILLS, drills = eight.map { DrillTile(DockButton(it, it), Mark.LETTER) }),
+      *(eight.map { "dock_mode_$it" } + listOf("dock_back", "dock_length", "dock_hands")).toTypedArray())
 
-    // 4. Ready prompt card above the dock and inter-panel vertical gaps between buttons.
-    val promptMinMm = maxOf(SpatialDock.minTargetMm((promptWorldPose.translation - eyes).length), SpatialDock.MIN_TARGET_DP * SpatialDock.MM_PER_DP)
-    assertTrue("prompt card width meets 56dp at reading distance", SpatialDock.CARD_WIDTH * 1000f >= promptMinMm)
-    assertTrue("prompt card height meets 56dp at reading distance", SpatialDock.CARD_HEIGHT * 1000f >= promptMinMm)
-    val panelMain = measurePanelTargetsMm(s.activity, SpatialDock.WIDTH, SpatialDock.HEIGHT, SpatialDock.UNITS) {
-      DockPanel(baseFace, {}, {}, {})
-    }.associateBy { it.tag }
-    val panelToUnderGapMm = (SpatialDock.HEIGHT * 1000f - panelMain.getValue("dock_start").bottom) +
-      SpatialDock.ORBITER_GAP * 1000f + moreByTag.getValue("dock_length").top
-    assertTrue("vertical dead space between CTA row and Under pill buttons >= 20 mm (got $panelToUnderGapMm mm)", panelToUnderGapMm >= 20f)
-    val panelToWingGapMm = panelMain.getValue("dock_mode_toggle").top + SpatialDock.WING_GAP * 1000f +
-      (SpatialDock.WING_HEIGHT * 1000f - sortedWing.first().bottom)
-    assertTrue("vertical dead space between top row and Mode wing chips >= 20 mm (got $panelToWingGapMm mm)", panelToWingGapMm >= 20f)
+    val longest = face.guide.copy(text = s.text(R.string.dock_remove_short))
+    val resting = strip("the strip", face.copy(guide = longest, canDock = true, today = 49), "dock_menu", "dock_guide", "dock_home", "dock_leave")
+    val open = strip("the strip with the window open", face.copy(menuOpen = true, guide = longest, canDock = true, today = 49),
+      "dock_menu", "dock_guide", "dock_home", "dock_leave")
+    for (t in resting) assertEquals("${t.tag} stays where it is", t.left, open.single { it.tag == t.tag }.left, .01f)
+    strip("the strip in a round", face.copy(running = true, done = 12, length = 20), "dock_start")
 
-    // Sightline check: dock still clears the idle Play card over the keys at the shallowest 26 deg lean.
+    // Between the card's lowest button and the strip's there is more than a slip of the hand.
+    val between = SpatialDock.CARD_HEIGHT * 1000f - start.bottom + SpatialDock.GAP * 1000f + resting.minOf { it.top }
+    assertTrue("$between mm between the card's buttons and the strip's", between >= 20f)
+
+    // And the whole console clears the card at the keys, seen from the player's seat.
     val cardTopUp = (span.promptPose.translation.y - .80f) + RealPianoGuide.CARD_HEIGHT / 2f
-    val underOffset = SpatialDock.HEIGHT / 2f + SpatialDock.ORBITER_GAP + SpatialDock.UNDER_HEIGHT
-    val dockBottomUp = (span.standPose.translation.y - .80f) - underOffset * cos(Math.toRadians(26.0)).toFloat()
-    assertTrue("mini dock bottom ($dockBottomUp m) still clears Play card top ($cardTopUp m)", dockBottomUp > cardTopUp)
-    assertTrue("panel reading distance matches seated geometry (~0.57 m)", hypot(.30f + KeyboardSpan.STAND_BACK, .37f - KeyboardSpan.STAND_UP) in .50f.. .65f)
-
+    val foot = (span.standPose.translation.y - .80f) - SpatialDock.HEIGHT / 2f * cos(Math.toRadians(26.0)).toFloat()
+    assertTrue("the strip's foot ($foot m) clears the card at the keys ($cardTopUp m)", foot > cardTopUp)
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun oneTapArrivingAsTwoStillDoesOneThingAcrossEveryMiniDockControl() {
+  @Test fun oneTapArrivingAsTwoStillDoesOneThingAcrossTheConsole() {
     val s = Studio()
     s.click(R.id.studioInstrument)
     val dock = s.dock!!
@@ -874,7 +769,6 @@ class SpatialDockTest {
     assertTrue(dock.tap("Menu"))
     s.clock.idle()
     assertTrue(dock.face.menuOpen)
-    assertEquals(s.text(R.string.dock_fold), s.control("Menu").text)
     s.pass(80)
     assertFalse("duplicate tap must not fold the just-opened menu", dock.tap("Menu"))
     dock.cycleLength()
@@ -922,30 +816,32 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.dock_length_keys, 30), dock.face.lengthLabel)
     assertTrue(s.inStudio)
 
-    // 4. Drill toggle arriving as two taps opens the wing once; a duplicate landing on a mode chip
-    //    must neither change the drill nor slam the wing shut.
+    // 4. Drills arriving as two taps opens once; a duplicate landing on a drill does not choose it.
     s.pass(SpatialDock.TAP_GAP_MS)
-    dock.toggleModes()
+    dock.open(Page.DRILLS)
     s.clock.idle()
-    assertTrue(dock.face.modeOpen)
+    assertEquals(Page.DRILLS, dock.face.page)
     s.pass(80)
-    dock.toggleModes()
-    assertFalse(dock.chooseMode(s.text(R.string.mode_runs)))
+    dock.open(Page.DRILLS)
+    assertFalse(dock.chooseDrill(s.text(R.string.mode_runs)))
+    dock.open(Page.HOME)
     s.clock.idle()
-    assertTrue("mode wing stays open when stray second tap lands on a chip", dock.face.modeOpen)
-    assertEquals(s.text(R.string.mode_letters_short), dock.face.activeMode)
+    assertEquals("the page stays when a stray second tap lands on it", Page.DRILLS, dock.face.page)
+    assertEquals(s.text(R.string.mode_letters_short), s.chosen())
 
-    // Choosing a drill arriving as two taps switches once, closes the wing, and ignores a stray Start or second drill.
+    // Choosing a drill arriving as two taps switches once, and ignores a stray Play or second drill.
     s.pass(SpatialDock.TAP_GAP_MS)
-    assertTrue(dock.chooseMode(s.text(R.string.mode_runs)))
+    assertTrue(dock.chooseDrill(s.text(R.string.mode_runs)))
     s.clock.idle()
-    assertFalse(dock.face.modeOpen)
-    assertEquals(s.text(R.string.mode_runs), dock.face.activeMode)
+    assertEquals(Page.HOME, dock.face.page)
+    assertEquals(s.text(R.string.mode_runs), s.chosen())
     s.pass(80)
-    assertFalse(dock.chooseMode(s.text(R.string.mode_black)))
+    assertFalse(dock.chooseDrill(s.text(R.string.mode_black)))
     assertFalse(dock.tap("Start"))
+    dock.backToPath()
     s.clock.idle()
-    assertEquals(s.text(R.string.mode_runs), dock.face.activeMode)
+    assertEquals(s.text(R.string.mode_runs), s.chosen())
+    assertFalse(dock.face.byPath)
     assertFalse(s.activity.studioHost().roundRunning())
 
     // 5. Start and Stop arriving as two taps each toggle only once.
@@ -967,20 +863,7 @@ class SpatialDockTest {
     s.clock.idle()
     assertFalse(s.activity.studioHost().roundRunning())
 
-    // 6. Ready prompt card arriving as two taps starts once and blocks an immediate Stop on the dock.
-    s.pass(SpatialDock.TAP_GAP_MS)
-    s.card.performClick()
-    s.clock.idle()
-    assertTrue(s.activity.studioHost().roundRunning())
-    s.pass(80)
-    s.card.performClick()
-    assertFalse("bounce after tapping ready card must not hit Stop on the dock", dock.tap("Start"))
-    s.clock.idle()
-    assertTrue(s.activity.studioHost().roundRunning())
-    s.tap("Start")
-    assertFalse(s.activity.studioHost().roundRunning())
-
-    // 7. Dock reset arriving as two taps snaps home once and blocks a stray tap onto another dock control.
+    // 6. Dock arriving as two taps snaps home once and blocks a stray tap onto another dock control.
     val span = KeyboardSpan.measure(GuidePoint(48, Vector3(-.20f, .82f, -.52f)), GuidePoint(60, Vector3(-.0355f, .82f, -.52f)))!!
     setField(s.guide!!, "span", span)
     callInstanceMethod<Unit>(s.studio, "refresh")
@@ -999,19 +882,19 @@ class SpatialDockTest {
     s.clock.idle()
     assertFalse(s.activity.studioHost().roundRunning())
 
-    // 8. Cross-panel stray taps from another panel are rejected by cyclers, mode toggle, and More alike.
+    // 7. Cross-panel stray taps from another panel are rejected by cyclers, Drills, and More alike.
     s.pass(SpatialDock.TAP_GAP_MS)
     val otherPanel = View(s.activity)
     PanelTaps.of(s.activity).taken(otherPanel)
     s.pass(80)
     dock.cycleLength()
     dock.cycleHands()
-    dock.toggleModes()
+    dock.open(Page.DRILLS)
     assertFalse(dock.tap("Menu"))
     s.clock.idle()
     assertEquals(s.text(R.string.dock_length_keys, 30), dock.face.lengthLabel)
     assertEquals(s.text(R.string.hand_right_title), dock.face.handsLabel)
-    assertFalse(dock.face.modeOpen)
+    assertEquals(Page.HOME, dock.face.page)
     assertFalse(dock.face.menuOpen)
 
     // Once PanelTaps.GAP_MS has elapsed, every control responds normally again.

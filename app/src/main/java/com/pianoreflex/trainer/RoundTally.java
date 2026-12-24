@@ -78,6 +78,13 @@ final class RoundTally {
   /** Of every hundred keys counted, how many were right. */
   int accuracy() { return done * 100 / (done + misses); }
 
+  /** How even the runs were on average, in per cent. Only once there is one. */
+  int evenness() {
+    int all = 0;
+    for (int e : even) all += e;
+    return even.isEmpty() ? 0 : all / even.size();
+  }
+
   int keyAverage(int i) { return keySum[i] / keyCount[i]; }
 
   /** Average time on a key this round, with each wrong key counted as half a second lost. */

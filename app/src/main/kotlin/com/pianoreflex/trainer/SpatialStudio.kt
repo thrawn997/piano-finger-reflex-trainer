@@ -481,15 +481,31 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   /**
-   * What the console says in place of [text]. The three ways of saying that the player's own keyboard is
-   * played were written for the app's window, which has room for them and has the numbers beside it.
+   * What the console says in place of [text]. What was written for the app's window is there to be read; the
+   * console is seen over a keyboard, in the middle of something. What is empty here goes without saying: the
+   * console shows it, or the card at the keys does.
    */
-  private fun brief(text: String): String = when (text) {
-    activity.getString(R.string.studio_status_real) -> activity.getString(R.string.dock_status_real)
-    activity.getString(R.string.studio_status_real_by_hand) -> activity.getString(R.string.dock_status_real_by_hand)
-    activity.getString(R.string.studio_status_real_removed) -> activity.getString(R.string.dock_status_real_removed)
-    else -> text
+  private val short: Map<String, String> by lazy {
+    mapOf(
+      R.string.studio_status_real to 0, R.string.studio_status_real_by_hand to 0, R.string.studio_status_real_removed to 0,
+      R.string.guide_ready to 0, R.string.guide_active to 0, R.string.guide_found to 0, R.string.guide_remembered to 0,
+      R.string.guide_moved to 0, R.string.guide_removed to 0,
+      R.string.guide_connect to R.string.say_connect, R.string.song_connect to R.string.say_connect,
+      R.string.guide_first to R.string.say_first_c, R.string.guide_second to R.string.say_second_c, R.string.guide_third to R.string.say_black_key,
+      R.string.guide_hold to R.string.say_hold, R.string.guide_retry_first to R.string.say_hold_again,
+      R.string.guide_retry_second to R.string.say_hold_again, R.string.guide_retry_third to R.string.say_hold_again,
+      R.string.guide_too_wide to R.string.say_nearer_c, R.string.guide_spacing to R.string.say_spacing,
+      R.string.guide_black_spacing to R.string.say_black_spacing, R.string.guide_together_retry to R.string.say_both_still,
+      R.string.guide_together_spacing to R.string.say_not_octave, R.string.guide_tracking_unavailable to R.string.say_hands,
+      R.string.guide_timeout to R.string.say_timeout, R.string.guide_between_rounds to R.string.say_stop_first,
+      R.string.guide_lost to R.string.say_lost, R.string.guide_failed to R.string.say_no_markers,
+      R.string.song_align to R.string.say_song_align, R.string.song_hands to R.string.say_song_hands,
+      R.string.keys_memory_ask to R.string.say_room, R.string.keys_memory_denied to R.string.say_room_no,
+      R.string.keys_memory_blocked to R.string.say_room_no
+    ).entries.associate { (long, brief) -> activity.getString(long) to if (brief == 0) "" else activity.getString(brief) }
   }
+
+  private fun brief(text: String): String = short[text] ?: text
 
   /**
    * The console stands in for the app's own window while a real piano is played: the window is put away,
@@ -850,6 +866,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           if (showGuide) guide?.keysChanged()
           // The songs have a console of their own at the keys: the trainer's makes way for it, and comes back after.
           home()
+          showJourney()
         }, { say(it) })
         // At a real piano a key played in a song gets the same flourish above it as in a round: the burst for
         // one on time, the quiet tick for one that was only the right key, the cross for a wrong one.
@@ -1153,6 +1170,21 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun showStage() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     stage?.show(inStudio && realPiano && !closed && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    showJourney()
+  }
+
+  /**
+   * The sky over the lake shows how far along the path the player has come: plainly between rounds, faintly
+   * in one, and not at all over a song, which is what the sky is for then. Called when any of that changes.
+   */
+  fun showJourney() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val sky = stage ?: return
+    val step = host.pathStepNumber()
+    val all = LessonPath.STEPS
+    if (step == 0) sky.path(all, 1f, activity.getString(R.string.sky_all_done, all), activity.getString(R.string.sky_all_done_name))
+    else sky.path(step - 1, host.pathProgress(), activity.getString(R.string.sky_step, step, all), host.pathName())
+    sky.showPath(if (songs?.active == true || songs?.showing == true) 0f else if (host.roundRunning()) .35f else 1f)
   }
 
   private fun lowerStage() {
@@ -1462,6 +1494,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       it.used = virtualVisible
       it.placed = virtualVisible && placed
     }
+    showJourney()
   }
 
   @JvmOverloads
@@ -1485,6 +1518,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       it.liven(0f)
       if (completed) it.sweep(Glow.GOLD)
     }
+    showJourney()
     if (completed) maybeOfferQuestion()
   }
 

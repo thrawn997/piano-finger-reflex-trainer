@@ -4,7 +4,7 @@ Try the first few notes of *Ode to Joy*. In **Step by step**, each note travels 
 
 ## Play your first tune
 
-1. Spatial Studio opens automatically on launch on supported XR glasses (or tap **Practice → Enter spatial studio**). With a MIDI piano, line up the note guide (**Align**) and open **Songs** on the mini dock. If the guide is already aligned, go straight to **Songs**. You can also open **More → Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
+1. Spatial Studio opens automatically on launch on supported XR glasses (or tap **Practice → Enter spatial studio**). With a MIDI piano, line up the note guide (**Align**) and open **Songs** on the card over the piano. If the guide is already aligned, go straight to **Songs**. You can also open **More → Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
 2. Browse the 5-card curved carousel or choose **All songs** to search for a title or composer. You’ll see your chosen card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
 3. Choose **Step by step**. The bold cue names the next note. Play it when its tip reaches the bar on the key. A check marks the key you played. If you press a neighbour, a cross appears there and the note waits so you can try again.
 

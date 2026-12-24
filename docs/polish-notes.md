@@ -173,3 +173,13 @@ From the `v2.34.0` logs: the guide stays where two Cs were held (#133), yet ligh
 - **Drawn by it (`RealPianoGuide.drawn`, `KeyboardSpan.shifted`):** a finished check whose presses are within 6 mm of each other moves everything drawn at the keys by its average (12 mm at most), a second check adds what is left, and lining up anew drops it. The finger check and the keys found from the playing still go by the keys as lined up. Not kept across sessions.
 - **Asking the device's cameras** to find the keyboard or a printed marker depends on what the glasses give an app: `DeviceSightProbe` writes that down once the studio has stayed open.
 - **Second log (v2.36.0):** four alignments of the same keyboard by two Cs came out at 0.97 to 1.00 of full size, and the check after the 0.97 one read +3.1, +6.3, +8.1 mm going up the keys: an offset plus keys drawn too narrow, which one average cannot put right. Keys lined up by hand within 3.5% of full size are now taken as full size about their middle (`KeyboardSpan.fullSized`); mini keys are a tenth and more smaller and are left alone. A falling finger more than a key from the lit key is no longer read as the press: one was read 30 cm away.
+
+## A world behind the keys, and one card over them (after v2.47.0)
+
+The player asked for one step back and "polish to 11". None of this has been tried on the glasses yet.
+
+- **The lake (`LakeStage`, `assets/stage/*.agsl`):** two ordinary see-through panels with a shader for a picture. See-through *models* were not tried, because none has ever been shown on the glasses; panels always have. Everything bright in it is a solid edge, as the notes on washed-out gradients above ask. It is built after the rest of the studio, and stays off after a start in which the app closed while it was coming up.
+- **One card (`SpatialDock`, `HomeCard`, `StudioLook`):** the row of eight drills, the capsule bar and the wings are gone. On opening, the card says where the player is on the path and has one thing to press; the drills have a page of their own. The card folds away in a round, and the strip under it holds Stop and the count only.
+- **Few words (`SpatialStudio.short`):** what was written for the app's window is said in a line on the card, and what goes without saying is left out. A test keeps every sentence the note guide can say within 66 letters there.
+- **The path in the sky (`Climb`, `sky.agsl`):** a star for each step. It is drawn up to where the player is on opening and draws back in a round, and songs keep the sky to themselves.
+- **Left as it was:** `Orbiter` and the other panels of Compose for XR (they closed the app in v2.24), and gradients on anything that has to be read. The one gradient, on Play, runs between two bright colours.
