@@ -29,6 +29,21 @@ To add a new recording (only when the repository owner asks to add one):
 1. Reduce the session's `hands.csv` to the fingertip columns (`press,asked_hand,[asked_finger,]midi_note,right_key,dt_ms,side,thumb_x..little_z` within `-100..350 ms` of each press, with no personal metadata) and save it under `app/src/test/resources/`.
 2. Add a `Recording(...)` entry to `RECORDINGS` in [AlignmentReplayHarnessTest.kt](../app/src/test/kotlin/com/pianoreflex/trainer/AlignmentReplayHarnessTest.kt) with the optional hand-held `byHand` span and the baseline thresholds printed on its first run.
 
+### See a change from the player's seat
+
+The studio can be looked at without the glasses. [GlassesFilmTest](../app/src/test/kotlin/com/pianoreflex/trainer/GlassesFilmTest.kt) plays the real app at a simulated piano, through the opening, a round, the wheel of songs and a song, and writes down every model and panel in the room. [glasses_view](../tools/glasses_view) then draws that from where a seated player's eyes are, as light added to a dimmed room, with the field of view of the glasses.
+
+```sh
+GLASSES_FILM=/tmp/film gradle :app:testDebugUnitTest --rerun --tests "*GlassesFilmTest*"
+(mkdir -p /tmp/libs && cd /tmp/libs && npm install three playwright)
+NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/round /tmp/round 20,40,-1
+NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/song /tmp/song all --video 30
+```
+
+`GLASSES_SCENES` picks from `opening,round,wheel,song`; `GLASSES_SONG`, `GLASSES_PACE` (`STEP`, `PRACTICE` or `FULL`) and `GLASSES_MS` say which song is played, how and for how long. The view takes settings after the frames, such as `"look=.16,.93,-1&fov=60"`: a point to look at in metres, and a wider view with the edge of the glasses drawn in. The video needs `ffmpeg`.
+
+It shows shapes, places, sizes and timing truly. It does not show how bright the lenses are, how the room behind them looks, or whether the glasses can keep up, so a picture from it is never a reason to call something tested on the glasses. Keep films and pictures out of the repository.
+
 ## Find your way around
 
 - The Android activity, MIDI input, practice logic and CSV storage are in the [Java sources](../app/src/main/java/com/pianoreflex/trainer).
