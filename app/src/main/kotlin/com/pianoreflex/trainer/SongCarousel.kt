@@ -553,7 +553,7 @@ internal class SongKindCard(context: Context) : View(context) {
 
 /**
  * Left wing flanking the play deck: live visual and alignment settings always visible at a glance.
- * Note path, finger numbers, key map, and (on aligned keys) runway adjustment.
+ * How the notes come, finger numbers, and (on aligned keys) where the hit line is.
  */
 internal class SongVisualsWing(
   context: Context,
@@ -564,24 +564,21 @@ internal class SongVisualsWing(
   private var pathLine = ""
   private var adjustable = false
 
-  val path = target(R.string.song_parallel, 6f, 6f, 138f, 78f) { listener.path() }
+  val path = target(R.string.song_path, 6f, 6f, 138f, 78f) { listener.path() }
   val fingers = target(R.string.song_fingers, 142f, 6f, 274f, 78f) { listener.fingers() }
-  val keyMap = target(R.string.song_key_map, 6f, 86f, 274f, 126f) { listener.keyMap() }
-  val adjust = target(R.string.song_adjust, 176f, 86f, 274f, 126f) { onAdjust() }
+  val adjust = target(R.string.song_adjust, 6f, 86f, 274f, 126f) { onAdjust() }
 
   init {
     contentDescription = context.getString(R.string.song_options)
     adjust.visibility = GONE
   }
 
-  fun show(fingerLine: String, pathLine: String, showMap: Boolean, adjustable: Boolean) {
+  fun show(fingerLine: String, pathLine: String, adjustable: Boolean) {
     this.fingerLine = fingerLine
     this.pathLine = pathLine
     this.adjustable = adjustable
     fingers.contentDescription = fingerLine
     path.contentDescription = pathLine
-    keyMap.contentDescription = context.getString(if (showMap) R.string.song_key_map_on else R.string.song_key_map_off)
-    places.getValue(keyMap).right = if (adjustable) 170f else 274f
     adjust.visibility = if (adjustable) VISIBLE else GONE
     requestLayout()
     invalidate()
@@ -593,14 +590,6 @@ internal class SongVisualsWing(
     drawShell(canvas)
     choice(canvas, path, R.string.song_path, pathLine)
     choice(canvas, fingers, R.string.song_fingers, fingerLine.substringAfter(": ").replaceFirstChar { it.uppercase() })
-    pill(canvas, keyMap, keyMap.contentDescription.toString()) { c, x, y, col ->
-      glyph.color = col
-      c.withTranslation(x, y) {
-        drawRoundRect(-8f, -6f, 8f, 6f, 2f, 2f, glyph)
-        drawLine(-2.6f, -6f, -2.6f, 1f, glyph)
-        drawLine(2.6f, -6f, 2.6f, 1f, glyph)
-      }
-    }
     if (adjustable) {
       pill(canvas, adjust, context.getString(R.string.song_adjust)) { c, x, y, col ->
         glyph.color = col
@@ -699,9 +688,9 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
     fun listen()
     /** The next part of the song to practise by itself, and after the last of them the whole song again. */
     fun part()
+    /** The next way for the notes to come. */
     fun path()
     /** The next choice of whose fingers to show. */
-    fun keyMap()
     fun fingers()
     /** The next choice of how fast practice goes. */
     fun speed()
@@ -726,7 +715,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
   val adjusting get() = page == Page.ADJUST
 
   /** Notified whenever [show] updates the song state, so flanking wings stay in sync. */
-  var onShow: ((fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustable: Boolean, repeat: SongRepeat, playerLine: String?) -> Unit)? = null
+  var onShow: ((fingerLine: String, pathLine: String, speedLine: String, adjustable: Boolean, repeat: SongRepeat, playerLine: String?) -> Unit)? = null
 
   // The arrows are at the ends of the console, under the cards at the sides of the wheel that they bring round.
   val previous = target(R.string.song_previous, 6f, 6f, 66f, 78f) { listener.turn(-1) }
@@ -775,7 +764,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
    * @param adjustLine where the hit line is, for the page that moves it, or null on keys that were not measured.
    */
   fun show(title: String, detail: String, paceLines: List<Pair<String, String>>, paceStars: List<Int>, partLine: String?,
-    fingerLine: String, pathLine: String, speedLine: String, showMap: Boolean, adjustLine: String?, repeat: SongRepeat,
+    fingerLine: String, pathLine: String, speedLine: String, adjustLine: String?, repeat: SongRepeat,
     playerLine: String? = null, favorited: Boolean = false) {
     this.favorited = favorited
     this.paceLines = paceLines
@@ -792,7 +781,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
     for ((i, view) in paces.withIndex()) view.contentDescription = context.getString(R.string.song_play_as, paceLines[i].first, title)
     listen.contentDescription = context.getString(R.string.song_listen_to, title)
     part.contentDescription = partLine ?: context.getString(R.string.song_whole)
-    onShow?.invoke(fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine)
+    onShow?.invoke(fingerLine, pathLine, speedLine, adjustable, repeat, playerLine)
     page(page)
   }
 
@@ -1098,8 +1087,8 @@ internal class SongCarousel(context: Context, session: Session, stage: Entity, p
   init {
     visualsWing.tapGroup = deck
     playWing.tapGroup = deck
-    deck.onShow = { fingerLine, pathLine, speedLine, showMap, adjustable, repeat, playerLine ->
-      visualsWing.show(fingerLine, pathLine, showMap, adjustable)
+    deck.onShow = { fingerLine, pathLine, speedLine, adjustable, repeat, playerLine ->
+      visualsWing.show(fingerLine, pathLine, adjustable)
       playWing.show(speedLine, repeat, playerLine)
     }
   }

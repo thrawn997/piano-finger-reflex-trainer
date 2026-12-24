@@ -10,7 +10,6 @@ import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
-import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
@@ -205,7 +204,7 @@ class GuideAtTheKeysTest {
 
   private fun songs() = getField<SpatialSongs>(getField<SpatialStudio>(activity, "studio"), "songs")
   private fun song() = getField<SongRun?>(songs(), "run")
-  private fun lanes() = getField<Entity>(getField<SongRunway>(songs(), "runway"), "root")
+  private fun lanes() = getField<SongRunway>(songs(), "runway").stage
   private fun wheel() = getField<SongCarousel>(songs(), "wheel")
   private fun ode() = SongChart.library.single { it.title == "Ode to Joy" }
   /** A song against the clock waits for a key before it counts in: any key, played here. */

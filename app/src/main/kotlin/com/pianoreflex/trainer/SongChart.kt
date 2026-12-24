@@ -351,13 +351,10 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   }
 
   val firstBeat = started + straightTimeFor(chart.barUnits)
-  val approachMs = straightTimeFor(5 * chart.subdivision)
-  /** How long the notes that come from the sides are on their way: they set out from farther back, and are seen that much earlier. */
-  val farApproachMs = straightTimeFor(10 * chart.subdivision)
   /** How far from its time a right key still belongs to its note: an eighth, within reason. */
   val reach = straightTimeFor(chart.subdivision).coerceIn(WINDOW, FAR_MS)
-  /** How long before the first note keys begin to count: from when it is on its way, in a song that waits. */
-  private val ahead = if (waits) approachMs else reach
+  /** How long before the first note keys begin to count. A song that waits can be hurried along while its first note is still coming. */
+  private val ahead = if (waits) straightTimeFor(5 * chart.subdivision) else reach
   /** Later than first reckoned by however long a waiting song has stood still. */
   var end = firstBeat + straightTimeFor(chart.eighths)
     private set

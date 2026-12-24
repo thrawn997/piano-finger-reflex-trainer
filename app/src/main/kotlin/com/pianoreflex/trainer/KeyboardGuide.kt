@@ -243,8 +243,8 @@ internal class KeyboardSpan private constructor(
      * Expected distance (full-size metres) behind the Z = 0 white-key calibration line where an index
      * fingertip pad rests when holding the front tip of a black key.
      *
-     * Key-light and song-slab models place Z = 0 at 8 mm behind the literal white-key front lip
-     * (see `tools/make_strike_effects.py` and `tools/make_song_lanes.py`). Across published keyboard
+     * Key-light models place Z = 0 at 8 mm behind the literal white-key front lip
+     * (see `tools/make_strike_effects.py`). Across published keyboard
      * dimensions, the white front apron (lip to black-key base) and black-key top front edge (past
      * the front bevel) span:
      * - DIN 8995 acoustic piano standard (`Pianoteilung.svg`): 45 mm apron (~50 mm to top front edge)

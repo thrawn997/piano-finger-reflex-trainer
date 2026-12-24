@@ -22,9 +22,9 @@ In **Practice → Enter spatial studio**, the next note can sit just above your 
 
 Every arrangement fits within one octave, from *Für Elise* to *Glasswater*, a piece written for the trainer. The catalog includes 50 pieces, from Chopin preludes and *Maple Leaf Rag* to three pieces from *Ghosts I–IV* by Nine Inch Nails. You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
 
-![A note approaching its piano key in the opening of Glasswater](docs/xr-parallel-lanes.webp)
+![A lit road runs from the far side of a dark lake down to the piano. Pink and blue notes with their letters are on their way down it, and the two keys to play next are lit.](docs/xr-song-road.webp)
 
-*An early rendered view of Glasswater. The front edge of each note shows when to play.*
+*Greensleeves for two hands, as the app draws it: pink for the left hand, blue for the right. The room and the piano are drawn too.*
 
 ## Questions and feedback
 

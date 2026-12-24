@@ -1,14 +1,14 @@
 # Songs on Android XR
 
-Try the first few notes of *Ode to Joy*. In **Step by step**, each note travels towards its key and waits for you there. You can look down, find the key and press it in your own time. Every arrangement fits between one C and the next.
+Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys, and the notes come down it. In **Step by step**, each one waits for you at its key. You can look down, find the key and press it in your own time. A melody fits between one C and the next, and a piece for two hands between two octaves.
 
 ## Play your first tune
 
 1. Spatial Studio opens automatically on launch on supported XR glasses (or tap **Practice → Enter spatial studio**). With a MIDI piano, line up the note guide (**Align**) and open **Songs** on the card over the piano. If the guide is already aligned, go straight to **Songs**. You can also open **More → Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
 2. Browse the 5-card curved carousel or choose **All songs** to search for a title or composer. You’ll see your chosen card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
-3. Choose **Step by step**. The bold cue names the next note. Play it when its tip reaches the bar on the key. A check marks the key you played. If you press a neighbour, a cross appears there and the note waits so you can try again.
+3. Choose **Step by step**. The key to play next is lit, and its note comes down the road with the same letter on it. Play the key when the note reaches it, and light runs up the road from where you played. If you press a neighbour, that key turns red with a cross on it, and the note waits so you can try again.
 
-![The cue reads “Next G4 · right 3” with a smaller line showing the timing of the previous note.](xr-song-cue.png)
+![The front of the E key is lit. The note E has reached it, and the next notes, each with its letter, are on the road behind it. A sign beside the road says 1 of 30 and has a Stop button.](xr-song-step.webp)
 
 ## Pick something you enjoy
 
@@ -27,17 +27,19 @@ The library includes short studies and longer single-note melodies. Some phrases
 
 The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening, or tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
-## Read the timing at your keys
+## See how you’re doing at your keys
 
-Play when the bright tip reaches the bar. A mint ring around the check means you landed on the beat. An arrow pointing up the lane means early, and one pointing towards you means late. In Step by step, a note that waited for you gets a plain check. A clean phrase earns a gold sparkle.
+Play each key as its note reaches it. A key played on the beat throws sparks. One played a little off it is right too, and says **Early** or **Late**. In Step by step, a note that waited for you is simply right. The harder you play, the brighter the answer.
 
-On straight lanes, the mint strip drains over the written length of longer notes. It shows when to release the key. The score checks the strike only.
+A note with a tail is meant to be held. While it sounds, the tail runs out at the key and shows when to let go. The score checks the strike only.
+
+The sign beside the road counts the right keys you play in a row. At every tenth the road says so and gold runs across the water, and the edges of the road stay gold until you slip. A clean phrase sends a light up the road.
 
 ## Play one hand at a time
 
-Choose a two-hand arrangement and open **Options → You play**. Tap to cycle through **Both hands**, **Right hand** and **Left hand**. With **Key sounds** on, the studio plays the other hand. Only your notes come down the lanes and count towards your score. Each hand keeps its own best. **Listen** always plays both parts.
+Choose a two-hand arrangement and tap **You play** to the right of its card, which goes round **Both hands**, **Right hand** and **Left hand**. With **Key sounds** on, the studio plays the other hand. Only your notes come down the road and count towards your score. Each hand keeps its own best. **Listen** always plays both parts.
 
-Try the right hand in *Ode to Joy* first. In **Step by step**, the partner waits with you on shared beats. In *Frère Jacques*, listen for two bars before the left hand comes in. To switch back, tap the hand name in place of Options.
+Try the right hand in *Ode to Joy* first. In **Step by step**, the partner waits with you on shared beats. In *Frère Jacques*, listen for two bars before the left hand comes in. To switch back, tap **You play** again.
 
 ## Find a comfortable pace
 
@@ -52,16 +54,15 @@ If one phrase keeps catching you out, tap **Whole song** to cycle through the pa
 
 ## Read the notes at the keys
 
-In **Parallel lanes**, each note travels straight towards its key. The leading tip tells you when to press. A long ribbon suggests a longer hold, and a gap between notes on the same key means to play it again. Lines across the lanes mark beats and bars, including across rests. White keys have gold landing bars. Black keys have violet bars a little farther up the keyboard.
+Notes are blue for the right hand and pink for the left, and a shade more violet where they belong to a black key. Each has the letter of its key on it. A gap between two notes on the same key means to play it again. Lines across the road mark the beats, with a brighter one at the start of each bar. You see a note six beats before you play it.
 
-Under **Options**, you can shape the view to suit you.
+On both sides of the card under the wheel, you can shape the view to suit you.
 
-- **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number for each note. In a tune that moves beyond that position, you’ll get a suggested starting finger. With two octaves aligned, the left hand uses the lower octave and the right hand uses the upper.
-- **Key map** adds a small picture of the next key beside its name. It starts off.
-- **Note path** goes round four ways for the notes to come. **Parallel lanes** run straight down to the keys. **Swoop from sides** comes in wide from far behind the keys and curves in late. **Straight from sides** goes from as far back directly to the key. **Hub path** fans the notes out from a point above the keys.
+- **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number on each note in place of its letter. In a tune that moves beyond that position, you’ll get a suggested starting finger. With two octaves aligned, the left hand uses the lower octave and the right hand uses the upper.
+- **Note path** goes round three ways for the notes to come. **Straight ahead** runs straight down to the keys. **Fan** spreads the notes wide on the far side of the lake and brings them in along straight lines. **Swoop** starts the left hand’s notes far out on the left and the right hand’s on the right, and curves them in to the keys.
 - **Practice speed** offers 50%, 60%, 75% and 90% for **Step by step**, **Practice** and **Listen**.
 
-You can tap **Stop** on the cue to return to the wheel. If a tap just after playing the piano doesn’t register, lift your hand and tap again. The trainer briefly ignores touches near a key press so playing a note won’t also press a button.
+You can tap the square on the sign beside the road to stop and return to the wheel. If a tap just after playing the piano doesn’t register, lift your hand and tap again. The trainer briefly ignores touches near a key press so playing a note won’t also press a button.
 
 ## See how a piece went
 
@@ -73,11 +74,11 @@ At the end, the card shows the notes you played, how many landed in time, and yo
 | ★★ | Play at least 85% of the notes, with at least half of all notes in time. |
 | ★★★ | Play at least 95% of the notes, with at least 80% in time and at most one extra wrong press per ten notes. |
 
-In a timed song, *in time* means within 150 milliseconds of the note reaching the bar. In Step by step, a note also counts as in time if you play it early, before the song waits for you. You can practise individual parts as often as you like. Stars are awarded for the whole piece.
+In a timed song, *in time* means within 150 milliseconds of the note reaching its key. In Step by step, a note also counts as in time if you play it early, before the song waits for you. You can practise individual parts as often as you like. Stars are awarded for the whole piece.
 
 ## If the notes look a little off
 
-Look at the five violet outlines on your physical piano. They should sit on the five black keys between the two Cs. If the whole guide has shifted, hold the two Cs again with your index fingers until you hear the chime—re-aligning automatically clears any previous manual song offset. If just a small adjustment would help, open **Options → Adjust**. **Line further** and **Line nearer** move the landing bars along the keys in 5 mm steps, **Move left** and **Move right** shift the lanes sideways in 2 mm steps, and **Reset** puts them back in one tap. The trainer remembers your adjustments.
+While the wheel is up, look at the violet outlines on your piano. They should sit on the black keys between the Cs. If the whole guide has shifted, hold the two Cs again with your index fingers until you hear the chime—re-aligning automatically clears any previous manual song offset. If just a small adjustment would help, choose **Adjust** beside the wheel. **Line further** and **Line nearer** move the places where notes land along the keys in 5 mm steps, **Move left** and **Move right** shift the road sideways in 2 mm steps, and **Reset** puts them back in one tap. The trainer remembers your adjustments.
 
 ## Bring your own MIDI files
 

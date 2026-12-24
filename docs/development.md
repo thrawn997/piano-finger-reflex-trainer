@@ -63,11 +63,11 @@ Run these commands from the repository root when changing the generated artwork.
 
 ```sh
 python3 tools/make_strike_effects.py
-python3 tools/make_song_lanes.py
 blender -b -P tools/make_studio_models.py
+python3 tools/make_studio_glow.py
 ```
 
-The Python scripts generate the strike feedback and song lanes. The Blender script rebuilds the virtual piano and pointer. Each glTF mesh primitive needs an index list for the renderer on Android XR. The models use emissive colours so their shapes remain visible on see-through glasses. Run the unit tests after regenerating assets, including `StrikeModelsTest`.
+The first script generates the strike feedback. The Blender script rebuilds the virtual piano and pointer, and the last one makes the lighter copies of them that glasses show. Each glTF mesh primitive needs an index list for the renderer on Android XR. The models use emissive colours so their shapes remain visible on see-through glasses. Run the unit tests after regenerating assets, including `StrikeModelsTest`.
 
 ## Release an update
 
