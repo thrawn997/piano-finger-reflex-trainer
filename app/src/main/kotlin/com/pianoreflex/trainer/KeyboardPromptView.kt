@@ -4,12 +4,9 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
@@ -69,7 +66,8 @@ internal data class KeyboardNotice(val badge: Badge, val title: String, val deta
 
 /**
  * The card above the keys. It is drawn for lenses the room shows through, where black is clear
- * glass and only light can be added: a dark card, luminous outlines, white lettering. Everything is
+ * glass and only light can be added: a dark card, luminous outlines, white lettering. What is asked for
+ * takes up half of it: a letter on a coin, or a staff as large as the card is high. Everything is
  * laid out on a 300 by 108 grid and scaled to the panel, so sizes here are fractions of the card.
  *
  * The right hand is always sky blue and the left rose, as on the phone, so the hand can be read
@@ -83,27 +81,6 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val shape = Path()
-  private val glints = Path().apply {
-    glint(18f, 22f, 4.8f)
-    glint(85f, 17f, 2.8f)
-    glint(88f, 73f, 4.5f)
-    addCircle(24f, 15f, 1.1f, Path.Direction.CW)
-    addCircle(80f, 79f, 1f, Path.Direction.CW)
-    addCircle(13f, 33f, .9f, Path.Direction.CW)
-  }
-  // A tilted band behind the note. Its faint edge and two moons stay clear of the letter.
-  private val orbit = Path().apply {
-    addOval(-47f, -14f, 47f, 14f, Path.Direction.CW)
-    addOval(-45.5f, -12.6f, 45.5f, 12.6f, Path.Direction.CCW)
-  }
-  private val facet = Path().apply {
-    moveTo(19f, 45f)
-    cubicTo(20f, 19f, 48f, 3f, 73f, 21f)
-    lineTo(53f, 26f); lineTo(32f, 45f); lineTo(23f, 59f); close()
-    moveTo(81f, 30f)
-    cubicTo(96f, 59f, 65f, 89f, 38f, 77f)
-    lineTo(65f, 71f); lineTo(76f, 55f); close()
-  }
   private val palm = Path().apply {
     moveTo(-36f, -37f)
     lineTo(57f, -37f)
@@ -112,12 +89,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     quadTo(-16f, 0f, -41f, -27f)
     close()
   }
-  private val glow = RadialGradient(BADGE_X, BADGE_Y + 24f, 43f,
-    Color.argb(57, 125, 96, 255), 0x007d60ff, Shader.TileMode.CLAMP)
-  private val edgeLight = LinearGradient(12f, 0f, 127f, 0f,
-    0x381c4eb8, 0x001c4eb8, Shader.TileMode.CLAMP)
-  private val bold = Ui.displayTypeface()
-  private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  private val bold = Look.bold(context)
+  private val semibold = Look.semibold(context)
+  private val medium = Look.medium(context)
 
   private var prompt: KeyboardPrompt? = null
   private var notice: KeyboardNotice? = null
@@ -397,57 +371,31 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun frame(c: Canvas, edge: Int) {
     ink.style = Paint.Style.FILL
-    // Keep the centre dark on additive displays. Feedback travels around the bright rim.
+    // The middle stays dark, for the words. What happens travels around the bright rim.
     ink.color = CARD
     c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
-    ink.shader = edgeLight
-    c.drawRoundRect(1.5f, 1.5f, W - 1.5f, H - 1.5f, ROUND, ROUND, ink)
-    ink.shader = null
     ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 3.2f + 2.6f * flash + if (pointedAt) 2f else 0f
+    ink.strokeWidth = 3.2f + 3.2f * flash + if (pointedAt) 2f else 0f
     ink.color = edge
-    c.drawRoundRect(3f, 3f, W - 3f, H - 3f, 18.5f, 18.5f, ink)
+    c.drawRoundRect(3f, 3f, W - 3f, H - 3f, ROUND - 1.5f, ROUND - 1.5f, ink)
     ink.style = Paint.Style.FILL
   }
 
-  /** Keep a bright rim and a quiet centre behind the letter. */
-  private fun badge(c: Canvas, accent: Int, inside: Canvas.() -> Unit) {
-    ink.color = accent
-    c.drawPath(glints, ink)
-    c.withSave {
-      translate(BADGE_X, BADGE_Y)
-      rotate(-22f)
-      ink.color = ColorUtils.setAlphaComponent(accent, 190)
-      drawPath(orbit, ink)
-      ink.color = Color.WHITE
-      drawCircle(-42f, 6f, 2.1f, ink)
-      drawCircle(43f, -5f, 1.8f, ink)
-    }
-    c.withScale(landed, landed, BADGE_X, BADGE_Y) {
+  /** What is to be read first: a bright rim round a quiet middle or, for something to press, [solid] light. */
+  private fun coin(c: Canvas, accent: Int, solid: Boolean = false, inside: Canvas.() -> Unit) {
+    c.withScale(landed, landed, COIN_X, COIN_Y) {
       ink.style = Paint.Style.FILL
-      ink.color = ColorUtils.blendARGB(CARD, accent, .095f)
-      drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
-      ink.shader = glow
-      drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
-      ink.shader = null
-      ink.color = ColorUtils.setAlphaComponent(accent, 36)
-      drawPath(facet, ink)
-      // A broken inner arc leaves breathing room around accidentals.
+      ink.color = if (solid) accent else ColorUtils.blendARGB(CARD, accent, .14f)
+      drawCircle(COIN_X, COIN_Y, COIN_R, ink)
       ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 1.4f
-      ink.color = ColorUtils.setAlphaComponent(accent, 175)
-      val inner = BADGE_R - 4.2f
-      box.set(BADGE_X - inner, BADGE_Y - inner, BADGE_X + inner, BADGE_Y + inner)
-      drawArc(box, 202f, 82f, false, ink)
-      drawArc(box, 22f, 82f, false, ink)
-      ink.strokeWidth = 3.8f
+      ink.strokeWidth = 4.4f
       ink.color = accent
-      drawCircle(BADGE_X, BADGE_Y, BADGE_R, ink)
+      drawCircle(COIN_X, COIN_Y, COIN_R, ink)
       if (held > 0f) {
-        ink.strokeWidth = 4.4f
+        ink.strokeWidth = 5f
         ink.color = MINT
         ink.strokeCap = Paint.Cap.ROUND
-        box.set(BADGE_X - BADGE_R, BADGE_Y - BADGE_R, BADGE_X + BADGE_R, BADGE_Y + BADGE_R)
+        box.set(COIN_X - COIN_R, COIN_Y - COIN_R, COIN_X + COIN_R, COIN_Y + COIN_R)
         drawArc(box, -90f, 360f * held, false, ink)
         ink.strokeCap = Paint.Cap.BUTT
       }
@@ -456,124 +404,165 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
   }
 
-  private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
-    badge(c, accent) {
-      if (cue.staff >= 0) {
-        // White on the dark badge: on lenses that add light the lines have to be solid to be seen at all.
-        val gap = BADGE_R / 4.4f
-        val notes = if (cue.staffSecond >= 0) intArrayOf(cue.staff, cue.staffSecond) else intArrayOf(cue.staff)
-        // A bass note under the staff needs room for its ledger lines: the staff moves up in the badge to give it.
-        val lift = if (cue.staffBass && cue.staff < Staff.BASS_LOW) gap * 1.4f else 0f
-        Staff.draw(this, if (cue.staffBass) Staff.Clef.BASS else Staff.Clef.TREBLE, notes, BADGE_X, BADGE_Y - lift, gap, BADGE_R * 1.72f, Color.WHITE, Color.WHITE, cue.staffLandmarks, Staff.LANDMARK_COLOR_XR)
-      } else if (cue.note.length == 2 && (cue.note[1] == '\u266F' || cue.note[1] == '\u266D')) {
-        val letter = cue.note.substring(0, 1)
-        val acc = cue.note.substring(1)
-        ink.typeface = bold
-        ink.textSize = 50f
-        val lw = ink.measureText(letter)
-        ink.textSize = 36f
-        val aw = ink.measureText(acc)
-        val total = lw + aw - 3f
-        val left = BADGE_X - total / 2f
-        text(this, letter, left + lw / 2f, BADGE_Y + 1f, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-        text(this, acc, left + lw + aw / 2f - 3f, BADGE_Y - 6f, 36f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-      } else {
-        val base = if (cue.note.length > 1) 40f else 60f
-        ink.typeface = bold
-        ink.textSize = base
-        val wide = ink.measureText(cue.note)
-        val maxW = BADGE_R * 1.40f
-        val size = if (wide > maxW && wide > 0f) base * maxW / wide else base
-        text(this, cue.note, BADGE_X, BADGE_Y, size, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-      }
-    }
-    val hands = if (cue.side == KeyboardPrompt.BOTH && cue.finger > 0) 2 else if (cue.finger > 0) 1 else 0
-    val hasHold = cue.holdNote.isNotEmpty()
-    val room = if (hands == 0) 176f else if (hasHold) 114f else if (hands == 1) 94f else 84f
-    // With advice on the lower line the hand's name moves up beside the hint ring, and must stop short of it.
-    val beside = if (hintOffered && (cue.detail.isNotEmpty() || hasHold)) minOf(176f, W - 21f - 10.5f - 7f - TEXT_X) else room
-    ink.letterSpacing = .06f
-    if (hasHold) {
-      fitted(c, cue.hand.uppercase(), TEXT_X, 28f, 16f, accent, bold, beside)
-    } else {
-      fitted(c, cue.hand.uppercase(), TEXT_X, if (cue.detail.isEmpty()) 56f else 36f, if (cue.detail.isEmpty()) 24f else 19f, accent, bold, beside)
-    }
-    ink.letterSpacing = 0f
-    if (hasHold) {
-      val fingerColor = if (cue.holding) MINT else AMBER
-      if (cue.finger > 0) {
-        val number = cue.finger.toString()
-        text(c, number, TEXT_X, 57f, 34f, Color.WHITE, bold, Paint.Align.LEFT)
-        ink.textSize = 34f
-        ink.typeface = bold
-        val after = TEXT_X + ink.measureText(number) + 7f
-        fitted(c, cue.fingerName, after, 55f, 18f, TEXT, medium, room - (after - TEXT_X))
-        hand(c, 246f, 60f, .36f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent, cue.holdFinger, fingerColor)
-      }
-      box.set(TEXT_X, 65f, 278f, 83f)
-      ink.style = Paint.Style.FILL
-      ink.color = ColorUtils.blendARGB(CARD, fingerColor, if (cue.holding) .22f else .14f)
-      c.drawRoundRect(box, 9f, 9f, ink)
-      ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 1.8f
-      ink.color = fingerColor
-      c.drawRoundRect(box, 9f, 9f, ink)
-      ink.style = if (cue.holding) Paint.Style.FILL else Paint.Style.STROKE
-      ink.strokeWidth = 2f
-      c.drawCircle(TEXT_X + 12f, 74f, 4f, ink)
-      ink.style = Paint.Style.FILL
-      val holdText = context.getString(if (cue.holding) R.string.guide_holding_cue else R.string.guide_hold_cue, cue.holdNote, cue.holdFinger)
-      fitted(c, holdText, TEXT_X + 21f, 78f, 12.2f, Color.WHITE, bold, 278f - TEXT_X - 28f)
-    } else if (cue.finger > 0 && cue.secondFinger > 0) {
-      // Stacked finger numbers (upper note's finger over lower note's finger) beside the right hand with both fingers lit.
-      text(c, cue.secondFinger.toString(), TEXT_X + 14f, 57f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
-      text(c, cue.finger.toString(), TEXT_X + 14f, 83f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
-      fitted(c, cue.fingerName, TEXT_X + 34f, 70f, 16f, TEXT, medium, room - 34f)
-      hand(c, 236f, 76f, .50f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent, secondFinger = cue.secondFinger)
-    } else if (cue.finger > 0) {
-      val number = cue.finger.toString()
-      text(c, number, TEXT_X, 78f, 46f, Color.WHITE, bold, Paint.Align.LEFT)
-      ink.textSize = 46f
+  /** The staff as it is on paper, and the note to play on it in the colour of its hand. Its lines stay put: only the note lands. */
+  private fun staff(c: Canvas, cue: KeyboardPrompt, accent: Int) {
+    val notes = if (cue.staffSecond >= 0) intArrayOf(cue.staff, cue.staffSecond) else intArrayOf(cue.staff)
+    // A bass note under the staff needs room for its ledger lines: the staff moves up to give it.
+    val lift = if (cue.staffBass && cue.staff < Staff.BASS_LOW) STAFF_GAP * .9f else 0f
+    Staff.draw(c, if (cue.staffBass) Staff.Clef.BASS else Staff.Clef.TREBLE, notes, STAFF_X, COIN_Y - lift, STAFF_GAP, STAFF_WIDTH,
+      Color.WHITE, accent, cue.staffLandmarks, Staff.LANDMARK_COLOR_XR, landed)
+  }
+
+  private fun letter(c: Canvas, note: String) {
+    if (note.length == 2 && (note[1] == '\u266F' || note[1] == '\u266D')) {
+      val name = note.substring(0, 1)
+      val sign = note.substring(1)
       ink.typeface = bold
-      val after = TEXT_X + ink.measureText(number) + 9f
-      fitted(c, cue.fingerName, after, 76f, 22f, TEXT, medium, room - (after - TEXT_X))
-      if (hands == 1) {
-        hand(c, 236f, 76f, .50f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent)
+      ink.textSize = 52f
+      val wide = ink.measureText(name)
+      ink.textSize = 38f
+      val more = ink.measureText(sign)
+      val left = COIN_X - (wide + more - 3f) / 2f
+      text(c, name, left + wide / 2f, COIN_Y + 1f, 52f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+      text(c, sign, left + wide + more / 2f - 3f, COIN_Y - 6f, 38f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+      return
+    }
+    val most = COIN_R * 1.45f
+    val size = if (note.length > 1) 42f else 62f
+    ink.typeface = bold
+    ink.textSize = size
+    val wide = ink.measureText(note)
+    text(c, note, COIN_X, COIN_Y, if (wide > most) size * most / wide else size, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+  }
+
+  private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
+    val onStaff = cue.staff >= 0
+    if (onStaff) staff(c, cue, accent) else coin(c, accent) { letter(this, cue.note) }
+    val right = cue.side == KeyboardPrompt.RIGHT
+    val from = if (onStaff) STAFF_X + STAFF_WIDTH / 2f + 14f else TEXT_X
+    // The hint's ring is in the corner, and the hand's name stops short of it.
+    val room = W - (if (hintOffered) 38f else 20f) - from
+    ink.letterSpacing = .05f
+    if (cue.holdNote.isNotEmpty()) {
+      fitted(c, cue.hand.uppercase(), from, 28f, 16f, accent, semibold, room)
+      ink.letterSpacing = 0f
+      held(c, cue, accent)
+    } else if (onStaff) {
+      // Beside a staff there is room for a hand, and over it for its name.
+      fitted(c, cue.hand.uppercase(), from, 25f, 15f, accent, semibold, room)
+      ink.letterSpacing = 0f
+      val middle = (from + W - 20f) / 2f
+      when {
+        cue.finger > 0 && cue.secondFinger > 0 -> {
+          text(c, cue.secondFinger.toString(), from + 9f, 55f, 25f, Color.WHITE, bold, Paint.Align.CENTER)
+          text(c, cue.finger.toString(), from + 9f, 80f, 25f, Color.WHITE, bold, Paint.Align.CENTER)
+          hand(c, middle + 12f, 80f, .42f, right, cue.finger, accent, secondFinger = cue.secondFinger)
+        }
+        cue.finger > 0 -> {
+          text(c, cue.finger.toString(), from, 76f, 42f, Color.WHITE, bold, Paint.Align.LEFT)
+          hand(c, middle + 15f, 80f, .42f, right, cue.finger, accent)
+        }
+        else -> hand(c, middle, 81f, .50f, right, 0, accent)
+      }
+    } else if (cue.finger > 0 && cue.secondFinger > 0) {
+      fitted(c, cue.hand.uppercase(), from, 32f, 18f, accent, semibold, room)
+      ink.letterSpacing = 0f
+      text(c, cue.secondFinger.toString(), from + 12f, 57f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
+      text(c, cue.finger.toString(), from + 12f, 82f, 26f, Color.WHITE, bold, Paint.Align.CENTER)
+      fitted(c, cue.fingerName, from + 32f, 70f, 16f, TEXT, medium, 60f)
+      hand(c, HAND_X, 80f, .52f, right, cue.finger, accent, secondFinger = cue.secondFinger)
+    } else if (cue.finger > 0) {
+      fitted(c, cue.hand.uppercase(), from, 32f, 18f, accent, semibold, room)
+      ink.letterSpacing = 0f
+      val after = from + number(c, cue.finger, from, 79f, 50f) + 8f
+      if (cue.side == KeyboardPrompt.BOTH) {
+        fitted(c, cue.fingerName, after, 78f, 21f, TEXT, medium, 190f - after)
+        hand(c, 214f, 80f, .32f, false, cue.finger, ROSE)
+        hand(c, 256f, 80f, .32f, true, cue.finger, SKY)
       } else {
-        hand(c, 213f, 76f, .30f, false, cue.finger, ROSE)
-        hand(c, 255f, 76f, .30f, true, cue.finger, SKY)
+        fitted(c, cue.fingerName, after, 78f, 21f, TEXT, medium, 203f - after)
+        hand(c, HAND_X, 80f, .52f, right, cue.finger, accent)
       }
     } else if (cue.detail.isNotEmpty()) {
-      fitted(c, cue.detail, TEXT_X, 70f, 24f, AMBER, bold, room)
+      fitted(c, cue.hand.uppercase(), from, 38f, 19f, accent, semibold, room)
+      ink.letterSpacing = 0f
+      fitted(c, cue.detail, from, 70f, 24f, AMBER, semibold, W - 26f - from)
+    } else {
+      // Nothing but a letter and a hand: the hand is as large as the letter, in words and as itself.
+      val words = cue.hand.uppercase().split(' ', limit = 2)
+      words.forEachIndexed { i, word -> fitted(c, word, from, (if (words.size > 1) 45f else 59f) + i * 29f, 28f, accent, bold, 92f) }
+      ink.letterSpacing = 0f
+      if (cue.side == KeyboardPrompt.BOTH) {
+        hand(c, 214f, 78f, .32f, false, 0, ROSE)
+        hand(c, 256f, 78f, .32f, true, 0, SKY)
+      } else hand(c, HAND_X, 79f, .52f, right, 0, accent)
     }
   }
 
+  /** A finger's number, large; how wide it came out. */
+  private fun number(c: Canvas, finger: Int, x: Float, baseline: Float, size: Float): Float {
+    text(c, finger.toString(), x, baseline, size, Color.WHITE, bold, Paint.Align.LEFT)
+    return ink.measureText(finger.toString())
+  }
+
+  /** Hold & play: the finger to play with, and under it the key that is kept down meanwhile. */
+  private fun held(c: Canvas, cue: KeyboardPrompt, accent: Int) {
+    val tone = if (cue.holding) MINT else AMBER
+    if (cue.finger > 0) {
+      val after = TEXT_X + number(c, cue.finger, TEXT_X, 58f, 36f) + 7f
+      fitted(c, cue.fingerName, after, 56f, 18f, TEXT, medium, 214f - after)
+      hand(c, 246f, 60f, .36f, cue.side == KeyboardPrompt.RIGHT, cue.finger, accent, cue.holdFinger, tone)
+    }
+    box.set(TEXT_X, 65f, 278f, 84f)
+    ink.style = Paint.Style.FILL
+    ink.color = if (cue.holding) tone else ColorUtils.blendARGB(CARD, tone, .16f)
+    c.drawRoundRect(box, 9.5f, 9.5f, ink)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 1.8f
+    ink.color = tone
+    c.drawRoundRect(box, 9.5f, 9.5f, ink)
+    ink.style = if (cue.holding) Paint.Style.FILL else Paint.Style.STROKE
+    ink.strokeWidth = 2f
+    val words = if (cue.holding) Look.INK else Color.WHITE
+    if (cue.holding) ink.color = Look.INK
+    c.drawCircle(TEXT_X + 12f, 74.5f, 4f, ink)
+    ink.style = Paint.Style.FILL
+    val text = context.getString(if (cue.holding) R.string.guide_holding_cue else R.string.guide_hold_cue, cue.holdNote, cue.holdFinger)
+    fitted(c, text, TEXT_X + 21f, 78.9f, 12.6f, words, bold, 278f - TEXT_X - 28f)
+  }
+
   private fun notice(c: Canvas, note: KeyboardNotice, accent: Int) {
-    badge(c, accent) {
+    val solid = note.badge == KeyboardNotice.Badge.PLAY || note.badge == KeyboardNotice.Badge.DONE
+    coin(c, accent, solid) {
       when (note.badge) {
-        KeyboardNotice.Badge.ONE -> text(this, "1", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-        KeyboardNotice.Badge.TWO -> text(this, "2", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-        KeyboardNotice.Badge.THREE -> text(this, "3", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
-        KeyboardNotice.Badge.RETRY -> text(this, "!", BADGE_X, BADGE_Y, 50f, Color.WHITE, bold, Paint.Align.CENTER, middle = true)
+        KeyboardNotice.Badge.ONE -> letter(this, "1")
+        KeyboardNotice.Badge.TWO -> letter(this, "2")
+        KeyboardNotice.Badge.THREE -> letter(this, "3")
+        KeyboardNotice.Badge.RETRY -> letter(this, "!")
         KeyboardNotice.Badge.PLAY -> {
           shape.rewind()
-          shape.moveTo(BADGE_X - 10f, BADGE_Y - 16f)
-          shape.lineTo(BADGE_X + 17f, BADGE_Y)
-          shape.lineTo(BADGE_X - 10f, BADGE_Y + 16f)
+          shape.moveTo(COIN_X - 11f, COIN_Y - 18f)
+          shape.lineTo(COIN_X + 20f, COIN_Y)
+          shape.lineTo(COIN_X - 11f, COIN_Y + 18f)
           shape.close()
-          ink.color = Color.WHITE
+          // Corners as round as the lettering's.
+          ink.color = Look.INK
+          ink.strokeWidth = 5f
+          ink.strokeJoin = Paint.Join.ROUND
+          ink.style = Paint.Style.FILL_AND_STROKE
           drawPath(shape, ink)
+          ink.style = Paint.Style.FILL
         }
         KeyboardNotice.Badge.DONE -> {
           ink.style = Paint.Style.STROKE
-          ink.strokeWidth = 6.5f
+          ink.strokeWidth = 7.5f
           ink.strokeCap = Paint.Cap.ROUND
           ink.strokeJoin = Paint.Join.ROUND
-          ink.color = Color.WHITE
+          ink.color = Look.INK
           shape.rewind()
-          shape.moveTo(BADGE_X - 15f, BADGE_Y + 1f)
-          shape.lineTo(BADGE_X - 5f, BADGE_Y + 12f)
-          shape.lineTo(BADGE_X + 16f, BADGE_Y - 12f)
+          shape.moveTo(COIN_X - 16f, COIN_Y + 1f)
+          shape.lineTo(COIN_X - 5f, COIN_Y + 12f)
+          shape.lineTo(COIN_X + 17f, COIN_Y - 12f)
           drawPath(shape, ink)
           ink.style = Paint.Style.FILL
           ink.strokeCap = Paint.Cap.BUTT
@@ -582,11 +571,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
     val room = W - TEXT_X - 16f
     if (note.detail.isEmpty()) {
-      fitted(c, note.title, TEXT_X, 62f, 25f, Color.WHITE, bold, room)
+      fitted(c, note.title, TEXT_X, 62f, 26f, Color.WHITE, semibold, room)
       return
     }
     val lines = wrapped(note.detail, 16.5f, medium, room)
-    fitted(c, note.title, TEXT_X, if (lines.size > 1) 38f else 46f, 24f, Color.WHITE, bold, room)
+    fitted(c, note.title, TEXT_X, if (lines.size > 1) 38f else 46f, 25f, Color.WHITE, semibold, room)
     lines.forEachIndexed { i, line ->
       fitted(c, line, TEXT_X, (if (lines.size > 1) 61f else 72f) + i * 20f, 16.5f, if (note.tone == KeyboardNotice.Tone.CALM) TEXT else accent, medium, room)
     }
@@ -621,7 +610,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       c.drawRoundRect(W - 19f, 86f, W - 14f, 101f, 2.5f, 2.5f, ink)
     }
     ink.letterSpacing = .05f
-    fitted(c, word.uppercase(), W / 2f, 98.6f, 14.5f, accent, bold, W - 54f, Paint.Align.CENTER)
+    fitted(c, word.uppercase(), W / 2f, 99.4f, 15f, accent, bold, W - 54f, Paint.Align.CENTER)
     ink.letterSpacing = 0f
     return true
   }
@@ -641,62 +630,52 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     }
   }
 
-  /** Quick right answers in a row, as a luminous gauge that fills up the right-hand edge and turns gold when full. */
+  /** Quick right answers in a row, as a bar that rises up the right-hand edge and turns gold at the top. */
   private fun gauge(c: Canvas) {
-    ink.style = Paint.Style.FILL
-    val full = momentum >= momentumOf
-    for (i in 0 until momentumOf) {
-      val bottom = 82f - i * 6f
-      val lit = i < momentum
-      val tone = if (full) GOLD else MINT
-      if (lit) {
-        ink.color = ColorUtils.setAlphaComponent(tone, 68)
-        c.drawRoundRect(W - 15f, bottom - 5.2f, W - 6f, bottom + 1f, 2.4f, 2.4f, ink)
-      }
-      ink.color = if (!lit) ColorUtils.setAlphaComponent(Color.WHITE, 38) else tone
-      c.drawRoundRect(W - 13.5f, bottom - 4.2f, W - 7.5f, bottom, 1.6f, 1.6f, ink)
+    val x = W - 12.5f
+    val top = 42f
+    val foot = 81f
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.ROUND
+    ink.strokeWidth = 4.5f
+    ink.color = TRACK
+    c.drawLine(x, foot, x, top, ink)
+    if (momentum > 0) {
+      ink.color = if (momentum >= momentumOf) GOLD else MINT
+      c.drawLine(x, foot, x, foot + (top - foot) * (momentum / momentumOf.toFloat()).coerceAtMost(1f), ink)
     }
+    ink.strokeCap = Paint.Cap.BUTT
+    ink.style = Paint.Style.FILL
   }
 
-  /** Along the bottom: how far through the round (or sprint countdown), and the last time. */
+  /** Along the bottom: how far through the round, or how much of its time is left, and the last answer's time. */
   private fun footer(c: Canvas) {
-    val time = last
-    var right = W - 16f
-    if (time != null) {
-      text(c, time, right, 99.5f, 13.5f, lastColor, bold, Paint.Align.RIGHT)
-      ink.textSize = 13.5f
-      right -= ink.measureText(time) + 9f
+    var left = 18f
+    var right = W - 18f
+    last?.let {
+      text(c, it, right, 100f, 14f, lastColor, semibold, Paint.Align.RIGHT)
+      right -= ink.measureText(it) + 10f
     }
-    if (sprintTotal > 0) {
-      val timerColor = if (sprintLeft <= 10) AMBER else SKY
-      val timerLabel = "${sprintLeft}s"
-      text(c, timerLabel, 16f, 99.5f, 13.5f, timerColor, bold, Paint.Align.LEFT)
-      ink.textSize = 13.5f
-      val barLeft = 16f + ink.measureText(timerLabel) + 8f
-      if (right > barLeft + 8f) {
-        ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 40)
-        c.drawRoundRect(barLeft, 93f, right, 97f, 2f, 2f, ink)
-        val fraction = sprintLeft.coerceIn(0, sprintTotal) / sprintTotal.toFloat()
-        val reached = barLeft + (right - barLeft) * fraction
-        if (reached > barLeft + 2f) {
-          ink.color = timerColor
-          c.drawRoundRect(barLeft, 93f, reached, 97f, 2f, 2f, ink)
-          ink.color = Color.WHITE
-          c.drawCircle(reached, 95f, 2.5f, ink)
-        }
-      }
-      return
+    var tone = MINT
+    val reached = if (sprintTotal > 0) {
+      tone = if (sprintLeft <= 10) AMBER else SKY
+      val clock = "${sprintLeft}s"
+      text(c, clock, left, 100f, 14f, tone, semibold, Paint.Align.LEFT)
+      left += ink.measureText(clock) + 9f
+      sprintLeft.coerceIn(0, sprintTotal) / sprintTotal.toFloat()
+    } else if (of > 0) done.coerceIn(0, of) / of.toFloat() else return
+    if (right < left + 10f) return
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.ROUND
+    ink.strokeWidth = 5f
+    ink.color = TRACK
+    c.drawLine(left + 2.5f, 95f, right - 2.5f, 95f, ink)
+    if (reached > 0f) {
+      ink.color = tone
+      c.drawLine(left + 2.5f, 95f, left + 2.5f + (right - left - 5f) * reached, 95f, ink)
     }
-    if (of <= 0) return
-    ink.color = ColorUtils.setAlphaComponent(Color.WHITE, 40)
-    c.drawRoundRect(16f, 93f, right, 97f, 2f, 2f, ink)
-    val reached = 16f + (right - 16f) * (done.coerceIn(0, of) / of.toFloat())
-    if (reached > 18f) {
-      ink.color = MINT
-      c.drawRoundRect(16f, 93f, reached, 97f, 2f, 2f, ink)
-      ink.color = Color.WHITE
-      c.drawCircle(reached, 95f, 2.5f, ink)
-    }
+    ink.strokeCap = Paint.Cap.BUTT
+    ink.style = Paint.Style.FILL
   }
 
   /** A small hand seen from above, fingers up, with the finger(s) to use lit and ringed at the tip (and an optional held anchor pinned). Stands on [base]. */
@@ -796,15 +775,23 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     const val H = 108f
     /** How far the corners are rounded, which the panel the card is on is told as well. */
     const val ROUND = 20f
-    private const val BADGE_X = 52f
-    private const val BADGE_Y = 47f
-    private const val BADGE_R = 35f
-    private const val TEXT_X = 101f
+    private const val COIN_X = 55f
+    private const val COIN_Y = 48f
+    private const val COIN_R = 36f
+    private const val TEXT_X = 105f
+    /** The middle of a hand that has the right of the card to itself. */
+    private const val HAND_X = 240f
+    /** The staff: its middle, how long its lines are, and how far apart. */
+    private const val STAFF_X = 94f
+    private const val STAFF_WIDTH = 156f
+    private const val STAFF_GAP = 10.2f
     private val FINGER_UP = floatArrayOf(33f, 50f, 60f, 53f, 36f)
     private val FINGER_DX = floatArrayOf(-32f, -26f, -2f, 22f, 47f)
 
-    val CARD = SongLandscape.INK
-    val TEXT = Color.rgb(205, 218, 228)
+    const val CARD = Look.FIELD
+    val TEXT = Look.SOFT
+    /** What a bar runs along. */
+    private val TRACK = Color.argb(64, 255, 255, 255)
     val SKY = Color.rgb(120, 200, 255)
     val ROSE = Color.rgb(255, 150, 200)
     val IVORY = Color.rgb(240, 236, 220)
