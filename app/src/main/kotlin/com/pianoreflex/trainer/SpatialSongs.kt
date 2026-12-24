@@ -229,11 +229,7 @@ internal class SpatialSongs(
       settings.edit().putString("player", value.name).apply()
     }
 
-  private fun playerName(hand: NoteHand) = activity.getString(when (hand) {
-    NoteHand.NONE -> R.string.song_play_both
-    NoteHand.RIGHT -> R.string.song_play_right
-    NoteHand.LEFT -> R.string.song_play_left
-  })
+  private fun playerName(hand: NoteHand) = activity.getString(hand.label)
 
   private fun partnerInstructions(chart: SongChart) = when {
     !host.soundOn() -> R.string.song_accompaniment_off
@@ -639,22 +635,17 @@ internal class SpatialSongs(
       song.twoHands -> activity.getString(R.string.song_card_detail_two_hands, song.composer, front + 1, library.size)
       else -> activity.getString(R.string.song_card_detail, song.composer, front + 1, library.size)
     }
-    val partLine = when {
+    val chosenPart = when {
       song.parts.isEmpty() -> null
       chart.whole == null -> activity.getString(R.string.song_whole)
       else -> activity.getString(R.string.song_part_bars, chart.part + 1, song.parts.size, chart.bars.first, chart.bars.last)
     }
-    val fingers = activity.getString(when (hand()) {
-      SongHand.NONE -> R.string.song_fingers_off
-      SongHand.RIGHT -> R.string.song_fingers_right_hand
-      SongHand.LEFT -> R.string.song_fingers_left_hand
-    })
-    ring.deck.show(song.title, detail, paces, SongPace.values().map { stars(chart, it) }, partLine, fingers,
-      activity.getString(way.label), activity.getString(R.string.song_speed_value, speed),
-      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode,
-      if (song.twoHands) playerName(player) else null, favorited = history.isFavorite(song.id))
+    ring.tell(SongFace(song.title, detail, paces, SongPace.entries.map { stars(chart, it) }, chosenPart, history.isFavorite(song.id),
+      hand(), way, speed, repeatMode, player.takeIf { song.twoHands },
+      where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }))
     onSong?.invoke()
     if (tune) {
+      ring.hush()
       // Its opening bars, once the wheel has come to rest on it.
       tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
       tuneNote = 0
@@ -982,7 +973,7 @@ internal class SpatialSongs(
    * until the following group within its opening two bars, or 0 when the preview has ended.
    */
   private fun playPreviewStep(chart: SongChart, base: Int): Long {
-    val previewEnd = chart.pickup + chart.barUnits * 2
+    val previewEnd = chart.openingEnd
     val note = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd } ?: return 0L
     val eighth = note.eighth
     while (true) {
@@ -1026,6 +1017,8 @@ internal class SpatialSongs(
       return
     }
     val delay = playPreviewStep(chosenChart(), where?.base ?: 60)
+    // The card has the opening of the whole song on it.
+    if (part < 0) ring.hear(tuneNote)
     tuneAt = if (delay == 0L) 0 else now + delay
   }
 

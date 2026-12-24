@@ -48,6 +48,8 @@ internal class SongChart private constructor(val id: String, val title: String, 
   /** Grid ticks per beat (`meter.eighthsPerBeat * subdivision`) and per bar (`meter.eighths * subdivision`). */
   val beatUnits: Int get() = meter.eighthsPerBeat * subdivision
   val barUnits: Int get() = meter.eighths * subdivision
+  /** Where the opening ends that is heard while songs are looked through: after two bars. */
+  val openingEnd: Int get() = pickup + barUnits * 2
   /** True when the chart spans both octaves (`0..23`) on the runway, either for two hands or a wide single-line melody. */
   val spanTwoOctaves: Boolean get() = twoHands || twoOctaves
 

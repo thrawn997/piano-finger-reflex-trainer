@@ -85,6 +85,8 @@
     <string name="song_partner">You play %1$s · Studio plays %2$s</string>
     <string name="song_partner_off">You play %1$s · Turn on Key sounds for accompaniment</string>
     <string name="song_fingers">Finger numbers</string>
+    <string name="song_off">Off</string>
+    <string name="song_percent">%1$d%%</string>
     <string name="song_fingers_off">Fingers: off</string>
     <string name="song_fingers_right_hand">Fingers: right hand</string>
     <string name="song_fingers_left_hand">Fingers: left hand</string>
@@ -96,7 +98,7 @@
     <string name="song_slide_left">Move left</string>
     <string name="song_slide_right">Move right</string>
     <string name="song_adjust_line">Hit line %1$d mm up the keys · moved %2$d mm</string>
-    <string name="song_way_ahead">Straight ahead</string>
+    <string name="song_way_ahead">Straight</string>
     <string name="song_way_fan">Fan</string>
     <string name="song_way_swoop">Swoop</string>
     <string name="song_open_list">Choose a melody. Current song, %1$s</string>

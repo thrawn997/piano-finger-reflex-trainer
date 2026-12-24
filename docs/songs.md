@@ -5,7 +5,7 @@ Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys,
 ## Play your first tune
 
 1. Spatial Studio opens automatically on launch on supported XR glasses (or tap **Practice → Enter spatial studio**). With a MIDI piano, line up the note guide (**Align**) and open **Songs** on the card over the piano. If the guide is already aligned, go straight to **Songs**. You can also open **More → Use virtual piano** to play with the studio’s keys. [Help lining up a piano](practice.md#find-your-keys-in-android-xr)
-2. Browse the 5-card curved carousel or choose **All songs** to search for a title or composer. You’ll see your chosen card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
+2. Turn the wheel of songs or choose **All songs** to search for a title or composer. You’ll see your chosen card at the front of the wheel. **Listen** plays a preview of the music for you. Turn on **Key sounds** in Settings if you’d like to hear it.
 3. Choose **Step by step**. The key to play next is lit, and its note comes down the road with the same letter on it. Play the key when the note reaches it, and light runs up the road from where you played. If you press a neighbour, that key turns red with a cross on it, and the note waits so you can try again.
 
 ![The front of the E key is lit. The note E has reached it, and the next notes, each with its letter, are on the road behind it. A sign beside the road says 1 of 30 and has a Stop button.](xr-song-step.webp)
@@ -25,7 +25,11 @@ The catalog spans classical showpieces, world and folk melodies, two-hand arrang
 
 The library includes short studies and longer single-note melodies. Some phrases change key or octave to fit the playing area. The recording includes all four original pieces, in the order above. [Listen to the originals](piano-originals.mp3)
 
-The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening. The lake takes on the colours of its card, and for a few pieces it snows, rains or fills with petals or lanterns. Tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
+The wheel opens on the last piece you played, with two more to either side. Tap a side card or an arrow to bring that piece forward and hear its opening: the bars on the water of its card are the notes, and each lights up as it sounds. The pills over the cards narrow the wheel to one kind of song. The lake takes on the colours of the card in front, and for a few pieces it snows, rains or fills with petals or lanterns. Tap the star button under the card to pin a favorite.
+
+![Five song cards stand on an arc over the piano, each with a picture of a lake at night, the song’s stars and its tempo. Lantern Waltz is at the front with a gold edge. Under it are three ways to play it, and Practice is lit as the one to play next. Paper lanterns float over the lake behind.](xr-song-wheel.webp)
+
+In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
 ## See how you’re doing at your keys
 
@@ -43,6 +47,8 @@ Try the right hand in *Ode to Joy* first. In **Step by step**, the partner waits
 
 ## Find a comfortable pace
 
+Under the card in front are the three ways to play it, each with the stars you have for it. The bright one is the best to play next. It moves on to the next faster way once you have two stars.
+
 | Choice | How it plays |
 | --- | --- |
 | **Step by step** | The next note waits at its key. A good way to learn the pitches or try a new fingering. |
@@ -56,10 +62,10 @@ If one phrase keeps catching you out, tap **Whole song** to cycle through the pa
 
 Notes are blue for the right hand and pink for the left, and a shade more violet where they belong to a black key. Each has the letter of its key on it. A gap between two notes on the same key means to play it again. Lines across the road mark the beats, with a brighter one at the start of each bar. You see a note six beats before you play it.
 
-On both sides of the card under the wheel, you can shape the view to suit you.
+On the two wings beside the console, you can shape the view to suit you. The dots show how many choices there are and which one is on.
 
 - **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number on each note in place of its letter. In a tune that moves beyond that position, you’ll get a suggested starting finger. With two octaves aligned, the left hand uses the lower octave and the right hand uses the upper.
-- **Note path** goes round three ways for the notes to come. **Straight ahead** runs straight down to the keys. **Fan** spreads the notes wide on the far side of the lake and brings them in along straight lines. **Swoop** starts the left hand’s notes far out on the left and the right hand’s on the right, and curves them in to the keys.
+- **Note path** goes round three ways for the notes to come. **Straight** runs straight down to the keys. **Fan** spreads the notes wide on the far side of the lake and brings them in along straight lines. **Swoop** starts the left hand’s notes far out on the left and the right hand’s on the right, and curves them in to the keys.
 - **Practice speed** offers 50%, 60%, 75% and 90% for **Step by step**, **Practice** and **Listen**.
 
 You can tap the square on the sign beside the road to stop and return to the wheel. If a tap just after playing the piano doesn’t register, lift your hand and tap again. The trainer briefly ignores touches near a key press so playing a note won’t also press a button.

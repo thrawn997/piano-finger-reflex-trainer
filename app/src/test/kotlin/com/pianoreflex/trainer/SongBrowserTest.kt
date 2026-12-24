@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.GridView
 import android.widget.TextView
@@ -73,6 +74,46 @@ class SongBrowserTest {
     tap(grid, 0)
     assertEquals(1000, grid.count)
     assertThrows(IllegalArgumentException::class.java) { songs.last().notes }
+  }
+
+  @Test fun theListOpensAtTheSongInFrontEveryTimeAndASearchBeginsAtItsFirstSong() {
+    val catalog = SongCatalog(SongChart.library)
+    val heard = mutableListOf<String>()
+    val browser = SongBrowser(context, catalog, SongHistory(settings()), { 0 }, true, {}) {}
+    browser.onPreview = { song, _ -> heard += song.title }
+    val exact = View.MeasureSpec.EXACTLY
+    fun lay(width: Int = 720, height: Int = 440) {
+      browser.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(height, exact))
+      browser.layout(0, 0, width, height)
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    fun first() = catalog.songs.indexOf(browser.grid.getItemAtPosition(browser.grid.firstVisiblePosition) as SongChart)
+    val ofTitle = catalog.matches("")
+    lay()
+    for (place in listOf(30, 12, 55, 0)) {
+      browser.show(ofTitle[place])
+      lay()
+      assertEquals(ofTitle[place], first())
+      assertTrue(browser.grid.getChildAt(0).isActivated)
+      // Nor does it lose its place when it is drawn at another size.
+      lay(1080, 660)
+      assertEquals(ofTitle[place], first())
+      lay()
+      assertEquals(ofTitle[place], first())
+    }
+    browser.show(ofTitle[55])
+    lay()
+    browser.search.setText("a")
+    lay()
+    assertTrue(browser.grid.count > 20)
+    assertEquals(catalog.matches("a").first(), first())
+    // None of that is the player pointing at a song to hear it.
+    assertEquals(emptyList<String>(), heard)
+    // Whatever stands beside something else in the list is apart from it.
+    for (row in listOf(browser.close.parent as ViewGroup, browser.categories.values.first().parent as ViewGroup)) {
+      val beside = (0 until row.childCount).map(row::getChildAt)
+      for ((one, next) in beside.zipWithNext()) assertTrue(next.left - one.right >= 6)
+    }
   }
 
   @Test fun anUpgradePreservesTitleBasedBestsStarsAndRecentAcrossRenamesAndDuplicateTitles() {
