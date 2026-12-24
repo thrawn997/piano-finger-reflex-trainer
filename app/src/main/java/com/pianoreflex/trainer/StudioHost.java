@@ -21,6 +21,9 @@ interface StudioHost {
   int roundLength();
   int sprintLeftSeconds();
   boolean masteryGlow();
+  /** Whether there is to be a lake behind the keys. */
+  boolean lake();
+  void lake(boolean on);
   int[] keyMastery();
   String[] roundSummary();
   void startRound();

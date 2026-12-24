@@ -1,11 +1,6 @@
 package com.pianoreflex.trainer
 
-import android.os.Looper
 import android.os.SystemClock
-import android.widget.Button
-import androidx.xr.arcore.HandJointType
-import androidx.xr.runtime.Session
-import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.ExperimentalGltfAnimationApi
 import androidx.xr.scenecore.GltfModel
@@ -13,8 +8,6 @@ import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.testing.FakeGltfAnimationFeature
 import androidx.xr.scenecore.testing.FakeGltfEntity
 import java.io.File
-import java.time.Duration
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,13 +15,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
@@ -53,51 +42,20 @@ class GlassesFilmTest {
   private val song = System.getenv("GLASSES_SONG") ?: "Ode to Joy (Two Hands)"
   private val pace = SongPace.valueOf(System.getenv("GLASSES_PACE") ?: "FULL")
 
-  private val controller by lazy {
-    roomQuestionAnswered()
-    shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
-    ShadowChoreographer.setPaused(true)
-    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-    Robolectric.buildActivity(RealPianoGuideTest.MidiActivity::class.java).setup()
-  }
-  private val activity: MainActivity by lazy { controller.get() }
-  private val clock = shadowOf(Looper.getMainLooper())
-  private val midi by lazy { getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener") }
-  private val studio by lazy { getField<SpatialStudio>(activity, "studio") }
-  private val songs get() = getField<SpatialSongs>(studio, "songs")
+  private val piano by lazy { AtThePiano() }
 
-  @After fun leave() {
-    controller.pause().stop().destroy()
-    ShadowChoreographer.reset()
-  }
+  @After fun leave() = piano.close()
 
-  private fun click(id: Int) { activity.findViewById<Button>(id).performClick(); clock.idle() }
-  private fun pass(ms: Long) = clock.idleFor(Duration.ofMillis(ms))
-  private fun press(note: Int, velocity: Int = 88) = midi.onNoteOn(note, velocity, "Test piano")
-
-  private fun fingertip(right: Boolean, x: Float) {
-    val joints = FloatArray(HandJointType.values().size * 3) { Float.NaN }
-    floatArrayOf(x, KEYS_UP, KEYS_BACK).copyInto(joints, HandTracker.TIPS[1] * 3)
-    getField<HandTracker>(activity, "hands").handListener!!.onHand(right, true, joints)
-  }
+  private fun press(note: Int, velocity: Int = 88) = piano.press(note, velocity)
+  private fun pass(ms: Long) = piano.pass(ms)
 
   /** Opens the studio at a real piano, with the Cs either side of middle C held to line the keys up. */
   private fun open() {
-    click(R.id.studioSpace)
-    midi.onDevicesChanged(listOf("Test piano"))
-    pass(100)
-    if (!getField<Boolean>(studio, "realPiano")) click(R.id.studioInstrument)
-    fun hold() { fingertip(false, 0f); fingertip(true, 14 * PITCH) }
-    hold()
-    press(48)
-    pass(60)
-    press(72)
-    hold()
-    pass(700)
+    piano.open()
+    piano.lineUp()
     // The models play their own animations on the glasses. The library's stand-ins have none until they are given one.
-    val session = runBlocking { (Session.create(activity as android.content.Context) as SessionCreateSuccess).session }
-    setField(getField<Any>(getField(studio, "guide"), "effects"), "create", { model: GltfModel ->
-      GltfModelEntity.create(session, model).also {
+    setField(getField<Any>(getField(piano.studio, "guide"), "effects"), "create", { model: GltfModel ->
+      GltfModelEntity.create(piano.session, model).also {
         callInstanceMethod<FakeGltfEntity>(it, "getRtGltfEntity\$scenecore").addAnimation(FakeGltfAnimationFeature("clip", 0, 1f))
       }
     })
@@ -108,7 +66,7 @@ class GlassesFilmTest {
   private fun film(name: String, block: RoomFilm.() -> Unit): RoomFilm? {
     if (wanted.isNotEmpty() && name !in wanted) return null
     val out = File(folder?.let(::File) ?: scratch.root, name)
-    val film = RoomFilm(activity, out)
+    val film = RoomFilm(piano.activity, piano.session, out)
     film.block()
     val middle = 7 * PITCH
     film.save(Vector3(middle, KEYS_UP + .41f, KEYS_BACK + .33f), Vector3(middle, KEYS_UP + .115f, KEYS_BACK - .30f),
@@ -130,16 +88,16 @@ class GlassesFilmTest {
 
   /** The key for the letter asked for, in the octave of the hand it is asked of. */
   private fun answer(): Int {
-    val round = getField<PracticeRound>(activity, "practice")
+    val round = getField<PracticeRound>(piano.activity, "practice")
     return listOf(0, 2, 4, 5, 7, 9, 11)["CDEFGAB".indexOf(round.curNote)] + if (round.curRight) 60 else 48
   }
 
   @Test fun theRoomIsFilmedFromTheOpeningThroughARoundToASong() {
     open()
-    film("opening") { frame() }?.run { assertTrue("$seen", "guide.glb" in seen && "Piano trainer" in seen) }
+    film("opening") { frame() }?.run { assertTrue("$seen", seen.containsAll(listOf("guide.glb", "Piano trainer", "Night lake", "Night sky"))) }
 
     film("round") {
-      click(R.id.btnStart)
+      piano.click(R.id.btnStart)
       roll(500)
       repeat(if (folder == null) 2 else 6) { turn ->
         if (turn == 1) {
@@ -150,10 +108,11 @@ class GlassesFilmTest {
         roll(700)
       }
     }?.run { assertTrue("$seen", "strike_ok.glb" in seen && "strike_miss.glb" in seen && "Piano hand and note" in seen) }
-    if (activity.studioHost().roundRunning()) click(R.id.btnStart)
+    if (piano.activity.studioHost().roundRunning()) piano.click(R.id.btnStart)
     pass(1500)
 
-    click(R.id.studioSongs)
+    piano.click(R.id.studioSongs)
+    val songs = piano.songs
     pass(600)
     val wheel = getField<SongCarousel>(songs, "wheel")
     film("wheel") {
@@ -187,10 +146,9 @@ class GlassesFilmTest {
   }
 
   private companion object {
-    /** Where the keys are: middle C is an octave right of the space's origin, half a metre in front of it. */
-    const val KEYS_UP = .74f
-    const val KEYS_BACK = -.5f
-    const val PITCH = KeyboardSpan.FULL_SIZE_PITCH
+    const val KEYS_UP = AtThePiano.KEYS_UP
+    const val KEYS_BACK = AtThePiano.KEYS_BACK
+    const val PITCH = AtThePiano.PITCH
     val OFF_THE_BEAT = longArrayOf(0, 12, -18, 25, -8, 5)
   }
 }

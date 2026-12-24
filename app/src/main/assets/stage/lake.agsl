@@ -1,0 +1,116 @@
+// The water behind the keys (LakeStage.kt). It draws only light: black is clear on the glasses.
+// AGSL has no derivatives and wants constant loops. pow() of a negative number is undefined: use sq().
+uniform float2 size;      // of the panel, in pixels
+uniform float2 metres;    // of the panel, in metres
+uniform float time;
+uniform float energy;     // 0 calm .. 1 alive
+uniform float moon;       // where the moon stands, metres right of the middle
+uniform float3 cool;      // colour of the water's glints
+uniform float3 warm;      // colour of the moon's path and the dusk on the far water
+uniform float3 ridge;     // colour of the mountains, which the far water mirrors
+uniform float4 hits[12];  // x, age in seconds, strength, length of the run (metres)
+uniform float3 hues[12];
+uniform float4 notes[20]; // x, near end, far end, half width: metres
+uniform float3 tints[20];
+uniform float reveal;     // 0 nothing .. 1 all of it, from the keys outwards
+uniform float2 shore;     // eye's height above the water and its distance before the near edge
+
+float sq(float x) { return x * x; }
+float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+float hash2(float a, float b) { return fract(sin(a * 127.1 + b * 311.7) * 43758.5453); }
+
+float noise(float x) { float i = floor(x), f = x - i; f = f * f * (3. - 2. * f); return mix(hash(i), hash(i + 1.), f); }
+
+// Rows of ripples, evenly spaced as the eye sees them.
+float rowAt(float d) { return (atan(shore.x, shore.y) - atan(shore.x, shore.y + d)) * 150.; }
+
+// One row's dashes: x in units of a dash, and how many of them are lit.
+float dashes(float u, float row, float lit, float speed) {
+  float r = hash(row);
+  u += r * 91.7 + time * (r - .5) * speed;
+  float cell = floor(u), f = u - cell;
+  float h = hash2(cell, row), k = hash2(cell + 7.3, row);
+  float reach = .25 + .6 * k;
+  float body = smoothstep(0., .10, f) * smoothstep(reach + .10, reach, f);
+  float twinkle = .6 + .4 * sin(time * (.7 + 2.2 * k) + h * 60.);
+  return step(1. - lit, h) * body * twinkle;
+}
+
+half4 main(float2 px) {
+  float2 p = float2((px.x / size.x - .5) * metres.x, (1. - px.y / size.y) * metres.y);
+  float far = shore.y + p.y;
+  float q = rowAt(p.y), row = floor(q), v = q - row;
+  float crest = smoothstep(0., .22, v) * smoothstep(.62, .34, v);
+  float grain = far * .055;                       // a dash looks as long far off as near
+  float deep = p.y / metres.y;
+
+  float3 light = float3(0.);
+  // Still water: few glints, more of them out on the lake.
+  float still = dashes(p.x / grain, row, .20 + .16 * energy, .35) * crest;
+  light += cool * still * (.26 + .40 * deep) * (.8 + .7 * energy);
+  // The moon's path, widening towards the player.
+  float wide = .035 + .10 * (1. - deep) + .02 * sin(row * 1.7 + time * .8);
+  float path = exp(-sq((p.x - moon * (.55 + .45 * deep)) / wide));
+  light += warm * dashes(p.x / (grain * .7) + 13., row, .32 + .58 * path, .5) * crest * path * (.50 + .60 * deep);
+  // The far shore upside down: dusk at the water's edge, then the mountains, broken up by the ripples.
+  float sway = .010 * sin(row * 1.9 + time * .9) * (1.2 - deep);
+  float peak = .58 - .20 * noise((p.x + sway) * 8. + 20.);
+  float mirror = smoothstep(peak - .03, peak + .05, deep) * (.30 + .70 * crest) * (.65 + .35 * hash(row));
+  light += (ridge * .42 + warm * .30 * smoothstep(.80, 1., deep)) * mirror;
+  // The aurora, drawn down over the water in long shaking bands.
+  float curtain = noise((p.x + sway * 2.) * 9. + 3. * sin(time * .17 + p.x * 3.2)) * (.35 + .9 * noise(p.x * 3.6 - time * .30));
+  light += mix(float3(.25, 1., .72), float3(.72, .42, 1.), smoothstep(.75, .30, deep)) * curtain * (.25 + .75 * curtain)
+      * smoothstep(.12, .60, deep) * (.12 + .88 * crest) * (.06 + 1.1 * energy * energy);
+  float shown = smoothstep(0., .25, reveal * 1.25 - deep);
+  light *= shown;
+  light += mix(cool, float3(1.), .5) * exp(-sq((deep - reveal * 1.25 + .125) / .035)) * step(reveal, .999) * (.35 + .65 * crest) * .8;
+
+  for (int i = 0; i < 12; i++) {
+    float4 h = hits[i];
+    if (h.z <= 0.) continue;
+    float dx = p.x - h.x, age = h.y;
+    // Light runs out from the key across the water.
+    float head = h.w * (1. - exp(-age * 5.5));
+    float tail = max(head - p.y, 0.);
+    float along = step(p.y, head) * exp(-tail * 3.2) * exp(-age * 1.9);
+    float sway = .0045 * (far + .3) * sin(row * 2.1 + time * 5. + h.x * 40.);
+    float half_ = .0075 + .010 * far + .006 * hash(row + 3.);
+    float beam = exp(-sq((dx - sway) / half_));
+    float core = exp(-sq(dx / (.0024 * (.6 + far))));
+    light += hues[i] * h.z * along * beam * (.25 + .95 * crest);
+    light += (hues[i] * .4 + .6) * h.z * along * core * 1.1;
+    // Its front: a bead of light.
+    float2 b = float2(dx, (p.y - head) * .8);
+    light += (hues[i] * .35 + .65) * h.z * exp(-dot(b, b) / (.00011 * (.5 + far * far * 2.))) * exp(-age * 2.4) * 1.4;
+    // Rings on the water where it was struck.
+    float dist = length(float2(dx, p.y + .012));
+    for (int k = 0; k < 2; k++) {
+      float a = age - float(k) * .13;
+      if (a <= 0.) continue;
+      float r = .34 * (1. - exp(-a * 2.2));
+      float w = .0014 + .0030 * a;
+      float ring = exp(-sq((dist - r) / w)) * exp(-a * 2.4);
+      light += mix(hues[i], float3(1.), .35) * ring * h.z * (.30 + .85 * crest) * (k == 0 ? 1.1 : .6);
+    }
+    // And a pool of light at the key.
+    light += hues[i] * h.z * exp(-dist * dist / .0011) * exp(-age * 5.) * .9;
+  }
+
+  // The notes on their way, shining on the water under them.
+  for (int i = 0; i < 20; i++) {
+    float4 n = notes[i];
+    if (n.w <= 0.) continue;
+    float dy = max(max(n.y - p.y, p.y - n.z), 0.);
+    float dx = max(abs(p.x - n.x) - n.w, 0.);
+    float g = exp(-sqrt(dx * dx + dy * dy * .5) / (.010 + .006 * far));
+    float under = exp(-sq((p.x - n.x) / (n.w * 2.6))) * smoothstep(-.16, 0., p.y - n.y) * step(p.y, n.y) * crest;
+    light += tints[i] * (g * .34 + under * .22);
+  }
+
+  // No edge of the panel is ever seen.
+  float sides = smoothstep(1., .62, abs(p.x) / (metres.x * .5));
+  float ends = smoothstep(0., .03, p.y) * smoothstep(0., .02, metres.y - p.y);
+  light *= sides * ends;
+  float a = min(max(light.r, max(light.g, light.b)), 1.);
+  return half4(min(light, float3(1.)), a);
+}

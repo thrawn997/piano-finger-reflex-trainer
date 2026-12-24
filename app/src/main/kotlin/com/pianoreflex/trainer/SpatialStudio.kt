@@ -73,6 +73,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var statsPanel: PanelEntity? = null
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
+  /** The lake behind the keys, or null where it is switched off, not up yet, or cannot be shown. */
+  private var stage: LakeStage? = null
   /** Bundled device questions for this release, shown one at a time after a round ends. */
   internal var questions = DeviceQuestions(activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE), DeviceQuestions.fromAssets(activity))
   private var questionPanel: DeviceQuestionPanel? = null
@@ -644,6 +646,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       status.removeCallbacks(settled)
       // Left with the app still running, the studio did not close it. In it, that is known a little later.
       if (inStudio) status.postDelayed(settled, SETTLE_MS) else host.unsettled(false)
+      status.removeCallbacks(raising)
+      if (inStudio) status.postDelayed(raising, STAGE_AFTER_MS)
     }
     try {
       statsPanel?.setEnabled(practicing && !panelHidden)
@@ -678,6 +682,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       memory.open { first, second, pitchDeg -> guide?.remembered(first, second, pitchDeg) == true }
     }
     maybeStartHeadLean()
+    showStage()
     host.setLayout(practicing)
     home()
     if (practicing && spaceRequestedAt >= 0L) logStartUp()
@@ -856,6 +861,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
               else -> Strike.STEP
             })
             if (cheered) guide?.songStrike(midi, Strike.MILESTONE)
+            lit(midi, if (mark == SongRun.Mark.WRONG || mark == SongRun.Mark.MISSED) Strike.WRONG else if (cheered) Strike.MILESTONE else Strike.STEP)
           }
         }
         songs?.onFinishStars = { earned, baseMidi ->
@@ -1116,6 +1122,73 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (song != null) songs?.start(song.first, song.second) else songs?.open()
   }
 
+  // ---- The lake behind the keys ----
+
+  private val raising = Runnable { raiseStage() }
+  private val risen = Runnable { if (stage != null) spatialPrefs.edit().putBoolean(STAGE_RISING, false).apply() }
+
+  /**
+   * Builds the lake, a moment after the rest stands. It is a picture and not a part of the trainer, so
+   * nothing depends on it. Should the app close while it is coming up, it stays off from then on.
+   */
+  private fun raiseStage() {
+    val current = session ?: return
+    if (stage != null || closed || !inStudio || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !host.lake()) return
+    if (spatialPrefs.getBoolean(STAGE_RISING, false)) {
+      spatialPrefs.edit().putBoolean(STAGE_RISING, false).apply()
+      host.lake(false)
+      log("the app closed while the lake was coming up: it stays off until it is switched on again in Settings")
+      return
+    }
+    attempt("raising the lake") {
+      // On disk before anything is drawn: if the app closes now there is no later.
+      spatialPrefs.edit().putBoolean(STAGE_RISING, true).commit()
+      stage = LakeStage(activity, current, { guide?.songSpan() }, ::log)
+    }
+    status.removeCallbacks(risen)
+    status.postDelayed(risen, STAGE_RISEN_MS)
+    showStage()
+  }
+
+  private fun showStage() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    stage?.show(inStudio && realPiano && !closed && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+  }
+
+  private fun lowerStage() {
+    status.removeCallbacks(raising)
+    status.removeCallbacks(risen)
+    val was = stage ?: return
+    stage = null
+    // Taken down in good order, it did not close the app.
+    spatialPrefs.edit().putBoolean(STAGE_RISING, false).apply()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) attempt("taking the lake down") { was.close() }
+  }
+
+  /** The lake was switched on or off in Settings. */
+  fun lakeChanged() {
+    if (host.lake()) {
+      spatialPrefs.edit().putBoolean(STAGE_RISING, false).apply()
+      raiseStage()
+    } else {
+      lowerStage()
+    }
+  }
+
+  /** Any key of the real piano, whatever is going on: it lights the water before anyone has judged it. */
+  fun played(midi: Int, velocity: Int) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stage?.play(midi, velocity)
+  }
+
+  private fun lit(midi: Int, kind: Strike) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    stage?.judge(midi, when (kind) {
+      Strike.RIGHT, Strike.STEP -> Glow.RIGHT
+      Strike.MILESTONE -> Glow.GOLD
+      else -> Glow.WRONG
+    })
+  }
+
   fun triadKey(note: Int, down: Boolean, at: Long) = guide?.triadKey(note, down, at) == true
 
   fun captureGuideNote(midiNote: Int) = guide?.acceptMidi(midiNote) == true
@@ -1124,6 +1197,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun showGuideStrike(midi: Int, kind: Strike, eventAt: Long = -1) {
     lastCueMidi = midi
     val submittedAt = guide?.strike(midi, kind) ?: return
+    lit(midi, kind)
     val round = roundInput ?: return
     if (eventAt < 0) return
     val ms = (submittedAt - eventAt).coerceAtLeast(0)
@@ -1142,6 +1216,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun guideCoach(momentum: Int, of: Int, cheer: String?) {
     guide?.coach(momentum, of, cheer)
     dock?.coach(momentum, of, cheer)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stage?.liven(momentum.toFloat() / of)
   }
 
   fun updateSprint(left: Int, total: Int) {
@@ -1406,6 +1481,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           "placed at hands=${input.placed}, ${handFrames - input.hands} tracked hand updates, ${presses - input.taps} fingertip presses")
       }
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stage?.let {
+      it.liven(0f)
+      if (completed) it.sweep(Glow.GOLD)
+    }
     if (completed) maybeOfferQuestion()
   }
 
@@ -1449,6 +1528,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun clearModels() {
     clearStartUpTiming()
+    lowerStage()
     questionPanel?.close()
     questionPanel = null
     songs?.close()
@@ -1534,6 +1614,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     placing?.cancel()
     inView.fill(false)
     guide?.show(false)
+    showStage()
     memory.pause()
     headLean.stop()
     if (virtualVisible) releaseVirtualKeys()
@@ -1566,6 +1647,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     const val SPACE_WAIT_MS = 5000L
     /** In the studio this long with the app still running, the studio is taken to have opened safely. */
     const val SETTLE_MS = 8000L
+    /** The lake is begun this long after the rest of the studio, and taken to be safely up this long after that. */
+    const val STAGE_AFTER_MS = 1200L
+    const val STAGE_RISEN_MS = 6000L
+    const val STAGE_RISING = "lakeRising"
     /** An app stopped within this long of its window being put away was stopped by that. */
     const val PUT_AWAY_TRIAL_MS = 1500L
     /** Stopped twice running within this long of it, the same. */

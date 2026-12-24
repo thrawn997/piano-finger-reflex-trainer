@@ -1,0 +1,1 @@
+**A night lake behind your piano.** Water and a sky now start where your keys end. Every key you play sends light and rings out across the water, green for right and red for wrong, and the northern lights grow as your streak does. Settings has a switch for it.
