@@ -25,7 +25,7 @@ The catalog spans classical showpieces, world and folk melodies, two-hand arrang
 
 The library includes short studies and longer single-note melodies. Some phrases change key or octave to fit the playing area. The recording includes all four original pieces, in the order above. [Listen to the originals](piano-originals.mp3)
 
-The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening, or tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
+The 5-card carousel opens on the last piece you played. Tap a side card or an arrow to bring the next piece forward and hear its opening. The lake takes on the colours of its card, and for a few pieces it snows, rains or fills with petals or lanterns. Tap the star button under the card to pin a favorite. In **All songs**, use the category chips (**Favorites**, **My MIDI**, **Two hands**, **Starter**, **Calm**, **Groove & Folk**, **Classical**, and **Originals**) alongside search, jump to a letter with **A–Z**, or find the last eight pieces under **Recent**. You can also tap ☆ on any row to pin or unpin it without leaving the list. Searching works without accents, so typing “fur elise” finds *Für Elise*. Pressing and holding **Songs** in the app window opens the same searchable library.
 
 ## See how you’re doing at your keys
 
@@ -66,7 +66,7 @@ You can tap the square on the sign beside the road to stop and return to the whe
 
 ## See how a piece went
 
-At the end, the card shows the notes you played, how many landed in time, and your longest streak. Choose **Again**, **Next song** or **Songs**. You can earn up to three stars for a whole piece. The trainer remembers them separately for each pace and practice speed.
+At the end, the card shows the notes you played, how many landed in time, and your longest streak. Choose **Again**, **Next song** or **Songs**. You can earn up to three stars for a whole piece. Look up as they light: a golden firework opens over the lake for each. The trainer remembers your stars separately for each pace and practice speed.
 
 | Stars | What earns them |
 | --- | --- |

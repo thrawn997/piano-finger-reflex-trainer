@@ -2082,8 +2082,10 @@ class SpatialSongsTest {
 
   @Test fun aFinishWithThreeStarsIsToldOfAndPhrasesPlayedCleanlySweepTheRoad() {
     val s = Studio()
-    val finished = mutableListOf<Pair<Int, Int>>()
-    s.songs.onFinishStars = { stars, base -> finished += stars to base }
+    val finished = mutableListOf<Int>()
+    val rows = mutableListOf<Int>()
+    s.songs.onFinishStars = { finished += it }
+    s.songs.onStreak = { rows += it }
     s.start("Hot Cross Buns", SongHand.NONE, SongPace.FULL)
     val game = s.run
     val swept = mutableSetOf<Long>()
@@ -2095,7 +2097,8 @@ class SpatialSongsTest {
     // A light runs out over the road at the end of each phrase that was played without a slip.
     assertTrue("$swept", swept.size in 1..4)
     s.advanceTo(game.end + 40)
-    assertEquals(listOf(3 to game.baseMidi), finished)
+    assertEquals(listOf(3), finished)
+    assertEquals("the streak is told of key by key", (1..game.due.size).toList(), rows)
     // The card at the keys and the songs' own cards can be drawn as they are now.
     val bmp = android.graphics.Bitmap.createBitmap(640, 260, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bmp)

@@ -527,6 +527,7 @@ internal class SpatialSongs(
     strikeTimes.reset()
     val offset = if (pace.waits || listen) 0 else TimingCalibration.clamp(host.timingOffsetMs())
     run = SongRun(chart, at.base, bpm, now, pace.waits, offset)
+    onSong?.invoke()
     // A song that waits waits at its first note anyway, and one that plays itself needs no hands.
     armed = !pace.waits && !listen && !repeated
     shownBeat = -1
@@ -652,6 +653,7 @@ internal class SpatialSongs(
       activity.getString(way.label), activity.getString(R.string.song_speed_value, speed),
       where?.takeIf { it.adjustable }?.let { activity.getString(R.string.song_adjust_line, Math.round(it.gate * 1000), slide) }, repeatMode,
       if (song.twoHands) playerName(player) else null, favorited = history.isFavorite(song.id))
+    onSong?.invoke()
     if (tune) {
       // Its opening bars, once the wheel has come to rest on it.
       tuneAt = SystemClock.elapsedRealtime() + TUNE_WAIT_MS
@@ -785,8 +787,17 @@ internal class SpatialSongs(
   /** Told of each key played in a song, the colour the road answered it in, and whether it made a run of right keys worth a cheer. */
   var onMark: ((midi: Int, hue: Int, cheered: Boolean) -> Unit)? = null
 
-  /** Told when a song finishes with stars earned and its base MIDI C, for celebratory keyboard fireworks. */
-  var onFinishStars: ((Int, Int) -> Unit)? = null
+  /** Told how many stars a song was played for, as its card comes up. */
+  var onFinishStars: ((Int) -> Unit)? = null
+
+  /** Told when another song is at the front of the wheel or is played: see [song]. */
+  var onSong: (() -> Unit)? = null
+
+  /** The song that is being played, or else the one the wheel has at its front. */
+  val song: SongChart? get() = if (active) library.getOrNull(front) else null
+
+  /** Told of every right key and every slip, with how many right ones there have been in a row. */
+  var onStreak: ((Int) -> Unit)? = null
 
   /** The keys have been found a little way from where they were: everything at them goes where they are. */
   fun keysMoved() {
@@ -866,6 +877,7 @@ internal class SpatialSongs(
         host.uiTick(5)
       } else if (playing.cleanPhrase) runway?.cheer(null, now)
       if (hue != null) onMark?.invoke(midi, if (cheered) Look.GOLD else hue, cheered)
+      onStreak?.invoke(playing.streak)
       runway?.tell(title, playing.matched, playing.due.size, playing.streak)
       runway?.draw(playing, now, ValueAnimator.areAnimatorsEnabled())
       strikeTimes.record(SystemClock.elapsedRealtime() - eventAt, velocity.coerceIn(0, 127))
@@ -1061,6 +1073,7 @@ internal class SpatialSongs(
         host.countTick((beat - playing.chart.pickup).mod(playing.chart.barUnits) == 0)
       }
     }
+    if (missed) onStreak?.invoke(playing.streak)
     if (missed || listening) board.tell(title, playing.matched, playing.due.size, playing.streak, listening)
   }
 
@@ -1121,10 +1134,10 @@ internal class SpatialSongs(
       else activity.getString(R.string.song_practice_part, it.part + 1, retryPace.bpm(it, speed))
     })
     status(R.string.song_over)
-    // Shimmering celesta fanfare matched to stars earned, plus golden fireworks sweeping across aligned keys for 3 stars.
+    // A chime and a firework for each star, as it lights up on the card.
     if (earned > 0) {
       host.songFanfare(earned)
-      onFinishStars?.invoke(earned, playing.baseMidi)
+      onFinishStars?.invoke(earned)
     }
     DiagLog.log("song", "${named(chart)} finished${if (pace.waits) " step by step" else " at ${playing.bpm} BPM"}: " +
       "${playing.matched}/${playing.due.size} played, ${playing.perfect} on time, ${playing.close} in time, ${playing.extra} wrong keys" +

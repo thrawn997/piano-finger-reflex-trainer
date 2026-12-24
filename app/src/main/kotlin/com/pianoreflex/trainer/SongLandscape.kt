@@ -24,20 +24,12 @@ internal class SongLandscape(id: String) {
     else -> Scene.entries[Math.floorMod(seed, Scene.entries.size)]
   }
 
-  private class Sky(val night: Int, val ridge: Int, val dusk: Int, val light: Int)
   companion object {
-    private val skies = listOf(
-      Sky(0xff18235b.toInt(), 0xff525ccc.toInt(), 0xffff91a5.toInt(), 0xffffefc1.toInt()),
-      Sky(0xff0c3053.toInt(), 0xff076d87.toInt(), 0xff67f5c4.toInt(), 0xfff7ffe2.toInt()),
-      Sky(0xff451e52.toInt(), 0xffa54071.toInt(), 0xffffae66.toInt(), 0xfffff6ca.toInt()),
-      Sky(0xff231557.toInt(), 0xff703bbe.toInt(), 0xffe8a3ff.toInt(), 0xffffe4ec.toInt()),
-      Sky(0xff10244f.toInt(), 0xff2262be.toInt(), 0xff65dafa.toInt(), 0xffeeffff.toInt()),
-    )
     const val INK = 0xff090f21.toInt()
   }
 
   private val random = Random(seed)
-  private val sky = skies.random(random)
+  private val sky = Night.of(id, random)
   val accent = ColorUtils.blendARGB(sky.dusk, sky.light, .48f)
   private val x = (if (scene == Scene.PINES || scene == Scene.PLANET) 54f else 46f) + random.nextInt(13)
   private val y = 35f + random.nextInt(12)

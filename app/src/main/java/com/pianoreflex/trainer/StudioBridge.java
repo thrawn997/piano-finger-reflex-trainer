@@ -200,18 +200,22 @@ final class StudioBridge implements StudioHost {
     if (a.soundOn) a.audio.uiTick(82 + step);
   }
 
+  /** A chime and its octave for each star, as it lights up on the card and its firework opens, and a last one after all three. */
   @Override public void songFanfare(int stars) {
-    if (!a.soundOn || stars <= 0) return;
-    final int[] notes = stars >= 3 ? new int[]{72, 76, 79, 83, 84}
-        : stars == 2 ? new int[]{72, 76, 79} : new int[]{72, 79};
-    final long stepMs = stars >= 3 ? 105L : 115L;
-    for (int i = 0; i < notes.length; i++) {
-      final int pitch = notes[i];
-      a.ui.postDelayed(() -> {
-        if (!a.soundOn) return;
-        if (a.studio == null || !a.studio.playSpatialCue(pitch, pitch, SpatialKeyAudio.Cue.CHIME)) a.audio.chime(pitch);
-      }, i * stepMs);
+    if (!a.soundOn) return;
+    final int[] chord = {72, 76, 79};
+    for (int i = 0; i < Math.min(stars, chord.length); i++) {
+      chimeIn(chord[i], Fireworks.opensAt(i));
+      chimeIn(chord[i] + 12, Fireworks.opensAt(i) + 90L);
     }
+    if (stars >= chord.length) chimeIn(96, Fireworks.opensAt(2) + 180L);
+  }
+
+  private void chimeIn(int pitch, long ms) {
+    a.ui.postDelayed(() -> {
+      if (!a.soundOn) return;
+      if (a.studio == null || !a.studio.playSpatialCue(pitch, pitch, SpatialKeyAudio.Cue.CHIME)) a.audio.chime(pitch);
+    }, ms);
   }
 
   @Override public boolean handsRunning() { return a.handsRunning(); }

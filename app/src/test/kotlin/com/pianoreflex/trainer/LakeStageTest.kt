@@ -57,10 +57,52 @@ class LakeStageTest {
     return sum / xs.count() / ys.count()
   }
 
+  private fun lake(water: Water = Water(), fireworks: Fireworks = Fireworks()) =
+    LakeView(RuntimeEnvironment.getApplication(), FloatSize2d(LakeStage.WIDTH, WaterLevel.DEPTH), water, fireworks).apply { seconds = 9f; reveal = 1f }
+
+  private fun sky(water: Water = Water(), climb: Climb = Climb(), fireworks: Fireworks = Fireworks()) =
+    SkyView(RuntimeEnvironment.getApplication(), FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), water, climb, fireworks).apply { seconds = 9f; reveal = 1f }
+
+  @Test fun aFireworkIsSeenInTheSkyAndDownTheWaterUnderIt() {
+    val fireworks = Fireworks()
+    val sky = sky(fireworks = fireworks)
+    val lake = lake(fireworks = fireworks)
+    val dark = drawn(sky, 460, 150) to drawn(lake)
+    fireworks.show(1, 1_000L)
+    fireworks.settle(1_000L + Fireworks.opensAt(0) + 250)
+    val lit = drawn(sky, 460, 150) to drawn(lake)
+    // The first opens left of the middle. Everything is a third of the way in, across from it nothing is new.
+    fun column(picture: Bitmap, wide: Float, x: Float, half: Float) =
+      ((x - half) / wide * picture.width + picture.width / 2).toInt()..((x + half) / wide * picture.width + picture.width / 2).toInt()
+    val x = fireworks.bursts[0]
+    val y = ((1 - fireworks.bursts[1] / LakeStage.SKY_HEIGHT) * 150).toInt()
+    fun more(at: Float) = column(lit.first, LakeStage.SKY_WIDTH, at, .08f).let { light(lit.first, it, y - 15..y + 15) - light(dark.first, it, y - 15..y + 15) }
+    assertTrue("${more(x)} where it opens, ${more(-x)} across from it", more(x) > .15 && more(x) > more(-x) * 10)
+    fun down(at: Float) = column(lit.second, LakeStage.WIDTH, at, .06f).let { light(lit.second, it, 20..130) - light(dark.second, it, 20..130) }
+    assertTrue("${down(x * .8f)} down the water, ${down(-x * .8f)} across from it", down(x * .8f) > .04 && down(x * .8f) > down(-x * .8f) * 4)
+  }
+
+  @Test fun eachWeatherIsThereAndNoneOfItOnAClearNight() {
+    // Finely enough for a flake, over the middle of the sky and of the water.
+    fun over(view: PaintedView) = drawn(view, 1020, if (view.picture == "sky") 330 else 640).let { light(it, 300..720, 60..it.height - 60) }
+    for ((id, onTheWater) in listOf("jingle-bells" to false, "sakura-sakura" to true, "rain-on-glass" to true, "lantern-waltz" to true)) {
+      val night = Night.of(id)
+      val clear = Night(night.night.toLong(), night.ridge.toLong(), night.dusk.toLong(), night.light.toLong())
+      fun added(view: PaintedView): Double {
+        view.scene = clear
+        val without = over(view)
+        view.scene = night
+        return over(view) - without
+      }
+      assertTrue("$id in the sky: ${added(sky())}", added(sky()) > .002)
+      val water = added(lake())
+      if (onTheWater) assertTrue("$id on the water: $water", water > .0008) else assertEquals("$id leaves the water be", 0.0, water, 1e-6)
+    }
+  }
+
   @Test fun theWaterShinesWhereAKeyWasPlayedAndTheSkyWithAGoodStreak() {
-    val context = RuntimeEnvironment.getApplication()
     val water = Water()
-    val lake = LakeView(context, FloatSize2d(LakeStage.WIDTH, WaterLevel.DEPTH), water).apply { seconds = 9f; reveal = 1f }
+    val lake = lake(water)
     water.settle(1_000L, .016f, WaterLevel.DEPTH)
     val still = drawn(lake)
     // A quarter of the way in from the left, half a second ago.
@@ -73,7 +115,7 @@ class LakeStageTest {
     assertTrue("$there more light where it was played, $elsewhere across from it", there > .03 && there > elsewhere * 10)
     assertEquals("nothing is drawn at its edge", 0.0, light(picture, 0..1, 0..143), .004)
 
-    val sky = SkyView(context, FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), water, Climb()).apply { seconds = 9f; reveal = 1f }
+    val sky = sky(water)
     val calm = light(drawn(sky), 40..190, 20..70)
     water.goal = 1f
     repeat(300) { water.settle(9_000L, .016f, WaterLevel.DEPTH) }
@@ -85,7 +127,7 @@ class LakeStageTest {
 
   @Test fun theSkyHasAStarForEachStepAndThoseDoneShineMost() {
     val climb = Climb().apply { goal = 1f; tell(4, .5f); repeat(900) { settle(.016f) } }
-    val sky = SkyView(RuntimeEnvironment.getApplication(), FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), Water(), climb).apply { seconds = 9f; reveal = 1f }
+    val sky = sky(climb = climb)
     // As finely as on the glasses: the ring of a star that is ahead is a millimetre thick.
     val wide = 1530
     val high = 495
@@ -178,6 +220,79 @@ class LakeStageTest {
     pass(Water.SWEEP * Water.SWEEP_STEP_MS + 50)
     assertEquals(Water.SWEEP, hues().count { it == Glow.GOLD })
     assertTrue(Look.AQUA and 0xFFFFFF in hues())
+  }
+
+  private val AtThePiano.stage get() = getField<LakeStage>(studio, "stage")
+  private val AtThePiano.scenes get() = listOf("skyView", "lakeView").map { getField<PaintedView>(stage, it).scene }
+  private val AtThePiano.festive get() = getField<Fireworks>(stage, "fireworks").busy(android.os.SystemClock.uptimeMillis())
+
+  @Test fun theSkyTurnsToTheNightOfTheSongOnTheWheelAndBackAgain() = with(atThePiano()) {
+    open()
+    lineUp()
+    pass(4_000)
+    assertEquals(listOf(Night.LAKE, Night.LAKE), scenes)
+    click(R.id.studioSongs)
+    pass(800)
+    val index = getField<List<SongChart>>(songs, "library").indexOfFirst { it.title == "Jingle Bells" }
+    callInstanceMethod<Unit>(songs, "pick", from(Int::class.javaPrimitiveType, index))
+    pass(600)
+    val snow = Night.of("jingle-bells")
+    assertTrue("it begins to snow", scenes.all { it.air[Weather.SNOW.ordinal] in .01f.. .99f })
+    pass(2_000)
+    assertEquals(listOf(snow, snow), scenes)
+    assertTrue(DiagLog.shared().text().contains("the weather over the lake: snow"))
+    click(R.id.studioSongs)
+    assertFalse(songs.active)
+    pass(2_500)
+    assertEquals(listOf(Night.LAKE, Night.LAKE), scenes)
+  }
+
+  @Test fun aSongPlayedWellBrightensTheAuroraAndEndsWithAFireworkForEachStar() = with(atThePiano()) {
+    open()
+    lineUp()
+    pass(4_000)
+    val song = SongChart.library.single { it.title == "Hot Cross Buns" }
+    songs.start(song, SongPace.FULL)
+    pass(200)
+    press(60)
+    val run = getField<SongRun>(songs, "run")
+    fun now() = android.os.SystemClock.elapsedRealtime()
+    fun play(notes: IntRange) = notes.forEach { i -> pass(run.due[i] - now()); press(run.baseMidi + song.notes[i].semitone) }
+    assertEquals("a quiet beginning", Water.CALM, water!!.goal, 0f)
+    play(0..7)
+    val lively = water!!.goal
+    assertTrue("$lively", lively > Water.CALM + .2f)
+    // A key left out, and the next played well.
+    play(9..9)
+    assertTrue("${water!!.goal} after $lively", water!!.goal < lively - .1f)
+    play(10..song.notes.lastIndex)
+    assertFalse(festive)
+    pass(run.end - now() + 100)
+    val stars = run.stars
+    assertTrue("$stars", stars in 1..3)
+    assertTrue(festive)
+    pass(Fireworks.opensAt(0))
+    val fireworks = getField<Fireworks>(stage, "fireworks")
+    assertEquals(if (stars == 3) 6 else stars, getField<LongArray>(fireworks, "opens").count { it > 0 })
+    pass(6_000)
+    assertFalse(festive)
+    // How it ran is in the log, once: that is all there is to go by when it was not watched.
+    val told = DiagLog.shared().text().lines().filter { "the fireworks are over" in it }
+    assertEquals("$told", 1, told.size)
+    assertTrue(told.single(), told.single().substringAfter("over: ").substringBefore(" pictures").toInt() > 50)
+  }
+
+  @Test fun aStepReachedIsCelebratedAndThoseDoneBeforeAreNot() = with(atThePiano { prefs(it).edit().putInt("pathReached", 0b1).commit() }) {
+    open()
+    lineUp()
+    repeat(80) { pass(100); assertFalse(getField<LakeStage?>(studio, "stage") != null && festive) }
+    prefs(activity).edit().putInt("pathReached", 0b11).commit()
+    callInstanceMethod<Unit>(activity, "refreshPath", from(Boolean::class.javaPrimitiveType, true))
+    assertFalse("not before its star is lit", festive)
+    pass(3_000)
+    assertTrue(festive)
+    pass(6_000)
+    assertFalse(festive)
   }
 
   @Test fun theSwitchTakesItDownAndPutsItBack() = with(atThePiano()) {
