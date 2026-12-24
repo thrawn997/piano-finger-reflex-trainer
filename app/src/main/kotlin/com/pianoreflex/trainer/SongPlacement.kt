@@ -43,6 +43,15 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
   /** The middle of the wheel of songs, on the stage. */
   val wheel get() = Vector3(wheelWhite * KeyboardSpan.FULL_SIZE_PITCH, wheelWhite * risePerKey + WHEEL_UP, -(gate + WHEEL_BACK)) * scale
 
+  /** Where the player looks from, on the stage: from [head], given in the space the keys were measured in, or else from where someone sits. */
+  fun eye(head: Vector3?): Vector3 {
+    val seated = Vector3(wheel.x, EYE_UP, EYE_BACK)
+    if (!adjustable || head == null) return seated
+    val from = origin.rotation.inverse * (head - origin.translation)
+    // What cannot be the head of someone at the keys is not gone by.
+    return if (from.y in .15f..1.2f && from.z in -.05f..1.2f && abs(from.x) < 1.2f) from else seated
+  }
+
   /** The same keys with the hit line somewhere else along them, and everything moved [slide] to the right. */
   fun nudged(gate: Float, slide: Float) = if (!adjustable) this else
     copy(gate = gate, origin = Pose(origin.translation + origin.rotation * Vector3(slide * scale, 0f, 0f), origin.rotation))
@@ -53,6 +62,9 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     /** The middle of the keys a melody uses, C to A, and of the two octaves of a song for both hands, in white keys from the C. */
     const val MIDDLE = 2.25f
     const val TWO_OCTAVE_MIDDLE = 6.5f
+    /** The eyes of someone seated, over and before the front of the keys. */
+    const val EYE_UP = .41f
+    const val EYE_BACK = .33f
     /** The wheel floats this far behind and above the hit line. */
     const val WHEEL_BACK = .165f
     const val WHEEL_UP = .100f

@@ -1,13 +1,9 @@
 package com.pianoreflex.trainer
 
-import android.graphics.Color as AndroidColor
 import android.os.SystemClock
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,21 +27,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.Pose
@@ -73,8 +61,7 @@ internal class DeviceQuestionPanel(
   private val onAnswer: (DeviceQuestion, QuestionAnswer) -> Unit,
 ) {
   private val host: StudioHost = activity.studioHost()
-  private var panel: PanelEntity? = null
-  private var composeView: ComposeView? = null
+  private var panel: StudioPanel? = null
   private var face by mutableStateOf<QuestionPanelFace?>(null)
   private var tappedAt = -TAP_GAP_MS
   var shown = false
@@ -82,37 +69,8 @@ internal class DeviceQuestionPanel(
 
   val current: DeviceQuestion? get() = if (shown) face?.question else null
 
-  private fun ensurePanel(): PanelEntity {
-    panel?.let { return it }
-    val host = FrameLayout(activity).apply {
-      setBackgroundColor(AndroidColor.TRANSPARENT)
-      layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-    }
-    val compose = ComposeView(activity).apply {
-      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(activity))
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-      setContent {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-          val density = (constraints.maxWidth.toFloat() / UNITS).takeIf { it > 0f } ?: LocalDensity.current.density
-          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
-            StudioTheme { face?.let { DeviceQuestionCard(it, ::choose) } }
-          }
-        }
-      }
-    }
-    composeView = compose
-    host.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    return PanelEntity.create(session, host, FloatSize2d(WIDTH, HEIGHT), "Device question", Pose(), session.scene.activitySpace).apply {
-      cornerRadius = CORNER_RADIUS
-      setEnabled(false)
-      panel = this
-    }
-  }
+  private fun ensurePanel(): PanelEntity = (panel ?: StudioPanel(activity, session, "Device question", FloatSize2d(WIDTH, HEIGHT), UNITS, Pose(),
+    session.scene.activitySpace, CORNER_RADIUS) { face?.let { DeviceQuestionCard(it, ::choose) } }.also { panel = it }).entity
 
   /** Offers [question] to the right of the dock or window. */
   fun show(question: DeviceQuestion, remaining: Int, dockAnchor: Pair<Pose, Float>?, stand: PanelEntity, statsVisible: Boolean) {
@@ -125,7 +83,7 @@ internal class DeviceQuestionPanel(
 
   /** Keeps the visible question panel cleanly positioned to the right when the studio layout settles. */
   fun reposition(dockAnchor: Pair<Pose, Float>?, stand: PanelEntity, statsVisible: Boolean) {
-    val entity = panel ?: return
+    val entity = panel?.entity ?: return
     if (!shown) return
     place(entity, dockAnchor, stand, statsVisible)
   }
@@ -171,7 +129,7 @@ internal class DeviceQuestionPanel(
   fun hide() {
     shown = false
     try {
-      panel?.setEnabled(false)
+      panel?.entity?.setEnabled(false)
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not hide the device question panel: $e")
     }
@@ -180,24 +138,7 @@ internal class DeviceQuestionPanel(
   fun close() {
     shown = false
     face = null
-    composeView?.let { view ->
-      try {
-        view.disposeComposition()
-        view.setViewTreeLifecycleOwner(null)
-        view.setViewTreeViewModelStoreOwner(null)
-        view.setViewTreeSavedStateRegistryOwner(null)
-        (view.parent as? ViewGroup)?.let { host ->
-          host.removeView(view)
-          host.setViewTreeLifecycleOwner(null)
-          host.setViewTreeViewModelStoreOwner(null)
-          host.setViewTreeSavedStateRegistryOwner(null)
-        }
-      } catch (_: Throwable) { }
-    }
-    composeView = null
-    panel?.let { entity ->
-      try { entity.parent = null } catch (e: RuntimeException) { DiagLog.log("studio", "device question panel already unavailable: $e") }
-    }
+    panel?.close()
     panel = null
   }
 

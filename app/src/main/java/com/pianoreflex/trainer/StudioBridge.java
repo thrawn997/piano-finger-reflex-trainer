@@ -211,6 +211,23 @@ final class StudioBridge implements StudioHost {
     if (stars >= chord.length) chimeIn(96, Fireworks.opensAt(2) + 180L);
   }
 
+  /** The note that was played, up where bells are, so that it rings with the piano; and over it the next step of a rising chord. */
+  @Override public void starCaught(int midi, int times) {
+    if (!a.soundOn) return;
+    final int bell = 84 + Math.floorMod(midi, 12);
+    a.audio.chime(bell);
+    if (times > 0) {
+      chimeIn(bell + 12, 90L);
+      chimeIn(bell + 19, 180L);
+    }
+  }
+
+  @Override public void starLost() {
+    if (!a.soundOn) return;
+    a.audio.miss(43);
+    a.ui.postDelayed(() -> { if (a.soundOn) a.audio.miss(36); }, 130L);
+  }
+
   private void chimeIn(int pitch, long ms) {
     a.ui.postDelayed(() -> {
       if (!a.soundOn) return;

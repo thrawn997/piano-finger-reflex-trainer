@@ -89,6 +89,7 @@ internal data class DockFace(
   val play: DockButton = DockButton("Start", ""),
   val again: Boolean = false,
   val songs: DockButton = DockButton("Songs", ""),
+  val games: DockButton = DockButton("Games", ""),
   val guide: DockButton = DockButton("Note guide", ""),
   val leave: DockButton = DockButton("Leave", ""),
   /** The way back to the path, while a drill picked by hand is on the card. */
@@ -205,6 +206,8 @@ private fun Home(face: DockFace, act: ConsoleActions) {
         face.songs.usable) {
         Icon(painterResource(R.drawable.ic_melody), null, Modifier.size(27.dp), tint = Hue.Aqua)
       }
+      if (face.games.shown) DoorButton(face.games.text, { act.tap(face.games.name) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_games"),
+        face.games.usable) { FallingStarMark(Modifier.size(28.dp)) }
       DoorButton(stringResource(R.string.home_drills), { act.open(Page.DRILLS) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_drills")) {
         DrillMark(Mark.FINGER, Hue.Lilac, 26)
       }

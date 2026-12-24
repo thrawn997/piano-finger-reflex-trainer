@@ -830,7 +830,7 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     }
     resize(FloatSize2d(WIDTHS.firstOrNull { it >= wide } ?: wide, view.reach + view.before))
     panel.setPose(plane.pose(0f, (view.reach - view.before) / 2f))
-    look(eyeOnStage())
+    look(placement.eye(eyes()))
     panel.setEnabled(true)
   }
 
@@ -846,16 +846,6 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
       if (KeyShape.isBlack(it)) BLACK_HALF * at.scale else at.shape.tailWidth(it) * pitch / 2f - .0005f
     }
     view.lay(lanes, (lanes.last().x - lanes.first().x) / 2f + EDGE)
-  }
-
-  private fun eyeOnStage(): Vector3 {
-    val at = placement
-    val seated = Vector3(at.wheel.x, EYE_UP, EYE_BACK)
-    if (!at.adjustable) return seated
-    val head = eyes() ?: return seated
-    val from = at.origin.rotation.inverse * (head - at.origin.translation)
-    // What cannot be the head of someone at the keys is not gone by.
-    return if (from.y in .15f..1.2f && from.z in -.05f..1.2f && abs(from.x) < 1.2f) from else seated
   }
 
   /** The front of a white key, or the top of a black one as far as the place its notes land on. */
@@ -904,7 +894,7 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     view.heat = if (!animate || abs(view.heat - hot) < .01f) hot else view.heat + (hot - view.heat) * .08f
     if (now - lookedAt >= LOOK_MS) {
       lookedAt = now
-      val from = eyeOnStage()
+      val from = placement.eye(eyes())
       if ((from - eye).length > LEANED) look(from)
     }
     val changing = view.rolled != to || view.heat != hot || view.lively(now)
@@ -969,8 +959,6 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     /** Pixels to the metre: about what the glasses show of its near end. */
     private const val PIXELS = 2200f
     /** Where the eyes of someone seated are, from the front of the keys. */
-    const val EYE_UP = .41f
-    const val EYE_BACK = .33f
     /** How often the head is looked for, and how far it has to have moved for the lanes to be laid again: enough to be a millimetre on the black keys. */
     private const val LOOK_MS = 100L
     private const val LEANED = .040f

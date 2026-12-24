@@ -106,6 +106,22 @@ Once the guide is in place, the card near the keys shows what to play. Tap the c
 
 When you feel like playing a tune, open **Songs** on the card. [Song guide](songs.md)
 
+## Catch falling stars in Android XR
+
+For a break from rounds, choose **Games** on the card over your piano. Notes fall out of the sky as stars. Play the note on a star, in any octave, before it reaches the water. If a star shows its note on a staff, play exactly that key.
+
+![Stars with letters on them fall towards a dark lake with three paper lanterns on it. A ray of light has just risen from the keys and burst one of them, for 420 points.](xr-falling-stars.webp)
+
+*A later wave, as the app draws it. The room and the piano are drawn too.*
+
+- A star that lands puts out one of three lanterns. When the last one is out, the game is over. A whole wave without a slip lights one again.
+- The higher you catch a star, the more it is worth. After six in a row everything counts double, then three and four times. A wrong key ends the row, but puts out no lantern.
+- A dotted line leads to the key the first time a note you are still learning comes by, and whenever a star is close to the water.
+- The stars of a wave are the opening notes of a song. You find out which one when the wave is over.
+- Waves start with letters. Black keys join later on, and notes on the staff once you have reached them on the path.
+
+Any key starts the first game, and a C starts another. **Stop** is behind the right end of the keys. Your best score is kept, but a game changes no level, no step of the path and no statistics, so there is nothing to lose by playing badly.
+
 ## Save your practice or get help
 
 Your scored presses are saved on your device. Under **Back up and share**, use **Save a copy** to export your practice history as a CSV, or **Import** to bring an earlier copy onto another device. The Android file picker lets you choose Files or Google Drive when available.

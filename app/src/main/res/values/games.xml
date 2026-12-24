@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The way in, on the card over the piano and in the app's window. -->
+    <string name="games_open">Games</string>
+    <string name="game_stop">Stop</string>
+    <string name="game_align">Line the keys up first: hold two Cs an octave apart with your index fingers. The game opens by itself once they are found.</string>
+
+    <!-- Falling stars. While it is played nothing longer than a word or two is said. -->
+    <string name="game_stars">Falling stars</string>
+    <string name="game_stars_how">Play the note on each star before it lands</string>
+    <string name="game_start">Start</string>
+    <string name="game_any_key">or play any key</string>
+    <string name="game_again">Again</string>
+    <string name="game_play_c">or play a C</string>
+    <string name="game_done">Done</string>
+    <string name="game_back">Back</string>
+    <string name="game_wave">Wave</string>
+    <string name="game_wave_number">Wave %1$d</string>
+    <!-- Before the name of a song: the stars of the wave that is over were its notes. -->
+    <string name="game_that_was">That was</string>
+    <string name="game_best">Best</string>
+    <string name="game_new_best">New best</string>
+    <string name="game_row">%1$d in a row</string>
+    <!-- The note that was lost most often. -->
+    <string name="game_watch">Look out for %1$s</string>
+    <plurals name="game_stars_caught">
+        <item quantity="one">%1$d star</item>
+        <item quantity="other">%1$d stars</item>
+    </plurals>
+</resources>

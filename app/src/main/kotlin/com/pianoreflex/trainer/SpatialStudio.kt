@@ -24,6 +24,7 @@ import androidx.xr.runtime.math.FloatSize2d
 import androidx.xr.runtime.math.FloatSize3d
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.InputEvent
@@ -73,6 +74,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var statsPanel: PanelEntity? = null
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
+  private var games: SpatialGames? = null
+  /** A song or a game has the keys. */
+  private val keysTaken get() = songs?.active == true || games?.active == true
+  /** Songs or a game have something of their own up at the keys, and the trainer's console makes way for it. */
+  private val ownConsole get() = songs?.showing == true || games?.showing == true
   /** The lake behind the keys, or null where it is switched off, not up yet, or cannot be shown. */
   private var stage: LakeStage? = null
   /** Bundled device questions for this release, shown one at a time after a round ends. */
@@ -98,9 +104,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** Where the player's own keyboard is, from one day to the next. */
   // Answered, the studio says again what it was saying before the question, and the console stands in as it does.
   /** Leans what stands at the piano toward the player's head. The console and the window look for themselves a few times a second. */
-  private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { host.roundRunning() || songs?.active == true },
+  private val headLean = HeadLean(activity, { session }, { guide?.songSpan() }, { host.roundRunning() || keysTaken },
     { host.headLean() }, { host.headLean(false) }, { refresh() }) { guide?.leanChanged() }
-  private val memory = KeyboardMemory(activity, { session }, { say(it) }, { host.roundRunning() || songs?.active == true }) { refresh() }
+  private val memory = KeyboardMemory(activity, { session }, { say(it) }, { host.roundRunning() || keysTaken }) { refresh() }
 
   fun headLeanChanged(on: Boolean) {
     headLean.changed(on)
@@ -137,9 +143,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
   /**
    * Songs to open once the keys are lined up, at this song if one was being played or had been asked
-   * for. Songs that were [open] and made way for two held Cs come back if those line nothing up.
+   * for, or the [game]. Songs that were [open] and made way for two held Cs come back if those line nothing up.
    */
-  private class SongWaiting(val song: Pair<SongChart, SongPace>?, val until: Long, val open: Boolean = false)
+  private class SongWaiting(val song: Pair<SongChart, SongPace>?, val until: Long, val open: Boolean = false, val game: Boolean = false) {
+    val what get() = if (game) "the games" else "the songs"
+  }
   private var songWaiting: SongWaiting? = null
   private var songResuming: Job? = null
   private var songC = -1
@@ -269,6 +277,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     instrument.setOnClickListener {
       songs?.stop()
+      games?.stop()
       songWaiting = null
       menuOpen = false
       realPiano = !realPiano
@@ -499,7 +508,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       R.string.guide_together_spacing to R.string.say_not_octave, R.string.guide_tracking_unavailable to R.string.say_hands,
       R.string.guide_timeout to R.string.say_timeout, R.string.guide_between_rounds to R.string.say_stop_first,
       R.string.guide_lost to R.string.say_lost, R.string.guide_failed to R.string.say_no_markers,
-      R.string.song_align to R.string.say_song_align, R.string.song_hands to R.string.say_song_hands,
+      R.string.song_align to R.string.say_song_align, R.string.game_align to R.string.say_song_align, R.string.song_hands to R.string.say_song_hands,
       R.string.keys_memory_ask to R.string.say_room, R.string.keys_memory_denied to R.string.say_room_no,
       R.string.keys_memory_blocked to R.string.say_room_no
     ).entries.associate { (long, brief) -> activity.getString(long) to if (brief == 0) "" else activity.getString(brief) }
@@ -540,14 +549,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
         }
         // Songs have a console of their own at the keys, once they are up. Until then this one says they are on their way.
-        console?.show(wanted && songs?.showing != true)
+        console?.show(wanted && !ownConsole)
       } else {
         // Place the mini dock first so StudioWindow measures its live pose/scale, then enable mainPanelEntity
         // BEFORE unfurling it (SceneCore may ignore or reset pose changes applied while the entity is disabled).
         if (wanted) {
           try { console?.settle(stand) } catch (e: RuntimeException) { log("the console could not be put in its place yet: $e") }
         }
-        console?.show(wanted && songs?.showing != true)
+        console?.show(wanted && !ownConsole)
         putAway(stand, false)
         try { window?.stand(dockWindow) } catch (t: Throwable) { log("the app's window could not be put in its place: $t") }
       }
@@ -607,7 +616,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** The compact Material mini dock that stands in for the app's window at a real piano. */
   private fun makeConsole(current: Session): SpatialDock {
     val keys = { guide?.songSpan() }
-    val cardAtKeys = { guide?.cardUp == true || songs?.active == true }
+    val cardAtKeys = { guide?.cardUp == true || keysTaken }
     val menu = {
       menuOpen = !menuOpen
       window?.home()
@@ -691,8 +700,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // Anything said while outside the studio is a reason it did not open, and stays.
       say(null)
     }
-    songs?.available(practicing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !host.roundRunning())
-    guide?.show(practicing && realPiano && songs?.active != true)
+    offer(practicing && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !host.roundRunning())
+    guide?.show(practicing && realPiano && !keysTaken)
     // Where the keys were last time, once the device knows the room again.
     if (practicing && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
       memory.open { first, second, pitchDeg -> guide?.remembered(first, second, pitchDeg) == true }
@@ -837,37 +846,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         guide?.onRemoved = { songs?.resetAdjustment(); memory.forget("the player took the note guide away") }
         guide?.onNotAligned = { told -> songAfterFailedHold(told) }
         songs = SpatialSongs(activity, current, { headLean.eyes }, { hand, song, twoHands ->
-          when {
-            !realPiano -> SongPlacement.virtual(board)
-            !host.midiConnected() -> { say(R.string.song_connect); null }
-            else -> guide?.songSpan()?.let { SongPlacement.physical(current, it, hand, twoHands) }
-              ?: run {
-                // Asked for before the keys were lined up. Songs open by themselves once they are.
-                songWaiting = SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS)
-                say(R.string.song_align)
-                if (!host.handsRunning()) {
-                  // Two Cs can only be measured on fingertips that are being followed. Said first:
-                  // if they cannot be followed, what the tracker has to say about it stands.
-                  log("songs asked for before the keys were lined up: starting the hand tracker")
-                  host.startHands()
-                }
-                null
-              }
-          }
-        }, { playing ->
-          if (playing) {
-            songWaiting = null
-            menuOpen = false
-            questionPanel?.hide()
-          }
-          val showGuide = !playing && inStudio && practiceVisible && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-          if (!playing) say(if (realPiano) host.statusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
-          guide?.show(showGuide)
-          if (showGuide) guide?.keysChanged()
-          // The songs have a console of their own at the keys: the trainer's makes way for it, and comes back after.
-          home()
-          showJourney()
-        }, { say(it) })
+          keysFor(current, board, SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS), hand, twoHands)
+        }, ::changeover, { say(it) })
+        games = SpatialGames(activity, current, { headLean.eyes }, {
+          keysFor(current, board, SongWaiting(null, SystemClock.uptimeMillis() + SONG_WAITS_MS, game = true))
+        }, ::changeover)
         // The road answers every key itself. At a real piano the water does too, and at every tenth in a row gold runs across it.
         songs?.onMark = { midi, hue, cheered ->
           if (realPiano && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -879,6 +862,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           songs?.onSong = { stage?.liven(0f); showNight() }
           songs?.onStreak = { stage?.liven(it / STREAK_BRIGHTEST) }
           songs?.onFinishStars = { stage?.celebrate(it) }
+          games?.apply {
+            onMark = { midi, hue -> stage?.judge(midi, hue) }
+            onHeat = { stage?.liven(it) }
+            onWave = { stage?.night(it?.let { song -> Night.of(song.id) } ?: Night.LAKE) }
+            onSplash = { stage?.splash(it, Glow.WRONG) }
+            onCleared = { stage?.sweep(Glow.GOLD) }
+            onBest = { stage?.celebrate(3) }
+          }
         }
         // Last, and done without: with no console the app's window simply stays where it is.
         attempt("making the app's window movable") { window = StudioWindow(current, { guide?.songSpan() }) { dock?.anchorPose() } }
@@ -1024,8 +1015,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   fun midiConnectionChanged(connected: Boolean) {
     if (!connected) guide?.triadDisconnected()
-    if (!connected && realPiano && songs?.active == true) {
+    if (!connected && realPiano && keysTaken) {
       songs?.stop()
+      games?.stop()
       say(R.string.song_connect)
     }
     val fresh = connected && !midiWas
@@ -1036,11 +1028,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   /**
    * With a keyboard of their own connected, the player is at that one, and the studio's own keyboard is
-   * out of the way unless they ask for it. Not in the middle of a round or a song on the studio's
+   * out of the way unless they ask for it. Not in the middle of a round, a song or a game on the studio's
    * keyboard, which is theirs to finish. Returns whether the piano was changed.
    */
   private fun ownPiano(why: String): Boolean {
-    if (realPiano || virtualAsked || !host.midiConnected() || host.roundRunning() || songs?.active == true) return false
+    if (realPiano || virtualAsked || !host.midiConnected() || host.roundRunning() || keysTaken) return false
     realPiano = true
     songWaiting = null
     log("own piano chosen without being asked, $why: the virtual keyboard is put away. Use virtual piano brings it back")
@@ -1053,8 +1045,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     refresh()
   }
 
-  /** A key played while a song has the keys. Returns whether the song took it. */
+  /** A key played while a song or a game has the keys. Returns whether it was taken. */
   @JvmOverloads fun songPress(midi: Int, at: Long, velocity: Int = 0): Boolean {
+    if (games?.press(midi) == true) return true
     val playing = songs?.takeIf { it.active } ?: return false
     if (realPiano && twoCs(midi)) {
       // Two Cs held at once mean in Songs what they mean between rounds: what is drawn is not on the
@@ -1110,23 +1103,67 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (told) delay(RealPianoGuide.TOLD_MS)
       if (songWaiting !== waiting || guide?.measuringHold == true || host.roundRunning()) return@launch
       songWaiting = null
-      log("the two Cs lined nothing up: back to " + (waiting.song?.first?.title ?: "the songs"))
+      log("the two Cs lined nothing up: back to " + (waiting.song?.first?.title ?: waiting.what))
       songsAgain(waiting)
     }
   }
 
-  /** The keys have just been lined up. Songs that were waiting for that open. */
+  /** Songs and games can be opened, or cannot, and then what is open of them closes. */
+  private fun offer(on: Boolean) {
+    songs?.available(on)
+    games?.available(on)
+  }
+
+  /**
+   * The keys to play a song or a game at, or null, having said why. Where they have yet to be lined up, what
+   * was asked for is [waiting], and opens by itself once they are.
+   */
+  private fun keysFor(current: Session, board: Entity, waiting: SongWaiting, hand: SongHand = SongHand.NONE, twoHands: Boolean = false): SongPlacement? {
+    if (!realPiano) return SongPlacement.virtual(board)
+    if (!host.midiConnected()) {
+      say(R.string.song_connect)
+      return null
+    }
+    guide?.songSpan()?.let { return SongPlacement.physical(current, it, hand, twoHands) }
+    songWaiting = waiting
+    say(if (waiting.game) R.string.game_align else R.string.song_align)
+    if (!host.handsRunning()) {
+      // Two Cs can only be measured on fingertips that are being followed. Said first:
+      // if they cannot be followed, what the tracker has to say about it stands.
+      log("${waiting.what} asked for before the keys were lined up: starting the hand tracker")
+      host.startHands()
+    }
+    return null
+  }
+
+  /** A song or a game takes the keys, or gives them back. */
+  private fun changeover(taken: Boolean) {
+    if (taken) {
+      songWaiting = null
+      menuOpen = false
+      questionPanel?.hide()
+    }
+    val showGuide = !taken && inStudio && practiceVisible && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (!taken) say(if (realPiano) host.statusReal() else if (placed) R.string.studio_placed else R.string.studio_status_ready)
+    guide?.show(showGuide)
+    if (showGuide) guide?.keysChanged()
+    // They have a console of their own at the keys: the trainer's makes way for it, and comes back after.
+    home()
+    showJourney()
+  }
+
+  /** The keys have just been lined up. Songs, or a game, that were waiting for that open. */
   private fun songAfterAligning() {
     val waiting = songWaiting ?: return
     songWaiting = null
     if (SystemClock.uptimeMillis() > waiting.until || host.roundRunning()) return
-    log("keys lined up: " + (waiting.song?.let { "starting ${it.first.title}" } ?: "opening the songs"))
+    log("keys lined up: " + (waiting.song?.let { "starting ${it.first.title}" } ?: "opening ${waiting.what}"))
     songsAgain(waiting)
   }
 
   private fun songsAgain(waiting: SongWaiting) {
     val song = waiting.song
-    if (song != null) songs?.start(song.first, song.second) else songs?.open()
+    if (waiting.game) games?.open() else if (song != null) songs?.start(song.first, song.second) else songs?.open()
   }
 
   // ---- The lake behind the keys ----
@@ -1165,7 +1202,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   /**
    * The sky over the lake shows how far along the path the player has come: plainly between rounds, faintly
-   * in one, and not at all over a song, which is what the sky is for then. Called when any of that changes.
+   * in one, and not at all over a song or a game, which is what the sky is for then. Called when any of that changes.
    */
   fun showJourney() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -1174,10 +1211,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val all = LessonPath.STEPS
     if (step == 0) sky.path(all, 1f, activity.getString(R.string.sky_all_done, all), activity.getString(R.string.sky_all_done_name))
     else sky.path(step - 1, host.pathProgress(), activity.getString(R.string.sky_step, step, all), host.pathName())
-    val inSongs = songs?.active == true || songs?.showing == true
-    sky.showPath(if (inSongs) 0f else if (host.roundRunning()) .35f else 1f)
-    sky.aside = inSongs
-    showNight()
+    val aside = keysTaken || ownConsole
+    sky.showPath(if (aside) 0f else if (host.roundRunning()) .35f else 1f)
+    sky.aside = aside
+    if (games?.active != true) showNight()
   }
 
   /** In Songs the lake lies in the night of the song that is on its card, and otherwise in its own. */
@@ -1285,7 +1322,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** The hand tracker has found the real piano's keys from the playing, or lost them. */
   fun onKeysChanged() {
     // In a song nothing about the guide is shown or said, but the lanes follow the keys as the playing finds them.
-    if (songs?.active == true) { if (guide?.keysSettled() == true) songs?.keysMoved() } else guide?.keysChanged()
+    if (!keysTaken) guide?.keysChanged()
+    else if (guide?.keysSettled() == true) {
+      songs?.keysMoved()
+      games?.keysMoved()
+    }
   }
 
   /** Dips the matching virtual key when a real keyboard plays a note, so the two can be compared. */
@@ -1487,7 +1528,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     guide?.stopPicture("a round was begun")
     songWaiting = null
     questionPanel?.hide()
-    songs?.available(false)
+    offer(false)
     roundInput = RoundInput(pointerDowns, pinches, handFrames, presses).also {
       it.used = virtualVisible
       it.placed = virtualVisible && placed
@@ -1497,7 +1538,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   @JvmOverloads
   fun roundEnded(completed: Boolean = true) {
-    songs?.available(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    offer(inStudio && practiceVisible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     maybeStartHeadLean()
     val input = roundInput
     roundInput = null
@@ -1525,7 +1566,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun maybeOfferQuestion() {
     val current = session ?: return
-    if (!inStudio || !practiceVisible || host.roundRunning() || songs?.active == true ||
+    if (!inStudio || !practiceVisible || host.roundRunning() || keysTaken ||
         !host.deviceQuestions() || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
     val next = questions.next() ?: return
     val panel = questionPanel ?: DeviceQuestionPanel(activity, current) { question, answer ->
@@ -1539,7 +1580,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val current = session ?: return
     val panel = questionPanel ?: return
     if (!panel.shown) return
-    if (!inStudio || !practiceVisible || host.roundRunning() || songs?.active == true ||
+    if (!inStudio || !practiceVisible || host.roundRunning() || keysTaken ||
         !host.deviceQuestions() || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
       panel.hide()
       return
@@ -1565,6 +1606,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     questionPanel = null
     songs?.close()
     songs = null
+    games?.close()
+    games = null
     dock?.close()
     dock = null
     try { window?.close() } catch (t: Throwable) { log("could not put the app's window back: $t") }
@@ -1642,7 +1685,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     questionPanel?.hide()
     try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
     if (panelHidden) windowBack()
-    songs?.available(false)
+    offer(false)
     placing?.cancel()
     inView.fill(false)
     guide?.show(false)

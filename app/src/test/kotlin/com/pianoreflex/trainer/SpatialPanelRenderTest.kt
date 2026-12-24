@@ -161,7 +161,7 @@ class SpatialPanelRenderTest {
       kicker = text(R.string.home_step, 1, 4, 10), title = text(R.string.mode_runs),
       line = text(R.string.path_lack_hand, text(R.string.path_short_even_at, 1, 2, 67, 80), text(R.string.hand_right_word)),
       step = 4, near = .84f, byPath = true, play = DockButton("Path", text(R.string.home_play)),
-      songs = DockButton("Songs", text(R.string.song_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
+      songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
       leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
       drills = names.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark, mark == Mark.RUN) },
       lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both), today = 34, goal = 50)
@@ -537,6 +537,56 @@ class SpatialPanelRenderTest {
         "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?", important = true), 3))
       captures += Capture("device-question-normal", question(DeviceQuestion(42,
         "Do the two gold stars appear beside the check every ten right notes?", important = false), 1))
+    }
+
+    // 7. Falling stars: its cards, and everything that is seen of it at the keys.
+    run {
+      fun card(name: String, face: GameFace) {
+        captures += Capture(name, renderConsole(activity, SpatialDock.CARD_HEIGHT) { GameCard(face, {}) {} })
+      }
+      card("game-card-first", GameFace(0))
+      card("game-card", GameFace(12_340))
+      card("game-over", GameFace(12_340, GameEnd(8_460, 6, 58, 21, "F sharp", false)))
+      card("game-over-best", GameFace(18_920, GameEnd(18_920, 9, 104, 37, "B", true)))
+      captures += Capture("game-stop", renderPanel(activity, SpatialGames.STOP_UNITS, SpatialGames.STOP_UNITS * SpatialGames.STOP_HEIGHT / SpatialGames.STOP_WIDTH) { GameStop {} })
+
+      val star = StarView(activity)
+      fun star(name: String, midi: Int, clef: Staff.Clef? = null, lean: Float = 8f, tell: StarView.() -> Unit = {}) {
+        star.show(FallingStar(midi, midi, clef, 0f, 0f, 0, 1000, false), lean)
+        star.tell()
+        captures += Capture("game-star-$name", renderView(star, StarView.W.toInt() * 2, StarView.H.toInt() * 2))
+      }
+      star("letter", 67)
+      star("sharp", 66, lean = -14f)
+      star("low", 71) { low(true) }
+      star("treble", 74, Staff.Clef.TREBLE)
+      star("bass", 53, Staff.Clef.BASS)
+      star("middle-c", 60, Staff.Clef.TREBLE) { low(true) }
+      for (at in listOf(5, 20, 45)) star("caught-$at", 67) { end(at / 100f, 340) }
+      star("lost", 67) { end(.15f, 0) }
+
+      val ray = RayView(activity)
+      for (at in listOf(12, 30)) {
+        ray.ray(.55f, at / 100f, Look.GOLD)
+        captures += Capture("game-ray-$at", renderView(ray, RayView.W.toInt(), RayView.H.toInt()))
+      }
+      ray.thread(.55f, .4f, Look.MINT)
+      captures += Capture("game-thread", renderView(ray, RayView.W.toInt() * 3, RayView.H.toInt() * 3))
+
+      val lanterns = LanternsView(activity)
+      lanterns.tell(3, 1000, 9f, false)
+      lanterns.tell(2, 1400, .35f, true)
+      captures += Capture("game-lanterns", renderView(lanterns, LanternsView.W.toInt() * 2, LanternsView.H.toInt() * 2))
+      val score = StarScoreView(activity)
+      score.tell(7, 12_480, 19, 0f)
+      captures += Capture("game-score", renderView(score, StarScoreView.W.toInt() * 4, StarScoreView.H.toInt() * 4))
+      score.tell(1, 0, 0, 0f)
+      captures += Capture("game-score-start", renderView(score, StarScoreView.W.toInt() * 4, StarScoreView.H.toInt() * 4))
+      val words = StarWordsView(activity)
+      words.tell("", activity.getString(R.string.game_wave_number, 4))
+      captures += Capture("game-words", renderView(words, StarWordsView.W.toInt() * 2, StarWordsView.H.toInt() * 2))
+      words.tell(activity.getString(R.string.game_that_was), "Symphony No. 9, New World (Largo)")
+      captures += Capture("game-words-song", renderView(words, StarWordsView.W.toInt() * 2, StarWordsView.H.toInt() * 2))
     }
 
     // Write every PNG over black and additive mid-grey, plus a combined contact sheet.
