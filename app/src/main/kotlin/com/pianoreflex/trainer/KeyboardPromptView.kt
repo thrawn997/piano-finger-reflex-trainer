@@ -81,6 +81,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val shape = Path()
+  /** The inside of the border. */
+  private val card = Path().apply { addRoundRect(4f, 4f, W - 4f, H - 4f, ROUND - 2f, ROUND - 2f, Path.Direction.CW) }
   private val palm = Path().apply {
     moveTo(-36f, -37f)
     lineTo(57f, -37f)
@@ -116,13 +118,15 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var momentumOf = 0
   private var stepComplete = false
 
-  // Movement: the badge lands when the prompt changes, the border flashes with a result, a miss shakes.
+  // Movement: what is to be played springs up when it changes, and a ring of light leaves it; the border flashes with a result, a miss shakes.
   private var landed = 1f
+  private var arrived = 1f
   private var flash = 0f
   private var flashColor = MINT
   private var shaken = 0f
   private var held = 0f
   private var lander: ValueAnimator? = null
+  private var arriver: ValueAnimator? = null
   private var flasher: ValueAnimator? = null
   private var shaker: ValueAnimator? = null
   private var holder: ValueAnimator? = null
@@ -195,7 +199,12 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     } else ""
     contentDescription = listOf(value.hand, holdPart, if (value.staff >= 0) context.getString(R.string.guide_card_staff) else value.note, value.detail)
       .filter { it.isNotEmpty() }.joinToString(", ")
-    if (moved) lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
+    // The notes along a run follow so close on one another that they only bob. A new prompt has to be noticed by someone looking at the keys.
+    if (moved && value.step > 0) land(.8f)
+    else if (moved) {
+      land(.5f)
+      arriver = run(arriver, ARRIVE_MS, null) { arrived = it }
+    }
     invalidate()
   }
 
@@ -209,7 +218,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     cheerUntil = 0L
     removeCallbacks(cheerOver)
     contentDescription = listOf(value.title, value.detail.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString(". ")
-    lander = run(lander, 220, OvershootInterpolator(2.4f)) { landed = .8f + .2f * it }
+    land(.8f)
     if (retried) shake()
     invalidate()
   }
@@ -306,6 +315,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     invalidate()
   }
 
+  private fun land(from: Float) {
+    lander = run(lander, 240, OvershootInterpolator(2.4f)) { landed = from + (1f - from) * it }
+  }
+
   private fun flash(color: Int) {
     flashColor = color
     flasher = run(flasher, 460, DecelerateInterpolator(1.5f)) { flash = 1f - it }
@@ -334,7 +347,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   override fun onDetachedFromWindow() {
     removeCallbacks(cautionOver)
     removeCallbacks(cheerOver)
-    for (a in listOf(lander, flasher, shaker, holder)) a?.cancel()
+    for (a in listOf(lander, arriver, flasher, shaker, holder)) a?.cancel()
     super.onDetachedFromWindow()
   }
 
@@ -355,6 +368,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
         else -> IVORY
       }
       frame(this, ColorUtils.blendARGB(accent, flashColor, flash))
+      if (cue != null && arrived < 1f) ripple(this, if (cue.staff >= 0) STAFF_X else COIN_X, accent)
       withSave {
         translate(shaken, 0f)
         if (cue != null) prompt(this, cue, accent) else notice(this, note!!, accent)
@@ -379,6 +393,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     ink.color = edge
     c.drawRoundRect(3f, 3f, W - 3f, H - 3f, ROUND - 1.5f, ROUND - 1.5f, ink)
     ink.style = Paint.Style.FILL
+  }
+
+  /** The ring of light a new note sends over the card, under the words. It is caught from the corner of an eye, which a letter that has changed is not. */
+  private fun ripple(c: Canvas, x: Float, accent: Int) {
+    c.withSave {
+      clipPath(card)
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = 2f + 9f * (1f - arrived)
+      ink.color = ColorUtils.blendARGB(Color.WHITE, accent, (arrived * 2f).coerceAtMost(1f))
+      drawCircle(x, COIN_Y, COIN_R + (W - x) * (1f - (1f - arrived) * (1f - arrived)), ink)
+      ink.style = Paint.Style.FILL
+    }
   }
 
   /** What is to be read first: a bright rim round a quiet middle or, for something to press, [solid] light. */
@@ -772,6 +798,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     const val W = 300f
     /** How long the word about a wrong hand stays: long enough to be read in a glance away from the next prompt. */
     const val CAUTION_MS = 2200L
+    /** How long the light of a new prompt takes to cross the card. */
+    private const val ARRIVE_MS = 460L
     const val H = 108f
     /** How far the corners are rounded, which the panel the card is on is told as well. */
     const val ROUND = 20f

@@ -107,6 +107,12 @@ class SpatialDockTest {
       clock.idle()
     }
 
+    fun cycleVoice() {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.cycleVoice()
+      clock.idle()
+    }
+
     fun pass(ms: Long) {
       ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
       clock.idle()
@@ -337,6 +343,17 @@ class SpatialDockTest {
       s.cycleLength()
       assertEquals(length, s.dock!!.face.lengthLabel)
     }
+    // When a prompt is read out: from never to at once, then to the voice that waits, and round again. The setting is the app's own.
+    val shown = s.activity.resources.getStringArray(R.array.voice_options_short)
+    assertEquals(shown[MainActivity.VOICE_OFF], s.dock!!.face.voiceLabel)
+    assertEquals(Mark.VOICE_OFF, s.dock!!.face.voiceMark)
+    for ((which, mark) in listOf(MainActivity.VOICE_NOW to Mark.VOICE, MainActivity.VOICE_LATE to Mark.VOICE_LATE, MainActivity.VOICE_OFF to Mark.VOICE_OFF)) {
+      s.cycleVoice()
+      assertEquals(shown[which], s.dock!!.face.voiceLabel)
+      assertEquals(mark, s.dock!!.face.voiceMark)
+      assertEquals(which, s.activity.voiceWhen())
+      assertEquals(s.activity.voiceChoices.getChildAt(which).id, s.activity.voiceChoices.checkedButtonId)
+    }
 
     // One touch goes back to the path; so does choosing its drill among the others.
     assertEquals("Step 1", s.dock!!.face.back)
@@ -403,7 +420,7 @@ class SpatialDockTest {
     }
 
     // A round just played is news: its words, and Again. The step it was played for is still there in the ring and the dots.
-    finish(RoundResult(20, 95, 780, -1, 120, 0, false))
+    finish(RoundResult(20, 95, 780, -1, 120, 0, false, -1))
     var face = s.dock!!.face
     assertEquals(s.text(R.string.home_round_done), face.kicker)
     assertEquals(s.text(R.string.home_quicker), face.title)
@@ -418,19 +435,19 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.home_play), s.dock!!.face.play.text)
 
     // Every right answer, an even run, and a best each have their own word.
-    finish(RoundResult(20, 100, 900, -1, 0, 0, false))
+    finish(RoundResult(20, 100, 900, -1, 0, 0, false, -1))
     assertEquals(s.text(R.string.home_flawless), s.dock!!.face.title)
-    finish(RoundResult(10, 92, 900, 84, 0, 0, false))
+    finish(RoundResult(10, 92, 900, 84, 0, 0, false, -1))
     assertEquals(s.text(R.string.home_nice), s.dock!!.face.title)
     assertEquals("84% even · 92% right", s.dock!!.face.line)
-    finish(RoundResult(41, 96, 900, -1, 0, 0, true))
+    finish(RoundResult(41, 96, 900, -1, 0, 0, true, -1))
     assertEquals(s.text(R.string.home_best), s.dock!!.face.title)
     assertTrue(s.dock!!.face.won)
 
     // And a step done is told above everything else, with the next one to press.
     s.prefs.edit().putInt("pathReached", 1).commit()
     callInstanceMethod<Unit>(activity, "refreshPath", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
-    finish(RoundResult(20, 95, 780, -1, 0, 1, true))
+    finish(RoundResult(20, 95, 780, -1, 0, 1, true, -1))
     face = s.dock!!.face
     assertEquals("Step 1 done", face.kicker)
     assertEquals(s.text(R.string.home_step_done_title), face.title)
@@ -715,7 +732,7 @@ class SpatialDockTest {
       }
     }
 
-    val none = ConsoleActions({}, {}, {}, {}, {}, {}, {})
+    val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {})
     val face = s.dock!!.face
     fun card(name: String, face: DockFace, vararg tags: String): List<TargetMm> {
       val found = targetsMm(s.activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) }
@@ -748,7 +765,7 @@ class SpatialDockTest {
     val eight = face.drills.map { it.button.name } + s.text(R.string.mode_mixed_short)
     assertEquals(StatsStore.MODES + 1, eight.distinct().size)
     card("the drills", face.copy(page = Page.DRILLS, drills = eight.map { DrillTile(DockButton(it, it), Mark.LETTER) }),
-      *(eight.map { "dock_mode_$it" } + listOf("dock_back", "dock_length", "dock_hands")).toTypedArray())
+      *(eight.map { "dock_mode_$it" } + listOf("dock_back", "dock_voice", "dock_length", "dock_hands")).toTypedArray())
 
     val longest = face.guide.copy(text = s.text(R.string.dock_remove_short))
     val resting = strip("the strip", face.copy(guide = longest, canDock = true, today = 49), "dock_menu", "dock_guide", "dock_home", "dock_leave")

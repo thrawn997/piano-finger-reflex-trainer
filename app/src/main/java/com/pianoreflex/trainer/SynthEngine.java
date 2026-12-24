@@ -9,6 +9,7 @@ import android.media.AudioTrack;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -18,8 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * before any sound comes out; with the stream already running a note starts on the next few
  * milliseconds of audio.
  */
-final class SynthEngine {
-  enum Action { NOTE_ON, NOTE_OFF, SUSTAIN }
+final class SynthEngine implements PromptVoice.Mouth {
+  enum Action { NOTE_ON, NOTE_OFF, SUSTAIN, SAY, HUSH }
 
   private static final class Request {
     final Action action;
@@ -27,6 +28,8 @@ final class SynthEngine {
     final Synth.Kind kind;
     final int velocity;
     final boolean sustainDown;
+    final Synth.Line line;
+    final boolean follows;
     final long at = System.nanoTime();
 
     Request(int midi, Synth.Kind kind, int velocity) {
@@ -35,6 +38,8 @@ final class SynthEngine {
       this.kind = kind;
       this.velocity = velocity;
       this.sustainDown = false;
+      this.line = null;
+      this.follows = false;
     }
 
     Request(Action action, int midi, boolean sustainDown) {
@@ -43,15 +48,31 @@ final class SynthEngine {
       this.kind = null;
       this.velocity = 0;
       this.sustainDown = sustainDown;
+      this.line = null;
+      this.follows = false;
+    }
+
+    /** Something to be said, or null to be quiet. */
+    Request(Synth.Line line, boolean follows) {
+      this.action = line == null ? Action.HUSH : Action.SAY;
+      this.midi = -1;
+      this.kind = null;
+      this.velocity = 0;
+      this.sustainDown = false;
+      this.line = line;
+      this.follows = follows;
     }
   }
 
   private final ConcurrentLinkedQueue<Request> queue = new ConcurrentLinkedQueue<>();
   private AtomicBoolean alive;
+  /** The stream ended without having been asked to. */
+  private volatile boolean broken;
 
   /** Safe to call repeatedly; does nothing if already running. */
   void start(Context context) {
-    if (alive != null) return;
+    if (alive != null && !broken) return;
+    broken = false;
     final AtomicBoolean mine = alive = new AtomicBoolean(true);
     final AudioManager am = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
     // The device's own rate and block size are what let Android route us down its fast audio path.
@@ -89,6 +110,13 @@ final class SynthEngine {
 
   /** Updates the piano damper/sustain pedal state (MIDI CC 64). */
   void sustain(boolean down) { queue.add(new Request(Action.SUSTAIN, -1, down)); }
+
+  /** {@code line} is told when it is heard, on the audio thread and on the clock of {@link SystemClock#elapsedRealtime}. */
+  @Override public void say(Synth.Line line, boolean follows) { queue.add(new Request(line, follows)); }
+
+  @Override public void hush() { queue.add(new Request(null, false)); }
+
+  @Override public boolean canSpeak() { return alive != null && !broken; }
 
   void miss(int midi) { enqueue(midi, Synth.Kind.MISS); }
 
@@ -128,6 +156,8 @@ final class SynthEngine {
       AudioTimestamp stamp = new AudioTimestamp();
       long written = 0, nextStamp = 0;
       boolean stamped = false;
+      Clock clock = new Clock(rate, stamp);
+      synth.heard = clock;
       timing.bufferFrames = track.getBufferSizeInFrames();
       float[] mix = new float[burst * 2];
       short[] pcm = new short[burst * 2];
@@ -145,8 +175,15 @@ final class SynthEngine {
             synth.noteOff(request.midi);
           } else if (request.action == Action.SUSTAIN) {
             synth.sustain(request.sustainDown);
+          } else if (request.action == Action.SAY) {
+            synth.say(request.line, request.follows);
+          } else if (request.action == Action.HUSH) {
+            synth.hush();
           }
         }
+        clock.written = written;
+        clock.stamped = stamped;
+        clock.ahead = timing.bufferFrames;
         synth.renderStereo(mix, burst);
         for (int i = 0; i < mix.length; i++) pcm[i] = (short) (mix[i] * 32767f);
         for (int offset = 0; offset < pcm.length;) {
@@ -183,8 +220,37 @@ final class SynthEngine {
       // No sound is better than a crash: the trainer works fine silently.
     } finally {
       if (track != null) track.release();
+      if (mine.get()) broken = true;
       new Handler(Looper.getMainLooper()).post(() -> DiagLog.log("audio", timing.summary()));
     }
+  }
+
+  /** Tells when the frames of the stream are heard, which is a little after they are made. */
+  private static final class Clock implements Synth.Heard {
+    private final int rate;
+    private final AudioTimestamp stamp;
+    long written;
+    boolean stamped;
+    int ahead;
+
+    Clock(int rate, AudioTimestamp stamp) {
+      this.rate = rate;
+      this.stamp = stamp;
+    }
+
+    /** By the device's own account of what it has played, and without one by how much is queued before it. */
+    private long heardAt(long frame) {
+      long now = System.nanoTime();
+      long at = now + (ahead + frame - written) * 1_000_000_000L / rate;
+      if (stamped && stamp.nanoTime > 0) {
+        long told = stamp.nanoTime + (frame - stamp.framePosition) * 1_000_000_000L / rate;
+        if (told > now - 50_000_000L && told < now + 1_000_000_000L) at = told;
+      }
+      return SystemClock.elapsedRealtime() + (at - now) / 1_000_000L;
+    }
+
+    @Override public void began(Synth.Line line, long frame) { line.told.began(heardAt(frame)); }
+    @Override public void ended(Synth.Line line, long frame, boolean whole) { line.told.ended(heardAt(frame), whole); }
   }
 
   private static int property(AudioManager am, String key, int fallback) {

@@ -1,7 +1,6 @@
 package com.pianoreflex.trainer;
 
 import android.os.SystemClock;
-import android.speech.tts.TextToSpeech;
 import android.view.View;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
 import java.util.List;
@@ -56,6 +55,15 @@ final class StudioBridge implements StudioHost {
       a.prefs.edit().putInt("handFilter", a.handFilter).apply();
     }
     if (a.studio != null) a.studio.updateCue();
+  }
+
+  @Override public int voiceWhen() { return a.voiceWhen(); }
+
+  @Override public void cycleVoice() {
+    if (a.practice.running) return;
+    int next = (a.voiceWhen() + 1) % 3;
+    if (a.voiceChoices != null && a.voiceChoices.getChildCount() > next) a.voiceChoices.check(a.voiceChoices.getChildAt(next).getId());
+    else a.setVoiceWhen(next);
   }
 
   @Override public void panelNeeded(String why) { if (a.studio != null) a.studio.showPanel(why); }
@@ -149,7 +157,7 @@ final class StudioBridge implements StudioHost {
   @Override public void startRound() { if (!a.practice.running) a.btnStart.performClick(); }
 
   @Override public void speak(String text) {
-    if (a.voiceOn && a.ttsOk && a.tts != null) a.tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guide");
+    if (a.voiceOn) a.voice.tell(text, false);
   }
 
   @Override public void chime(int step) {

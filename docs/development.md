@@ -69,6 +69,17 @@ python3 tools/make_studio_glow.py
 
 The first script generates the strike feedback. The Blender script rebuilds the virtual piano and pointer, and the last one makes the lighter copies of them that glasses show. Each glTF mesh primitive needs an index list for the renderer on Android XR. The models use emissive colours so their shapes remain visible on see-through glasses. Run the unit tests after regenerating assets, including `StrikeModelsTest`.
 
+## Record the words again
+
+What the app says is recorded beforehand and played by its own sound engine. [make_voice.py](../tools/make_voice.py) makes the recordings in [assets/voice](../app/src/main/assets/voice) with Kokoro, an open voice that runs on an ordinary computer:
+
+```sh
+pip install numpy scipy onnxruntime
+python3 tools/make_voice.py MODEL_DIR
+```
+
+The script says which files `MODEL_DIR` needs and where they come from. To have something new said, add it to the lists in the script, run it, and add it to `everythingThereIsToSayWasRecorded` in [SpokenPromptsTest](../app/src/test/kotlin/com/pianoreflex/trainer/SpokenPromptsTest.kt). What was never recorded is left to the text-to-speech of the device.
+
 ## Release an update
 
 Every pull request is tested, linted and built by its own workflow, without the release key.

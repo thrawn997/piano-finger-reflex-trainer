@@ -22,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * Renders every XR spatial panel (prompt card, console, a song's road and sign, song card and song result)
@@ -164,7 +165,8 @@ class SpatialPanelRenderTest {
       songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
       leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
       drills = names.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark, mark == Mark.RUN) },
-      lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both), today = 34, goal = 50)
+      lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both),
+      voiceLabel = activity.resources.getStringArray(R.array.voice_options_short)[MainActivity.VOICE_LATE], voiceMark = Mark.VOICE_LATE, today = 34, goal = 50)
   }
 
   private fun buildOverview(captures: List<Capture>): Bitmap {
@@ -259,6 +261,16 @@ class SpatialPanelRenderTest {
       )
       captures += Capture("prompt-finger-right", fingerBmp)
 
+      // A new note on its way in: the coin springs up, and a ring of light crosses the card.
+      for ((name, arrived, landed) in listOf(Triple("prompt-arriving-1", .12f, .8f), Triple("prompt-arriving-2", .4f, 1.12f))) {
+        val arriving = KeyboardPromptView(activity).apply {
+          display(KeyboardPrompt("E", "Right hand", "3 \u00B7 Middle", KeyboardPrompt.RIGHT, 3, "Middle"))
+          ReflectionHelpers.setField(this, "arrived", arrived)
+          ReflectionHelpers.setField(this, "landed", landed)
+        }
+        captures += Capture(name, renderView(arriving, promptW, promptH))
+      }
+
       val runsPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("G", "Left hand", "1 · Thumb", KeyboardPrompt.LEFT, 1, "Thumb", step = 4, steps = 9))
         sprint(42, 60)
@@ -344,7 +356,7 @@ class SpatialPanelRenderTest {
 
     // 2. The console: its card over its strip, as they stand in the room.
     run {
-      val none = ConsoleActions({}, {}, {}, {}, {}, {}, {})
+      val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {})
       val res = activity.resources
       val face = sampleFace(activity)
       fun capture(name: String, face: DockFace) {
@@ -363,9 +375,10 @@ class SpatialPanelRenderTest {
       capture("console-long-notice", face.copy(notice = res.getString(R.string.say_room), canDock = true))
       capture("console-by-hand", face.copy(byPath = false, back = res.getString(R.string.home_back_to_step, 4), kicker = res.getString(R.string.home_free),
         title = res.getString(R.string.mode_black), line = res.getString(R.string.home_free_line, "20 keys", res.getString(R.string.home_hands_both)), mark = Mark.BLACK))
-      capture("console-round-done", after(RoundResult(20, 95, 780, -1, 120, 0, false)).copy(today = 54))
-      capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false), res.getString(R.string.mode_staff)).copy(step = 5, near = .1f))
+      capture("console-round-done", after(RoundResult(20, 95, 780, -1, 120, 0, false, -1)).copy(today = 54))
+      capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false, -1), res.getString(R.string.mode_staff)).copy(step = 5, near = .1f))
       capture("console-drills", face.copy(page = Page.DRILLS))
+      capture("console-round-alone", after(RoundResult(20, 95, 1430, -1, 0, 0, false, 17)))
       capture("console-playing", face.copy(running = true, done = 12, length = 20))
       capture("console-playing-sprint", face.copy(running = true, done = 12, clock = 42))
       capture("console-window-open", face.copy(menuOpen = true, canDock = true))

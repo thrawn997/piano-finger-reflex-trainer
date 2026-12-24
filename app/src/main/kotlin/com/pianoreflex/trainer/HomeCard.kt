@@ -99,6 +99,8 @@ internal data class DockFace(
   val lengthLabel: String = "",
   val handsLabel: String = "",
   val handsUsable: Boolean = true,
+  val voiceLabel: String = "",
+  val voiceMark: Mark = Mark.VOICE,
   /** How far into the round, and how long it is: 0 for one without an end. For one against the clock, [clock] is the seconds left. */
   val done: Int = 0,
   val length: Int = 0,
@@ -118,6 +120,7 @@ internal class ConsoleActions(
   val backToPath: () -> Unit,
   val cycleLength: () -> Unit,
   val cycleHands: () -> Unit,
+  val cycleVoice: () -> Unit,
   val dockHome: () -> Unit
 )
 
@@ -136,9 +139,10 @@ internal fun roundWords(res: Resources, round: RoundResult, next: String): Tripl
   }
   val figures = listOfNotNull(
     if (round.best) res.getString(R.string.sprint_summary_headline, round.done) else null,
+    if (round.alone >= 0) res.getString(R.string.home_alone, round.alone, round.done) else null,
     if (round.even >= 0) res.getString(R.string.home_even, round.even) else Ui.seconds(round.averageMs),
     res.getString(R.string.card_recap_right, round.accuracy),
-    if (round.even < 0 && round.quicker >= NOTICED_MS) res.getString(R.string.card_recap_faster, Ui.seconds(round.quicker)) else null)
+    if (round.even < 0 && round.alone < 0 && round.quicker >= NOTICED_MS) res.getString(R.string.card_recap_faster, Ui.seconds(round.quicker)) else null)
   return Triple(res.getString(R.string.home_round_done), res.getString(title), figures.joinToString(" · "))
 }
 
@@ -219,12 +223,16 @@ private fun Home(face: DockFace, act: ConsoleActions) {
 @Composable
 private fun Drills(face: DockFace, act: ConsoleActions) {
   val back = stringResource(R.string.home_back)
+  val voice = stringResource(R.string.dock_voice, face.voiceLabel)
   Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       DoorButton("", { act.open(Page.HOME) }, Modifier.size(60.dp).testTag("dock_back").semantics { contentDescription = back }, gap = 0.dp) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(28.dp), tint = Color.White)
       }
       Words(stringResource(R.string.home_drills), 29.sp, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.SemiBold)
+      DoorButton(face.voiceLabel, act.cycleVoice, Modifier.width(150.dp).fillMaxHeight().testTag("dock_voice").semantics { contentDescription = voice }, size = 18.sp) {
+        DrillMark(face.voiceMark, Hue.Sky, 26)
+      }
       DoorButton(face.lengthLabel, act.cycleLength, Modifier.width(158.dp).fillMaxHeight().testTag("dock_length"), size = 18.sp) {
         DrillMark(Mark.LENGTH, Hue.Sky, 24)
       }
