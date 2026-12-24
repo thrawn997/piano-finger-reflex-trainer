@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
 import android.os.SystemClock
+import android.text.TextPaint
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.PointerIcon
@@ -222,7 +223,8 @@ internal class LakeView(context: Context, metres: FloatSize2d, private val water
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal class SkyView(context: Context, metres: FloatSize2d, private val water: Water) : PaintedView(context, "sky", metres) {
+internal class SkyView(context: Context, metres: FloatSize2d, private val water: Water, private val climb: Climb) :
+  PaintedView(context, "sky", metres) {
   override fun feed() {
     super.feed()
     tell("energy", water.energy)
@@ -231,6 +233,50 @@ internal class SkyView(context: Context, metres: FloatSize2d, private val water:
     tellColour("ridge", scene.ridge)
     tellColour("dusk", scene.dusk)
     tellColour("pale", scene.light)
+    tellAll("steps", Climb.STARS)
+    tell("path", climb.shown)
+    tell("climb", climb.at)
+    tell("near", climb.near)
+    tell("flash", climb.flash)
+  }
+}
+
+/** The name of the step the player is on, by its star. */
+internal class StepNameView(context: Context) : View(context) {
+  private val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Look.semibold(context)
+    color = Look.SKY
+    textAlign = Paint.Align.CENTER
+    letterSpacing = .08f
+  }
+  private val large = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Look.semibold(context)
+    color = Color.WHITE
+    textAlign = Paint.Align.CENTER
+  }
+  private val field = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99071026.toInt() }
+  private var step = ""
+  private var name = ""
+
+  fun tell(step: String, name: String) {
+    if (this.step == step && this.name == name) return
+    this.step = step
+    this.name = name
+    contentDescription = "$step. $name"
+    invalidate()
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    val h = height.toFloat()
+    small.textSize = h * .27f
+    large.textSize = h * .44f
+    val most = width * .94f
+    large.measureText(name).let { if (it > most) large.textSize *= most / it }
+    val half = maxOf(small.measureText(step), large.measureText(name)) / 2 + h * .22f
+    val middle = width / 2f
+    canvas.drawRoundRect(middle - half, 0f, middle + half, h, h * .34f, h * .34f, field)
+    canvas.drawText(step, middle, h * .36f, small)
+    canvas.drawText(name, middle, h * .80f, large)
   }
 }
 
@@ -251,10 +297,15 @@ internal class LakeStage(
   private val log: (String) -> Unit,
 ) {
   val water = Water()
+  val climb = Climb()
   private val lakeSize = FloatSize2d(WIDTH, DEPTH)
   private val skySize = FloatSize2d(SKY_WIDTH, SKY_HEIGHT)
   private val lakeView = LakeView(context, lakeSize, water)
-  private val skyView = SkyView(context, skySize, water)
+  private val skyView = SkyView(context, skySize, water, climb)
+  private val nameView = StepNameView(context)
+  private var name: PanelEntity? = null
+  private var nameShown = false
+  private var step = 0
   private var lake: PanelEntity? = null
   private var sky: PanelEntity? = null
   private var middle = Vector3.Zero
@@ -262,6 +313,7 @@ internal class LakeStage(
   private var known: KeyboardSpan? = null
   private var placedAt = 0L
   private var put: Pose? = null
+  private var above: Pose? = null
 
   private var wanted = false
   private var shown = false
@@ -318,6 +370,7 @@ internal class LakeStage(
     shown = on
     lake?.setEnabled(on)
     sky?.setEnabled(on)
+    if (!on) nameTheStep(false)
   }
 
   /** One beat, and how long the next may wait. */
@@ -336,6 +389,8 @@ internal class LakeStage(
     water.settle(now, elapsed, DEPTH)
     val seconds = (now - openedAt) / 1000f
     val reveal = (seconds / REVEAL_S).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    if (reveal > .8f) climb.settle(elapsed)
+    nameTheStep(climb.settled && climb.shown > .9f)
     val busy = reveal < 1f || water.busy(now)
     if (busy && wasBusy) {
       pictures++
@@ -346,7 +401,7 @@ internal class LakeStage(
     lakeView.seconds = seconds % WRAP_S
     lakeView.reveal = reveal
     lakeView.invalidate()
-    if (reveal < 1f || now - skyAt >= SKY_MS) {
+    if (reveal < 1f || climb.moving || now - skyAt >= SKY_MS) {
       skyAt = now
       skyView.seconds = seconds % WRAP_S
       skyView.reveal = reveal
@@ -359,7 +414,7 @@ internal class LakeStage(
       pictures = 0
       late = 0
     }
-    return if (busy) BUSY_WAIT_MS else CALM_WAIT_MS
+    return if (busy || climb.moving) BUSY_WAIT_MS else CALM_WAIT_MS
   }
 
   /** Puts both where [span], which is in the space the keys were measured in, says they belong. */
@@ -384,13 +439,42 @@ internal class LakeStage(
     if (was != null && (was.translation - water.translation).length < MOVED_M &&
       was.rotation.dot(water.rotation).let { it * it } > STEADY) return
     put = water
+    this.above = above
     if (lake == null) {
       sky = panel(skyView, skySize, SKY_PIXELS, "Night sky", above)
       lake = panel(lakeView, lakeSize, LAKE_PIXELS, "Night lake", water)
+      name = panel(nameView, FloatSize2d(NAME_WIDTH, NAME_HEIGHT), NAME_PIXELS, "Your step", above)
     } else {
       sky?.setPose(above)
       lake?.setPose(water)
     }
+    putName()
+  }
+
+  /** Where the player is on the path: the steps done, how near the next is to its mark, and what it is called. */
+  fun path(done: Int, near: Float, step: String, name: String) {
+    climb.tell(done, near)
+    this.step = done
+    nameView.tell(step, name)
+    putName()
+  }
+
+  /** How much of the path is seen: all of it between rounds, a little in one, and none in a song, which has a sky of its own. */
+  fun showPath(strength: Float) { climb.goal = strength }
+
+  private fun nameTheStep(on: Boolean) {
+    if (on == nameShown) return
+    nameShown = on
+    name?.setEnabled(on)
+  }
+
+  /** Over the star, and a little to its left: the way on climbs to the right. */
+  private fun putName() {
+    val star = 2 * step.coerceIn(0, LessonPath.STEPS - 1)
+    val x = (Climb.STARS[star] - .050f).coerceIn(NAME_WIDTH / 2 - .68f, .5f)
+    val y = Climb.STARS[star + 1] + .042f + NAME_HEIGHT / 2 - SKY_HEIGHT / 2
+    val sky = above ?: return
+    name?.setPose(Pose(sky.translation + sky.rotation * Vector3(x, y, .02f), sky.rotation))
   }
 
   private fun panel(view: View, size: FloatSize2d, perMetre: Float, name: String, pose: Pose): PanelEntity =
@@ -450,7 +534,8 @@ internal class LakeStage(
   fun close() {
     wanted = false
     stop()
-    for (panel in listOfNotNull(lake, sky)) panel.parent = null
+    for (panel in listOfNotNull(name, lake, sky)) panel.parent = null
+    name = null
     lake = null
     sky = null
   }
@@ -468,8 +553,12 @@ internal class LakeStage(
     /** Where the eye of someone seated is, from the near edge of the water: what its rows are spaced for. */
     const val EYE_UP = .39f
     const val EYE_BACK = .47f
+    /** The step's name is read from a metre and a quarter. */
+    const val NAME_WIDTH = .300f
+    const val NAME_HEIGHT = .068f
     private const val LAKE_PIXELS = 1000f
     private const val SKY_PIXELS = 900f
+    private const val NAME_PIXELS = 2200f
 
     private const val PLACE_MS = 250L
     /** Moved or turned by less than this, everything is left where it is. */

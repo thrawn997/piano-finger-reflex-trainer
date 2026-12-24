@@ -90,17 +90,21 @@ Both hands and Runs use individual key presses to measure how you played. You ca
 
 ## Find your keys in Android XR
 
-On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**), and **Exit** returns to Home Space. With a MIDI keyboard connected, the studio opens directly at your own piano with a compact floating mini dock: choose the active drill chip at the top left to switch drills, adjust **Length** and **Hands** in the lower capsule bar, tap **More** to unfurl the full app window compactly above the dock (or **Fold** to tuck it back away), or switch to **Use virtual piano** and pinch to play (choosing **Keys to my hands** to place it under your fingertips).
+On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**), and **Exit** returns to Home Space. With a MIDI keyboard connected, the studio opens directly at your own piano.
+
+A card over the piano shows the step of the path you are on, how near it is to its mark, and one large **Play** that starts it. In the sky behind the keys the same path is drawn in stars: gold for each step done, a ring that fills for the one you are on, and the way ahead of it. **Drills** on the card has every drill, with the length of a round and the hand it is for; **Songs** opens the songs. If you pick another drill, a **Step** button takes you back to the path. While you play, the card folds away and the strip under it counts the round and has **Stop**.
+
+On the strip, **More** opens the app’s own window where the card was, and **Fold** puts it away. In that window you can also switch to **Use virtual piano** and pinch to play (choosing **Keys to my hands** to place it under your fingertips).
 
 At your own piano, take a comfortable seat and choose **Align** between rounds. Follow the card by your right index finger. First hold a low C near the front of the key, then a higher C at the same depth, one or two octaves away. The amber tips mark the ends of the area you’ve chosen.
 
-Once the guide is in place, the card near the keys shows what to play. Tap the card if you’d like a hint. A check appears on the key you played correctly. If you play a different key, a cross shows where your finger landed and you can try the prompt again. The console has a grab handle so you can move it to a comfortable spot. **Dock** brings it back above the piano.
+Once the guide is in place, the card near the keys shows what to play. Tap the card if you’d like a hint. A check appears on the key you played correctly. If you play a different key, a cross shows where your finger landed and you can try the prompt again. You can grab the strip under the card to move both to a comfortable spot. **Dock** brings it back above the piano.
 
 - **If the guide shifts**, hold the two Cs together with your index fingers, keeping both hands in view until you hear the chime. With finger checking and **Find my keys from my playing** enabled, the guide can also align itself as you play.
 - **If you come back to the same piano**, **Settings → Remember where my keyboard is** lets the glasses recognise the room and restore the guide on supported devices. Check the amber tips against the two Cs when you sit down.
 - **If you’d like fingering feedback**, turn on **Finger check** in Settings. It uses hand tracking to estimate which hand or finger played a MIDI note. Sometimes the view is unclear, particularly when two fingers move together. You can turn off **Play it again after the wrong hand or finger** to see the feedback and continue with the next prompt.
 
-When you feel like playing a tune, open **Songs** on the studio console. [Song guide](songs.md)
+When you feel like playing a tune, open **Songs** on the card. [Song guide](songs.md)
 
 ## Save your practice or get help
 
@@ -110,7 +114,7 @@ For help with a connection or an XR session, start with your device model and a 
 
 ## Play a chord with one hand
 
-In Spatial Studio, connect a MIDI piano and line up the note guide. Open **More** on the dock and tap **Triads** beside **Songs**. Fold the menu to see the card at your keys. You can use either hand or follow your hand preference.
+In Spatial Studio, connect a MIDI piano and line up the note guide. Open **More** under the card and tap **Triads** beside **Songs**. Fold the menu to see the card at your keys. You can use either hand or follow your hand preference.
 
 Play the three marked keys together, then lift all three. The drill checks that only those keys were down together and that you struck them within 150 milliseconds of each other. The time on the card ends at the last strike, so hold the chord as long as you like. If you miss, the same chord comes back.
 
@@ -118,6 +122,6 @@ The round fits one octave and includes C, D and F in major and minor. At the end
 
 ## Check where the picture sits
 
-If the lights and symbols look a little to one side of the keys you press, the app can measure by how much. With the note guide lined up, open **More** on the dock and tap **Check the picture** beside **Triads**, then fold the menu.
+If the lights and symbols look a little to one side of the keys you press, the app can measure by how much. With the note guide lined up, open **More** under the card and tap **Check the picture** beside **Triads**, then fold the menu.
 
 A thin line appears down the middle of one white key. Put an index fingertip on the line where you see it, and press that key. Do the same for the next two keys. The card then says how far your fingertip was from the line, and the pointers, key lights, symbols and song lanes are drawn moved by that much from then on. If your three presses were too far apart to go by, nothing moves and the card says so: run it again. Running it a second time measures what is left and adds it. Lining the guide up again starts from nothing. Use **Stop the check** to leave early.

@@ -97,6 +97,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private LessonPath.Standing[] pathStanding;
   /** What to tell the player when the round that just ended finished the step they were on; else null. */
   private String pathDone;
+  /** The same step, counted from 1, or 0. */
+  private int pathReachedNow;
   /** Prompt choice, input rules and scoring for the drill being played. */
   final PracticeRound practice = new PracticeRound(round, new Random());
   long sprintEndMs = 0L;
@@ -112,6 +114,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   private boolean pendingSpeak;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
   String[] roundLine;
+  /** The same round in figures, for the console at the piano. */
+  RoundResult roundResult;
   boolean showingSummary = false;
   /** Where the average of the last round is kept, for each way of practising. */
   private static final String[] LAST_ROUND = {"lastRoundLetters", "lastRoundFinger", "lastRoundBoth", "lastRoundRuns", "lastRoundBlack", "lastRoundHold", "lastRoundStaff", "lastRoundStaffPairs"};
@@ -900,9 +904,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** History mode word index for the currently selected drill (distinguishing Staff pairs and Bass staff). */
-  private int activeHistoryMode() {
+  int activeHistoryMode() {
     return staffNotes && staffPairs ? StatsStore.STAFF_PAIR : staffNotes && staffBass ? StatsStore.STAFF_BASS : mode();
   }
+
+  String drillName() { return mixedReview ? getString(R.string.mode_mixed) : modeLabel(activeHistoryMode()); }
 
   /** Underlying {@link StatsStore} mode for the prompt currently showing (tracks each interleaved drill in Mixed review). */
   int activePromptMode() {
@@ -1071,6 +1077,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     staffFrom = history.size();
     endlessUnsynced = 0;
     roundLine = null;
+    roundResult = null;
     sprintNewBest = false;
     sprintShownSec = sprintTotalSec();
     sprintEndMs = isSprint() ? SystemClock.elapsedRealtime() + sprintTotalSec() * 1000L : 0L;
@@ -1140,6 +1147,9 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       roundLine = round.recap(getResources(), prefs.getInt(lastRoundPrefKey(), 0), !mixedReview && runs, isSprint(), sprintNewBest,
           mixedReview ? MIXED_KEY_DISPLAY : blackKeys ? StatsStore.BLACK_DISPLAY : WHITE);
+      int last = prefs.getInt(lastRoundPrefKey(), 0);
+      roundResult = new RoundResult(round.done, round.accuracy(), round.average(), !mixedReview && runs ? round.evenness() : -1,
+          last == 0 ? 0 : last - round.average(), pathReachedNow, sprintNewBest);
       showSummary();
     } else {
       showIdleTimer();
@@ -1179,6 +1189,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     pathStanding = LessonPath.standing(history);
     int before = prefs.getInt("pathReached", 0), now = before | LessonPath.reached(pathStanding);
     pathDone = null;
+    pathReachedNow = 0;
     if (now != before) {
       prefs.edit().putInt("pathReached", now).apply();
       for (int i = 0; i < LessonPath.STEPS; i++) {
@@ -1186,6 +1197,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       }
       int next = LessonPath.current(now);
       if (tell && next != LessonPath.current(before)) {
+        pathReachedNow = LessonPath.current(before) + 1;
         pathDone = next >= LessonPath.STEPS ? getString(R.string.path_done_all) : getString(R.string.path_done_next, stepLabel(next));
       }
     }
@@ -1204,6 +1216,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
             String.valueOf(step + 1), String.valueOf(LessonPath.STEPS)));
     btnPath.setVisibility(done || practice.running ? View.GONE : View.VISIBLE);
     if (!done) btnPath.setContentDescription(getString(R.string.path_go_description, stepLabel(step)));
+    if (studio != null) studio.showJourney();
   }
 
   /** Where the player is and what the step is still short of, for the console at the piano. Empty when every step is done. */
@@ -1250,7 +1263,7 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
   }
 
   /** The name of a step: its drill, and the hand where the same drill is a step for each. */
-  private String stepLabel(int step) {
+  String stepLabel(int step) {
     int hand = LessonPath.HAND[step];
     return hand == 0 ? modeLabel(LessonPath.MODE[step]) : getString(hand == 1 ? R.string.path_scale_right : R.string.path_scale_left);
   }
@@ -1286,6 +1299,15 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     return timed && voiceOn ? getString(R.string.path_clock_voice, text) : text;
   }
 
+  /** The drill that is the step to be on, as the button that chooses it, or 0 where the step has a card of its own. */
+  int pathButton() {
+    int step = pathStep();
+    if (step >= LessonPath.STEPS) return 0;
+    int m = LessonPath.MODE[step];
+    if (m == StatsStore.RHYTHM || m == StatsStore.SCALE) return 0;
+    return MODE_BUTTON[m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m];
+  }
+
   /** One touch from anywhere: the drill of the step to be on, the hand it is short on, and a round begun. */
   private void goToPathStep() {
     int step = pathStep();
@@ -1294,7 +1316,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
     studioHost.returnToPractice();
     if (m == StatsStore.RHYTHM) {
-      // Rhythm has its own card: open it on the metre that is short, at a tempo the mark counts.
+      // Rhythm has its own card, in the app's own window: open it on the metre that is short, at a tempo the mark counts.
+      studioHost.panelNeeded("for the rhythm card");
       openRhythm();
       int metre = pathStanding[step].metre == 0 ? rhythm.getMetre() : pathStanding[step].metre;
       int bpm = rhythm.getBpm() < Rhythm.MARK_LOW_BPM || rhythm.getBpm() > Rhythm.MARK_HIGH_BPM ? Rhythm.MARK_LOW_BPM : rhythm.getBpm();
@@ -1303,7 +1326,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
       return;
     }
     if (m == StatsStore.SCALE) {
-      // The scale has its own card: open it on the hand the step is for, asked to be played evenly.
+      // So has the scale: open it on the hand the step is for, asked to be played evenly.
+      studioHost.panelNeeded("for the scale card");
       openScale();
       scale.set(hand == 2 ? Scale.Pattern.LEFT : Scale.Pattern.RIGHT, scale.getBpm(), Scale.Shape.EVEN);
       setScale(scale.getPattern(), scale.getBpm());

@@ -39,11 +39,11 @@ class LakeStageTest {
   @After fun leave() { piano?.close() }
 
   /** What the shader of [view] draws. A bitmap runs no shaders until its canvas is told that it may. */
-  private fun drawn(view: PaintedView): Bitmap {
-    view.layout(0, 0, 230, 144)
+  private fun drawn(view: PaintedView, wide: Int = 230, high: Int = 144): Bitmap {
+    view.layout(0, 0, wide, high)
     val shader = RuntimeShader(RuntimeEnvironment.getApplication().assets.open("stage/${view.picture}.agsl").bufferedReader().readText())
     view.facts().forEach { (name, values) -> shader.setFloatUniform(name, values) }
-    val picture = Bitmap.createBitmap(230, 144, Bitmap.Config.ARGB_8888)
+    val picture = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(picture)
     callInstanceMethod<Unit>(canvas, "setHwFeaturesInSwModeEnabled", from(Boolean::class.javaPrimitiveType, true))
     canvas.drawPaint(Paint().also { it.shader = shader })
@@ -73,7 +73,7 @@ class LakeStageTest {
     assertTrue("$there more light where it was played, $elsewhere across from it", there > .03 && there > elsewhere * 10)
     assertEquals("nothing is drawn at its edge", 0.0, light(picture, 0..1, 0..143), .004)
 
-    val sky = SkyView(context, FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), water).apply { seconds = 9f; reveal = 1f }
+    val sky = SkyView(context, FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), water, Climb()).apply { seconds = 9f; reveal = 1f }
     val calm = light(drawn(sky), 40..190, 20..70)
     water.goal = 1f
     repeat(300) { water.settle(9_000L, .016f, LakeStage.DEPTH) }
@@ -81,6 +81,26 @@ class LakeStageTest {
     assertTrue("calm $calm, lively $lively", lively > calm * 1.5)
     sky.reveal = 0f
     assertEquals("before it comes up there is no light in it", 0.0, light(drawn(sky), 0..229, 0..143), .004)
+  }
+
+  @Test fun theSkyHasAStarForEachStepAndThoseDoneShineMost() {
+    val climb = Climb().apply { goal = 1f; tell(4, .5f); repeat(900) { settle(.016f) } }
+    val sky = SkyView(RuntimeEnvironment.getApplication(), FloatSize2d(LakeStage.SKY_WIDTH, LakeStage.SKY_HEIGHT), Water(), climb).apply { seconds = 9f; reveal = 1f }
+    // As finely as on the glasses: the ring of a star that is ahead is a millimetre thick.
+    val wide = 1530
+    val high = 495
+    val with = drawn(sky, wide, high)
+    climb.goal = 0f
+    repeat(200) { climb.settle(.016f) }
+    val without = drawn(sky, wide, high)
+    // What the path adds at each of its stars.
+    val added = (0 until LessonPath.STEPS).map { step ->
+      val x = ((Climb.STARS[2 * step] / LakeStage.SKY_WIDTH + .5f) * wide).toInt()
+      val y = ((1 - Climb.STARS[2 * step + 1] / LakeStage.SKY_HEIGHT) * high).toInt()
+      light(with, x - 8..x + 8, y - 8..y + 8) - light(without, x - 8..x + 8, y - 8..y + 8)
+    }
+    assertTrue("every star is there: $added", added.all { it > .01 })
+    assertTrue("those done outshine those ahead: $added", added.take(4).min() > added.drop(5).max() * 1.5)
   }
 
   @Test fun itStandsBehindTheKeysOnceTheyAreKnown() = with(atThePiano()) {
@@ -106,6 +126,39 @@ class LakeStageTest {
     click(R.id.studioInstrument)
     pass(300)
     assertFalse("the studio's own keyboard is somewhere else", shown("Night lake"))
+  }
+
+  @Test fun theSkyNamesTheStepToBeOnBetweenRoundsAndNotOverASong() = with(atThePiano()) {
+    open()
+    lineUp()
+    pass(8_000)
+    val climb = getField<LakeStage>(studio, "stage").climb
+    assertTrue(shown("Your step"))
+    assertEquals("STEP 1 OF 10. Letters only", getField<StepNameView>(getField<LakeStage>(studio, "stage"), "nameView").contentDescription)
+    assertEquals(1f, climb.shown, 0f)
+
+    // In a round it draws back and leaves the name out; what is played then has the sky's light.
+    click(R.id.btnStart)
+    pass(2_000)
+    assertFalse(shown("Your step"))
+    assertTrue(climb.shown in .1f.. .5f)
+    click(R.id.btnStart)
+    pass(3_000)
+    assertTrue(shown("Your step"))
+
+    // A step done moves it on.
+    prefs(activity).edit().putInt("pathReached", 0b11).commit()
+    callInstanceMethod<Unit>(activity, "refreshPath", from(Boolean::class.javaPrimitiveType, true))
+    assertFalse("not named before the star is lit", climb.settled)
+    pass(8_000)
+    assertEquals(2f, climb.at, 0f)
+    assertTrue(shown("Your step"))
+
+    click(R.id.studioSongs)
+    assertTrue(songs.showing)
+    pass(2_000)
+    assertEquals(0f, climb.shown, 0f)
+    assertFalse(shown("Your step"))
   }
 
   @Test fun theSwitchTakesItDownAndPutsItBack() = with(atThePiano()) {

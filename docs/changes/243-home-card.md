@@ -1,0 +1,1 @@
+**One card that knows where you are.** Over your piano there is now one card with the step you are on, how close you are to finishing it and one big Play, while the sky behind the keys shows the whole path as stars and lights the next one when you reach it. The drills have a page of their own, and the long sentences are gone.

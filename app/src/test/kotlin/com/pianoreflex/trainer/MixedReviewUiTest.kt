@@ -3,30 +3,8 @@ package com.pianoreflex.trainer
 import android.content.Context
 import android.os.Looper
 import android.view.View
-import android.view.View.MeasureSpec
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.node.RootForTest
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import androidx.xr.runtime.math.Pose
-import androidx.xr.runtime.math.Vector3
 import com.google.android.material.button.MaterialButton
 import com.pianoreflex.trainer.TrainerAudioStore.Rep
 import java.io.File
@@ -49,7 +27,7 @@ import org.robolectric.util.ReflectionHelpers.getField
 
 /**
  * Verifies Mixed review availability in Practice, per-prompt card presentation & underlying stats
- * attribution across interleaved rounds, and XR SpatialDock mode-wing surfacing and 56dp sizing.
+ * attribution across interleaved rounds, and its place among the drills on the console in the room.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
@@ -234,96 +212,20 @@ class MixedReviewUiTest {
     val studio = getField<SpatialStudio>(activity, "studio")
     val dock = getField<SpatialDock>(studio, "dock")
     val mixedLabel = activity.getString(R.string.mode_mixed_short)
-    assertEquals("dock exposes 7 drills + Mixed when eligible", StatsStore.MODES + 1, dock.face.modes.size)
-    assertTrue("Mixed chip present in mode wing", dock.face.modes.any { it.name == mixedLabel && it.shown })
+    assertEquals("the console offers 7 drills and Mixed when there is enough to review", StatsStore.MODES + 1, dock.face.drills.size)
+    assertTrue(dock.face.drills.any { it.button.name == mixedLabel && it.mark == Mark.MIXED })
 
-    // Selecting Mixed from the dock mode wing activates Mixed review on the host.
+    // Choosing it puts Mixed review on the card, ready to be played. (SpatialDockTest measures all eight.)
     ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))
-    dock.toggleModes()
+    dock.open(Page.DRILLS)
     clock.idle()
     ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))
-    assertTrue(dock.chooseMode(mixedLabel))
+    assertTrue(dock.chooseDrill(mixedLabel))
     clock.idle()
     assertTrue(activity.mixedReview)
-    assertEquals(mixedLabel, dock.face.activeMode)
-
-    // Measure all 8 ModeWingBar chips at real XR reading distance and verify 56dp size & >= 6mm separation.
-    val span = KeyboardSpan.measure(GuidePoint(48, Vector3(0f, .80f, -.50f)), GuidePoint(72, Vector3(.329f, .80f, -.50f)))!!
-    val eyes = Vector3(span.standPose.translation.x, .80f + .37f, -.50f + .30f)
-    val wingEntity = getField<androidx.xr.scenecore.PanelEntity>(dock, "modeWing")
-    val wingLocal = wingEntity.getPose()
-    val wingWorldPose = Pose(
-      span.standPose.translation + span.standPose.rotation * wingLocal.translation,
-      span.standPose.rotation * wingLocal.rotation,
-    )
-
-    val scale = 2
-    val widthPx = (SpatialDock.UNITS * scale).toInt()
-    val heightPx = (SpatialDock.UNITS * (SpatialDock.WING_HEIGHT / SpatialDock.WIDTH) * scale).toInt()
-    val paletteField = Class.forName("com.pianoreflex.trainer.SpatialDockKt").getDeclaredField("DockPalette").apply { isAccessible = true }
-    val palette = paletteField.get(null) as ColorScheme
-    val host = FrameLayout(activity).apply {
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-    }
-    val face = dock.face.copy(modeOpen = true)
-    val compose = ComposeView(activity).apply {
-      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-      setViewTreeLifecycleOwner(activity)
-      setViewTreeViewModelStoreOwner(activity)
-      setViewTreeSavedStateRegistryOwner(activity)
-      setContent {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-          val density = (constraints.maxWidth.toFloat() / SpatialDock.UNITS).takeIf { it > 0f } ?: LocalDensity.current.density
-          CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
-            MaterialTheme(colorScheme = palette) { ModeWingBar(face) {} }
-          }
-        }
-      }
-    }
-    host.addView(compose, FrameLayout.LayoutParams(widthPx, heightPx))
-    val decor = activity.window.decorView as ViewGroup
-    decor.addView(host, ViewGroup.LayoutParams(widthPx, heightPx))
-    try {
-      clock.idleFor(Duration.ofMillis(16))
-      repeat(2) {
-        host.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
-        host.layout(0, 0, widthPx, heightPx)
-        clock.idleFor(Duration.ofMillis(16))
-      }
-      val rootForTest = (0 until compose.childCount).map { compose.getChildAt(it) }.filterIsInstance<RootForTest>().single()
-      val mmPerPxX = SpatialDock.WIDTH * 1000f / widthPx
-      val mmPerPxY = SpatialDock.WING_HEIGHT * 1000f / heightPx
-      val rects = mutableListOf<FloatArray>()
-      fun walk(node: SemanticsNode) {
-        if (node.config.getOrNull(SemanticsActions.OnClick) != null) {
-          val b = node.boundsInRoot
-          rects += floatArrayOf(b.left * mmPerPxX, b.top * mmPerPxY, b.right * mmPerPxX, b.bottom * mmPerPxY)
-        }
-        for (c in node.children) walk(c)
-      }
-      walk(rootForTest.semanticsOwner.rootSemanticsNode)
-      assertEquals("all 8 mode chips rendered", StatsStore.MODES + 1, rects.size)
-      val minMm = maxOf(
-        SpatialDock.minTargetMm((wingWorldPose.translation - eyes).length),
-        SpatialDock.MIN_TARGET_DP * SpatialDock.MM_PER_DP,
-      )
-      rects.sortBy { it[0] }
-      for (i in rects.indices) {
-        val w = rects[i][2] - rects[i][0]
-        val h = rects[i][3] - rects[i][1]
-        assertTrue("chip $i width $w mm >= $minMm mm", w >= minMm)
-        assertTrue("chip $i height $h mm >= $minMm mm", h >= minMm)
-        if (i + 1 < rects.size) {
-          val gap = rects[i + 1][0] - rects[i][2]
-          assertTrue("chip $i..${i + 1} gap $gap mm >= 6 mm", gap >= 6f)
-        }
-      }
-    } finally {
-      compose.disposeComposition()
-      decor.removeView(host)
-    }
+    assertEquals(mixedLabel, dock.face.drills.single { it.button.checked }.button.text)
+    assertEquals(activity.getString(R.string.mode_mixed), dock.face.title)
+    assertEquals(Mark.MIXED, dock.face.mark)
 
     // Starting Mixed review on the XR dock feeds accurate prompt & guide cues per active drill.
     ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))

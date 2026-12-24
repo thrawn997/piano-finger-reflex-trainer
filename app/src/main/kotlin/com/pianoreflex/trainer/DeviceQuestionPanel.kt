@@ -227,10 +227,11 @@ internal class DeviceQuestionPanel(
     const val CORNER_RADIUS = .011f
     const val TAP_GAP_MS = 350L
 
-    /** Places the panel cleanly to the right of the mini dock, angled gently toward the player. */
+    /** Places the panel cleanly to the right of the console, whose strip is at [dockPose], angled gently toward the player. */
     fun poseBesideDock(dockPose: Pose, dockScale: Float): Pose {
       val rightOffset = (SpatialDock.WIDTH / 2f + SIDE_GAP + WIDTH / 2f) * dockScale
-      val localOffset = Vector3(rightOffset, .012f * dockScale, .025f * dockScale)
+      val middle = (SpatialDock.HEIGHT - SpatialDock.STRIP_HEIGHT) / 2f
+      val localOffset = Vector3(rightOffset, (middle + .012f) * dockScale, .025f * dockScale)
       val rot = dockPose.rotation * Quaternion.fromEulerAngles(0f, TURN_IN_DEG, 0f)
       return Pose(dockPose.translation + dockPose.rotation * localOffset, rot)
     }
