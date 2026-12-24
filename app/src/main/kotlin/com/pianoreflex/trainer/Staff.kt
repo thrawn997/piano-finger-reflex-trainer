@@ -123,6 +123,7 @@ object Staff {
    * @param width the length of the lines.
    * @param landmarks when true, emphasizes Treble G4, Bass F3, and Middle C ledger anchors with solid lines.
    * @param landmarkColor solid high-contrast colour for landmark lines.
+   * @param headSize how large the noteheads are drawn, where 1 is their proper size: for one that is just landing.
    */
   @JvmStatic
   @JvmOverloads
@@ -138,6 +139,7 @@ object Staff {
     noteColor: Int,
     landmarks: Boolean = false,
     landmarkColor: Int = LANDMARK_COLOR_XR,
+    headSize: Float = 1f,
   ) {
     val left = cx - width / 2f
     val staves = if (clef == Clef.GRAND) listOf(Clef.TREBLE, Clef.BASS) else listOf(clef)
@@ -200,7 +202,8 @@ object Staff {
       ink.style = Paint.Style.FILL
       ink.color = noteColor
       c.withRotation(-20f, x, y) {
-        oval.set(x - gap * .68f, y - gap * .47f, x + gap * .68f, y + gap * .47f)
+        val head = gap * headSize
+        oval.set(x - head * .68f, y - head * .47f, x + head * .68f, y + head * .47f)
         drawOval(oval, ink)
       }
     }
