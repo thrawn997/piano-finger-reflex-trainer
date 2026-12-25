@@ -29,23 +29,30 @@ internal class JamLanternView(context: Context) : View(context) {
   private var number = 0
   private var lit = 0f
   private var flash = 0f
+  private var over = false
   private var seconds = 0f
 
-  /** [lit]: how brightly it burns, and [flash]: how much more than that, as its chord begins. */
-  fun tell(name: String, number: Int, lit: Float, flash: Float, now: Long) {
+  /** [lit]: how brightly it burns, and [flash]: how much more than that, as its chord begins. Once that is [over] it goes out. */
+  fun tell(name: String, number: Int, lit: Float, flash: Float, over: Boolean, now: Long) {
     if (name != this.name) contentDescription = name
     this.name = name
     this.number = number
     this.lit = lit
     this.flash = flash
+    this.over = over
     seconds = now % 100_000L / 1000f
     invalidate()
   }
 
   override fun onDraw(canvas: Canvas) {
+    // The size of the lantern, and not that of the canvas it happens to be drawn on.
+    val across = width / W
+    val down = height / H
     canvas.withSave {
-      scale(width / W, height / H)
+      scale(across, down)
       translate(W / 2f, FLOAT_Y)
+      // The lantern itself goes with the last of its light.
+      if (over && lit < LAST) saveLayerAlpha(null, (255 * lit / LAST).toInt())
       val light = lit * (.90f + .10f * sin(seconds * (6f + number % 3)) * sin(seconds * 3.1f + number))
       paper.shine(this, number, min(1f, light + flash), seconds)
       withTranslation(0f, 1.4f * sin(seconds * 1.3f + number * 2.1f)) {
@@ -57,7 +64,7 @@ internal class JamLanternView(context: Context) : View(context) {
         }
         write(this, name, -28f)
       }
-      if (lit < .5f) paper.smoke(this, lit)
+      if (over && lit < .5f) paper.smoke(this, lit)
     }
   }
 
@@ -94,6 +101,7 @@ internal class JamLanternView(context: Context) : View(context) {
     private const val LETTER = 32f
     /** Between the sides of the paper. */
     private const val ROOM = 43f
+    private const val LAST = .3f
     const val WIDTH = W / 1000f
     const val HEIGHT = H / 1000f
   }

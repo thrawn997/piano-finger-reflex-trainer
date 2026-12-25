@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
+import android.widget.LinearLayout
 import androidx.compose.runtime.Composable
 import java.io.File
 import java.io.FileOutputStream
@@ -636,6 +637,15 @@ class SpatialPanelRenderTest {
       lanterns.tell(3, 1000, 9f, false)
       lanterns.tell(2, 1400, .35f, true)
       captures += Capture("game-lanterns", renderView(lanterns, LanternsView.wide(LanternsView.APART).toInt() * 2, LanternsView.H.toInt() * 2))
+      // The lanterns of a jam: one that is being lit, one whose chord is heard, and one that goes out.
+      val chords = LinearLayout(activity)
+      for ((lit, over) in listOf(.3f to false, 1f to false, .3f to true, .12f to true))
+        chords.addView(JamLanternView(activity).apply { tell("F\u266Fm", 1, lit, 0f, over, 1000) }, LinearLayout.LayoutParams(JamLanternView.W.toInt() * 2, JamLanternView.H.toInt() * 2))
+      val lit = renderView(chords, JamLanternView.W.toInt() * 8, JamLanternView.H.toInt() * 2)
+      captures += Capture("jam-lanterns", lit)
+      fun smoke(i: Int) = (0 until lit.width / 4).sumOf { x -> (14 until 38).count { y -> Color.alpha(lit.getPixel(i * lit.width / 4 + x, y)) > 24 } }
+      assertEquals("no smoke before it goes out", listOf(0, 0), listOf(smoke(0), smoke(1)))
+      assertTrue("and some then: ${smoke(2)}", smoke(2) > 40)
       val score = StarScoreView(activity)
       score.tell(7, 12_480, 19, 0f)
       captures += Capture("game-score", renderView(score, StarScoreView.W.toInt() * 4, StarScoreView.H.toInt() * 4))

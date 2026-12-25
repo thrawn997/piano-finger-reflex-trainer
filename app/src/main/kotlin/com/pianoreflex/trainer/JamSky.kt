@@ -2,6 +2,7 @@ package com.pianoreflex.trainer
 
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
+import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -131,14 +132,13 @@ internal class JamSky(private val stage: GameStage) {
       boat.picture.show(false)
       return
     }
-    if (boat.leftAt == 0L) boat.from = way(chord, now)
-    // It goes on to the left and makes room for the next.
+    if (boat.leftAt == 0L) boat.from = room(chord, now)
     val at = if (gone == 0f || boat.arrivedAt == 0L) boat.from else boat.from - Vector3(ASIDE * stage.size * (1f - (1f - gone).pow(2)), 0f, 0f)
     val since = if (boat.arrivedAt == 0L) 1f else ((now - boat.arrivedAt) / FLASH_MS).coerceIn(0f, 1f)
     val flash = if (animate && boat.arrivedAt != 0L && boat.leftAt == 0L) (1f - since).pow(2) else 0f
     val lit = (if (boat.arrivedAt != 0L) 1f else COMING) * (1f - gone).pow(.7f) * ((now - boat.bornAt) / LIT_MS).coerceIn(0f, 1f)
     if (lit != boat.lit || flash > 0f || now - boat.drawnAt >= FLICKER_MS) {
-      boat.picture.view.tell(chord.chord.name, chord.number, lit, flash, now)
+      boat.picture.view.tell(chord.chord.name, chord.number, lit, flash, boat.leftAt != 0L, now)
       boat.lit = lit
       boat.drawnAt = now
     }
@@ -147,7 +147,14 @@ internal class JamSky(private val stage: GameStage) {
     boat.picture.show(true)
   }
 
-  /** Where on the water a lantern is, whose chord is heard so soon. */
+  /** Where a lantern is: on its way, or as far to the left of that as the one after it needs for its name to be read. */
+  private fun room(chord: JamArrival, now: Long): Vector3 {
+    val at = way(chord, now)
+    val next = boats.mapNotNull { boat -> boat.chord?.takeIf { boat.leftAt == 0L && it.at > chord.at } }.minOfOrNull { way(it, now).x } ?: return at
+    return Vector3(min(at.x, next - APART * stage.size), at.y, at.z)
+  }
+
+  /** Where on the water a lantern would be by itself, whose chord is heard so soon. */
   private fun way(chord: JamArrival, now: Long): Vector3 {
     val left = ((chord.at - now) / lead(chord.mood).toFloat()).coerceIn(0f, 1f)
     val back = NEAR + (FAR - NEAR) * left
@@ -163,9 +170,10 @@ internal class JamSky(private val stage: GameStage) {
     private const val RAYS = 4
     private const val NEAR = .190f
     private const val FAR = .360f
-    /** How far to the right of the middle they set out, and how far to the left they go once they are over. */
+    /** How far to the right of the middle they set out, how far they stay apart, and how much further to the left they go once they are over. */
     private const val FROM = .270f
-    private const val ASIDE = .135f
+    private const val APART = .066f
+    private const val ASIDE = .069f
     private const val SIZE = 1.05f
     /** How brightly one burns whose chord is still to come. */
     private const val COMING = .72f
