@@ -162,8 +162,10 @@ internal class RhythmPlay(private val host: StudioHost, private val stage: GameS
       }
     }
     if (risenAt != 0L) {
-      rise(1f - (1f - since(risenAt, RISE_MS)).pow(3))
-      val left = if (fadedAt == 0L) 1f else 1f - since(fadedAt, FADE_MS)
+      val way = 1f - (1f - since(risenAt, RISE_MS)).pow(3)
+      rise(way)
+      // Up there it is still to be read, but the next one is what to look at.
+      val left = (1f - (1f - BEFORE_LIGHT) * way) * if (fadedAt == 0L) 1f else 1f - since(fadedAt, FADE_MS)
       before.view.tell(drill.phrase.beats.toFloat(), left, now, animate)
       if (left == 0f) {
         before.show(false)
@@ -200,6 +202,7 @@ internal class RhythmPlay(private val host: StudioHost, private val stage: GameS
     const val BEFORE_UP = .386f
     const val BEFORE_BACK = .300f
     private const val BEFORE_SIZE = .72f
+    private const val BEFORE_LIGHT = .70f
     private const val PER_METRE = 2400f
     private const val LIT_MS = 260L
     /** The keys are still being let go as a phrase ends: none of them begins the next. */

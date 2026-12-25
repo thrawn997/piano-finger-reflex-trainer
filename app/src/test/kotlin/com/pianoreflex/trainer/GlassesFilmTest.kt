@@ -148,6 +148,38 @@ class GlassesFilmTest {
     setField(piano.activity, "lettersOnly", true)
     pass(1500)
 
+    film("rhythm") {
+      // The step is looked up and begun, and a phrase is played: one note early, one late, one not at all.
+      val console = getField<SpatialDock>(piano.studio, "dock")
+      for (act in listOf({ console.open(Page.LESSONS) }, { console.openLesson(3) }, { console.pickStep(7); Unit }, { console.tap("Step"); Unit })) {
+        act()
+        pass(500)
+      }
+      roll(1200)
+      press(48)
+      val rhythm = piano.activity.rhythm
+      val phrase = rhythm.phrase
+      val played = HashSet<Int>()
+      val down = HashMap<Int, Long>()
+      roll(if (folder == null) 7000 else 17_500) {
+        val now = SystemClock.elapsedRealtime()
+        for ((i, note) in phrase.notes.withIndex()) {
+          val off = when (i) { 3 -> -190; 6 -> 200; else -> OFF_THE_BEAT[i % OFF_THE_BEAT.size].toInt() }
+          if (i == 7 || i in played || !rhythm.running || Rhythm.beatAt(rhythm.start, rhythm.bpm, note.beat) + off > now) continue
+          played += i
+          val key = listOf(60, 64, 62, 67, 65, 64)[i % 6]
+          press(key, 70 + i * 13 % 50)
+          down[key] = now + (note.beats * Rhythm.beatMs(rhythm.bpm) * .88).toLong()
+        }
+        for (key in down.filterValues { it <= now }.keys) {
+          piano.release(key)
+          down -= key
+        }
+      }
+      console.tap("Start")
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Phrase 1", "Piano controls")) && ("Ray 1" in seen || "Ray 2" in seen)) }
+    pass(1000)
+
     piano.click(R.id.studioSongs)
     val songs = piano.songs
     pass(600)

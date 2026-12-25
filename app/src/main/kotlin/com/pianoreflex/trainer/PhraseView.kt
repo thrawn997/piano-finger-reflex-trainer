@@ -211,30 +211,38 @@ internal class PhraseView(context: Context) : View(context) {
         solid(Color.WHITE, 1f - struck)
         c.drawPath(path, ink)
       }
-      body(c, x, long, hue, .34f, 9f, 1f)
+      halo(c, x, hue)
     }
     val size = 1f + .42f * (1f - struck).pow(2)
     // Left out, it stays behind without its light.
-    if (answer == null && passed) body(c, x, long, Look.EDGE, .50f, 0f, 1f)
-    else body(c, x, long, if (answer == null) Color.WHITE else Night.mix(hue, Color.WHITE, .25f + .6f * (1f - struck)), 1f, 0f, size)
+    if (answer == null && passed) body(c, x, long, Look.EDGE, .50f, 1f)
+    else body(c, x, long, if (answer == null) Color.WHITE else Night.mix(hue, Color.WHITE, .10f + .75f * (1f - struck)), 1f, size)
     if (answer != null && !answer.near) text.write(c, if (answer.offsetMs < 0) early else late, x, WORD_Y, 11.5f, faded(Look.CORAL, strength))
   }
 
-  /** The head and the stem of a note. With some [glow] it is only the light round them. */
-  private fun body(c: Canvas, x: Float, long: Boolean, color: Int, light: Float, glow: Float, size: Float) {
+  /** The light round the head of a note that was answered. */
+  private fun halo(c: Canvas, x: Float, color: Int) = c.withRotation(-20f, x, PhraseShape.LINE) {
+    for ((wide, light) in HALO) {
+      line(color, wide, light)
+      drawOval(x - RX, PhraseShape.LINE - RY, x + RX, PhraseShape.LINE + RY, ink)
+    }
+  }
+
+  /** The head and the stem of a note. */
+  private fun body(c: Canvas, x: Float, long: Boolean, color: Int, light: Float, size: Float) {
     val y = PhraseShape.LINE
-    line(color, 2.7f + glow, light)
+    line(color, 2.7f, light)
     c.drawLine(x + RX * .90f, y - 2f, x + RX * .90f, y - STEM, ink)
     c.withRotation(-20f, x, y) {
       val rx = RX * size
       val ry = RY * size
-      if (glow == 0f && !long) {
+      if (long) {
+        line(color, EDGE, light)
+        drawOval(x - rx + EDGE / 2f, y - ry + EDGE / 2f, x + rx - EDGE / 2f, y + ry - EDGE / 2f, ink)
+      } else {
         solid(color, light)
         drawOval(x - rx, y - ry, x + rx, y + ry, ink)
-        return@withRotation
       }
-      line(color, EDGE + glow, light)
-      drawOval(x - rx + EDGE / 2f, y - ry + EDGE / 2f, x + rx - EDGE / 2f, y + ry - EDGE / 2f, ink)
     }
   }
 
@@ -309,8 +317,9 @@ internal class PhraseView(context: Context) : View(context) {
     light(c, x(0f), LAND_Y, 1f + if (animate) .14f * sin(now % 100_000L / 1000f * 2f * PI.toFloat() * .8f) else 0f)
     text.write(c, ready, PhraseShape.LEFT + 30f, 32f, 21f, faded(Color.WHITE, strength), align = Paint.Align.LEFT, room = 190f)
     val y = 27f
-    var x = PhraseShape.RIGHT - 150f
-    for ((long, word) in listOf(false to one, true to two)) {
+    var x = PhraseShape.RIGHT
+    for ((long, word) in listOf(true to two, false to one)) {
+      x -= text.write(c, word, x, y + 4f, 13f, faded(Look.SOFT, strength), false, Paint.Align.RIGHT) + 12f
       line(Look.SOFT, 1.8f)
       c.drawLine(x + 5.2f, y - 1f, x + 5.2f, y - 17f, ink)
       c.withRotation(-20f, x, y) {
@@ -322,7 +331,7 @@ internal class PhraseView(context: Context) : View(context) {
           drawOval(x - 6f, y - 4.4f, x + 6f, y + 4.4f, ink)
         }
       }
-      x += 12f + text.write(c, word, x + 12f, y + 4f, 13f, faded(Look.SOFT, strength), false, Paint.Align.LEFT) + 20f
+      x -= 24f
     }
   }
 
@@ -339,6 +348,7 @@ internal class PhraseView(context: Context) : View(context) {
     private const val RY = 6.6f
     private const val STEM = 38f
     private const val EDGE = 3.4f
+    private val HALO = listOf(13f to .16f, 7f to .30f)
     private const val BAR = 17f
     private const val METRE_X = 32f
     private const val COUNT_Y = 134f
