@@ -1,6 +1,7 @@
 package com.pianoreflex.trainer
 
 import android.content.Context
+import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +16,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class SoundsTest {
   private val assets get() = (RuntimeEnvironment.getApplication() as Context).assets
+
+  /** The app writes to the log that is there, and one of ten lines would soon have lost what the next test looks for. */
+  @After fun done() = DiagLog.use(null)
 
   @Test
   fun theInstrumentsComeWithTheAppAndTheLogSaysHowLongTheyTook() {
