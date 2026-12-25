@@ -122,8 +122,11 @@ internal class RoadPlane(middle: Float, line: Float, up: Float, rise: Float) {
     /** Where the middle of a black key's name is, and how far from the black keys the light on the tail of a white one stays. */
     private const val BLACK_NAME = .056f
     private const val BESIDE_BLACK = .001f
-    /** So far up the keys the fingertips no longer hide them, also while they are lifted over the next ones. */
-    private const val PAST_HAND = .082f
+    /**
+     * So far up the keys the fingertips no longer hide them, also while they are lifted over the next ones. And the further up, the nearer it is
+     * to what stands over the keys, for eyes that see both at once.
+     */
+    private const val PAST_HAND = .094f
 
     /** The road at the keys of [at], with its middle so far along them. */
     fun at(at: SongPlacement, middle: Float): RoadPlane {

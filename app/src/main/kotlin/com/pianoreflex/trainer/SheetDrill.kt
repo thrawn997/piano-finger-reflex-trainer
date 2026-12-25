@@ -182,11 +182,11 @@ internal abstract class SheetDrill<V : SheetView>(protected val host: StudioHost
   }
 
   companion object {
-    /** Where the card of the console stands, and is folded away: over its strip. */
-    const val UP = .250f
+    /** Where the card of the console stands, and is folded away: over its strip, as near to that as it can be, so that eyes see it and the keys at once. */
+    const val UP = .242f
     const val BACK = .262f
     /** The one before stands over that, smaller. */
-    private const val BEFORE_UP = .386f
+    private const val BEFORE_UP = .380f
     private const val BEFORE_BACK = .300f
     private const val BEFORE_SIZE = .72f
     private const val BEFORE_LIGHT = .70f

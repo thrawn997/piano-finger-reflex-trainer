@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
+import androidx.xr.runtime.math.Vector3
 import com.pianoreflex.trainer.TrainerAudioStore.Rep
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
+import kotlin.math.atan2
 
 /** The steps of the path that are played on a stage at the keys, from the card over the piano and back to it. */
 @RunWith(RobolectricTestRunner::class)
@@ -350,6 +352,23 @@ class SpatialDrillsTest {
     assertEquals("Best run 100% even · 2 runs", console.face.line)
   }
 
+  @Test fun theSheetAndTheFingersOnTheKeysAreSeenAtOnce() {
+    sitDown(8)
+    open()
+    val stage = getField<GameStage>(drills, "stage")
+    val eye = stage.eye
+    // How far below level the player sees something, in degrees.
+    fun below(at: Vector3) = (at - eye).let { Math.toDegrees(atan2(-it.y, -it.z).toDouble()) }
+    val sheet = stage.at(0f, SheetDrill.UP, SheetDrill.BACK)
+    val top = below(sheet + stage.facing(sheet) * Vector3(0f, SheetView.H / 2000f * stage.size, 0f))
+    val keys = RoadPlane.at(stage.placement, stage.middle)
+    for (midi in Scale.keys(true)) {
+      val number = lights.face(midi)!!.past
+      val low = below(keys.point(number.x, number.y - .0075f))
+      assertTrue("$midi: from $top to $low", low - top < SEEN_DEGREES - 1.5)
+    }
+  }
+
   @Test fun aRunThatWentWrongIsBegunAgainOnlyOnPurpose() {
     sitDown(9)
     open()
@@ -477,5 +496,9 @@ class SpatialDrillsTest {
     assertNotEquals(first, rhythm.phrase)
   }
 
-  private companion object { const val MARK = "a test of the drills at the keys begins" }
+  private companion object {
+    const val MARK = "a test of the drills at the keys begins"
+    /** From the upper edge of what the glasses show to the lower one. */
+    const val SEEN_DEGREES = 37.4
+  }
 }
