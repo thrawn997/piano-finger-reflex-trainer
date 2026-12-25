@@ -20,6 +20,15 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     fun timingOffsetMs(): Int = 0
   }
 
+  /** Whoever else shows the phrase while it is played, besides the card it has in the app's own window. */
+  internal interface Watcher {
+    /** A key was played for the note [index], so many ms after its beat, or with -1 where nothing is written. */
+    fun played(index: Int, press: Rhythm.Press, offsetMs: Int)
+    /** It has been played through, and [Host.rhythmDone] has been told. */
+    fun over(result: Rhythm.Result)
+  }
+  internal var watcher: Watcher? = null
+
   var metre = 4
     private set
   var bpm = Rhythm.DEFAULT_BPM
@@ -55,9 +64,15 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     view.show(phrase)
   }
 
-  fun begin() {
+  /** Has the next phrase written, to be read through before it begins. */
+  fun next() {
     if (running) return
     if (played) fresh() else view.show(phrase)
+  }
+
+  fun begin() {
+    if (running) return
+    next()
     played = true
     running = true
     activeOffsetMs = TimingCalibration.clamp(host.timingOffsetMs())
@@ -116,6 +131,7 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     }
     view.setResultSummary(buildSummary(result.notes, inTime, offTime, early, late, missed))
     host.rhythmDone(result, start, end)
+    watcher?.over(result)
   }
 
   private fun buildSummary(total: Int, inTime: Int, offTime: Int, early: Int, late: Int, missed: Int): String {
@@ -140,14 +156,15 @@ class RhythmDrill(private val view: RhythmView, private val host: Host, private 
     presses += press
     down[midi] = press
     val i = Rhythm.nearest(phrase, bpm, start, at, activeOffsetMs)
+    val offset = if (i < 0) 0L else at - activeOffsetMs - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
     if (i >= 0 && view.markOf(i) == RhythmView.UNPLAYED) {
-      val offset = at - activeOffsetMs - Rhythm.beatAt(start, bpm, phrase.notes[i].beat)
       if (abs(offset) <= Rhythm.NEAR_MS) {
         view.mark(i, RhythmView.IN_TIME)
       } else {
         view.mark(i, RhythmView.OFF_TIME, if (offset < 0) RhythmView.TIMING_EARLY else RhythmView.TIMING_LATE)
       }
     }
+    watcher?.played(i, press, offset.toInt())
     return true
   }
 

@@ -26,7 +26,31 @@
   <string name="rhythm_none_played">No key was played. Any key answers: press one on each note.</string>
   <string name="path_lack_rhythm_notes" tools:ignore="PluralsCandidate">in %1$s, %2$d of %3$d notes with the click at %4$d to %5$d</string>
   <string name="path_lack_rhythm_time">in %1$s, %2$d%% in time, the mark is %3$d%%</string>
+  <string name="path_short_rhythm_notes" tools:ignore="PluralsCandidate">%1$s: %2$d of %3$d notes</string>
   <string name="rhythm_heard">Rhythm: %1$d%% in time</string>
+
+  <!-- On the stage at the keys, where they are read in passing: a few words each. -->
+  <string name="rhythm_ready">Any key starts</string>
+  <string name="rhythm_one">1 beat</string>
+  <string name="rhythm_two">2 beats</string>
+  <string name="rhythm_early">early</string>
+  <string name="rhythm_late">late</string>
+  <string name="rhythm_share" translatable="false">%1$d%%</string>
+  <string name="rhythm_in_time">in time</string>
+  <string name="rhythm_told">%1$d%% in time</string>
+  <string name="rhythm_on_the_beat">Right on the beat</string>
+  <string name="rhythm_mostly_early">Mostly early</string>
+  <string name="rhythm_mostly_late">Mostly late</string>
+  <string name="rhythm_left_out">%1$d left out</string>
+  <string name="rhythm_hold_longer">Hold the long ones</string>
+  <string name="rhythm_listen">Listen for the click</string>
+  <string name="rhythm_nothing">No key was played</string>
+  <string name="rhythm_step_done">Step done!</string>
+  <plurals name="rhythm_phrases">
+    <item quantity="one">%1$d phrase</item>
+    <item quantity="other">%1$d phrases</item>
+  </plurals>
+
   <string name="rhythm_a11y_in_time" tools:ignore="PluralsCandidate">%1$d of %2$d notes in time</string>
   <string name="rhythm_a11y_off_time" tools:ignore="PluralsCandidate">%1$d off time</string>
   <string name="rhythm_a11y_early" tools:ignore="PluralsCandidate">%1$d early</string>

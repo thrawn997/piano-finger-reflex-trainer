@@ -437,6 +437,8 @@ class SpatialPanelRenderTest {
       capture("console-playing", face.copy(running = true, done = 12, length = 20))
       capture("console-playing-ahead", ahead.copy(running = true, done = 12, length = 20))
       capture("console-playing-sprint", face.copy(running = true, done = 12, clock = 42))
+      capture("console-playing-drill", ahead.copy(running = true, need = res.getString(R.string.path_short_rhythm_notes, "3/4", 14, 24), nearer = .29f))
+      capture("console-drill-done", after(RoundResult(24, 92, 0, res.getString(R.string.rhythm_told, 92) + " · " + res.getQuantityString(R.plurals.rhythm_phrases, 3, 3))))
       capture("console-window-open", face.copy(menuOpen = true, canDock = true))
     }
 
@@ -718,6 +720,49 @@ class SpatialPanelRenderTest {
         turn.tell(what, 3, 7, 0f)
         captures += Capture("echo-turn-${what.name.lowercase()}", renderView(turn, EchoTurnView.W.toInt() * 7, EchoTurnView.H.toInt() * 7))
       }
+
+      // A phrase in rhythm: before it, in the bar that is counted, in the middle of it, and after it.
+      for (metre in listOf(4, 3)) {
+        val written = Rhythm.phrase(metre, java.util.Random(5))
+        val sheet = PhraseView(activity)
+        fun at(beats: Float) = 10_000L + (beats * Rhythm.beatMs(72)).toLong()
+        fun phrase(name: String, beat: Float, now: Float) {
+          sheet.tell(beat, 1f, at(now), true)
+          captures += Capture("phrase-$metre-$name", renderView(sheet, (PhraseShape.W * 2.4f).toInt(), (PhraseShape.H * 2.4f).toInt()))
+        }
+        // Every note but one is played, two of them off the beat, and the first of two beats is let go early.
+        val presses = ArrayList<Rhythm.Press>()
+        val long = written.notes.indexOfFirst { it.beats == 2 }
+        var next = 0
+        fun play(until: Float) {
+          while (next < written.notes.size && written.notes[next].beat <= until) {
+            val i = next++
+            if (i == 7) continue
+            val note = written.notes[i]
+            val off = when (i) { 2 -> -190; 5 -> 210; else -> 12 * (i % 4) }
+            val press = Rhythm.Press(at(note.beat.toFloat()) + off, 60 + i, 80)
+            presses += press
+            sheet.played(i, press, off, press.on)
+          }
+          for (press in presses) if (press.off < press.on) {
+            val note = written.notes[press.midi - 60]
+            val off = press.on + at(if (press.midi - 60 == long) 1f else note.beats * .9f) - at(0f)
+            if (off <= at(until)) press.off = off
+          }
+        }
+        sheet.write(written, 72, at(-8f))
+        phrase("ready", 0f, -7.9f)
+        sheet.begin()
+        phrase("count-in", -1.9f, -1.9f)
+        play(6.45f)
+        phrase("playing", 6.45f, 6.45f)
+        val end = written.beats.toFloat()
+        play(end)
+        val result = Rhythm.judge(written, 72, at(0f), presses, at(end))
+        sheet.over(result, activity.getString(R.string.rhythm_share, result.nearShare), activity.getString(R.string.rhythm_in_time), activity.getString(R.string.rhythm_hold_longer), at(end))
+        phrase("told", end, end + 2f)
+      }
+
       val atlas = AtlasView(activity, tunes)
       atlas.tell(tunes.associate { it.id to EchoGame.opening(it, 8).size })
       captures += Capture("echo-atlas", renderView(atlas, AtlasView.W.toInt(), AtlasView.H.toInt()))

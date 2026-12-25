@@ -1233,6 +1233,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     switch (s.lack) {
       // Times and the gap between the hands come down to their mark; everything else goes up to it.
       case MEDIAN: case SLOWEST: case SLOW_NOTE: case SLOW_FINGER: case GAP: return Math.min(1f, s.want / (float) s.have);
+      // One metre after the other, and each is half of the way.
+      case RHYTHM_NOTES: case RHYTHM_IN_TIME:
+        return ((s.metre == LessonPath.RHYTHM_METRES[0] ? 0f : 1f) + Math.min(1f, s.have / (float) s.want)) / LessonPath.RHYTHM_METRES.length;
       default: return Math.min(1f, s.have / (float) s.want);
     }
   }
@@ -1252,6 +1255,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         text = s.slowerMs > 0 ? getString(R.string.path_short_even_slower, Ui.secondsShort(s.slowerMs), s.have, s.want)
             : getString(R.string.path_short_even, s.have, s.want);
         break;
+      case RHYTHM_NOTES: text = getString(R.string.path_short_rhythm_notes, s.part, s.have, s.want); break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
       // Counts are short as they are, and say their own hand.
       default: return lackText(s);
@@ -1299,18 +1303,18 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   /** One touch from anywhere: the drill of a step, the hand it is short on, and a round begun. Any step can be played at any time. */
   void goToStep(int step) {
-    if (step >= LessonPath.STEPS || practice.running || pathStanding == null) return;
+    if (step >= LessonPath.STEPS || practice.running || atKeys() || pathStanding == null) return;
     int m = LessonPath.MODE[step], hand = LessonPath.HAND[step] != 0 ? LessonPath.HAND[step] : pathStanding[step].hand, own = pathStep();
     log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m)
         + (step == own ? "" : ", step " + (step + 1) + (stepDone(step) ? ", done before" : ", ahead of the player's own")));
     studioHost.returnToPractice();
+    // At a real piano, a drill that has no prompt to answer has a stage of its own over the keys.
+    if (studio != null && studio.openDrill(step + 1)) return;
     if (m == StatsStore.RHYTHM) {
-      // Rhythm has its own card, in the app's own window: open it on the metre that is short, at a tempo the mark counts.
+      // Anywhere else Rhythm has its own card, in the app's own window: open it on the metre that is short, at a tempo the mark counts.
       studioHost.panelNeeded("for the rhythm card");
       openRhythm();
-      int metre = pathStanding[step].metre == 0 ? rhythm.getMetre() : pathStanding[step].metre;
-      int bpm = rhythm.getBpm() < Rhythm.MARK_LOW_BPM || rhythm.getBpm() > Rhythm.MARK_HIGH_BPM ? Rhythm.MARK_LOW_BPM : rhythm.getBpm();
-      setRhythm(metre, bpm);
+      setRhythmFor(step);
       log("path: rhythm card opened in " + rhythm.getMetre() + "/4 at " + rhythm.getBpm() + " bpm");
       return;
     }
@@ -1336,6 +1340,47 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       }
     }
     start();
+  }
+
+  // ---------------------------------------------------------------- Steps that are played on a stage at the keys
+
+  /** What was played since the drill was opened there: how many times it was gone through, the notes, and how many of these were in time. */
+  private int drillGoes, drillNotes, drillNear;
+
+  /** Whether the drill of a step has the keys, on a stage of its own. */
+  private boolean atKeys() { return studio != null && studio.drilling(); }
+
+  void drillOpened(int step) {
+    if (rhythmOpen || melodyOpen || scaleOpen) showPrompt();
+    drillGoes = drillNotes = drillNear = 0;
+    roundLine = null;
+    roundResult = null;
+    roundDrill = stepLabel(step);
+  }
+
+  /** What the step is short of comes first. Once it has been done, the metres take turns, at the tempo that was chosen. */
+  void setUpDrill(int step, boolean again) {
+    if (!stepDone(step)) setRhythmFor(step);
+    else if (again) setRhythm(rhythm.getMetre() == 3 ? 4 : 3, rhythm.getBpm());
+  }
+
+  void runDrill(int step, boolean on) {
+    if (on) startRhythm(); else if (rhythm.getRunning()) stopRhythm();
+  }
+
+  /** It has been gone through once more: what all of it comes to, for the card at the piano. */
+  private void drillPlayed(int notes, int near) {
+    drillGoes++;
+    drillNotes += notes;
+    drillNear += near;
+    int share = drillNotes == 0 ? 0 : Math.round(drillNear * 100f / drillNotes);
+    String goes = getResources().getQuantityString(R.plurals.rhythm_phrases, drillGoes, drillGoes);
+    roundLine = new String[]{getString(R.string.rhythm_told, share), goes + "\n" + getString(R.string.card_recap_again)};
+    roundResult = new RoundResult(drillNotes, share, pathReachedNow, getString(R.string.rhythm_told, share) + " · " + goes);
+    if (pathDone != null && voiceOn) {
+      int next = pathStep();
+      voice.tell(next >= LessonPath.STEPS ? getString(R.string.path_voice_all) : getString(R.string.path_voice_next, stepLabel(next)), true);
+    }
   }
 
   void renderPath() {
@@ -1984,7 +2029,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   // ---------------------------------------------------------------- Rhythm drill
 
-  private RhythmDrill rhythm;
+  RhythmDrill rhythm;
   private View rhythmContent;
   private MaterialButton btnRhythm, btnRhythmStart;
   private TextView tvRhythmTempo, tvRhythmResult;
@@ -2021,6 +2066,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     rhythm.set(metre, bpm);
     prefs.edit().putInt("rhythmMetre", rhythm.getMetre()).putInt("rhythmBpm", rhythm.getBpm()).apply();
     showRhythmChoices();
+  }
+
+  /** The metre a step of the path is short of, at a tempo its mark counts. */
+  private void setRhythmFor(int step) {
+    int metre = pathStanding[step].metre == 0 ? rhythm.getMetre() : pathStanding[step].metre, bpm = rhythm.getBpm();
+    setRhythm(metre, bpm < Rhythm.MARK_LOW_BPM || bpm > Rhythm.MARK_HIGH_BPM ? Rhythm.MARK_LOW_BPM : bpm);
   }
 
   private void showRhythmChoices() {
@@ -2141,10 +2192,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           Rhythm.MARK_SHARE, Rhythm.MARK_LOW_BPM, Rhythm.MARK_HIGH_BPM);
     }
     tvRhythmResult.setText(text);
-    if (studio != null && r.getPlayed() > 0) studio.heard(getString(R.string.rhythm_heard, r.getNearShare()));
+    if (studio != null && r.getPlayed() > 0 && !atKeys()) studio.heard(getString(R.string.rhythm_heard, r.getNearShare()));
     // Rhythm is a step on the path: a round may have finished it, or changed what it is short of.
     refreshPath(true);
-    if (pathDone != null) {
+    if (atKeys()) drillPlayed(r.getNotes() + r.getExtras().size(), r.getNear());
+    else if (pathDone != null) {
       tvRhythmResult.append("\n" + pathDone);
       if (studio != null) studio.heard(pathDone);
     }
