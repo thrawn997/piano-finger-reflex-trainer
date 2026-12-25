@@ -28,6 +28,8 @@ internal class KeyLightsView(context: Context) : View(context) {
   var before = 0f
   /** How much longer a name is drawn than it is, for being seen from the front of what it lies on. */
   var longer = 1f
+  /** The names stand where they are seen past a hand that lies on the keys, and not where there is most room for them. */
+  var past = false
   /** What shows of a key: null where there is none to be lit. */
   var face: (Int) -> KeyFace? = { null }
     set(value) {
@@ -159,24 +161,26 @@ internal class KeyLightsView(context: Context) : View(context) {
     line.color = faded(Night.mix(hue, Color.WHITE, .35f + .5f * white), left)
     line.strokeWidth = wide * perMetre
     c.drawPath(path, line)
-    if (named) name(c, called(midi), face, left)
+    if (named) name(c, called(midi), if (past) face.past else face.name, left)
   }
 
   private fun x(right: Float) = width / 2f + right * perMetre
   private fun y(out: Float) = height - (out + before) * perMetre
 
   /** As large as there is room for. A dark edge keeps the light of the key off it. */
-  private fun name(c: Canvas, name: String, face: KeyFace, left: Float) {
+  private fun name(c: Canvas, name: String, place: KeyFace.Place, left: Float) {
     val sharp = name.length > 1
-    val size = face.wide * perMetre * if (sharp) .84f else .80f
+    words.textSize = 100f
+    // Between the black keys a figure can be longer than it is wide, but a broad letter has to fit in as well.
+    val size = place.wide * perMetre * if (sharp) .84f else if (past) minOf(1.32f, 80f / words.measureText(name)) else .80f
     val aside = if (sharp) -size * .19f else 0f
     words.textSize = size
-    c.withTranslation(x(face.x), y(face.y)) {
+    c.withTranslation(x(place.x), y(place.y)) {
       scale(1f, longer)
       for (edge in listOf(true, false)) {
         words.color = faded(if (edge) Look.INK else Color.WHITE, left)
         words.style = if (edge) Paint.Style.STROKE else Paint.Style.FILL
-        words.strokeWidth = size * .17f
+        words.strokeWidth = size * if (past) .24f else .17f
         // Capitals are seven tenths of the type's size.
         drawText(name, 0, 1, aside, size * .35f, words)
         if (sharp && !edge) sign(words, name, aside + size * .53f, -size * .16f, size * .46f)
@@ -207,6 +211,8 @@ internal class KeyLights(private val stage: KeyStage) {
   private var size: FloatSize2d? = null
   /** The key to be played next, or -1. */
   val asked get() = view.asked
+  /** Whether the names of the keys are where a hand that lies on them does not hide them. */
+  var past by view::past
 
   /** Puts them on the keys the stage is at. */
   fun lay() {
@@ -251,7 +257,7 @@ internal class KeyLights(private val stage: KeyStage) {
     val pitch = KeyboardSpan.FULL_SIZE_PITCH * at.scale
     val x = at.across(midi) * pitch - stage.middle
     val half = at.shape.tailWidth(midi - at.base) * pitch / 2f - .001f
-    return KeyFace(floatArrayOf(x - half, EDGE, x + half, EDGE, x + half, ROW - EDGE, x - half, ROW - EDGE), x, ROW / 2f, 2f * half)
+    return KeyFace(floatArrayOf(x - half, EDGE, x + half, EDGE, x + half, ROW - EDGE, x - half, ROW - EDGE), KeyFace.Place(x, ROW / 2f, 2f * half))
   }
 
   /** Lights a key for [ms] in the colour [hue]. */

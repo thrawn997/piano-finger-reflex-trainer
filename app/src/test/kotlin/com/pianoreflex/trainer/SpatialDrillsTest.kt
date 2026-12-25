@@ -273,6 +273,7 @@ class SpatialDrillsTest {
     assertEquals("Right hand: 1 2 3 1 2 3 4 5 4 3 2 1 3 2 1", sheets[0].contentDescription)
     assertEquals("Right, C", voice.last)
     assertEquals("its first key is lit", 60, lights.asked)
+    assertTrue("with its finger where the hand does not hide it", lights.past)
     assertTrue("and the one after it", 62 in lights.fitting)
 
     // Neither a key that is still going down as it opens nor any other key begins it.

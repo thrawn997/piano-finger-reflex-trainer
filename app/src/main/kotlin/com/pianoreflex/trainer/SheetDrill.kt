@@ -51,6 +51,8 @@ internal abstract class SheetDrill<V : SheetView>(protected val host: StudioHost
   protected fun string(id: Int, vararg with: Any) = stage.context.getString(id, *with)
 
   override fun make() {
+    // The hands are on the keys all the while.
+    stage.keys.past = true
     if (sheets.isEmpty()) sheets = List(2) { stage.picture(blank(stage.context), SheetView.W / 1000f, SheetView.H / 1000f, PER_METRE, "$name ${it + 1}") }
   }
 

@@ -658,7 +658,7 @@ class SpatialPanelRenderTest {
       val keys = KeyLightsView(activity).apply {
         wide = .20f
         before = .010f
-        face = { midi -> ((midi - 63) * .012f).let { x -> KeyFace(floatArrayOf(x - .0098f, 0f, x + .0098f, 0f, x + .0098f, .1f, x - .0098f, .1f), x, .022f, .0196f) } }
+        face = { midi -> ((midi - 63) * .012f).let { x -> KeyFace(floatArrayOf(x - .0098f, 0f, x + .0098f, 0f, x + .0098f, .1f, x - .0098f, .1f), KeyFace.Place(x, .022f, .0196f)) } }
       }
       keys.strike(57, Look.SKY, 1000, 500)
       keys.strike(59, Look.LILAC, 700, 500)

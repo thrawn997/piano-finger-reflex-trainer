@@ -84,9 +84,14 @@ class KeyLightsTest {
         // Nearly all of the front of a white key, and from there most of the way to its end.
         val ups = corners.map { it.second }
         assertTrue(ups.max() - ups.min() > if (black) .060f else .110f)
-        val (across, up) = onKeys(midi, face.x, face.y)
+        val (across, up) = onKeys(midi, face.name.x, face.name.y)
         assertEquals("its name is in the middle of what can be seen best", at.shape.front(key), across, .03f)
         assertTrue(up in if (black) 0.045f..0.065f else 0.005f..0.025f)
+        // Or else further up than the fingers reach, between the black keys.
+        val (aside, far) = onKeys(midi, face.past.x, face.past.y)
+        assertEquals("$midi", at.shape.tail(key), aside, .03f)
+        assertTrue("$midi at $far", far in .075f..0.095f)
+        assertTrue(face.past.wide in .009f..at.shape.tailWidth(key) * KeyboardSpan.FULL_SIZE_PITCH * at.scale)
       }
     }
     check(at.eye(null))
