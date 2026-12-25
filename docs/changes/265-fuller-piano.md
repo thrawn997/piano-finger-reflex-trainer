@@ -1,1 +1,0 @@
-**A fuller piano.** In songs, what the app plays now rings on as with the pedal down, and is let go where the harmony changes. The piano was also made again from its recordings: you hear the hammer more clearly, and soft notes have recordings of their own.

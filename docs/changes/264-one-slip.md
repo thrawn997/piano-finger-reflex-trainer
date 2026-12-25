@@ -1,1 +1,0 @@
-**A slip in a run counts once.** However far you play on after a wrong key, it is one miss. The card says which key to go back to, and that key lights up until you play it. The card also shows the nine fingers of the run, with the next one lit.

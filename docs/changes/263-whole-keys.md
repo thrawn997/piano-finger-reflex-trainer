@@ -1,1 +1,0 @@
-**Keys light up whole in the games.** In *Echo* and *Falling stars* the key that sounds, the one you played and the one you are looking for light up from front to back, with their letter on them. If you hit a wrong key in *Echo*, you see the right one next to it.

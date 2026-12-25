@@ -1,1 +1,0 @@
-**Runs: time for the turn.** While your runs are uneven the advice is a slower pace, and a light shows it along the fingers on the card. If most of your runs are slowest at the little finger, every third prompt is only that turn, 3 4 5 4 3.

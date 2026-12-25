@@ -1,15 +1,30 @@
 {
-  "release": "3.1.0",
+  "release": "3.2.0",
   "questions": [
     {
-      "pr": 259,
+      "pr": 267,
       "important": false,
-      "question": "In Echo, can you tell from the light which key each note is on?"
+      "question": "In Echo, can you tell which key each note is on?"
     },
     {
-      "pr": 262,
+      "pr": 268,
       "important": false,
-      "question": "Does the app's own piano sound good through the glasses?"
+      "question": "After a wrong key in a run, is it clear which key to go back to?"
+    },
+    {
+      "pr": 269,
+      "important": false,
+      "question": "Does the piano sound full enough now?"
+    },
+    {
+      "pr": 272,
+      "important": false,
+      "question": "Does the voice sound smooth now?"
+    },
+    {
+      "pr": 273,
+      "important": false,
+      "question": "Does the light along the fingers show a pace you can follow?"
     }
   ]
 }

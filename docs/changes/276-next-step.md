@@ -1,1 +1,0 @@
-**The next step after a song is one tap away.** After three stars the card offers the song a little faster, and after a hard time a little slower. **Hard part** plays just the phrase that went worst, and **Whole song** takes you back to the piece from there.

@@ -1,5 +1,14 @@
-<!-- v3.1.0 -->
-Echo, a game to play by ear, and a recorded grand piano
+<!-- v3.2.0 -->
+Rhythm and the scales at your piano, a band to jam with, and lessons that show where you are
 
-- **Echo, a game for your ears.** Hear the opening of a song and play it back, a few notes more each time. At first light shows you the keys, later you find them by ear. When you have the whole opening the song tells you its name and becomes a constellation that stays in your sky, one for each of 64 songs. You find it beside *Falling stars* under **Games**.
-- **A real piano.** Everything the app plays, from *Listen* and *Echo* to the studio's own keys, is now a recorded grand piano in a hall. Notes end when a song says they do, the left hand stays under the tune, and the chimes are a celesta.
+- **Jam, a game without wrong keys.** A small band plays, and you play over it whatever you like. The keys that fit are lit, and the chords come to you over the water on lanterns. The more you play, the fuller the band gets, and when you rest, a celesta plays you a short tune to answer. There are five moods, one of them on black keys only.
+- **Keys light up whole in the games.** In *Echo* and *Falling stars* the key that sounds, the one you played and the one you are looking for light up from front to back, with their letter on them. If you hit a wrong key in *Echo*, you see the right one next to it.
+- **A slip in a run counts once.** However far you play on after a wrong key, it is one miss. The card says which key to go back to, and that key lights up until you play it. The card also shows the nine fingers of the run, with the next one lit.
+- **A fuller piano.** In songs, what the app plays now rings on as with the pedal down, and is let go where the harmony changes. The piano was also made again from its recordings: you hear the hammer more clearly, and soft notes have recordings of their own.
+- **A smoother voice.** Everything the voice says was recorded again without the creak in it. After a slip in a run it now says where to go back to: "Back to C".
+- **Runs: time for the turn.** While your runs are uneven the advice is a slower pace, and a light shows it along the fingers on the card. If most of your runs are slowest at the little finger, every third prompt is only that turn, 3 4 5 4 3.
+- **Lining up gets better with every hold.** If the lights are still a little off your keys, hold the two Cs again: the app takes the average of your holds now, and the card says when another one makes no difference any more.
+- **The next step after a song is one tap away.** After three stars the card offers the song a little faster, and after a hard time a little slower. **Hard part** plays just the phrase that went worst, and **Whole song** takes you back to the piece from there.
+- **Lessons show where you are and how to get back.** The page of drills is now your path, one lesson at a time, with “You are here” at your own step. You can still try any later step: the card turns purple while you do, and **Back to step 4**, or whichever is yours, is one touch away.
+- **Rhythm is at your piano now.** Its four bars stand large over your keys instead of in the app's own window. A light goes from note to note with the click, every key you play shows at once whether it was in time, and one phrase follows another without your hands leaving the keys.
+- **The scales are at your piano too.** The next key is lit with the finger that takes it, and the run stands over your keys as a hill of lights that burn as you play up and back. Afterwards the lights stand where you played them, so you can see which key came late or loud, and the first key begins the next run whenever you are ready.
