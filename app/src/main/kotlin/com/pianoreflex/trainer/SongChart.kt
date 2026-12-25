@@ -137,8 +137,45 @@ internal class SongChart private constructor(val id: String, val title: String, 
     return Math.round((units + shift) * 60_000.0 / rate)
   }
 
-  /** How long [note] is held, in ms. */
-  fun held(note: SongNote, tempo: Int = bpm): Int = (timeFor(note.eighth + note.length, tempo) - timeFor(note.eighth, tempo)).toInt()
+  /**
+   * Where the app lets go of each note: as with a pianist's foot on the pedal, one for each hand, that comes up at every bar line and with
+   * the beat where the hand goes on to another chord. What would still blur with a note that comes gives way to that.
+   */
+  private val letGo: Map<SongNote, Int> by lazy {
+    val all = (arrangement ?: this).notes
+    fun start(at: Int, of: Int) = at - (at - pickup).mod(of)
+    val changes = all.groupBy { it.hand }.mapValues { (_, line) ->
+      val found = mutableListOf(0)
+      for (note in line) {
+        val down = maxOf(found.last(), start(note.eighth, barUnits))
+        val beat = start(note.eighth, beatUnits)
+        if (line.any { it.eighth in down until beat && it.end <= note.eighth && it.semitone != note.semitone && note.blurs(it) }) found += beat
+      }
+      found
+    }
+    all.associateWith { note ->
+      val line = minOf(start(note.end + barUnits - 1, barUnits), eighths)
+      val change = changes.getValue(note.hand).firstOrNull { it >= note.end } ?: line
+      all.firstOrNull { it.eighth in note.end until minOf(line, change) && it.blurs(note) }?.eighth ?: minOf(line, change)
+    }
+  }
+
+  /**
+   * How long [note] sounds where the app plays it, in ms: no shorter than it is written, and longer where it rings with others of its chord.
+   * The last of a song die away by themselves.
+   */
+  fun rings(note: SongNote, tempo: Int = bpm): Int {
+    val end = letGo[note] ?: note.end
+    return (timeFor(end, tempo) - timeFor(note.eighth, tempo)).toInt() + if (end >= eighths) DIES_AWAY_MS else 0
+  }
+
+  private val SongNote.end get() = eighth + length
+
+  /** Whether an [earlier] note would grate if it were still heard: the same key, one beside it, or one beside it but for an octave. */
+  private fun SongNote.blurs(earlier: SongNote): Boolean {
+    val apart = abs(semitone - earlier.semitone)
+    return apart <= 2 || apart == 13 || apart == 11 && hand == earlier.hand
+  }
 
   /**
    * How hard [note] is struck where the app plays it, as MIDI has it: the first of a bar a little harder than what is on the other
@@ -196,6 +233,8 @@ internal class SongChart private constructor(val id: String, val title: String, 
   companion object {
     /** How many bars make a part to practise by itself. */
     const val PHRASE_BARS = 4
+    /** How long the last of a song goes on sounding after its end. */
+    const val DIES_AWAY_MS = 1600
 
     private fun parse(title: String, bpm: Int, bars: String, meter: SongMeter, pickup: Int,
       subdivision: Int, twoOctaves: Boolean): Pair<List<SongNote>, Int> {

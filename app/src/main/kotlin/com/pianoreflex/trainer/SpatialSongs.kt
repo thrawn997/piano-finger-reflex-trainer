@@ -978,7 +978,7 @@ internal class SpatialSongs(
     val eighth = note.eighth
     while (true) {
       val current = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth == eighth } ?: break
-      host.songTone(base + current.semitone, chart.force(current), chart.held(current))
+      host.songTone(base + current.semitone, chart.force(current), chart.rings(current))
       tuneNote++
     }
     val after = chart.notes.getOrNull(tuneNote)?.takeIf { it.eighth < previewEnd } ?: return 0L
@@ -1036,7 +1036,7 @@ internal class SpatialSongs(
   }
 
   private fun sound(playing: SongRun, note: SongNote) =
-    host.songTone(playing.baseMidi + note.semitone, playing.chart.force(note), playing.chart.held(note, playing.bpm))
+    host.songTone(playing.baseMidi + note.semitone, playing.chart.force(note), playing.chart.rings(note, playing.bpm))
 
   /** What the other hand has at this moment, which the app plays. */
   private fun accompany(playing: SongRun, now: Long) {

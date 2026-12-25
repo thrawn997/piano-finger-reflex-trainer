@@ -599,12 +599,47 @@ class SongRunTest {
     }
   }
 
-  @Test fun whatTheAppPlaysIsHeldAsWrittenAndLeansOnTheBar() {
+  @Test fun aChordRingsOnAsWithThePedalAndTheLastNotesDieAway() {
+    // A broken chord, another one in the middle of the bar, and the bar after it.
+    val song = SongChart("broken", "Broken", "Test", 60, "C1 G1 E1 G1 F1 A1 F1 A1 | E8", "R8 | C8")
+    val left = song.notes.filter { it.hand == NoteHand.LEFT }
+    fun rings(tempo: Int) = left.map { song.rings(it, tempo) }
+    assertEquals("until the same key comes again, the chord changes or the bar is over",
+      listOf(2000, 1000, 1000, 500, 1000, 1000, 1000, 500, 4000 + SongChart.DIES_AWAY_MS), rings(60))
+    assertEquals("at twice the speed", listOf(1000, 500, 500, 250, 500, 500, 500, 250, 2000 + SongChart.DIES_AWAY_MS), rings(120))
+    // For a player of one hand the app plays the other as in the whole song.
+    val alone = song.forPlayer(NoteHand.RIGHT)
+    assertEquals(rings(60), alone.accompaniment.map { alone.rings(it) })
+  }
+
+  @Test fun aScaleDoesNotBlur() {
+    val scale = SongChart("scale", "Scale", "Test", 60, "C1 D1 E1 F1 G1 A1 B1 C+1 | C8")
+    assertEquals(List(8) { 500 }, scale.notes.dropLast(1).map { scale.rings(it) })
+    val swung = SongChart("swung", "Swung", "Test", 60, "C1 D1 E2 F4", swing = 1f / 3f)
+    assertEquals(listOf(667, 333, 1000, 2000 + SongChart.DIES_AWAY_MS), swung.notes.map { swung.rings(it) })
+    // An upbeat belongs to the bar before.
+    val upbeat = SongChart("upbeat", "Upbeat", "Test", 60, "G2 | C2 E2 G2 E2 | C6", pickup = 2)
+    assertEquals(listOf(1000, 4000, 2000, 2000, 1000, 3000 + SongChart.DIES_AWAY_MS), upbeat.notes.map { upbeat.rings(it) })
+  }
+
+  @Test fun noSongBlursAndNoneNeedsMoreNotesThanThereAre() {
+    for (song in SongChart.library) {
+      val until = song.notes.associateWith { song.timeFor(it.eighth) + song.rings(it) }
+      for ((note, end) in until) {
+        val written = song.timeFor(note.eighth + note.length)
+        assertTrue("${song.id} $note is cut short", end >= written)
+        assertTrue("${song.id} $note goes on for more than a bar", end <= written + song.straightTimeFor(song.barUnits) + SongChart.DIES_AWAY_MS)
+        val beside = song.notes.filter { it.eighth >= note.eighth + note.length && it.semitone - note.semitone in -2..2 }
+        assertTrue("${song.id} $note is still there", beside.none { song.timeFor(it.eighth) < end })
+      }
+      val most = until.keys.maxOf { now -> until.count { (note, end) -> song.timeFor(now.eighth) in song.timeFor(note.eighth) until end } }
+      assertTrue("${song.id}: $most at once", most <= Synth.VOICES / 2)
+    }
+  }
+
+  @Test fun whatTheAppPlaysLeansOnTheBar() {
     val song = SongChart("lean", "Lean", "Test", 60, "C8 | G8", "E1 F1 G2 A4 | C8")
     val (left, right) = song.notes.partition { it.hand == NoteHand.LEFT }
-    assertEquals(listOf(4000, 4000), left.map { song.held(it) })
-    assertEquals(listOf(500, 500, 1000, 2000, 4000), right.map { song.held(it) })
-    assertEquals("at twice the speed", listOf(250, 250, 500, 1000, 2000), right.map { song.held(it, 120) })
     // The first of a bar, what falls between two beats, two other beats, and the first of the next bar.
     val (one, off, two, three, next) = right.map { song.force(it) }
     assertTrue(one > two && two > off)
@@ -614,8 +649,6 @@ class SongRunTest {
     // An upbeat is not the first of its bar.
     val upbeat = SongChart("upbeat", "Upbeat", "Test", 60, "G2 | C4 E4 | G6", pickup = 2)
     assertEquals(listOf(two, one, two, one), upbeat.notes.map { upbeat.force(it) })
-    val swung = SongChart("swung", "Swung", "Test", 60, "C1 D1 E2 G4", swing = 1f / 3f)
-    assertEquals(listOf(667, 333, 1000, 2000), swung.notes.map { swung.held(it) })
   }
 
   @Test fun withinHandChordsParseScoreInAnyOrderKeepRibbonsAndPlayAllPartnerNotes() {

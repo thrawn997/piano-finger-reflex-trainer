@@ -82,15 +82,16 @@ The script says which files `MODEL_DIR` needs and where they come from. To have 
 
 ## Make the instruments again
 
-The app plays a recorded piano and a recorded celesta. [make_sounds.py](../tools/make_sounds.py) makes what is in [assets/sound](../app/src/main/assets/sound) from the original recordings, with every key in tune with the others and as loud as they are:
+The app plays a recorded piano, with recordings of their own for softly struck keys, and a recorded celesta. [make_sounds.py](../tools/make_sounds.py) makes what is in [assets/sound](../app/src/main/assets/sound) from the original recordings, with every key in tune with the others and as loud as they are:
 
 ```sh
 pip install numpy scipy soundfile
 python3 tools/make_sounds.py piano PIANO_DIR
+python3 tools/make_sounds.py piano-soft SOFT_DIR
 python3 tools/make_sounds.py celesta SOUNDFONT.sf2
 ```
 
-The script says which recordings it needs and how the files are laid out. `RecordedSoundTest` plays every key through the app's own sound engine and checks its tuning, its loudness and how soon it is heard. Until an instrument has been read, and where it cannot be, its notes are made of sines. [Credits and licences](../app/src/main/assets/licenses)
+The script says which recordings it needs and how the files are laid out. `RecordedSoundTest` plays every key through the app's own sound engine and checks its tuning, its loudness, how soon it is heard and how clear the strike of the hammer is. Until an instrument has been read, and where it cannot be, its notes are made of sines. [Credits and licences](../app/src/main/assets/licenses)
 
 ## Release an update
 

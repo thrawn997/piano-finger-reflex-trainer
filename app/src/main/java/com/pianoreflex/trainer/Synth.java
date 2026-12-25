@@ -15,6 +15,8 @@ final class Synth {
   static final int VOICES = 24;
   /** Reference MIDI velocity for fire-and-forget piano notes (on-screen taps, previews, accompaniment). */
   static final int DEFAULT_VELOCITY = 96;
+  /** The velocity that the recordings of the piano struck softly stand for, and up to which they are played. */
+  private static final int SOFT_VELOCITY = 68, SOFT_UNTIL = 82;
   /** For how long a note is held, in place of a number of ms: until it is let go, or as one that nobody lets go. */
   static final int HELD = -1, ALONE = 0;
   /** A note nobody lets go rings this long, and then dies away in a second or so. */
@@ -413,10 +415,11 @@ final class Synth {
       panR = Math.sin(angle);
       reverbSend = reverbSendFor(kind);
 
-      Instrument of = kind == Kind.PIANO ? sounds.piano : kind == Kind.CHIME ? sounds.celesta : null;
+      boolean soft = kind == Kind.PIANO && velocity <= SOFT_UNTIL && sounds.soft != null;
+      Instrument of = soft ? sounds.soft : kind == Kind.PIANO ? sounds.piano : kind == Kind.CHIME ? sounds.celesta : null;
       take = of == null ? null : of.take(midi);
       if (take != null) {
-        play(velocity);
+        play(velocity, soft ? SOFT_VELOCITY : DEFAULT_VELOCITY);
         return;
       }
 
@@ -518,8 +521,8 @@ final class Synth {
     /** Perceptual velocity curve (~24 dB range) so soft notes stay clear on small speakers without clipping at 127. */
     private double strength(int velocity) { return 0.06 + 0.94 * Math.pow(clampVelocity(velocity) / 127.0, 1.75); }
 
-    /** Plays the recording there is of it. */
-    private void play(int velocity) {
+    /** Plays the recording there is of it, of a key struck with a velocity of {@code recorded}. */
+    private void play(int velocity, int recorded) {
       at = 0;
       pace = take.pace(midi, sampleRate);
       once = twice = 0;
@@ -527,7 +530,7 @@ final class Synth {
       gain = take.gain;
       if (kind == Kind.PIANO) {
         gain *= strength(velocity) / strength(DEFAULT_VELOCITY);
-        int harder = velocity - DEFAULT_VELOCITY;
+        int harder = velocity - recorded;
         if (harder != 0) {
           // As in recordings of the same piano played more softly: 28 less take away half of what is at 2300 Hz, and more above.
           double edge = harder > 0 ? 2300 : Math.max(3 * 440 * Math.pow(2, (midi - 69) / 12.0), 500 + 15500 * Math.pow(2, harder / 9.0));

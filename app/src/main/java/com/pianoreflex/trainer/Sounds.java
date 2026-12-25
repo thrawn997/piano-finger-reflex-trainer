@@ -20,7 +20,8 @@ final class Sounds {
   private static final Sounds SHARED = new Sounds();
   private static boolean asked;
 
-  volatile Instrument piano, celesta;
+  /** The piano is there twice: struck neither softly nor hard, and softly. */
+  volatile Instrument piano, soft, celesta;
 
   static Sounds shared() { return SHARED; }
 
@@ -32,6 +33,7 @@ final class Sounds {
     Thread reading = new Thread(() -> {
       SHARED.piano = open(assets, "piano");
       SHARED.celesta = open(assets, "celesta");
+      SHARED.soft = open(assets, "piano-soft");
     }, "sounds");
     reading.setDaemon(true);
     reading.setPriority(Thread.NORM_PRIORITY - 1);
