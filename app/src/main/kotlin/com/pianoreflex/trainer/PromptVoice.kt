@@ -17,6 +17,7 @@ import java.util.Locale
  * @param note empty where the player is to read it from the staff.
  * @param higherFinger the second of two keys to be played together, or 0.
  * @param holdNote a key to be held down meanwhile with [holdFinger], or empty.
+ * @param back a run went wrong, and begins again from [note].
  */
 internal class SpokenPrompt(
   val side: Int,
@@ -25,10 +26,12 @@ internal class SpokenPrompt(
   private val higherFinger: Int = 0,
   private val holdNote: String = "",
   private val holdFinger: Int = 0,
+  private val back: Boolean = false,
 ) {
   fun words(res: Resources): String {
     val hand = res.getString(if (side > 0) R.string.hand_right_title else if (side < 0) R.string.hand_left_title else R.string.voice_both)
     return when {
+      back && note.isNotEmpty() -> res.getString(R.string.voice_back, note)
       higherFinger > 0 -> res.getString(R.string.voice_staff_pairs, hand, finger, higherFinger)
       holdNote.isNotEmpty() -> res.getString(R.string.voice_hold, hand, holdNote, holdFinger, finger, note)
       else -> (if (finger > 0) "$hand $finger" else hand) + (if (note.isEmpty()) "" else ", $note")

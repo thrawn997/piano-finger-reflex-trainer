@@ -479,6 +479,7 @@
   </string-array>
   <string name="dock_voice">Voice: %1$s</string>
   <string name="voice_both">Both</string>
+  <string name="voice_back">Back to %1$s</string>
   <string name="voice_hold">%1$s, hold %2$s with %3$d, then %4$d, %5$s</string>
   <string name="voice_round_and_path">%1$s. %2$s</string>
   <string name="summary_alone">Without the voice</string>

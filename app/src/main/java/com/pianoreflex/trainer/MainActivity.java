@@ -3476,7 +3476,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (voiceOn && practice.running && !practice.awaiting) voice.again(spokenPrompt(), voiceLate, rest);
   }
 
-  /** A run went wrong: the prompt is said again once the hand has come to rest, unless it has begun again already. */
+  /** A run went wrong: once the hand has come to rest it is told where to go back to, unless it has begun again already. */
   private void speakAfterSlip() {
     if (practice.run.getBack()) speakAgain(PromptVoice.REST_MS);
   }
@@ -3491,7 +3491,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         pair ? practice.curPair.lowFinger : noFinger ? 0 : practice.curFinger,
         promptStaffNotes() ? "" : StatsStore.noteSpoken(practice.curNote),
         pair ? practice.curPair.highFinger : 0,
-        hold ? StatsStore.noteSpoken(practice.holdNote) : "", hold ? practice.holdFinger : 0);
+        hold ? StatsStore.noteSpoken(practice.holdNote) : "", hold ? practice.holdFinger : 0,
+        !mixedReview && runs && practice.run.getBack());
   }
 
   @Override protected void onStart() {
