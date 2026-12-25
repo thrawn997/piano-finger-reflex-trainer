@@ -269,7 +269,7 @@ class GuideAtTheKeysTest {
     atThePiano()
     together(48, 72, 0f, .329f)
     val before = span()
-    songs().start(ode(), SongPace.PRACTICE)
+    songs().start(SongTake(ode(), SongPace.PRACTICE.at(90)))
     clock.idle()
     countIn()
     val first = song()!!
@@ -289,13 +289,14 @@ class GuideAtTheKeysTest {
     clock.idle()
     assertNotSame(before, span())
     near(Vector3(.02f, .8f, -.5f), span()!!.ends.first.tip)
-    // The song has started over, at the pace it was being played, on the keys where they are now.
+    // The song has started over, as fast as it was being played, on the keys where they are now.
     countIn()
     val second = song()!!
     assertNotSame(first, second)
     assertTrue(songs().active)
     assertSame(first.chart, second.chart)
-    assertEquals(72, second.bpm)
+    assertEquals(86, first.bpm)
+    assertEquals(86, second.bpm)
     assertEquals(0, second.matched)
     assertEquals(.1845f, lanes().getPose().translation.x, .0005f)
     assertSame(session().scene.activitySpace, lanes().parent)
@@ -334,7 +335,7 @@ class GuideAtTheKeysTest {
     assertTrue(songs().active)
     val third = song()!!
     assertNotSame(second, third)
-    assertEquals(first.chart to 72, third.chart to third.bpm)
+    assertEquals(first.chart to 86, third.chart to third.bpm)
     assertSame(measured, span())
     assertEquals(.1845f, lanes().getPose().translation.x, .0005f)
 

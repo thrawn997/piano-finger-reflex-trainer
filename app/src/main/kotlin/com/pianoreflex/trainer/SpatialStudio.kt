@@ -145,7 +145,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
    * Songs to open once the keys are lined up, at this song if one was being played or had been asked
    * for, or the [game]. Songs that were [open] and made way for two held Cs come back if those line nothing up.
    */
-  private class SongWaiting(val song: Pair<SongChart, SongPace>?, val until: Long, val open: Boolean = false, val game: Boolean = false) {
+  private class SongWaiting(val song: SongTake?, val until: Long, val open: Boolean = false, val game: Boolean = false) {
     val what get() = if (game) "the games" else "the songs"
   }
   private var songWaiting: SongWaiting? = null
@@ -1058,7 +1058,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // the song that was being played, from its start, or to the wheel.
       val first = songC
       val song = playing.playing()
-      val what = song?.first?.title ?: "the choosing of a song"
+      val what = song?.chart?.title ?: "the choosing of a song"
       val lining = guide
       if (lining != null && host.handsRunning()) {
         // A melody's own C with another C caught beside it is playing. It is only taken for the
@@ -1106,7 +1106,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (told) delay(RealPianoGuide.TOLD_MS)
       if (songWaiting !== waiting || guide?.measuringHold == true || host.roundRunning()) return@launch
       songWaiting = null
-      log("the two Cs lined nothing up: back to " + (waiting.song?.first?.title ?: waiting.what))
+      log("the two Cs lined nothing up: back to " + (waiting.song?.chart?.title ?: waiting.what))
       songsAgain(waiting)
     }
   }
@@ -1160,13 +1160,13 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val waiting = songWaiting ?: return
     songWaiting = null
     if (SystemClock.uptimeMillis() > waiting.until || host.roundRunning()) return
-    log("keys lined up: " + (waiting.song?.let { "starting ${it.first.title}" } ?: "opening ${waiting.what}"))
+    log("keys lined up: " + (waiting.song?.let { "starting ${it.chart.title}" } ?: "opening ${waiting.what}"))
     songsAgain(waiting)
   }
 
   private fun songsAgain(waiting: SongWaiting) {
     val song = waiting.song
-    if (waiting.game) games?.open() else if (song != null) songs?.start(song.first, song.second) else songs?.open()
+    if (waiting.game) games?.open() else if (song != null) songs?.start(song) else songs?.open()
   }
 
   // ---- The lake behind the keys ----

@@ -73,13 +73,20 @@ class SpatialSongsTest {
     val panel get() = getField<PanelEntity>(view, "sign")
     val card get() = getField<PanelEntity>(view, "card")
     val cue get() = getField<View>(view, "board")
-    val result get() = getField<View>(view, "result")
+    val result get() = getField<SongResult>(view, "result")
     /** Whichever of the two is up. */
     val readout get() = if (card.isEnabled()) result else cue
-    val again get() = getField<View>(result, "again")
-    val next get() = getField<View>(result, "next")
+    /** A button of the card, whether it is there or not. */
+    fun offer(which: SongOffer) = result.target(which)
+    val again get() = offer(SongOffer.AGAIN)
+    val next get() = offer(SongOffer.NEXT)
+    /** What the buttons of the card say, from left to right, with a star at the best. */
+    val offers get() = result.buttons.map { button ->
+      assertEquals(button.words.replace("\n", ", "), offer(button.offer).contentDescription.toString())
+      button.words.replace("\n", " ") + if (button.offer == result.best) "*" else ""
+    }.also { assertEquals(result.buttons.map { it.offer }, SongOffer.entries.filter { offer(it).visibility == View.VISIBLE }) }
     val armed get() = getField<Boolean>(songs, "armed")
-    val done get() = getField<View>(result, "done")
+    val done get() = offer(SongOffer.SONGS)
     val stop get() = getField<View>(cue, "stop")
     val stage get() = view.stage
     val wheel get() = getField<SongCarousel>(songs, "wheel")
@@ -376,17 +383,15 @@ class SpatialSongsTest {
     val run = s.run
     val skipPartTwo = (run.chart.notes.indices.drop(24)).toSet()
     s.playThrough(skipPartTwo)
-    val practice = getField<android.view.View>(s.result, "practice")
-    assertEquals(android.view.View.VISIBLE, practice.visibility)
-    assertEquals("Part 2, 72 BPM", practice.contentDescription.toString())
-    assertTrue(s.tap(practice))
+    assertEquals(listOf("Again", "Hard part 72 BPM*", "Slower 57 BPM", "Songs"), s.offers)
+    assertTrue(s.tap(s.offer(SongOffer.PART)))
     assertEquals(1, s.run.chart.part)
     assertFalse(s.run.waits)
     assertTrue(s.armed)
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun aSuggestedPartStillWaitsThroughAgainAndNext() {
+  @Test fun aHardPartStillWaitsAndLeadsBackToTheWholeSong() {
     val s = Studio()
     s.activity.getSharedPreferences("songs", 0).edit().putInt("practiceSpeed", 50).commit()
     s.start("Ode to Joy", SongHand.LEFT, SongPace.STEP)
@@ -396,12 +401,11 @@ class SpatialSongsTest {
       s.songs.press(run.baseMidi + note.semitone, SystemClock.elapsedRealtime())
     }
     s.advanceTo(run.end + 40)
-    val retry = getField<View>(s.result, "practice")
-    assertEquals("Part 1, Waits", retry.contentDescription.toString())
+    assertEquals(listOf("Again", "Hard part Waits*", "Next song", "Songs"), s.offers)
     val stars = s.songs.stars(run.chart, SongPace.STEP)
-    assertTrue(s.tap(retry))
-    for ((index, action) in listOf(0 to s.again, 0 to s.next, 1 to null)) {
-      assertSame(run.chart.parts[index], s.run.chart)
+    assertTrue(s.tap(s.offer(SongOffer.PART)))
+    for ((chart, action) in listOf(run.chart.parts[0] to s.again, run.chart.parts[0] to s.next, run.chart to null)) {
+      assertSame(chart, s.run.chart)
       assertTrue(s.run.waits)
       assertFalse(s.armed)
       assertEquals(48, s.run.bpm)
@@ -409,10 +413,14 @@ class SpatialSongsTest {
       s.advanceTo(s.run.firstBeat + 5000)
       assertTrue(s.run.waiting)
       s.playThrough()
-      assertEquals(View.GONE, retry.visibility)
-      assertEquals(stars, s.songs.stars(run.chart, SongPace.STEP))
-      if (action != null) assertTrue(s.tap(action))
+      if (action != null) {
+        assertEquals(listOf("Again", "Whole song*", "Songs"), s.offers)
+        assertEquals("a part is given no stars", stars, s.songs.stars(run.chart, SongPace.STEP))
+        assertTrue(s.tap(action))
+      }
     }
+    // Once it goes well, the next thing is to play it without the notes waiting.
+    assertEquals(listOf("Again", "Practice 48 BPM*", "Next song", "Songs"), s.offers)
     s.controller.pause().stop().destroy()
   }
 
@@ -421,12 +429,106 @@ class SpatialSongsTest {
     s.activity.getSharedPreferences("songs", 0).edit().putInt("practiceSpeed", 60).commit()
     s.start("Ode to Joy", SongHand.RIGHT, SongPace.FULL)
     s.playThrough((24..29).toSet())
-    val retry = getField<View>(s.result, "practice")
-    assertEquals("Part 2, 57 BPM", retry.contentDescription.toString())
-    assertTrue(s.tap(retry))
+    assertEquals(listOf("Again", "Hard part 57 BPM*", "Slower 86 BPM", "Songs"), s.offers)
+    assertTrue(s.tap(s.offer(SongOffer.PART)))
     assertTrue(s.armed)
     assertFalse(s.run.waits)
     assertEquals(57, s.run.bpm)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theCardLeadsASongUpToFullTempoAndBackThroughItsHardPart() {
+    val s = Studio()
+    val ode = s.song("Ode to Joy")
+    val kept = s.activity.getSharedPreferences("songs", 0)
+    s.start(ode.title, SongHand.NONE, SongPace.PRACTICE)
+    s.playThrough()
+    assertEquals(listOf("Again", "Faster 86 BPM*", "Next song", "Songs"), s.offers)
+    assertTrue(s.tap(s.offer(SongOffer.TEMPO)))
+    s.ready()
+    assertEquals(86, s.run.bpm)
+    assertSame(ode, s.run.chart)
+    s.playThrough(skip = setOf(3, 4))
+    assertEquals("2 stars. Ode to Joy. 28/30 played · 28 in time · 25 in a row", s.readout.contentDescription.toString())
+    // Once more is once more at this tempo, and that is the one its stars are kept for.
+    assertEquals(listOf("Again", "Hard part 72 BPM*", "Next song", "Songs"), s.offers)
+    assertTrue(s.tap(s.again))
+    s.ready()
+    assertEquals(86, s.run.bpm)
+    s.playThrough()
+    assertEquals("3 stars. Best yet. 30/30 played · 30 in time · 30 in a row", s.readout.contentDescription.toString())
+    assertEquals(3, kept.getInt("stars/ode-to-joy/PRACTICE@90", -1))
+    assertEquals("30/30/t", kept.getString("best/ode-to-joy/PRACTICE@90", null))
+    assertEquals(3, kept.getInt("stars/ode-to-joy/PRACTICE", -1))
+    assertEquals(listOf("Again", "Faster 96 BPM*", "Next song", "Songs"), s.offers)
+    assertTrue(s.tap(s.offer(SongOffer.TEMPO)))
+    s.ready()
+    assertEquals(96, s.run.bpm)
+    s.playThrough(skip = setOf(20, 21, 22, 23))
+    assertEquals(2, s.songs.stars(ode, SongPace.FULL))
+    // At full tempo it falls short in its second part. That is learnt slower, then faster, and goes back into the song.
+    assertEquals(listOf("Again", "Hard part 72 BPM*", "Slower 86 BPM", "Songs"), s.offers)
+    assertTrue(s.tap(s.offer(SongOffer.PART)))
+    for ((bpm, offers) in listOf(72 to listOf("Again", "Faster 86 BPM*", "Whole song 96 BPM", "Songs"),
+      86 to listOf("Again", "Faster 96 BPM*", "Whole song 96 BPM", "Songs"), 96 to listOf("Again", "Whole song 96 BPM*", "Songs"))) {
+      s.ready()
+      assertEquals(bpm, s.run.bpm)
+      assertSame(ode.parts[1], s.run.chart)
+      s.playThrough()
+      assertEquals("Part 2 of 2. 15/15 played · 15 in time · 15 in a row", s.readout.contentDescription.toString())
+      assertEquals(offers, s.offers)
+      if (bpm < 96) assertTrue(s.tap(s.offer(SongOffer.TEMPO)))
+    }
+    assertTrue(s.tap(s.next))
+    s.ready()
+    assertSame(ode, s.run.chart)
+    assertEquals(96, s.run.bpm)
+    s.playThrough()
+    assertEquals(3, s.songs.stars(ode, SongPace.FULL))
+    assertEquals(listOf("Again", "Next song*", "Songs"), s.offers)
+    // What was tapped is in the log, and what practice is set to on the wheel is as it was.
+    assertTrue("Hard part tapped" in DiagLog.shared().text() && "offered: Again, Hard part 72 BPM, Slower 86 BPM" in DiagLog.shared().text())
+    assertFalse(kept.contains("practiceSpeed"))
+    assertTrue(s.tap(s.done))
+    s.clock.idle()
+    assertEquals(listOf("Step by step" to "waits for each note", "Practice" to "72 BPM · best 30/30", "Full tempo" to "96 BPM · best 30/30"), s.paceLines)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theWheelHasTheWholeSongAtTheFrontAfterAHardPartAndTheNextSongIsAtTheSpeedThatIsSet() {
+    val s = Studio()
+    s.start("Ode to Joy", SongHand.NONE, SongPace.PRACTICE)
+    s.playThrough()
+    s.tap(s.offer(SongOffer.TEMPO))
+    s.ready()
+    s.playThrough(skip = (15..29).toSet())
+    assertEquals(listOf("Again", "Hard part 72 BPM*", "Slower 72 BPM", "Songs"), s.offers)
+    s.tap(s.offer(SongOffer.PART))
+    s.ready()
+    // A song that makes way for the keys to be lined up goes on as it was: the same part, as fast, and on the way back to the same song.
+    val was = s.songs.playing()!!
+    assertEquals(1, was.chart.part)
+    s.songs.stop()
+    s.songs.start(was)
+    s.clock.idle()
+    s.ready()
+    assertSame(was.chart, s.run.chart)
+    assertEquals(72, s.run.bpm)
+    s.playThrough()
+    assertEquals(listOf("Again", "Faster 86 BPM*", "Whole song 86 BPM", "Songs"), s.offers)
+    s.tap(s.done)
+    s.clock.idle()
+    assertEquals("Whole song", s.deck.part.contentDescription.toString())
+    s.play(SongPace.PRACTICE)
+    s.playThrough()
+    s.tap(s.offer(SongOffer.TEMPO))
+    s.ready()
+    assertEquals(86, s.run.bpm)
+    s.playThrough()
+    s.tap(s.next)
+    s.ready()
+    assertSame(SongChart.library[SongChart.library.indexOf(s.song("Ode to Joy")) + 1], s.run.chart)
+    assertEquals(SongPace.PRACTICE.bpm(s.run.chart), s.run.bpm)
     s.controller.pause().stop().destroy()
   }
 
@@ -1061,7 +1163,7 @@ class SpatialSongsTest {
     s.advanceTo(game.end + 440)
     assertEquals(0f, s.picture.rolled, 0f)
     assertTrue(s.notes.isEmpty())
-    assertEquals(listOf("Again", "Next song", "Songs"), listOf(s.again, s.next, s.done).map { it.contentDescription.toString() })
+    assertEquals(listOf("Again", "Hard part 72 BPM*", "Slower 57 BPM", "Songs"), s.offers)
     assertEquals(s.text(R.string.song_close), s.button.text.toString())
     assertEquals(2 to 1, s.songs.best(game.chart, SongPace.PRACTICE))
     assertNull(s.songs.best(game.chart, SongPace.FULL))

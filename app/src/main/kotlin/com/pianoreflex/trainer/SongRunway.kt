@@ -18,9 +18,9 @@ import kotlin.math.atan2
  * made when Songs is first opened and used again for every song.
  *
  * @param eyes where the player's head is, in the space the keys were measured in, or null while that is not known.
+ * @param tapped told what was chosen on the card.
  */
-internal class SongRunway(activity: MainActivity, private val session: Session, eyes: () -> Vector3?,
-  again: () -> Unit, next: () -> Unit, done: () -> Unit, stop: () -> Unit, practicePart: () -> Unit = {}) {
+internal class SongRunway(activity: MainActivity, private val session: Session, eyes: () -> Vector3?, tapped: (SongOffer) -> Unit, stop: () -> Unit) {
   /** The keys of a song, in plain metres: X to the right along them, Y up and -Z away from the player. */
   val stage = Entity.create(session, "Song stage").apply { setEnabled(false) }
   private val road = SongRoad(activity, session, stage, eyes)
@@ -29,7 +29,7 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     rounded(SIGN_WIDTH * SongSign.ROUND / SongSign.W)
     setEnabled(false)
   }
-  private val result = SongResult(activity, again, next, done, practicePart)
+  private val result = SongResult(activity, tapped)
   private val card = PanelEntity.create(session, result, FloatSize2d(RESULT_WIDTH, RESULT_WIDTH * SongResult.H / SongResult.W), "Song result", parent = stage).apply {
     rounded(RESULT_WIDTH * SongResult.ROUND / SongResult.W)
     setEnabled(false)
@@ -112,11 +112,12 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
    * The song is over: shows how it went, with what can be done now to tap.
    *
    * @param stars the stars it was played for, or -1 where none are given.
+   * @param offers what there is to tap, from left to right, with what it says, and the [best] of it.
    */
-  fun finished(now: Long, headline: String, result: String, stars: Int, next: String, practicePart: String? = null) {
+  fun finished(now: Long, headline: String, result: String, stars: Int, offers: List<Pair<SongOffer, String>>, best: SongOffer) {
     road.roll(false, now)
     sign.setEnabled(false)
-    this.result.ask(shown?.id.orEmpty(), headline, result, stars, next, practicePart)
+    this.result.ask(shown?.id.orEmpty(), headline, result, stars, offers, best)
     card.setEnabled(true)
   }
 

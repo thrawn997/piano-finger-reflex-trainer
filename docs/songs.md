@@ -56,7 +56,7 @@ Under the card in front are the three ways to play it, each with the stars you h
 | **Full tempo** | The count-in starts the same way, then the piece plays at its listed tempo. |
 | **Listen** | The trainer plays the piece at your practice speed. Follow the notes with your eyes or play along for yourself. |
 
-If one phrase keeps catching you out, tap **Whole song** to cycle through the parts of a longer piece. Parts are usually four bars. You can listen to a part, play it, then choose **Next part** or return to the whole song. The result for a whole piece can also offer a **Part** button that takes you to the phrase with the most missed or off-time notes.
+If one phrase keeps catching you out, tap **Whole song** to cycle through the parts of a longer piece. Parts are usually four bars. You can listen to a part, play it, then choose **Next part** or return to the whole song.
 
 ## Read the notes at the keys
 
@@ -72,7 +72,7 @@ You can tap the square on the sign beside the road to stop and return to the whe
 
 ## See how a piece went
 
-At the end, the card shows the notes you played, how many landed in time, and your longest streak. Choose **Again**, **Next song** or **Songs**. You can earn up to three stars for a whole piece. Look up as they light: a golden firework opens over the lake for each. The trainer remembers your stars separately for each pace and practice speed.
+At the end, the card shows the notes you played, how many landed in time, and your longest streak. You can earn up to three stars for a whole piece. Look up as they light: a golden firework opens over the lake for each. The trainer remembers your stars separately for each pace and practice speed.
 
 | Stars | What earns them |
 | --- | --- |
@@ -81,6 +81,20 @@ At the end, the card shows the notes you played, how many landed in time, and yo
 | ★★★ | Play at least 95% of the notes, with at least 80% in time and at most one extra wrong press per ten notes. |
 
 In a timed song, *in time* means within 150 milliseconds of the note reaching its key. In Step by step, a note also counts as in time if you play it early, before the song waits for you. You can practise individual parts as often as you like. Stars are awarded for the whole piece.
+
+## Take the next step
+
+**Again** plays the same thing once more, and **Songs** goes back to the wheel. Between them the card offers what helps most now, and the best of it is bright.
+
+| Choice | When you see it | What it does |
+| --- | --- | --- |
+| **Faster** | After three stars below full tempo | Goes up to the next practice speed, and from the last of them to full tempo. After **Step by step** it’s called **Practice**. |
+| **Slower** | After one star or none, and after two at full tempo | Goes down to the next practice speed. |
+| **Hard part** | When a longer piece fell short of three stars | Plays only the phrase with the most missed or off-time notes, at your practice speed or slower. |
+| **Whole song** | After the hard part | Puts it back into the piece, which goes as fast as you had been playing it. Take the hard part faster first if you like. |
+| **Next song** | When there’s room for it beside the others | Goes on to the next one in the library. |
+
+These only change how fast you play from here on. The **Practice speed** on the wheel stays as you set it.
 
 ## If the notes look a little off
 

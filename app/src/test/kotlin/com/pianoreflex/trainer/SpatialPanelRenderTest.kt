@@ -209,14 +209,14 @@ class SpatialPanelRenderTest {
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
     val activity = controller.get()
     val looper = shadowOf(Looper.getMainLooper())
-    val card = SongResult(activity, {}, {}, {})
+    val card = SongResult(activity) {}
     fun lit(): Int {
       val picture = renderView(card, SongResult.W.toInt(), SongResult.H.toInt())
       return (0..2).count { star -> picture.getPixel(36 + 44 * star, 34).let { Color.red(it) > 200 && Color.blue(it) < 160 } }
     }
     fun gold() = renderView(card, SongResult.W.toInt(), SongResult.H.toInt()).getPixel(220, 1).let { Color.red(it) > Color.blue(it) }
     for (earned in 1..3) {
-      card.ask("fur-elise", "Für Elise", "100% in time", earned, "Next song")
+      card.ask("fur-elise", "Für Elise", "100% in time", earned, listOf(SongOffer.AGAIN to "Again", SongOffer.SONGS to "Songs"), SongOffer.AGAIN)
       // The stars are lit by an animation, which begins with the first picture.
       looper.idleFor(Duration.ofMillis(16))
       assertEquals(0, lit())
@@ -511,55 +511,51 @@ class SpatialPanelRenderTest {
       }
     }
 
-    // 5. Song result panel states (SongResult — clean 3-star & optional Part action visible)
+    // 5. Song result panel states, each with what is offered after it
     run {
       val resW = (440f * scale).toInt()
       val resH = (200f * scale).toInt()
+      val again = SongOffer.AGAIN to activity.getString(R.string.song_again)
+      val next = SongOffer.NEXT to activity.getString(R.string.song_next_song)
+      val songs = SongOffer.SONGS to activity.getString(R.string.song_done)
+      fun at(offer: SongOffer, id: Int, bpm: Int) = offer to activity.getString(id, bpm)
+      fun result(name: String, card: SongResult) {
+        captures += Capture(name, renderView(card, resW, resH))
+        // Whatever the buttons say can be read over the keys, and where one can no longer be tapped the next can.
+        val ink = Paint().apply { typeface = Look.bold(activity) }
+        for (button in card.buttons) for ((i, line) in button.words.split('\n').withIndex()) {
+          val size = ink.apply { textSize = 100f }.let { 100f * (button.right - button.left - 2 * SongResult.PAD) / it.measureText(line) }
+          assertTrue("$name: $line has room for $size", size >= if (i == 0) 21f else 17f)
+        }
+        for ((one, next) in card.buttons.map { card.target(it.offer) }.zipWithNext()) assertEquals(one.right.toFloat(), next.left.toFloat(), 1f)
+      }
 
-      val cleanResult = SongResult(activity, {}, {}, {})
-      cleanResult.ask(
-        "fur-elise",
-        "Für Elise · Full tempo",
-        "100% in time · Best streak 32",
-        3,
-        activity.getString(R.string.song_next_song),
-        null,
-      )
-      captures += Capture("song-result-clean", renderView(cleanResult, resW, resH))
+      val cleanResult = SongResult(activity) {}
+      cleanResult.ask("fur-elise", "Für Elise", "59/59 played · 57 in time · 32 in a row", 3, listOf(again, next, songs), SongOffer.NEXT)
+      result("song-result-clean", cleanResult)
+      cleanResult.ask("fur-elise", "Best yet", "58/59 played · 53 in time · 1 wrong · 33 in a row", 3,
+        listOf(again, at(SongOffer.TEMPO, R.string.song_faster, 104), next, songs), SongOffer.TEMPO)
+      result("song-result-faster", cleanResult)
 
-      val partResult = SongResult(activity, {}, {}, {})
-      partResult.ask(
-        "moonlight-sonata-adagio",
-        "Moonlight Sonata · Practice",
-        "84% right · Part 2 had 4 slips",
-        2,
-        activity.getString(R.string.song_next_song),
-        activity.getString(R.string.song_practice_part, 2, 108),
-      )
-      captures += Capture("song-result-part", renderView(partResult, resW, resH))
+      val partResult = SongResult(activity) {}
+      partResult.ask("moonlight-sonata-adagio", "Moonlight Sonata", "38/48 played · 31 in time · 12 in a row", 1,
+        listOf(again, at(SongOffer.PART, R.string.song_hard_part, 108), at(SongOffer.TEMPO, R.string.song_slower, 126), songs), SongOffer.PART)
+      result("song-result-part", partResult)
+      partResult.ask("moonlight-sonata-adagio", "Part 2 of 3", "16/16 played · 16 in time · 16 in a row", -1,
+        listOf(again, at(SongOffer.TEMPO, R.string.song_faster, 126), at(SongOffer.NEXT, R.string.song_whole_at, 144), songs), SongOffer.TEMPO)
+      result("song-result-in-part", partResult)
 
-      val waiting = SongResult(activity, {}, {}, {})
-      waiting.ask(
-        "ode-to-joy",
-        "Ode to Joy",
-        "30/30 played · 18 in time",
-        2,
-        activity.getString(R.string.song_next_song),
-        activity.getString(R.string.song_step_part, 1),
-      )
-      captures += Capture("song-result-step", renderView(waiting, resW, resH))
+      val waiting = SongResult(activity) {}
+      waiting.ask("ode-to-joy", "Ode to Joy", "30/30 played · 18 in time", 2,
+        listOf(again, SongOffer.PART to activity.getString(R.string.song_hard_part_waits), next, songs), SongOffer.PART)
+      result("song-result-step", waiting)
 
-      partResult.ask(
-        "gymnopedie-no-1-two-hands",
-        "Gymnopédie No. 1 (Two Hands) · mostly late",
-        "121/138 played · 108 in time · 12 wrong · 34 in a row",
-        1,
-        activity.getString(R.string.song_next_song),
-        activity.getString(R.string.song_practice_part, 2, 108),
-      )
-      captures += Capture("song-result-long", renderView(partResult, resW, resH))
-      partResult.ask("night-ferry", "Part 2 of 4", "48/48 played · 47 in time", -1, "Next part")
-      captures += Capture("song-result-phrase", renderView(partResult, resW, resH))
+      partResult.ask("gymnopedie-no-1-two-hands", "Gymnopédie No. 1 (Two Hands) · mostly late", "121/138 played · 108 in time · 12 wrong · 34 in a row", 1,
+        listOf(again, at(SongOffer.PART, R.string.song_hard_part, 108), next, songs), SongOffer.PART)
+      result("song-result-long", partResult)
+      partResult.ask("night-ferry", "Part 2 of 4", "48/48 played · 47 in time", -1,
+        listOf(again, at(SongOffer.TEMPO, R.string.song_then_practice, 108), SongOffer.NEXT to activity.getString(R.string.song_next_part), songs), SongOffer.NEXT)
+      result("song-result-phrase", partResult)
     }
 
     // 6. Device question panel states (ordinary and important)
