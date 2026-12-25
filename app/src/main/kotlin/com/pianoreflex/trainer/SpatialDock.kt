@@ -54,6 +54,9 @@ internal class SpatialDock(
   private val keys: () -> KeyboardSpan?,
   private val cardAtKeys: () -> Boolean,
   private val menuOpen: () -> Boolean,
+  /** The step whose drill is played on a stage of its own at the keys, or 0, and what ends that. */
+  private val drill: () -> Int,
+  private val stopDrill: () -> Unit,
   menu: () -> Unit,
   /** Something else is on the card now, or the player looks at other steps than before. */
   private val onTurned: () -> Unit = {},
@@ -207,7 +210,7 @@ internal class SpatialDock(
     if (!control.usable || !takeTap()) return false
     DiagLog.log("studio", "console: ${control.name} tapped")
     host.uiTick(if (control === startControl || control === stepControl) 4 else if (control === menuControl) 2 else 1)
-    control.act?.invoke() ?: control.source?.performClick()
+    if (control === startControl && drill() > 0) stopDrill() else control.act?.invoke() ?: control.source?.performClick()
     sync()
     cue()
     return true
@@ -266,10 +269,13 @@ internal class SpatialDock(
     turnTo(OWN)
   }
 
-  /** A round has begun, from here or from the app's own window: the card has what is played on it, so that what it says of it afterwards is said of that. */
-  fun begun() {
+  /**
+   * A round has begun, or the drill of a [step] at the keys, from here or from the app's own window: the card has what is played on it, so that
+   * what it says of it afterwards is said of that.
+   */
+  fun begun(step: Int = stepOf(host.drillMode())) {
     chosen = host.drillMode()
-    turnTo(stepOf(chosen))
+    turnTo(step)
   }
 
   /** A drill chosen in the app's own window goes on the card too, so that there is only ever one to begin. */
@@ -361,7 +367,8 @@ internal class SpatialDock(
   private fun read(): DockFace {
     fun of(control: DockControl, display: String = control.text) =
       DockButton(control.name, display, control.shown, control.usable, control.checked)
-    val running = host.roundRunning()
+    val drill = drill()
+    val running = host.roundRunning() || drill > 0
     val menu = menuOpen()
     if (menu || running) page = Page.HOME
     val own = host.pathStepNumber()
@@ -448,6 +455,8 @@ internal class SpatialDock(
       done = host.roundDone(),
       length = length.coerceAtLeast(0),
       clock = if (running && length < 0) host.sprintLeftSeconds() else -1,
+      need = if (drill > 0) host.stepLacks(drill) else "",
+      nearer = if (drill > 0) host.stepNear(drill) else 0f,
       today = today,
       goal = goal
     )

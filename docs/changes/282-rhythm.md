@@ -1,0 +1,1 @@
+**Rhythm is at your piano now.** Its four bars stand large over your keys instead of in the app's own window. A light goes from note to note with the click, every key you play shows at once whether it was in time, and one phrase follows another without your hands leaving the keys.

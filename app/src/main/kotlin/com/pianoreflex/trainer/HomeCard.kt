@@ -125,6 +125,9 @@ internal data class DockFace(
   val done: Int = 0,
   val length: Int = 0,
   val clock: Int = -1,
+  /** While a drill is played that has no round to be counted: what its step still needs, and how near that is. */
+  val need: String = "",
+  val nearer: Float = 0f,
   val today: Int = 0,
   val goal: Int = 0
 ) {
@@ -168,7 +171,7 @@ internal fun roundWords(res: Resources, round: RoundResult, next: String): Tripl
     round.accuracy >= 90 -> R.string.home_nice
     else -> R.string.home_good
   }
-  val figures = listOfNotNull(
+  val figures = if (round.figures != null) listOf(round.figures) else listOfNotNull(
     if (round.best) res.getString(R.string.sprint_summary_headline, round.done) else null,
     if (round.alone >= 0) res.getString(R.string.home_alone, round.alone, round.done) else null,
     if (round.even >= 0) res.getString(R.string.home_even, round.even) else Ui.seconds(round.averageMs),
@@ -454,15 +457,17 @@ private fun RowScope.Playing(face: DockFace, act: ConsoleActions) {
   Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
     if (face.notice.isNotEmpty()) Words(face.notice, 18.sp, color = Hue.Gold, lines = 2, line = 21.sp)
     else Row(verticalAlignment = Alignment.CenterVertically) {
+      val drill = face.need.isNotEmpty()
       val count = when {
+        drill -> face.need
         face.clock >= 0 -> "${face.clock} s"
         face.length > 0 -> "${face.done}/${face.length}"
         else -> "${face.done}"
       }
-      Words(count, 25.sp, weight = FontWeight.SemiBold, figures = true)
-      if (face.length > 0) {
+      Words(count, if (drill) 19.5.sp else 25.sp, weight = FontWeight.SemiBold, figures = true)
+      if (drill || face.length > 0) {
         Spacer(Modifier.width(16.dp))
-        val gone by animateFloatAsState((face.done / face.length.toFloat()).coerceIn(0f, 1f), tween(260), label = "gone")
+        val gone by animateFloatAsState(if (drill) face.nearer else (face.done / face.length.toFloat()).coerceIn(0f, 1f), tween(260), label = "gone")
         Canvas(Modifier.weight(1f).height(10.dp)) {
           val r = size.height / 2
           drawLine(Hue.Edge.copy(alpha = .4f), Offset(r, r), Offset(size.width - r, r), size.height * .7f, StrokeCap.Round)

@@ -3,7 +3,7 @@
     <!-- The way in, on the card over the piano and in the app's window. -->
     <string name="games_open">Games</string>
     <string name="game_stop">Stop</string>
-    <string name="game_align">Line the keys up first: hold two Cs an octave apart with your index fingers. The game opens by itself once they are found.</string>
+    <string name="game_align">Line the keys up first: hold two Cs an octave apart with your index fingers. It opens by itself once they are found.</string>
 
     <!-- Falling stars. While it is played nothing longer than a word or two is said. -->
     <string name="game_stars">Falling stars</string>

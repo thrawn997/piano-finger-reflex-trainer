@@ -75,8 +75,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private var guide: RealPianoGuide? = null
   private var songs: SpatialSongs? = null
   private var games: SpatialGames? = null
-  /** A song or a game has the keys. */
-  private val keysTaken get() = songs?.active == true || games?.active == true
+  private var drills: SpatialDrills? = null
+  /** The drill of a step has the keys, on a stage of its own there. */
+  val drilling: Boolean @JvmName("drilling") get() = drills?.active == true
+  /** A song, a game or such a drill has the keys. */
+  private val keysTaken get() = songs?.active == true || games?.active == true || drilling
   /** Songs or a game have something of their own up at the keys, and the trainer's console makes way for it. */
   private val ownConsole get() = songs?.showing == true || games?.showing == true
   /** The lake behind the keys, or null where it is switched off, not up yet, or cannot be shown. */
@@ -143,10 +146,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** A song to start as soon as the keys have been lined up: chosen before they were, or stopped to line them up again. */
   /**
    * Songs to open once the keys are lined up, at this song if one was being played or had been asked
-   * for, or the [game]. Songs that were [open] and made way for two held Cs come back if those line nothing up.
+   * for, or the [game], or the drill of a [step]. Songs that were [open] and made way for two held Cs come back if those line nothing up.
    */
-  private class SongWaiting(val song: SongTake?, val until: Long, val open: Boolean = false, val game: Boolean = false) {
-    val what get() = if (game) "the games" else "the songs"
+  private class SongWaiting(val song: SongTake?, val until: Long, val open: Boolean = false, val game: Boolean = false, val step: Int = 0) {
+    val what get() = if (step > 0) "step $step" else if (game) "the games" else "the songs"
   }
   private var songWaiting: SongWaiting? = null
   private var songResuming: Job? = null
@@ -625,7 +628,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (!menuOpen && !practiceVisible) host.returnToPractice()
       home()
     }
-    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu, ::turned) { window?.home() }
+    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, { drills?.step ?: 0 }, { drills?.stop() }, menu, ::turned) { window?.home() }
   }
 
   /** The console while its card is up. Where the app's own window is open in its place, that has a drill and a Start button of its own. */
@@ -871,6 +874,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         games = SpatialGames(activity, current, { headLean.eyes }, {
           keysFor(current, board, SongWaiting(null, SystemClock.uptimeMillis() + SONG_WAITS_MS, game = true))
         }, ::changeover, gameWorld())
+        drills = SpatialDrills(activity, current, { headLean.eyes }, { step ->
+          keysFor(current, board, SongWaiting(null, SystemClock.uptimeMillis() + SONG_WAITS_MS, step = step))
+        }, ::drillTurn, gameWorld())
         // The road answers every key itself. At a real piano the water does too, and at every tenth in a row gold runs across it.
         songs?.onMark = { midi, hue, cheered ->
           if (realPiano && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1040,6 +1046,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     if (!connected && realPiano && keysTaken) {
       songs?.stop()
       games?.stop()
+      drills?.stop()
       say(R.string.song_connect)
     }
     val fresh = connected && !midiWas
@@ -1067,9 +1074,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     refresh()
   }
 
-  /** A key played while a song or a game has the keys. Returns whether it was taken. */
+  /** A key played while a song, a game or a drill of its own has the keys. Returns whether it was taken. */
   @JvmOverloads fun songPress(midi: Int, at: Long, velocity: Int = 0): Boolean {
-    if (games?.press(midi) == true) return true
+    if (games?.press(midi) == true || drills?.press(midi) == true) return true
     val playing = songs?.takeIf { it.active } ?: return false
     if (realPiano && twoCs(midi)) {
       // Two Cs held at once mean in Songs what they mean between rounds: what is drawn is not on the
@@ -1134,10 +1141,32 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun offer(on: Boolean) {
     songs?.available(on)
     games?.available(on)
+    if (!on) drills?.stop()
   }
 
   /**
-   * The keys to play a song or a game at, or null, having said why. Where they have yet to be lined up, what
+   * Opens the drill of a [step] on the stage at the keys, or as soon as there are any. Returns false where that has to be the app's own window
+   * instead: without the console there would be nothing to stop it with.
+   */
+  fun openDrill(step: Int): Boolean {
+    val drills = drills
+    if (drills?.has(step) != true) return false
+    if (!inStudio || !practiceVisible || !realPiano || dock?.shown != true) {
+      log("step $step is not played at the keys: " + if (!inStudio) "the studio is not open" else if (!realPiano) "they are not the player's own" else "the console is not there")
+      return false
+    }
+    drills.open(step)
+    return true
+  }
+
+  /** The drill of a step takes the keys, or gives them back. The console stays: to stop it with, and to say how it went. */
+  private fun drillTurn(taken: Boolean) {
+    changeover(taken)
+    if (taken) dock?.begun(drills?.step ?: 0) else if (host.roundResult() != null) maybeOfferQuestion()
+  }
+
+  /**
+   * The keys to play a song, a game or a drill at, or null, having said why. Where they have yet to be lined up, what
    * was asked for is [waiting], and opens by itself once they are.
    */
   private fun keysFor(current: Session, board: Entity, waiting: SongWaiting, hand: SongHand = SongHand.NONE, twoHands: Boolean = false): SongPlacement? {
@@ -1148,7 +1177,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     guide?.songSpan()?.let { return SongPlacement.physical(current, it, hand, twoHands) }
     songWaiting = waiting
-    say(if (waiting.game) R.string.game_align else R.string.song_align)
+    say(if (waiting.game || waiting.step > 0) R.string.game_align else R.string.song_align)
     if (!host.handsRunning()) {
       // Two Cs can only be measured on fingertips that are being followed. Said first:
       // if they cannot be followed, what the tracker has to say about it stands.
@@ -1161,6 +1190,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** A song or a game takes the keys, or gives them back. */
   private fun changeover(taken: Boolean) {
     if (taken) {
+      if (songs?.active == true || games?.active == true) drills?.stop()
       songWaiting = null
       menuOpen = false
       questionPanel?.hide()
@@ -1185,7 +1215,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   private fun songsAgain(waiting: SongWaiting) {
     val song = waiting.song
-    if (waiting.game) games?.open() else if (song != null) songs?.start(song) else songs?.open()
+    if (waiting.step > 0) drills?.open(waiting.step) else if (waiting.game) games?.open() else if (song != null) songs?.start(song) else songs?.open()
   }
 
   // ---- The lake behind the keys ----
@@ -1350,6 +1380,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     else if (guide?.keysSettled() == true) {
       songs?.keysMoved()
       games?.keysMoved()
+      drills?.keysMoved()
     }
   }
 
@@ -1633,6 +1664,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     songs = null
     games?.close()
     games = null
+    drills?.close()
+    drills = null
     dock?.close()
     dock = null
     try { window?.close() } catch (t: Throwable) { log("could not put the app's window back: $t") }

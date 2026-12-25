@@ -2,6 +2,7 @@ package com.pianoreflex.trainer
 
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Button
 import androidx.xr.arcore.HandJointType
 import androidx.xr.runtime.Session
@@ -47,6 +48,7 @@ internal class AtThePiano(before: (Context) -> Unit = {}) : AutoCloseable {
     }
   }
   fun press(note: Int, velocity: Int = 88) = midi.onNoteOn(note, velocity, "Test piano")
+  fun release(note: Int) = midi.onNoteOff(note, "Test piano", SystemClock.elapsedRealtime())
   fun connect(on: Boolean = true) = midi.onDevicesChanged(if (on) listOf("Test piano") else emptyList())
 
   fun fingertip(right: Boolean, x: Float) {

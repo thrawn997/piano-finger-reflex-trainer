@@ -42,11 +42,13 @@ At your own piano the note (or pair) is drawn on the card by the keys and no key
 
 ## Keep time with the click
 
-**Rhythm**, beside the path line on the Practice page, swaps the prompt card for four bars of written rhythm. Choose three or four beats in a bar and a tempo from 60 to 84 beats a minute, then tap **Start the click**. After one bar of clicks to count you in, play each note on its beat: a filled note lasts one beat and an open note two, so hold those down. Any key answers, and which one does not matter. In the spatial studio, open **More** to see the Practice page.
+**Rhythm**, beside the path line on the Practice page, swaps the prompt card for four bars of written rhythm. Choose three or four beats in a bar and a tempo from 60 to 84 beats a minute, then tap **Start the click**. After one bar of clicks to count you in, play each note on its beat: a filled note lasts one beat and an open note two, so hold those down. Any key answers, and which one does not matter.
 
 A note turns green when it lands within 120 ms of its beat and amber when it does not. When the four bars are over, the card gives the share played in time, counting a note left out or a press where nothing is written against you, and how many two-beat notes were held for at least a beat and a half. If you were steadily early or late it says by about how much; a steady lag can be the sound or the Bluetooth link and not your hands. The mark to aim for is 90% in time at 72 to 80 beats a minute, in both metres. Held lengths need a MIDI keyboard to be worth reading.
 
 Each note played is kept in your history as a `rhythm` row with the tempo, how far it was from the beat, and the written and held lengths.
+
+At your own piano in the spatial studio, **Play** on the Rhythm step stands the four bars over your keys, like music on a stand. Read them through, then press any key to begin the count. A light goes from note to note with the click. A note you play in time turns gold, and one that is off turns red and says whether it was early or late. When the four bars are over the sheet moves up with its result, the next one is there, and any key begins that. The strip below shows how many notes the step still needs and has **Stop**. The app chooses the metre you are short of and a tempo that counts; once the step is done the two metres take turns, at the tempo you last chose.
 
 ## Play a written tune
 
@@ -73,7 +75,7 @@ With one hand you can also shape the run. Tap **Even** to change it to **Louder 
 
 ## Follow the path
 
-Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. For the scale it opens the Scale card on the hand the step is for. At your own piano, **Play** on the card over it does the same.
+Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. For the scale it opens the Scale card on the hand the step is for. At your own piano, **Play** on the card over it does the same, but Rhythm is played over your keys there.
 
 Each step has a mark, judged on your most recent prompts, so early slow rounds do not count against you:
 
