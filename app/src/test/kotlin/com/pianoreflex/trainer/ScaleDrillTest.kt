@@ -141,7 +141,7 @@ class ScaleDrillTest {
     play(activity, right = true, held = 540L)
     assertEquals(3, drill.streak)
     assertTrue(shown(activity), shown(activity).contains("keys overlap by 40 ms"))
-    assertTrue(shown(activity), shown(activity).endsWith("3 clean runs in a row: that meets the mark for this hand."))
+    assertTrue(shown(activity), shown(activity).endsWith("3 clean runs in a row: that meets the mark for this hand.\nStep done — next: Letters only"))
     assertTrue(lastRound(), lastRound().contains("median overlap 40 ms") && lastRound().endsWith("meets the mark, 3 in a row"))
   }
 

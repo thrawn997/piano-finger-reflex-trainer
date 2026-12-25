@@ -156,16 +156,15 @@ class SpatialPanelRenderTest {
   /** The console on step 4 of the path, with the longest words its line is asked to hold. */
   private fun sampleFace(activity: MainActivity): DockFace {
     fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
-    val names = listOf(R.string.mode_letters_short to Mark.LETTER, R.string.mode_finger to Mark.FINGER, R.string.mode_both to Mark.BOTH,
-      R.string.mode_runs to Mark.RUN, R.string.mode_black to Mark.BLACK, R.string.mode_hold_short to Mark.HOLD, R.string.mode_staff_short to Mark.STAFF,
-      R.string.mode_mixed_short to Mark.MIXED)
+    val extras = listOf(R.string.mode_black to Mark.BLACK, R.string.mode_hold_short to Mark.HOLD, R.string.mode_mixed_short to Mark.MIXED)
     return DockFace(
       kicker = text(R.string.home_step, 1, 4, 10), title = text(R.string.mode_runs),
       line = text(R.string.path_lack_hand, text(R.string.path_short_even_slower, "2.2 s", 67, 80), text(R.string.hand_right_word)),
-      step = 4, near = .84f, byPath = true, play = DockButton("Path", text(R.string.home_play)),
+      step = 4, on = 4, path = (1..LessonPath.STEPS).map { PathStep(it, activity.stepLabel(it - 1), it < 4, if (it == 4) .84f else 0f) },
+      play = DockButton("Step", text(R.string.home_play)),
       songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
       leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
-      drills = names.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark, mark == Mark.RUN) },
+      extras = extras.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark) },
       lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both),
       voiceLabel = activity.resources.getStringArray(R.array.voice_options_short)[MainActivity.VOICE_LATE], voiceMark = Mark.VOICE_LATE, today = 34, goal = 50)
   }
@@ -365,6 +364,19 @@ class SpatialPanelRenderTest {
       }
       captures += Capture("prompt-notice-ready", renderView(readyNotice, promptW, promptH))
 
+      // The most there can be to say after a round, with the longest name of a step.
+      val otherNotice = KeyboardPromptView(activity).apply {
+        display(KeyboardNotice(
+          KeyboardNotice.Badge.PLAY,
+          activity.getString(R.string.guide_card_summary, "1.92 s"),
+          activity.getString(R.string.card_recap_faster, "0.24 s") + " · " + activity.getString(R.string.card_recap_right, 90) + "\n" +
+            activity.getString(R.string.card_recap_other, activity.stepLabel(8)),
+          KeyboardNotice.Tone.GOOD,
+        ))
+        offerStart(true)
+      }
+      captures += Capture("prompt-notice-other", renderView(otherNotice, promptW, promptH))
+
       val alignNotice = KeyboardPromptView(activity).apply {
         display(KeyboardNotice(
           KeyboardNotice.Badge.THREE,
@@ -379,7 +391,7 @@ class SpatialPanelRenderTest {
 
     // 2. The console: its card over its strip, as they stand in the room.
     run {
-      val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {})
+      val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
       val res = activity.resources
       val face = sampleFace(activity)
       fun capture(name: String, face: DockFace) {
@@ -389,20 +401,41 @@ class SpatialPanelRenderTest {
         captures += Capture(name, stackVertical(parts, gap))
       }
       fun after(round: RoundResult, next: String = "") = roundWords(res, round, next).let { (kicker, title, line) ->
-        face.copy(kicker = kicker, title = title, line = line, won = round.reached > 0 || round.best, again = round.reached == 0,
+        face.copy(kicker = kicker, title = title, line = line, won = round.reached > 0 || round.best, news = true, again = round.reached == 0,
           play = face.play.copy(text = res.getString(if (round.reached > 0) R.string.home_next_step else R.string.home_again)))
       }
+      // The player has played a little of the step after their own, and is on step 4 as before.
+      val further = face.path.map { if (it.number == 5) it.copy(near = .2f) else it }
+      val ahead = face.copy(on = 5, place = Place.AHEAD, path = further, kicker = res.getString(R.string.home_ahead, 2), title = res.getString(R.string.mode_staff),
+        line = res.getString(R.string.home_ahead_line, 5, res.getQuantityString(R.plurals.path_lack_prompts, 60, 12, 60)))
 
       capture("console-path", face)
       capture("console-find-keys", face.copy(notice = res.getString(R.string.say_find_keys), guide = face.guide.copy(text = res.getString(R.string.dock_align_short))))
       capture("console-long-notice", face.copy(notice = res.getString(R.string.say_room), canDock = true))
-      capture("console-by-hand", face.copy(byPath = false, back = res.getString(R.string.home_back_to_step, 4), kicker = res.getString(R.string.home_free),
-        title = res.getString(R.string.mode_black), line = res.getString(R.string.home_free_line, "20 keys", res.getString(R.string.home_hands_both)), mark = Mark.BLACK))
+      capture("console-ahead", ahead)
+      capture("console-ahead-round-done", ahead.copy(kicker = res.getString(R.string.home_round_of, res.getString(R.string.home_round_done), res.getString(R.string.home_place, 5)), title = res.getString(R.string.home_nice), line = "1.92 s · 90% right",
+        news = true, again = true, play = face.play.copy(text = res.getString(R.string.home_again))))
+      capture("console-ahead-long", ahead.copy(on = 9, kicker = res.getString(R.string.home_ahead, 4), title = activity.stepLabel(8),
+        line = res.getString(R.string.home_ahead_line, 9, res.getString(R.string.path_lack_scale_runs, 0, 3)), step = 7, path = face.path.map { it.copy(done = it.number < 7) }))
+      capture("console-done-before", face.copy(on = 2, place = Place.DONE, kicker = res.getString(R.string.home_before, 1), title = activity.stepLabel(1),
+        line = res.getString(R.string.home_before_line, 2)))
+      capture("console-extra", face.copy(on = 0, place = Place.EXTRA, kicker = res.getString(R.string.home_extra), title = res.getString(R.string.mode_black),
+        line = res.getString(R.string.home_extra_line, "20 keys", res.getString(R.string.home_hands_both)), mark = Mark.BLACK))
       capture("console-round-done", after(RoundResult(20, 95, 780, -1, 120, 0, false, -1)).copy(today = 54))
-      capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false, -1), res.getString(R.string.mode_staff)).copy(step = 5, near = .1f))
-      capture("console-drills", face.copy(page = Page.DRILLS))
+      capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false, -1), res.getString(R.string.mode_staff)).copy(step = 5, on = 5,
+        path = face.path.map { it.copy(done = it.number < 5, near = if (it.number == 5) .1f else 0f) }))
+      capture("console-lessons", face.copy(page = Page.LESSONS))
+      capture("console-lessons-ahead", ahead.copy(page = Page.LESSONS, lesson = 2))
+      capture("console-lessons-done", ahead.copy(page = Page.LESSONS, lesson = 1, step = 6, on = 6, place = Place.OWN,
+        path = face.path.map { it.copy(done = it.number < 6 || it.number == 8, near = if (it.number == 6) .4f else 0f) }))
+      capture("console-lessons-own", ahead.copy(page = Page.LESSONS, lesson = 2, step = 6, on = 2, place = Place.DONE,
+        path = face.path.map { it.copy(done = it.number < 6 || it.number == 8, near = if (it.number == 6) .4f else 0f) }))
+      capture("console-lessons-one", face.copy(page = Page.LESSONS, lesson = 3))
+      capture("console-lessons-last", face.copy(page = Page.LESSONS, lesson = 4))
+      capture("console-extras", face.copy(page = Page.LESSONS, lesson = 0))
       capture("console-round-alone", after(RoundResult(20, 95, 1430, -1, 0, 0, false, 17)))
       capture("console-playing", face.copy(running = true, done = 12, length = 20))
+      capture("console-playing-ahead", ahead.copy(running = true, done = 12, length = 20))
       capture("console-playing-sprint", face.copy(running = true, done = 12, clock = 42))
       capture("console-window-open", face.copy(menuOpen = true, canDock = true))
     }

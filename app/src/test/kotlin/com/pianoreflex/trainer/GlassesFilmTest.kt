@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.ExperimentalGltfAnimationApi
@@ -42,7 +43,8 @@ class GlassesFilmTest {
   private val song = System.getenv("GLASSES_SONG") ?: "Ode to Joy (Two Hands)"
   private val pace = SongPace.valueOf(System.getenv("GLASSES_PACE") ?: "FULL")
 
-  private val piano by lazy { AtThePiano() }
+  /** Three steps of the path are done, and one that comes later. */
+  private val piano by lazy { AtThePiano { it.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putInt("pathReached", 0b10000111).commit() } }
 
   @After fun leave() = piano.close()
 
@@ -51,6 +53,11 @@ class GlassesFilmTest {
 
   /** Opens the studio at a real piano, with the Cs either side of middle C held to line the keys up. */
   private fun open() {
+    // Ten of the fourteen clean runs that the fourth step asks for.
+    val history = getField<MutableList<TrainerAudioStore.Rep>>(piano.activity, "history")
+    for (i in 0 until 10) history += TrainerAudioStore.Rep(System.currentTimeMillis() - 400_000 + i * 5000, StatsStore.RUNS, i % 2 == 0, 1, StatsStore.WHITE_NOTES[i / 2],
+      900, true, -1, 2400, 84, true)
+    callInstanceMethod<Unit>(piano.activity, "refreshPath", from(Boolean::class.javaPrimitiveType, false))
     piano.open()
     piano.lineUp()
     // The models play their own animations on the glasses. The library's stand-ins have none until they are given one.
@@ -95,6 +102,16 @@ class GlassesFilmTest {
   @Test fun theRoomIsFilmedFromTheOpeningThroughARoundToASong() {
     open()
     film("opening") { frame() }?.run { assertTrue("$seen", seen.containsAll(listOf("guide.glb", "Piano trainer", "Night lake", "Night sky"))) }
+
+    film("lessons") {
+      // A step after the player's own is looked up and put on the card, and the way back is taken.
+      val console = getField<SpatialDock>(piano.studio, "dock")
+      for (act in listOf({ console.open(Page.LESSONS) }, { console.openLesson(2) }, { console.pickStep(5); Unit }, { console.backToPath() })) {
+        roll(1200)
+        act()
+      }
+      roll(1200)
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Piano trainer", "Night sky"))) }
 
     film("round") {
       piano.click(R.id.btnStart)

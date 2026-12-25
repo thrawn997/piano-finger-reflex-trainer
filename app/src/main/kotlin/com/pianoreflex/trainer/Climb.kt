@@ -29,16 +29,37 @@ internal class Climb {
   var goal = 0f
   private var opening = true
 
+  /** For each star: 1 where its step was reached ahead of its turn, and how strongly it is marked as one that is looked at on the console. */
+  val marks = FloatArray(LessonPath.STEPS * 2)
+  private var looked: IntRange = IntRange.EMPTY
+  private var cheer = false
+
   /** Drawn as far as the player has come. */
   val settled get() = known && at == done.toFloat()
-  val moving get() = flash > 0f || shown != goal || known && (!settled || near != close)
+  val moving get() = flash > 0f || shown != goal || known && (!settled || near != close) || marking
 
-  fun tell(done: Int, near: Float) {
+  /** [early] has the steps beyond [done] that were reached all the same, counted from 0. */
+  fun tell(done: Int, near: Float, early: Collection<Int> = emptyList()) {
     this.done = done.coerceIn(0, LessonPath.STEPS)
     close = near.coerceIn(0f, 1f)
     // A history that was cleared or put back is not a climb.
     if (!known) opening = true else if (this.done < at) at = this.done.toFloat()
+    for (i in 0 until LessonPath.STEPS) {
+      if (i in early && marks[2 * i] == 0f) cheer = known && !opening
+      // A star lit ahead of its turn stays lit while the climb comes to it.
+      marks[2 * i] = if (i in early || i < this.done && marks[2 * i] > 0f) 1f else 0f
+    }
     known = true
+  }
+
+  /** The steps the player looks at on the console, counted from 0, or none: a ring goes round their stars, in a colour that is not the one of their own. */
+  fun look(steps: IntRange?) { looked = steps ?: IntRange.EMPTY }
+
+  private fun markFor(star: Int) = if (star in looked) 1f else 0f
+
+  private val marking: Boolean get() {
+    for (i in 0 until LessonPath.STEPS) if (marks[2 * i + 1] != markFor(i)) return true
+    return false
   }
 
   /** Moves everything on by [elapsed] seconds. True as a step reached since it was last told is lit, and not one lit on opening. */
@@ -46,7 +67,12 @@ internal class Climb {
     val most = elapsed * SHOW_RATE
     shown += (goal - shown).coerceIn(-most, most)
     flash = (flash - elapsed / FLASH_S).coerceAtLeast(0f)
+    for (i in 0 until LessonPath.STEPS) marks[2 * i + 1] += (markFor(i) - marks[2 * i + 1]).coerceIn(-elapsed * MARK_RATE, elapsed * MARK_RATE)
     if (!known || shown < .5f && goal > 0f) return false
+    if (cheer) {
+      cheer = false
+      return true
+    }
     if (at < done) {
       if (!opening && near < 1f && at % 1f == 0f) {
         near = min(1f, near + elapsed / FILL_S)
@@ -57,7 +83,7 @@ internal class Climb {
       if (at == star.toFloat()) {
         near = 0f
         flash = if (opening && star < done) .45f else 1f
-        return !opening
+        return !opening && marks[2 * star - 2] == 0f
       }
     } else {
       opening = false
@@ -69,6 +95,7 @@ internal class Climb {
 
   companion object {
     private const val SHOW_RATE = 1.6f
+    private const val MARK_RATE = 4f
     private const val FLASH_S = 1.3f
     private const val FILL_S = .7f
     private const val OPENING_RATE = 6f

@@ -625,7 +625,26 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       if (!menuOpen && !practiceVisible) host.returnToPractice()
       home()
     }
-    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu) { window?.home() }
+    return SpatialDock(activity, current, keys, cardAtKeys, { menuOpen }, menu, ::turned) { window?.home() }
+  }
+
+  /** The console while its card is up. Where the app's own window is open in its place, that has a drill and a Start button of its own. */
+  private val offering get() = dock?.takeIf { it.shown && it.face.cardUp }
+
+  /** What is on the console's card, by name, or null while the card is not up. */
+  fun offered(): String? = offering?.offered()
+
+  /** Begins what is on the console's card. Returns false while the card is not up. */
+  fun play(): Boolean {
+    val console = offering ?: return false
+    console.play()
+    return true
+  }
+
+  /** Something else is on the console's card, or another lesson is looked at: the sky shows it, and the card at the keys says what a touch begins. */
+  private fun turned() {
+    showJourney()
+    guide?.updateCue()
   }
 
   /** The setting for the console was changed. Asked for again, it is tried again, whatever came of it before. */
@@ -1212,8 +1231,10 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     val sky = stage ?: return
     val step = host.pathStepNumber()
     val all = LessonPath.STEPS
+    val early = (step + 1..all).filter { step > 0 && host.stepDone(it) }.map { it - 1 }
     if (step == 0) sky.path(all, 1f, activity.getString(R.string.sky_all_done, all), activity.getString(R.string.sky_all_done_name))
-    else sky.path(step - 1, host.pathProgress(), activity.getString(R.string.sky_step, step, all), host.pathName())
+    else sky.path(step - 1, host.stepNear(step), activity.getString(R.string.sky_step, step, all), host.stepName(step), early)
+    sky.look(dock?.face?.looked)
     val aside = keysTaken || ownConsole
     sky.showPath(if (aside) 0f else if (host.roundRunning()) .35f else 1f)
     sky.aside = aside
@@ -1532,6 +1553,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     songWaiting = null
     questionPanel?.hide()
     offer(false)
+    dock?.begun()
     roundInput = RoundInput(pointerDowns, pinches, handFrames, presses).also {
       it.used = virtualVisible
       it.placed = virtualVisible && placed

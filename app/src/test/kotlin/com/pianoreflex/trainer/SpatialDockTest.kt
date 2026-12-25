@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
 import android.view.View
@@ -10,6 +11,7 @@ import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.PanelEntity
 import androidx.xr.scenecore.scene
 import com.google.android.material.navigation.NavigationBarView
+import com.pianoreflex.trainer.TrainerAudioStore.Rep
 import java.time.Duration
 import kotlin.math.cos
 import org.junit.Assert.*
@@ -23,6 +25,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
@@ -32,7 +35,8 @@ import org.robolectric.util.ReflectionHelpers.setField
 class SpatialDockTest {
   @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
 
-  private class Studio(enter: Boolean = true, autoIdle: Boolean = false) {
+  /** [reached] has a bit for each step of the path that was reached before. */
+  private class Studio(enter: Boolean = true, autoIdle: Boolean = false, reached: Int = 0) {
     val controller = kotlin.run {
       ShadowChoreographer.setPaused(true)
       ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -57,6 +61,10 @@ class SpatialDockTest {
     val inStudio get() = getField<Boolean>(studio, "inStudio")
 
     init {
+      if (reached != 0) {
+        prefs.edit().putInt("pathReached", reached).commit()
+        callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+      }
       if (enter) click(R.id.studioSpace)
       if (autoIdle) clock.idle()
     }
@@ -72,21 +80,35 @@ class SpatialDockTest {
       clock.idle()
     }
 
-    fun drills(open: Boolean = true) {
+    fun lessons(open: Boolean = true) {
       pass(SpatialDock.TAP_GAP_MS)
-      dock!!.open(if (open) Page.DRILLS else Page.HOME)
+      dock!!.open(if (open) Page.LESSONS else Page.HOME)
       clock.idle()
     }
 
-    fun choose(drill: Int) {
-      drills()
+    /** Opens one of the lessons, or with 0 the extras, once they are up. */
+    fun lesson(number: Int) {
       pass(SpatialDock.TAP_GAP_MS)
-      dock!!.chooseDrill(text(drill))
+      dock!!.openLesson(number)
       clock.idle()
     }
 
-    /** The drill the app will start, as the console names it. */
-    fun chosen() = dock!!.face.drills.single { it.button.checked }.button.text
+    fun step(number: Int) {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.pickStep(number)
+      clock.idle()
+    }
+
+    fun extra(drill: Int) {
+      pass(SpatialDock.TAP_GAP_MS)
+      dock!!.pickDrill(text(drill))
+      clock.idle()
+    }
+
+    /** The extra drill that is on the card, as the console names it. */
+    fun chosen() = dock!!.face.extras.single { it.button.checked }.button.text
+
+    fun log() = DiagLog.shared().text()
 
     fun layBare(low: GuidePoint = GuidePoint(48, Vector3(-.20f, .82f, -.52f)), high: GuidePoint = GuidePoint(60, Vector3(-.0355f, .82f, -.52f))): KeyboardSpan {
       val span = KeyboardSpan.measure(low, high)!!
@@ -201,9 +223,9 @@ class SpatialDockTest {
     assertEquals("Lesson 1 · Step 1 of 10", face.kicker)
     assertEquals("the step to be on is what the card is called", "Letters only", face.title)
     assertEquals("0 of 40 prompts, right hand", face.line)
-    assertEquals("Path", face.play.name)
+    assertEquals("Step", face.play.name)
     assertEquals(s.text(R.string.home_play), face.play.text)
-    assertEquals("nothing else to say about where the path is", "", face.back)
+    assertFalse("there is nowhere to go back to", face.away)
     assertEquals("a piano is wanted before anything else", s.text(R.string.say_connect), face.notice)
     assertEquals(s.text(R.string.dock_align_short), face.guide.text)
     assertEquals(s.text(R.string.song_open), face.songs.text)
@@ -300,91 +322,326 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
-  @Test fun theDrillsPageChoosesADrillALengthAndAHandAndARoundFoldsTheCardAway() {
+  @Test fun theLessonsShowWhereThePlayerIsAndAnyStepCanBePutOnTheCard() {
+    val s = Studio(reached = 0b111)
+    s.click(R.id.studioInstrument)
+    val dock = s.dock!!
+    assertEquals("Lesson 1 · Step 4 of 10", dock.face.kicker)
+    assertEquals(Place.OWN, dock.face.place)
+    assertFalse(dock.face.away)
+
+    // They open at the lesson that is on the card. Nothing on them can be taken for something else than what it is.
+    s.lessons()
+    var face = dock.face
+    assertEquals(Page.LESSONS, face.page)
+    assertEquals(1, face.lesson)
+    assertEquals(listOf(1, 1, 1, 1, 2, 2, 3, 4, 4, 4), face.path.map { it.lesson })
+    assertEquals(listOf("Letters only", "Finger + key", "Both hands", "Runs", "Staff notes"), face.path.take(5).map { it.name })
+    assertEquals(listOf(true, true, true, false, false), face.path.take(5).map { it.done })
+    assertNull("one's own lesson is not somewhere else", face.looked)
+    s.lessons(open = false)
+    assertEquals(Page.HOME, dock.face.page)
+
+    // A step ahead goes on the card in the words and the colour of one, and nothing is begun.
+    s.lessons()
+    s.lesson(2)
+    assertEquals(2, dock.face.lesson)
+    assertEquals("the sky shows them too", 5..6, dock.face.looked)
+    s.step(5)
+    face = dock.face
+    assertEquals(Page.HOME, face.page)
+    assertEquals(Place.AHEAD, face.place)
+    assertTrue(face.away)
+    assertEquals("Looking ahead · Lesson 2", face.kicker)
+    assertEquals("Staff notes", face.title)
+    assertEquals("Step 5 · 0 of 60 prompts", face.line)
+    assertEquals(5, face.on)
+    assertEquals("the player is where they were", 4, face.step)
+    assertEquals(5..5, face.looked)
+    assertFalse(s.activity.studioHost().roundRunning())
+    assertTrue(s.log().contains("console: looking ahead to step 5 (lesson 2) from step 4"))
+
+    // Playing it does not make it the player's own, and it stays on the card until they go back.
+    s.tap(face.play.name)
+    assertTrue(s.activity.studioHost().roundRunning())
+    assertEquals(StatsStore.STAFF, s.activity.activeHistoryMode())
+    assertTrue("the strip has the same colour in the round", dock.face.away)
+    s.tap("Start")
+    assertEquals(Place.AHEAD, dock.face.place)
+    s.lessons()
+    assertEquals("they open where the card is", 2, dock.face.lesson)
+    s.lessons(open = false)
+
+    // One touch back.
+    s.pass(SpatialDock.TAP_GAP_MS)
+    dock.backToPath()
+    face = dock.face
+    assertEquals(Place.OWN, face.place)
+    assertEquals("Runs", face.title)
+    assertEquals("Lesson 1 · Step 4 of 10", face.kicker)
+    assertNull(face.looked)
+    assertTrue(s.log().contains("console: back to step 4"))
+    s.tap(face.play.name)
+    assertEquals(StatsStore.RUNS, s.activity.activeHistoryMode())
+    s.tap("Start")
+
+    // One that was done before says so, and asks for nothing. Picking the player's own is going back as well.
+    s.lessons()
+    s.step(1)
+    face = dock.face
+    assertEquals(Place.DONE, face.place)
+    assertEquals("Done · Lesson 1", face.kicker)
+    assertEquals("Step 1 · good for a warm-up", face.line)
+    s.lessons()
+    assertEquals(1, dock.face.lesson)
+    s.step(4)
+    assertEquals(Place.OWN, dock.face.place)
+
+    // Gone to the songs or the games, or out of the app, they come back to their own step.
+    s.lessons()
+    s.lesson(4)
+    s.step(9)
+    assertEquals("Scale, right hand", dock.face.title)
+    dock.show(false)
+    dock.show(true)
+    s.pass(300)
+    assertEquals(Place.OWN, dock.face.place)
+    assertEquals("Runs", dock.face.title)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun afterARoundOfSomethingElseTheWayBackIsWhatIsBright() {
+    val s = Studio(reached = 0b111)
+    s.click(R.id.studioInstrument)
+    val dock = s.dock!!
+    s.lessons()
+    s.lesson(2)
+    s.step(5)
+    assertFalse(dock.face.news)
+    setField(s.activity, "roundResult", RoundResult(20, 92, 1900, -1, 0, 0, false, -1))
+    s.pass(300)
+    var face = dock.face
+    assertEquals("Round done · Step 5", face.kicker)
+    assertEquals(s.text(R.string.home_nice), face.title)
+    assertTrue(face.away && face.news && face.again)
+    assertEquals(s.text(R.string.home_again), face.play.text)
+    s.pass(SpatialDock.TAP_GAP_MS)
+    dock.backToPath()
+    face = dock.face
+    assertEquals("Runs", face.title)
+    assertFalse("what was played elsewhere is not news here", face.news)
+
+    // A step whose mark is reached ahead of its turn is told of, and what is next is still the player's own.
+    val history = getField<MutableList<Rep>>(s.activity, "history")
+    var at = System.currentTimeMillis() - 600_000
+    for (i in 0 until LessonPath.STAFF_PROMPTS) {
+      at += 3000
+      history.add(Rep(at, StatsStore.STAFF, true, 1 + i % 5, StatsStore.WHITE_NOTES[i % 7], 1500, true, -1, -1, -1, false, StatsStore.WHITE_NOTES[i % 7], 1))
+    }
+    callInstanceMethod<Unit>(s.activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    assertEquals("Step done — next: Runs", getField<String>(s.activity, "pathDone"))
+    val told = getField<Int>(s.activity, "pathReachedNow")
+    assertEquals(5, told)
+    s.lessons()
+    s.lesson(2)
+    s.step(5)
+    assertEquals("Done · Lesson 2", dock.face.kicker)
+    setField(s.activity, "roundResult", RoundResult(20, 100, 1500, -1, 0, told, false, -1))
+    s.pass(300)
+    face = dock.face
+    assertEquals("Step 5 done", face.kicker)
+    assertEquals("Next: Runs", face.line)
+    assertEquals(4, face.step)
+    assertEquals(listOf(true, false, true, false), face.path.subList(2, 6).map { it.done })
+    assertTrue(face.won && face.away && face.news)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun theCardAtTheKeysSaysWhatATouchOfItBegins() = with(AtThePiano {
+    it.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putInt("pathReached", 0b111).commit()
+  }) {
+    open()
+    lineUp()
+    pass(500)
+    val host = activity.studioHost()
+    val console = getField<SpatialDock>(studio, "dock")
+    val card = getField<KeyboardPromptView>(getField<RealPianoGuide>(studio, "guide"), "cardView")
+    fun ends(with: String) = card.contentDescription.toString().let { assertTrue("$it, and not $with", it.endsWith(with)) }
+    fun played(drill: Int) {
+      card.performClick()
+      pass(100)
+      assertTrue(host.roundRunning())
+      assertEquals(drill, host.drillMode())
+      pass(PanelTaps.GAP_MS)
+      assertTrue(console.tap("Start"))
+      setField(activity, "roundLine", arrayOf("1.92 s average", "20 notes · 90% right\nTap here to go again"))
+      studio.updateCue()
+      pass(PanelTaps.GAP_MS)
+    }
+    ends("Tips off? Hold both Cs")
+    played(StatsStore.RUNS)
+    ends("Tap here to go again")
+
+    // Something else is put on the console, and the card at the keys goes there with it and back.
+    console.open(Page.LESSONS)
+    pass(PanelTaps.GAP_MS)
+    console.openLesson(2)
+    pass(PanelTaps.GAP_MS)
+    ends("Tap here to go again")
+    console.pickStep(5)
+    ends("Tap here for Staff notes")
+    assertTrue("how the round went is still there", "20 notes · 90% right" in card.contentDescription)
+    pass(PanelTaps.GAP_MS)
+    played(StatsStore.STAFF)
+    ends("Tap here to go again")
+    console.backToPath()
+    ends("Tap here for Runs")
+    pass(PanelTaps.GAP_MS)
+    played(StatsStore.RUNS)
+    ends("Tap here to go again")
+
+    // With that step done it is the next one that is begun, as on the console.
+    activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putInt("pathReached", 0b1111).commit()
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    pass(500)
+    assertEquals("Staff notes", console.face.title)
+    ends("Tap here for Staff notes")
+
+    // What is chosen in the app's own window is what is begun, and it is on the console once the window is folded.
+    console.tap("Menu")
+    pass(PanelTaps.GAP_MS)
+    assertFalse(console.face.cardUp)
+    click(R.id.modeBlack)
+    pass(500)
+    ends("Tap here for Black keys")
+    console.tap("Menu")
+    pass(PanelTaps.GAP_MS)
+    assertTrue(console.face.cardUp)
+    assertEquals(Place.EXTRA, console.face.place)
+    assertEquals("Black keys", console.face.title)
+    played(StatsStore.BLACK)
+    close()
+  }
+
+  @Test fun theExtrasAreTheDrillsOnNoPathWithTheLengthTheHandAndTheVoice() {
     val s = Studio()
     s.click(R.id.studioInstrument)
-    s.drills()
-    assertEquals(Page.DRILLS, s.dock!!.face.page)
-    assertEquals(StatsStore.MODES, s.dock!!.face.drills.size)
-    assertEquals(s.text(R.string.mode_letters_short), s.chosen())
-    assertEquals("the step of the path carries the star", listOf(s.text(R.string.mode_letters_short)),
-      s.dock!!.face.drills.filter { it.next }.map { it.button.text })
-    assertEquals(s.text(R.string.dock_length_keys, 20), s.dock!!.face.lengthLabel)
-    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
-    s.drills(open = false)
-    assertEquals(Page.HOME, s.dock!!.face.page)
+    val dock = s.dock!!
+    s.lessons()
+    s.lesson(0)
+    assertEquals(0, dock.face.lesson)
+    assertNull("they are nowhere in the sky", dock.face.looked)
+    assertEquals("Mixed waits until there is something to mix", listOf(s.text(R.string.mode_black), s.text(R.string.mode_hold_short)), dock.face.extras.map { it.button.text })
+    assertTrue(dock.face.extras.none { it.button.checked })
+    assertEquals(s.text(R.string.dock_length_keys, 20), dock.face.lengthLabel)
+    assertEquals(s.text(R.string.hands_both), dock.face.handsLabel)
 
-    // A drill picked by hand goes on the card, and nothing is begun. Both hands leaves no hand to choose.
-    s.choose(R.string.mode_both)
-    var face = s.dock!!.face
+    s.extra(R.string.mode_black)
+    var face = dock.face
     assertEquals(Page.HOME, face.page)
-    assertEquals(s.text(R.string.home_free), face.kicker)
-    assertEquals(s.text(R.string.mode_both), face.title)
+    assertEquals(Place.EXTRA, face.place)
+    assertTrue(face.away)
+    assertEquals(s.text(R.string.home_extra), face.kicker)
+    assertEquals(s.text(R.string.mode_black), face.title)
     assertEquals("20 keys, both hands", face.line)
+    assertEquals(Mark.BLACK, face.mark)
     assertEquals("Start", face.play.name)
-    assertFalse(face.byPath)
+    assertNull(face.looked)
     assertFalse(s.activity.studioHost().roundRunning())
-    assertFalse(face.handsUsable)
-    s.cycleHands()
-    assertEquals(s.text(R.string.hands_both), s.dock!!.face.handsLabel)
-
-    s.choose(R.string.mode_black)
     assertEquals(StatsStore.BLACK, callInstanceMethod<Int>(s.activity, "mode"))
-    assertTrue(s.dock!!.face.handsUsable)
-    s.choose(R.string.mode_runs)
-    assertEquals(s.text(R.string.mode_runs), s.chosen())
+    assertTrue(s.log().contains("console: Black keys is on the card, which is no step, and the player is on step 1"))
 
+    s.lessons()
+    assertEquals("they open where the card is", 0, dock.face.lesson)
+    assertEquals(s.text(R.string.mode_black), s.chosen())
+    assertTrue(dock.face.handsUsable)
     for (hand in listOf(R.string.hand_right_title, R.string.hand_left_title, R.string.hands_both)) {
       s.cycleHands()
-      assertEquals(s.text(hand), s.dock!!.face.handsLabel)
+      assertEquals(s.text(hand), dock.face.handsLabel)
     }
     for (length in listOf(s.text(R.string.dock_length_keys, 30), s.text(R.string.dock_length_sprint), s.text(R.string.dock_length_endless),
       s.text(R.string.dock_length_keys, 10))) {
       s.cycleLength()
-      assertEquals(length, s.dock!!.face.lengthLabel)
+      assertEquals(length, dock.face.lengthLabel)
     }
     // When a prompt is read out: from never to at once, then to the voice that waits, and round again. The setting is the app's own.
     val shown = s.activity.resources.getStringArray(R.array.voice_options_short)
-    assertEquals(shown[MainActivity.VOICE_OFF], s.dock!!.face.voiceLabel)
-    assertEquals(Mark.VOICE_OFF, s.dock!!.face.voiceMark)
+    assertEquals(shown[MainActivity.VOICE_OFF], dock.face.voiceLabel)
+    assertEquals(Mark.VOICE_OFF, dock.face.voiceMark)
     for ((which, mark) in listOf(MainActivity.VOICE_NOW to Mark.VOICE, MainActivity.VOICE_LATE to Mark.VOICE_LATE, MainActivity.VOICE_OFF to Mark.VOICE_OFF)) {
       s.cycleVoice()
-      assertEquals(shown[which], s.dock!!.face.voiceLabel)
-      assertEquals(mark, s.dock!!.face.voiceMark)
+      assertEquals(shown[which], dock.face.voiceLabel)
+      assertEquals(mark, dock.face.voiceMark)
       assertEquals(which, s.activity.voiceWhen())
       assertEquals(s.activity.voiceChoices.getChildAt(which).id, s.activity.voiceChoices.checkedButtonId)
     }
+    s.lessons(open = false)
 
-    // One touch goes back to the path; so does choosing its drill among the others.
-    assertEquals("Step 1", s.dock!!.face.back)
+    // Both hands asks for both, whatever was chosen, so there is no hand to choose.
     s.pass(SpatialDock.TAP_GAP_MS)
-    s.dock!!.backToPath()
-    assertTrue(s.dock!!.face.byPath)
-    assertEquals("Path", s.dock!!.face.play.name)
-    s.choose(R.string.mode_runs)
-    assertFalse(s.dock!!.face.byPath)
-    s.choose(R.string.mode_letters_short)
-    face = s.dock!!.face
-    assertTrue(face.byPath)
-    assertEquals("Letters only", face.title)
+    dock.backToPath()
+    assertEquals(Place.OWN, dock.face.place)
+    s.lessons()
+    s.step(3)
+    s.tap(dock.face.play.name)
+    s.tap("Start")
+    assertFalse(dock.face.handsUsable)
+    s.cycleHands()
+    assertEquals(s.text(R.string.hands_both), dock.face.handsLabel)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun whateverIsPlayedIsOnTheCardAndARoundFoldsItAway() {
+    val s = Studio()
+    s.click(R.id.studioInstrument)
+    val host = s.activity.studioHost()
+    // Another drill is chosen in the app's own window: there is only ever one to begin, wherever it is begun.
+    s.click(R.id.modeRuns)
+    s.pass(300)
+    var face = s.dock!!.face
+    assertEquals("Runs", face.title)
+    assertEquals(4, face.on)
+    assertEquals(Place.AHEAD, face.place)
+    s.click(R.id.btnStart)
+    assertTrue(host.roundRunning())
+    s.click(R.id.btnStart)
+    assertEquals("Runs", s.dock!!.face.title)
+    host.startRound()
+    s.clock.idle()
+    assertEquals("and it is what is played again", StatsStore.RUNS, host.drillMode())
+    s.tap("Start")
+
+    // A drill that was left chosen somewhere else is not what the console opens with.
+    s.dock!!.show(false)
+    s.click(R.id.modeStaff)
+    s.dock!!.show(true)
+    s.pass(300)
+    assertEquals("Letters only", s.dock!!.face.title)
+    assertEquals(Place.OWN, s.dock!!.face.place)
+    host.startRound()
+    s.clock.idle()
+    assertEquals(StatsStore.LETTERS, host.drillMode())
+    s.tap("Start")
 
     // In a round the strip counts it, and nothing on the card can be reached: it is put away once it has folded.
-    s.choose(R.string.mode_runs)
+    s.lessons()
+    s.lesson(0)
+    s.extra(R.string.mode_black)
     setField(s.activity, "todayCount", 49)
     s.tap("Start")
-    assertTrue(s.activity.studioHost().roundRunning())
+    assertTrue(host.roundRunning())
     face = s.dock!!.face
     assertTrue(face.running)
     assertFalse(face.cardUp)
-    assertEquals(10, face.length)
+    assertEquals(20, face.length)
     assertEquals(49, face.today)
     assertEquals(50, face.goal)
     s.pass(300)
     assertFalse(s.home.isEnabled(false))
-    s.drills()
+    s.lessons()
     assertEquals(Page.HOME, s.dock!!.face.page)
     s.cycleLength()
-    assertEquals(s.text(R.string.dock_length_keys, 10), s.dock!!.face.lengthLabel)
+    assertEquals(s.text(R.string.dock_length_keys, 20), s.dock!!.face.lengthLabel)
     setField(s.activity, "todayCount", 50)
     s.pass(300)
     assertEquals(50, s.dock!!.face.today)
@@ -395,14 +652,14 @@ class SpatialDockTest {
     s.pass(100)
     s.dock!!.tap("Start") // Stopping within GAP_MS of another panel's tap is ignored.
     s.clock.idle()
-    assertTrue(s.activity.studioHost().roundRunning())
-    assertTrue(DiagLog.shared().text().contains("taken for the same tap come twice, and ignored"))
+    assertTrue(host.roundRunning())
+    assertTrue(s.log().contains("taken for the same tap come twice, and ignored"))
     s.pass(PanelTaps.GAP_MS - 100)
     s.dock!!.tap("Start")
     s.clock.idle()
-    assertFalse(s.activity.studioHost().roundRunning())
+    assertFalse(host.roundRunning())
     assertTrue("the card is back as soon as the round is over", s.home.isEnabled())
-    assertFalse("a drill picked by hand stays on it", s.dock!!.face.byPath)
+    assertEquals("a drill picked by hand stays on it", Place.EXTRA, s.dock!!.face.place)
     assertTrue(PanelTaps.of(s.activity).stray(other))
     assertFalse(PanelTaps.of(s.activity).stray(s.dock!!))
     s.pass(PanelTaps.GAP_MS)
@@ -426,11 +683,11 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.home_quicker), face.title)
     assertEquals("0.78 s · 95% right · 0.12 s faster", face.line)
     assertEquals(s.text(R.string.home_again), face.play.text)
-    assertTrue(face.again && face.byPath)
+    assertTrue(face.news && face.again && face.place == Place.OWN)
     assertFalse(face.won)
     // Gone somewhere else, it is not news any more.
-    s.drills()
-    s.drills(open = false)
+    s.lessons()
+    s.lessons(open = false)
     assertEquals("Letters only", s.dock!!.face.title)
     assertEquals(s.text(R.string.home_play), s.dock!!.face.play.text)
 
@@ -446,7 +703,7 @@ class SpatialDockTest {
 
     // And a step done is told above everything else, with the next one to press.
     s.prefs.edit().putInt("pathReached", 1).commit()
-    callInstanceMethod<Unit>(activity, "refreshPath", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
     finish(RoundResult(20, 95, 780, -1, 0, 1, true, -1))
     face = s.dock!!.face
     assertEquals("Step 1 done", face.kicker)
@@ -680,7 +937,7 @@ class SpatialDockTest {
     assertFalse(s.prompt.isEnabled(false))
 
     // No keys are lined up, so nothing can be shown at them: the note to play stands where the card was.
-    s.tap("Path")
+    s.tap("Step")
     assertTrue(s.activity.studioHost().roundRunning())
     assertTrue(s.prompt.isEnabled(false))
     assertTrue(s.card.contentDescription.toString().isNotEmpty())
@@ -691,7 +948,7 @@ class SpatialDockTest {
     s.tap("Start")
     assertFalse(s.activity.studioHost().roundRunning())
     assertFalse(s.prompt.isEnabled(false))
-    assertTrue("a round begun from the path leaves the player on it", s.dock!!.face.byPath)
+    assertEquals("a round begun from the path leaves the player on it", Place.OWN, s.dock!!.face.place)
 
     // Songs, once there is a piano and its keys are lined up, take the console's place until they are closed.
     s.midi().onDevicesChanged(listOf("MIDI piano"))
@@ -732,7 +989,7 @@ class SpatialDockTest {
       }
     }
 
-    val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {})
+    val none = ConsoleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     val face = s.dock!!.face
     fun card(name: String, face: DockFace, vararg tags: String): List<TargetMm> {
       val found = targetsMm(s.activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) }
@@ -747,11 +1004,14 @@ class SpatialDockTest {
       return found
     }
 
-    val home = card("the card", face, "dock_start", "dock_songs", "dock_games", "dock_drills")
+    val home = card("the card", face, "dock_start", "dock_songs", "dock_games", "dock_lessons")
     val start = home.single { it.tag == "dock_start" }
     for (other in home) assertTrue("Play is the largest thing on it", start.width >= other.width)
-    card("the card with a drill picked by hand", face.copy(byPath = false, back = s.text(R.string.home_back_to_step, 10), title = s.text(R.string.mode_staff_bass)),
-      "dock_start", "dock_songs", "dock_games", "dock_drills", "dock_path")
+    val ahead = face.copy(step = 8, on = 10, place = Place.AHEAD, title = s.activity.stepLabel(9))
+    val before = card("the card with a step that is not the player's own", ahead, "dock_start", "dock_songs", "dock_games", "dock_lessons", "dock_path")
+    assertEquals("Play stays where it is", start.left to start.width, before.single { it.tag == "dock_start" }.let { it.left to it.width })
+    val after = card("the same after a round", ahead.copy(news = true), "dock_start", "dock_songs", "dock_games", "dock_lessons", "dock_path")
+    assertEquals("the way back has the place of Play now", start.left to start.width, after.single { it.tag == "dock_path" }.let { it.left to it.width })
 
     // The card of a game stands where this one did, and its Stop behind the right end of the keys.
     val offers = listOf(GameOffer(GameMark.STAR, "Falling stars", "", "99,990"), GameOffer(GameMark.CONSTELLATION, "Echo", "", "43 of 43"),
@@ -764,10 +1024,13 @@ class SpatialDockTest {
     val aside = eyes + Vector3(SpatialGames.STOP_ASIDE, SpatialGames.STOP_UP - .37f, -.30f - SpatialGames.STOP_BACK)
     check("in a game", Pose(aside), SpatialGames.STOP_HEIGHT, targetsMm(s.activity, SpatialGames.STOP_HEIGHT, SpatialGames.STOP_WIDTH, SpatialGames.STOP_UNITS) { GameStop {} },
       5.9f, SpatialGames.STOP_WIDTH)
-    val eight = face.drills.map { it.button.name } + s.text(R.string.mode_mixed_short)
-    assertEquals(StatsStore.MODES + 1, eight.distinct().size)
-    card("the drills", face.copy(page = Page.DRILLS, drills = eight.map { DrillTile(DockButton(it, it), Mark.LETTER) }),
-      *(eight.map { "dock_mode_$it" } + listOf("dock_back", "dock_voice", "dock_length", "dock_hands")).toTypedArray())
+    val tabs = listOf("dock_back") + (0..4).map { "dock_lesson_$it" }
+    for (lesson in 1..4) card("lesson $lesson", ahead.copy(page = Page.LESSONS, lesson = lesson),
+      *(tabs + face.path.filter { it.lesson == lesson }.map { "dock_step_${it.number}" }).toTypedArray())
+    val drills = face.extras.map { it.button.name } + s.text(R.string.mode_mixed_short)
+    assertEquals(3, drills.distinct().size)
+    card("the extras", face.copy(page = Page.LESSONS, lesson = 0, extras = drills.map { DrillTile(DockButton(it, it), Mark.LETTER) }),
+      *(tabs + drills.map { "dock_mode_$it" } + listOf("dock_voice", "dock_length", "dock_hands")).toTypedArray())
 
     val longest = face.guide.copy(text = s.text(R.string.dock_remove_short))
     val resting = strip("the strip", face.copy(guide = longest, canDock = true, today = 49), "dock_menu", "dock_guide", "dock_home", "dock_leave")
@@ -845,32 +1108,36 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.dock_length_keys, 30), dock.face.lengthLabel)
     assertTrue(s.inStudio)
 
-    // 4. Drills arriving as two taps opens once; a duplicate landing on a drill does not choose it.
+    // 4. Lessons arriving as two taps opens once; a duplicate landing on a step or a lesson does not choose it.
     s.pass(SpatialDock.TAP_GAP_MS)
-    dock.open(Page.DRILLS)
+    dock.open(Page.LESSONS)
     s.clock.idle()
-    assertEquals(Page.DRILLS, dock.face.page)
+    assertEquals(Page.LESSONS, dock.face.page)
     s.pass(80)
-    dock.open(Page.DRILLS)
-    assertFalse(dock.chooseDrill(s.text(R.string.mode_runs)))
+    dock.open(Page.LESSONS)
+    assertFalse(dock.pickStep(4))
+    dock.openLesson(0)
     dock.open(Page.HOME)
     s.clock.idle()
-    assertEquals("the page stays when a stray second tap lands on it", Page.DRILLS, dock.face.page)
-    assertEquals(s.text(R.string.mode_letters_short), s.chosen())
+    assertEquals("the page stays when a stray second tap lands on it", Page.LESSONS, dock.face.page)
+    assertEquals(1, dock.face.lesson)
+    assertEquals(Place.OWN, dock.face.place)
 
-    // Choosing a drill arriving as two taps switches once, and ignores a stray Play or second drill.
+    // Choosing a drill arriving as two taps switches once, and ignores a stray Play or the way back.
     s.pass(SpatialDock.TAP_GAP_MS)
-    assertTrue(dock.chooseDrill(s.text(R.string.mode_runs)))
+    dock.openLesson(0)
+    s.pass(SpatialDock.TAP_GAP_MS)
+    assertTrue(dock.pickDrill(s.text(R.string.mode_black)))
     s.clock.idle()
     assertEquals(Page.HOME, dock.face.page)
-    assertEquals(s.text(R.string.mode_runs), s.chosen())
+    assertEquals(s.text(R.string.mode_black), s.chosen())
     s.pass(80)
-    assertFalse(dock.chooseDrill(s.text(R.string.mode_black)))
+    assertFalse(dock.pickDrill(s.text(R.string.mode_hold_short)))
     assertFalse(dock.tap("Start"))
     dock.backToPath()
     s.clock.idle()
-    assertEquals(s.text(R.string.mode_runs), s.chosen())
-    assertFalse(dock.face.byPath)
+    assertEquals(s.text(R.string.mode_black), s.chosen())
+    assertEquals(Place.EXTRA, dock.face.place)
     assertFalse(s.activity.studioHost().roundRunning())
 
     // 5. Start and Stop arriving as two taps each toggle only once.
@@ -911,14 +1178,14 @@ class SpatialDockTest {
     s.clock.idle()
     assertFalse(s.activity.studioHost().roundRunning())
 
-    // 7. Cross-panel stray taps from another panel are rejected by cyclers, Drills, and More alike.
+    // 7. Cross-panel stray taps from another panel are rejected by cyclers, Lessons, and More alike.
     s.pass(SpatialDock.TAP_GAP_MS)
     val otherPanel = View(s.activity)
     PanelTaps.of(s.activity).taken(otherPanel)
     s.pass(80)
     dock.cycleLength()
     dock.cycleHands()
-    dock.open(Page.DRILLS)
+    dock.open(Page.LESSONS)
     assertFalse(dock.tap("Menu"))
     s.clock.idle()
     assertEquals(s.text(R.string.dock_length_keys, 30), dock.face.lengthLabel)

@@ -572,6 +572,10 @@ internal class RealPianoGuide(
     host.speak(short.title)
   }
 
+  /** How the last round went, and in its last line what a touch of the card begins: the same again, or whatever the console has by now. */
+  private fun recap(title: String, detail: String) = KeyboardNotice(KeyboardNotice.Badge.PLAY, title,
+    host.otherRound()?.let { detail.substringBeforeLast('\n') + "\n" + activity.getString(R.string.card_recap_other, it) } ?: detail, KeyboardNotice.Tone.GOOD)
+
   private fun cardView(): KeyboardPromptView {
     cardView?.let { return it }
     val view = KeyboardPromptView(activity).apply {
@@ -1608,7 +1612,7 @@ internal class RealPianoGuide(
         } else if (between) {
           // Between rounds the card is the way back in, so a round can be started without looking up.
           val summary = host.roundSummary()
-          display(if (summary == null || held.count > 1) linedUp() else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
+          display(if (summary == null || held.count > 1) linedUp() else recap(summary[0], summary[1]))
         }
         // Otherwise leave the answered prompt steady during the brief pause before the next card.
         progress(host.roundDone(), if (between || host.roundLength() < 0) 0 else host.roundLength())

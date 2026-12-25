@@ -73,7 +73,7 @@ private fun Offers(face: GamesFace, choose: (Int) -> Unit, modifier: Modifier) {
       for ((i, offer) in face.offers.withIndex()) {
         val chosen = i == face.chosen
         Pressable({ choose(i) }, Modifier.weight(1f).fillMaxHeight().testTag("game_$i"), shape = RoundedCornerShape(24.dp),
-          fill = SolidColor(if (chosen) Color(0xFF3A3110) else Hue.Raised), edge = if (chosen) Hue.Gold else Hue.Edge) {
+          fill = SolidColor(if (chosen) Hue.Chosen else Hue.Raised), edge = if (chosen) Hue.Gold else Hue.Edge) {
           GameSign(offer.mark, Modifier.padding(start = 11.dp, end = 10.dp).size(44.dp))
           Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
             Words(offer.name, 22.sp, weight = FontWeight.SemiBold, line = 27.sp)

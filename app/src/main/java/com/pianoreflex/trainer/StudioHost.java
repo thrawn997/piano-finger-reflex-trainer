@@ -33,10 +33,13 @@ interface StudioHost {
   String[] roundSummary();
   /** How the last round went, or null before one has been played long enough to say, and while one is being played. */
   RoundResult roundResult();
-  /** The drill picked by hand: its name, and its number in {@link StatsStore}, or -1 for Mixed review. */
+  /** The drill that is chosen: its name, and its number in {@link StatsStore}, or -1 for Mixed review. */
   String drillName();
   int drillMode();
+  /** Begins what is on the console's card, or while that is not up, the drill that is chosen. */
   void startRound();
+  /** What {@link #startRound} begins, if that is something else than the last round, and otherwise null. */
+  String otherRound();
   void speak(String text);
   void chime(int step);
   void milestoneChime(int kind);
@@ -72,16 +75,17 @@ interface StudioHost {
   void playKey(int semitone, int whiteIndex);
   void releaseKey(int semitone, int whiteIndex);
   void setLayout(boolean active);
-  /** The step of the path to be on: its name, its lesson, and the button of its drill, or 0 for one that has none. Empty and 0 when every step is done. */
-  String pathName();
-  int pathLesson();
-  int pathButton();
-  /** Where the player is on the path and what is still needed to move on, in one line. */
-  String pathJourney();
-  /** The step being worked on, counted from 1, or 0 when every step is done. */
+  /** The step of the path the player is on, counted from 1 as all of these are, or 0 when every step is done. */
   int pathStepNumber();
-  /** How near that step is to its mark, from 0 to 1. */
-  float pathProgress();
+  String stepName(int step);
+  /** Whether it has been reached before, whatever has been played since. */
+  boolean stepDone(int step);
+  /** What is still needed to reach it, in one line. */
+  String stepLacks(int step);
+  /** How near it is to its mark, from 0 to 1. */
+  float stepNear(int step);
+  /** Begins the drill of a step, whichever it is: nothing on the path is locked. */
+  void playStep(int step);
   void updateLogCopy();
   void syncStatsCopy();
 }

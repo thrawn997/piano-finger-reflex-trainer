@@ -1,0 +1,1 @@
+**Lessons show where you are and how to get back.** The page of drills is now your path, one lesson at a time, with “You are here” at your own step. You can still try any later step: the card turns purple while you do, and **Back to step 4**, or whichever is yours, is one touch away.
