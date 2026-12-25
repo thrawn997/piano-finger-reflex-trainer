@@ -26,7 +26,7 @@ import kotlin.random.Random
 internal fun faded(rgb: Int, alpha: Float) = ColorUtils.setAlphaComponent(rgb, (alpha.coerceIn(0f, 1f) * 255f).toInt())
 
 /** A star of five points with its corners rounded off, [r] from its middle to the end of a point before they were. */
-private fun starPath(r: Float, waist: Float = .62f): Path {
+internal fun starPath(r: Float, waist: Float = .62f): Path {
   val points = Array(10) { i ->
     val a = (-90f + 36f * i) * PI.toFloat() / 180f
     val d = if (i % 2 == 0) r else r * waist
@@ -593,19 +593,21 @@ internal class Lettering(context: Context) {
   private val bold = Look.bold(context)
   private val semibold = Look.semibold(context)
 
-  /** Writes [words] on the line [y], no wider than [room], and returns how wide they came out. */
+  /** Writes [words] on the line [y], no wider than [room], and returns how wide they came out. On something bright they are dark, and have no [edge]. */
   fun write(c: Canvas, words: String, x: Float, y: Float, size: Float, color: Int, heavy: Boolean = true, align: Paint.Align = Paint.Align.CENTER,
-    room: Float = Float.MAX_VALUE, spacing: Float = 0f): Float {
+    room: Float = Float.MAX_VALUE, spacing: Float = 0f, edge: Boolean = true): Float {
     ink.typeface = if (heavy) bold else semibold
     ink.textAlign = align
     ink.letterSpacing = spacing
     ink.textSize = size
     val wide = ink.measureText(words)
     if (wide > room) ink.textSize = size * room / wide
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = ink.textSize * .26f
-    ink.color = NIGHT
-    c.drawText(words, x, y, ink)
+    if (edge) {
+      ink.style = Paint.Style.STROKE
+      ink.strokeWidth = ink.textSize * .26f
+      ink.color = NIGHT
+      c.drawText(words, x, y, ink)
+    }
     ink.style = Paint.Style.FILL
     ink.color = color
     c.drawText(words, x, y, ink)

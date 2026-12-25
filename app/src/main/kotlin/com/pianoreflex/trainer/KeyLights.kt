@@ -102,6 +102,7 @@ internal class KeyLightsView(context: Context) : View(context) {
 
   /** All of it goes out at once. */
   fun out() {
+    called = FallingStar::name
     if (!burning && fitting.isEmpty() && best.isEmpty()) return
     lights.clear()
     asked = -1

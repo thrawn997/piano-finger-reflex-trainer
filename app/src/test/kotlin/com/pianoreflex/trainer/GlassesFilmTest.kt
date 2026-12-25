@@ -93,6 +93,16 @@ class GlassesFilmTest {
     }
   }
 
+  /** Looks a step of a lesson up on the console and begins it. */
+  private fun begin(lesson: Int, step: Int): SpatialDock {
+    val console = getField<SpatialDock>(piano.studio, "dock")
+    for (act in listOf({ console.open(Page.LESSONS) }, { console.openLesson(lesson) }, { console.pickStep(step); Unit }, { console.tap("Step"); Unit })) {
+      act()
+      pass(500)
+    }
+    return console
+  }
+
   /** The key for the letter asked for, in the octave of the hand it is asked of. */
   private fun answer(): Int {
     val round = getField<PracticeRound>(piano.activity, "practice")
@@ -149,12 +159,8 @@ class GlassesFilmTest {
     pass(1500)
 
     film("rhythm") {
-      // The step is looked up and begun, and a phrase is played: one note early, one late, one not at all.
-      val console = getField<SpatialDock>(piano.studio, "dock")
-      for (act in listOf({ console.open(Page.LESSONS) }, { console.openLesson(3) }, { console.pickStep(7); Unit }, { console.tap("Step"); Unit })) {
-        act()
-        pass(500)
-      }
+      // A phrase is played: one note early, one late, one not at all.
+      val console = begin(3, 7)
       roll(1200)
       press(48)
       val rhythm = piano.activity.rhythm
@@ -178,6 +184,29 @@ class GlassesFilmTest {
       }
       console.tap("Start")
     }?.run { assertTrue("$seen", seen.containsAll(listOf("Phrase 1", "Piano controls")) && ("Ray 1" in seen || "Ray 2" in seen)) }
+    pass(1000)
+
+    film("scale") {
+      // Three runs: in one the thumb comes late, one goes wrong, and one is as it should be.
+      val console = begin(4, 9)
+      roll(3600)
+      fun play(keys: List<Int>, slow: Int = -1) {
+        for ((i, key) in keys.withIndex()) {
+          press(key, 74 + i * 13 % 9)
+          if (i > 0) piano.release(keys[i - 1])
+          roll(if (i + 1 == slow) 640 else 380)
+        }
+        piano.release(keys.last())
+      }
+      val keys = Scale.keys(true).toList()
+      play(keys, slow = 3)
+      roll(2700)
+      play(keys.take(3) + 67)
+      roll(700)
+      play(keys)
+      roll(2200)
+      console.tap("Start")
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Run 1", "Run 2", "Key lights")) && ("Ray 1" in seen || "Ray 2" in seen)) }
     pass(1000)
 
     piano.click(R.id.studioSongs)

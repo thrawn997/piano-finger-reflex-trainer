@@ -1,0 +1,1 @@
+**The scales are at your piano too.** The next key is lit with the finger that takes it, and the run stands over your keys as a hill of lights that burn as you play up and back. Afterwards the lights stand where you played them, so you can see which key came late or loud, and the first key begins the next run whenever you are ready.

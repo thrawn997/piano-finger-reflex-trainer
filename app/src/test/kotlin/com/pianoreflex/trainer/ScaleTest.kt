@@ -53,6 +53,21 @@ class ScaleTest {
     assertNull(run(right = false).lack)
   }
 
+  @Test fun theKeyThatWasLeastLikeTheRestIsFound() {
+    val late = run(interval = { if (it == 3) 800L else 500L })
+    assertEquals(3, late.timedOff.first)
+    assertTrue("late by most of 300 ms: ${late.timedOff.second}", late.timedOff.second in 250f..300f)
+    val quick = run(interval = { if (it == 9) 200L else 500L })
+    assertEquals(9, quick.timedOff.first)
+    assertTrue("${quick.timedOff.second}", quick.timedOff.second in -300f..-250f)
+    val loud = run(strength = { if (it == 7) 110 else 70 })
+    assertEquals(7, loud.struckOff.first)
+    assertTrue(loud.struckOff.second > 30f)
+    val soft = run(strength = { if (it == 6) 30 else 70 })
+    assertEquals(6, soft.struckOff.first)
+    assertTrue(soft.struckOff.second < -30f)
+  }
+
   @Test fun aHesitationAtTheCrossingShowsInTheTimingAndInTheCrossingFigure() {
     val r = run(interval = { if (it == 3 || it == 12) 900L else 500L })
     assertEquals("the two crossing notes took 80% longer to reach", 80, r.crossingTime)

@@ -1076,7 +1076,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
 
   /** A key played while a song, a game or a drill of its own has the keys. Returns whether it was taken. */
   @JvmOverloads fun songPress(midi: Int, at: Long, velocity: Int = 0): Boolean {
-    if (games?.press(midi) == true || drills?.press(midi) == true) return true
+    if (games?.press(midi) == true || drills?.press(midi, velocity, at) == true) return true
     val playing = songs?.takeIf { it.active } ?: return false
     if (realPiano && twoCs(midi)) {
       // Two Cs held at once mean in Songs what they mean between rounds: what is drawn is not on the

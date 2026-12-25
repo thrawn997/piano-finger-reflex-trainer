@@ -17,8 +17,8 @@ internal interface StageDrill {
   fun lay()
   /** What is to be played for a [step], counted from 1, is there to be looked at. */
   fun open(step: Int, now: Long)
-  /** A key was played that the drill itself did not take. */
-  fun press(midi: Int, now: Long)
+  /** A key was played [at] some time that the drill itself did not take. */
+  fun press(midi: Int, velocity: Int, at: Long, now: Long)
   /** The next picture. Returns false once the step has been reached, and that has been seen. */
   fun frame(now: Long): Boolean
   /** It is left, whatever is going on. */
@@ -26,7 +26,7 @@ internal interface StageDrill {
 }
 
 /**
- * The drills of the path that are played on a stage at the keys, where the others have a prompt: a phrase in rhythm. One go follows
+ * The drills of the path that are played on a stage at the keys, where the others have a prompt: a phrase in rhythm, a scale. One go follows
  * another, without a hand leaving the keys, until the step is reached or the player stops. The console says what it is before and how it
  * went after, and meanwhile its strip is there to stop it.
  */
@@ -42,7 +42,7 @@ internal class SpatialDrills(activity: MainActivity, session: Session, eyes: () 
   override fun placement() = keys(step)
 
   /** Whether a step has a drill that is played here. */
-  fun has(step: Int) = LessonPath.MODE[step - 1] == StatsStore.RHYTHM
+  fun has(step: Int) = LessonPath.MODE[step - 1].let { it == StatsStore.RHYTHM || it == StatsStore.SCALE }
 
   /** Opens the drill of a [step]. Returns whether it could be: there have to be keys to play it at. */
   fun open(step: Int): Boolean {
@@ -60,7 +60,8 @@ internal class SpatialDrills(activity: MainActivity, session: Session, eyes: () 
       stage.entity.setEnabled(true)
       // The picture in hand goes out before the next panels are made.
       yield()
-      val drill = drills.getOrPut(LessonPath.MODE[step - 1]) { RhythmPlay(host, stage, world) }
+      val mode = LessonPath.MODE[step - 1]
+      val drill = drills.getOrPut(mode) { if (mode == StatsStore.SCALE) ScalePlay(host, stage, world) else RhythmPlay(host, stage, world) }
       drill.make()
       drill.lay()
       this.drill = drill
@@ -75,9 +76,9 @@ internal class SpatialDrills(activity: MainActivity, session: Session, eyes: () 
   }
 
   /** A key that the drill did not take is played while it has the keys. Returns whether that is so. */
-  fun press(midi: Int): Boolean {
+  fun press(midi: Int, velocity: Int, at: Long): Boolean {
     if (!active) return false
-    drill?.press(midi, SystemClock.elapsedRealtime())
+    drill?.press(midi, velocity, at, SystemClock.elapsedRealtime())
     return true
   }
 

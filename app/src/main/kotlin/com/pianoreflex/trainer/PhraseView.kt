@@ -4,10 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
-import android.view.View
 import androidx.core.graphics.withRotation
-import androidx.core.graphics.withSave
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
@@ -18,8 +15,6 @@ import kotlin.math.sin
 
 /** Where a phrase in rhythm stands on the sheet it is written on, in millimetres. */
 internal object PhraseShape {
-  const val W = 500f
-  const val H = 150f
   /** The line the notes sit on. */
   const val LINE = 93f
   /** From the first bar line to the last. */
@@ -34,21 +29,14 @@ internal object PhraseShape {
 
 /**
  * A phrase in rhythm as it is written, on one line: filled heads for one beat, open ones for two, and the count under them. While it is
- * played a light hops along it and lands with every click, and each note burns in the colour that says how it was answered. Everything is
- * in millimetres.
+ * played a light hops along it and lands with every click, and each note burns in the colour that says how it was answered.
  */
-internal class PhraseView(context: Context) : View(context) {
+internal class PhraseView(context: Context) : SheetView(context) {
   /** What was played for a note. */
   private class Answer(val press: Rhythm.Press, val offsetMs: Int, val at: Long) {
     val near get() = abs(offsetMs) <= Rhythm.NEAR_MS
   }
 
-  private enum class State { READY, PLAYING, OVER }
-
-  private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val text = Lettering(context)
-  private val path = Path()
-  private var state = State.READY
   private var phrase = Rhythm.Phrase(4, emptyList())
   private var beatMs = Rhythm.beatMs(Rhythm.DEFAULT_BPM).toFloat()
   private var answers = arrayOfNulls<Answer>(0)
@@ -56,14 +44,10 @@ internal class PhraseView(context: Context) : View(context) {
   private val strays = ArrayList<Float>()
   /** Where the light is, in beats: before the phrase they are below 0. */
   private var beat = 0f
-  private var now = 0L
-  private var endedAt = 0L
-  private var animate = true
-  /** How much of it is there, from 0 to 1. */
-  private var strength = 1f
-  private var figure = ""
-  private var unit = ""
-  private var words = ""
+
+  override val left = PhraseShape.LEFT
+  override val right = PhraseShape.RIGHT
+  override val room = 250f
 
   private val ready = context.getString(R.string.rhythm_ready)
   private val early = context.getString(R.string.rhythm_early)
@@ -77,16 +61,9 @@ internal class PhraseView(context: Context) : View(context) {
     beatMs = Rhythm.beatMs(bpm).toFloat()
     answers = arrayOfNulls(phrase.notes.size)
     strays.clear()
-    state = State.READY
     beat = 0f
-    this.now = now
-    figure = ""
-    words = ""
-    contentDescription = "${phrase.metre}/4: " + phrase.notes.joinToString(" ") { "${it.beats}" }
-    invalidate()
+    fresh("${phrase.metre}/4: " + phrase.notes.joinToString(" ") { "${it.beats}" }, now)
   }
-
-  fun begin() { state = State.PLAYING }
 
   /** A key was played for the note [index]. The first for a note is its answer. */
   fun played(index: Int, press: Rhythm.Press, offsetMs: Int, now: Long) {
@@ -95,76 +72,41 @@ internal class PhraseView(context: Context) : View(context) {
     invalidate()
   }
 
-  /** It is over: how it went as a [figure] of a [unit], and what there is to say of it in a few [words]. */
+  /** It has been played to the end, with this [result]. */
   fun over(result: Rhythm.Result, figure: String, unit: String, words: String, now: Long) {
     // Of two keys for one note the nearer counts.
     for ((i, judged) in result.judged.withIndex()) {
       val had = answers[i]
       if (judged.press !== had?.press) answers[i] = judged.press?.let { Answer(it, judged.offsetMs, now) }
     }
-    state = State.OVER
-    endedAt = now
-    this.figure = figure
-    this.unit = unit
-    this.words = words
-    contentDescription = "$figure $unit $words".trim()
-    invalidate()
+    over(figure, unit, words, now)
   }
 
-  /** The next picture. */
+  /** The next picture, with the light so many beats on its way. */
   fun tell(beat: Float, strength: Float, now: Long, animate: Boolean) {
-    // Read through and lying there, it changes only for the light at its beginning, which breathes.
-    val still = state == State.OVER && now - endedAt > SETTLED_MS && strength == this.strength
-    this.now = now
-    this.animate = animate
-    this.strength = strength
     this.beat = beat
-    if (!still) invalidate()
+    tell(strength, now, animate)
   }
 
   /** How many of the notes were answered in time, so far. */
   val inTime get() = answers.count { it?.near == true }
 
   /** Where the head of the note [index] is, in metres from the middle of the picture, up being up. */
-  fun at(index: Int) = Spot((x(phrase.notes[index].beat.toFloat()) - PhraseShape.W / 2f) / 1000f, (PhraseShape.H / 2f - PhraseShape.LINE) / 1000f)
+  fun at(index: Int) = Spot((x(phrase.notes[index].beat.toFloat()) - W / 2f) / 1000f, (H / 2f - PhraseShape.LINE) / 1000f)
 
   private fun x(beat: Float) = PhraseShape.x(phrase, beat)
-  private fun since(at: Long, ms: Float) = if (animate) ((now - at) / ms).coerceIn(0f, 1f) else 1f
 
-  private fun line(color: Int, wide: Float, light: Float = 1f) {
-    ink.style = Paint.Style.STROKE
-    ink.strokeCap = Paint.Cap.ROUND
-    ink.strokeWidth = wide
-    ink.color = faded(color, light * strength)
+  override fun draw(c: Canvas, state: State) {
+    if (phrase.notes.isEmpty()) return
+    lines(c)
+    count(c, state)
+    for ((i, note) in phrase.notes.withIndex()) note(c, note, answers[i], state)
+    for (stray in strays) stray(c, stray)
+    if (state == State.READY) waiting(c) else if (state == State.PLAYING) hop(c)
   }
 
-  private fun solid(color: Int, light: Float = 1f) {
-    ink.style = Paint.Style.FILL
-    ink.color = faded(color, light * strength)
-  }
-
-  override fun onDraw(canvas: Canvas) {
-    if (phrase.notes.isEmpty() || strength <= 0f) return
-    canvas.withSave {
-      scale(width / PhraseShape.W, height / PhraseShape.H)
-      sheet(this)
-      count(this)
-      for ((i, note) in phrase.notes.withIndex()) note(this, note, answers[i])
-      for (stray in strays) stray(this, stray)
-      when (state) {
-        State.READY -> waiting(this)
-        State.PLAYING -> hop(this)
-        State.OVER -> told(this)
-      }
-    }
-  }
-
-  /** The dark it is written on, its line, the bars and the metre. */
-  private fun sheet(c: Canvas) {
-    solid(Look.INK, .80f)
-    c.drawRoundRect(1f, 1f, PhraseShape.W - 1f, PhraseShape.H - 1f, ROUND, ROUND, ink)
-    line(Look.EDGE, 1.1f, .75f)
-    c.drawRoundRect(1f, 1f, PhraseShape.W - 1f, PhraseShape.H - 1f, ROUND, ROUND, ink)
+  /** The line it is written on, the bars and the metre. */
+  private fun lines(c: Canvas) {
     line(Look.SOFT, 1.3f, .75f)
     c.drawLine(PhraseShape.LEFT, PhraseShape.LINE, PhraseShape.RIGHT, PhraseShape.LINE, ink)
     ink.strokeCap = Paint.Cap.BUTT
@@ -177,30 +119,30 @@ internal class PhraseView(context: Context) : View(context) {
       }
       c.drawLine(x, PhraseShape.LINE - BAR, x, PhraseShape.LINE + BAR, ink)
     }
-    val white = faded(Color.WHITE, strength)
+    val white = lit(Color.WHITE)
     text.write(c, "${phrase.metre}", METRE_X, PhraseShape.LINE - 2.5f, 29f, white)
     text.write(c, "4", METRE_X, PhraseShape.LINE + 21.5f, 29f, white)
   }
 
   /** The numbers to count by, with the one that is clicked lit. */
-  private fun count(c: Canvas) {
+  private fun count(c: Canvas, state: State) {
     val whole = floor(beat).toInt()
     for (b in 0 until phrase.beats) {
       val on = state == State.PLAYING && b == whole
       val fresh = if (on && animate) (1f - (beat - whole) / .35f).coerceIn(0f, 1f) else 0f
       val first = b % phrase.metre == 0
       text.write(c, "${b % phrase.metre + 1}", x(b.toFloat()), COUNT_Y, 14f * (if (on) 1.25f + .35f * fresh * fresh else 1f),
-        faded(if (on) Night.mix(Look.SKY, Color.WHITE, fresh) else if (first) Color.WHITE else Look.SOFT, strength), on || first)
+        lit(if (on) Night.mix(Look.SKY, Color.WHITE, fresh) else if (first) Color.WHITE else Look.SOFT), on || first)
     }
   }
 
-  private fun note(c: Canvas, note: Rhythm.Note, answer: Answer?) {
+  private fun note(c: Canvas, note: Rhythm.Note, answer: Answer?, state: State) {
     val x = x(note.beat.toFloat())
     val long = note.beats == 2
     val passed = state == State.OVER || beat > note.beat + .5f
     val struck = if (answer == null) 1f else since(answer.at, 420f)
     val hue = if (answer == null) Color.WHITE else if (answer.near) Look.GOLD else Look.CORAL
-    if (answer != null && long) held(c, x, answer, hue)
+    if (answer != null && long) held(c, x, answer, hue, state)
     if (answer != null) {
       line(hue, .6f + 3.4f * (1f - struck), 1f - struck)
       if (struck < 1f) c.drawCircle(x, PhraseShape.LINE, 9f + 17f * (1f - (1f - struck).pow(3)), ink)
@@ -217,7 +159,7 @@ internal class PhraseView(context: Context) : View(context) {
     // Left out, it stays behind without its light.
     if (answer == null && passed) body(c, x, long, Look.EDGE, .50f, 1f)
     else body(c, x, long, if (answer == null) Color.WHITE else Night.mix(hue, Color.WHITE, .10f + .75f * (1f - struck)), 1f, size)
-    if (answer != null && !answer.near) text.write(c, if (answer.offsetMs < 0) early else late, x, WORD_Y, 11.5f, faded(Look.CORAL, strength))
+    if (answer != null && !answer.near) text.write(c, if (answer.offsetMs < 0) early else late, x, WORD_Y, 11.5f, lit(Look.CORAL))
   }
 
   /** The light round the head of a note that was answered. */
@@ -247,7 +189,7 @@ internal class PhraseView(context: Context) : View(context) {
   }
 
   /** For as long as the key of a note of two beats is down, a band grows from it along the line, and after both it is at the end of the second. */
-  private fun held(c: Canvas, x: Float, answer: Answer, hue: Int) {
+  private fun held(c: Canvas, x: Float, answer: Answer, hue: Int, state: State) {
     val press = answer.press
     val until = if (press.off >= press.on) press.off else if (state == State.OVER) endedAt else now
     val beats = ((until - press.on) / beatMs).coerceIn(0f, 2f)
@@ -286,7 +228,7 @@ internal class PhraseView(context: Context) : View(context) {
     val first = whole.toInt().mod(phrase.metre) == 0
     if (whole < 0f && beat >= -phrase.metre) {
       val fresh = if (animate) (1f - part / .30f).coerceIn(0f, 1f) else 0f
-      text.write(c, "${whole.toInt() + phrase.metre + 1}", x(0f) + 34f, 45f, 40f * (1f + .28f * fresh * fresh), faded(Night.mix(Look.SKY, Color.WHITE, fresh), strength))
+      text.write(c, "${whole.toInt() + phrase.metre + 1}", x(0f) + 34f, 45f, 40f * (1f + .28f * fresh * fresh), lit(Night.mix(Look.SKY, Color.WHITE, fresh)))
     }
     // It lands with the click: a ring, larger on the first beat of a bar.
     val spread = part / .42f
@@ -315,11 +257,11 @@ internal class PhraseView(context: Context) : View(context) {
   /** Before it begins: what begins it, and how long the two kinds of note are. */
   private fun waiting(c: Canvas) {
     light(c, x(0f), LAND_Y, 1f + if (animate) .14f * sin(now % 100_000L / 1000f * 2f * PI.toFloat() * .8f) else 0f)
-    text.write(c, ready, PhraseShape.LEFT + 30f, 32f, 21f, faded(Color.WHITE, strength), align = Paint.Align.LEFT, room = 190f)
+    text.write(c, ready, PhraseShape.LEFT + 30f, 32f, 21f, lit(Color.WHITE), align = Paint.Align.LEFT, room = 190f)
     val y = 27f
     var x = PhraseShape.RIGHT
     for ((long, word) in listOf(true to two, false to one)) {
-      x -= text.write(c, word, x, y + 4f, 13f, faded(Look.SOFT, strength), false, Paint.Align.RIGHT) + 12f
+      x -= text.write(c, word, x, y + 4f, 13f, lit(Look.SOFT), false, Paint.Align.RIGHT) + 12f
       line(Look.SOFT, 1.8f)
       c.drawLine(x + 5.2f, y - 1f, x + 5.2f, y - 17f, ink)
       c.withRotation(-20f, x, y) {
@@ -333,13 +275,6 @@ internal class PhraseView(context: Context) : View(context) {
       }
       x -= 24f
     }
-  }
-
-  private fun told(c: Canvas) {
-    val pop = 1f - (1f - since(endedAt, 300f)).pow(3)
-    val wide = text.write(c, figure, PhraseShape.LEFT, 38f, 34f * (.7f + .3f * pop), faded(Color.WHITE, strength), align = Paint.Align.LEFT)
-    text.write(c, unit, PhraseShape.LEFT + wide + 7f, 38f, 17f, faded(Look.SOFT, strength * pop), false, Paint.Align.LEFT)
-    text.write(c, words, PhraseShape.RIGHT, 36f, 17f, faded(Look.GOLD, strength * pop), align = Paint.Align.RIGHT, room = 250f)
   }
 
   companion object {
@@ -358,9 +293,7 @@ internal class PhraseView(context: Context) : View(context) {
     private const val LAND_Y = 47f
     private const val HOP = 27f
     private const val TRAIL = 6
-    private const val ROUND = 12f
     /** Nearer to its beat than this, a note glints. */
     private const val SHARP_MS = 40
-    private const val SETTLED_MS = 600L
   }
 }

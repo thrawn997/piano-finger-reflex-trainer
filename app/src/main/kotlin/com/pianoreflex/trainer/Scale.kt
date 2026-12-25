@@ -101,6 +101,18 @@ object Scale {
 
     val durationMs: Int get() = (presses.last().on - presses.first().on).toInt()
 
+    /** From key to key, in ms, as an even run of this length has it. */
+    val paceMs: Float get() = durationMs / (NOTES - 1f)
+
+    /** The step whose key came furthest from that after the one before it, and by how many ms: more than 0 is late. */
+    val timedOff: Pair<Int, Float> get() = (1 until NOTES).map { it to presses[it].on - presses[it - 1].on - paceMs }.maxBy { abs(it.second) }
+
+    /** The step whose key was struck least like the rest, and how much harder. */
+    val struckOff: Pair<Int, Float> get() {
+      val mean = presses.map { it.velocity }.average().toFloat()
+      return presses.mapIndexed { i, press -> i to press.velocity - mean }.maxBy { abs(it.second) }
+    }
+
     /** How evenly spaced the notes were, as Runs measures it: 100 is perfectly steady. */
     val timingEvenness: Int get() = Progress.evenness(LongArray(NOTES) { presses[it].on })
 
