@@ -65,6 +65,8 @@ interface StudioHost {
   /** Plays the note of a key that is struck and not let go. */
   default void songTone(int midi) { songTone(midi, Synth.DEFAULT_VELOCITY, Synth.ALONE); }
   boolean soundOn();
+  /** Has {@code band} play along, or nobody where that is null. Returns whether it is heard: where it is not, someone else has to keep its time. */
+  boolean band(Band band);
   /** Calibrated audio/MIDI lag in ms for timed song playback (0 when off). */
   default int timingOffsetMs() { return 0; }
   void playKey(int semitone, int whiteIndex);

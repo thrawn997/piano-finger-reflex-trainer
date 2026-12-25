@@ -312,6 +312,8 @@ final class StudioBridge implements StudioHost {
 
   @Override public boolean soundOn() { return a.soundOn; }
 
+  @Override public boolean band(Band band) { return a.audio.band(a.soundOn ? band : null) && a.soundOn && band != null; }
+
   @Override public int timingOffsetMs() { return a.timingOffsetMs; }
 
   @Override public void playKey(int semitone, int whiteIndex) { a.playStudioKey(semitone, whiteIndex); }

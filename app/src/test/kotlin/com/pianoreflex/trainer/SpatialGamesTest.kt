@@ -28,6 +28,8 @@ class SpatialGamesTest {
   private val chosen get() = getField<Game?>(games, "game")
   private val game get() = getField<StarGame?>(chosen as StarPlay, "game")
   private val echo get() = getField<EchoGame?>(chosen as EchoPlay, "game")
+  private val jam get() = getField<JamGame?>(chosen as JamPlay, "game")
+  private val lights get() = getField<KeyLightsView>(getField<GameStage>(games, "stage").keys, "view")
   private val face get() = getField<MutableState<GamesFace>>(games, "face\$delegate").value
   private val phase get() = getField<Any>(games, "phase").toString()
   private val prefs get() = piano.activity.getSharedPreferences("games", Context.MODE_PRIVATE)
@@ -211,7 +213,7 @@ class SpatialGamesTest {
   @Test fun theOtherGameIsChosenFromTheCardAndIsTheOneItOpensWithFromThenOn() {
     ready()
     assertEquals("stars", chosen!!.id)
-    assertEquals(listOf(activity(R.string.game_stars), activity(R.string.echo_name)), face.offers.map { it.name })
+    assertEquals(listOf(activity(R.string.game_stars), activity(R.string.echo_name), activity(R.string.jam_name)), face.offers.map { it.name })
     assertFalse("made when it is wanted", shown("Constellations found"))
     choose(1)
     assertEquals("echo", chosen!!.id)
@@ -280,6 +282,98 @@ class SpatialGamesTest {
     assertEquals(1f, (ray.rotation * Vector3.Right).dot((key - star).toNormalized()), .0005f)
     val melody = piano.panel("Constellation")!!.getPose().translation
     assertTrue("$star is on the picture of the melody, $melody", (star - melody).length < EchoShape.W / 2000f * where.scale)
+  }
+
+  /** The button that is so called at the keys was tapped. */
+  private fun tap(what: String) {
+    callInstanceMethod<Any?>(games, what)
+    piano.pass(16)
+  }
+
+  @Test fun aJamGoesOnForAsLongAsThePlayerLikesAndThenSaysWhatItWas() {
+    ready()
+    choose(2)
+    assertEquals("jam", chosen!!.id)
+    val keys = getField<SongPlacement>(games, "where").midiRange
+    assertEquals("the keys that fit are lit on the card already", keys.filter { it.mod(12) in listOf(0, 2, 4, 7, 9) }, lights.fitting.toList())
+    val history = history()
+
+    piano.press(62)
+    play(200)
+    assertEquals("PLAYING", phase)
+    for (name in listOf("What is played", "Stop the game", "Beside the game", "Key lights")) assertTrue(name, shown(name))
+    assertEquals("the chord that is heard is brighter", setOf(0, 4, 7), lights.best.map { it.mod(12) }.toSet())
+    assertTrue("and is there on a lantern, and the next on its way", (1..6).count { shown("Chord $it") } >= 2)
+    assertEquals("the first key only began it", 0, jam!!.notes)
+
+    repeat(24) {
+      piano.press(60 + listOf(0, 2, 4, 7, 9)[it % 5])
+      play(200)
+    }
+    assertEquals(24, jam!!.notes)
+    assertTrue("light goes up from them", log.isNotEmpty() && (1..4).any { shown("Ray $it") })
+    until { jam!!.full > 0 }
+    until { jam!!.number == 4 }
+    assertEquals("and on it goes", "PLAYING", phase)
+
+    tap("finish")
+    assertFalse("it is told once", shown("Stop the game") || shown("Beside the game"))
+    assertTrue("the band comes to an end first", jam!!.stopping && phase == "PLAYING")
+    until(12_000) { phase == "OVER" }
+    assertTrue(shown("Game card"))
+    assertFalse(shown("What is played") || (1..6).any { shown("Chord $it") })
+    val end = face.end!!
+    assertEquals(activity(R.string.jam_still_water), end.heading)
+    assertTrue(end.figure, Regex("0:\\d\\d").matches(end.figure))
+    assertEquals("24 notes", end.lines.first().text)
+    assertTrue(log, Regex("jam over: still-water, bar \\d+, 24 notes, the band as full as [1-3], 0 tunes played back, without sound, ").containsMatchIn(log))
+    assertEquals("nothing of it is in the player's history", history, history())
+  }
+
+  @Test fun theNextMoodComesWithTheNextBarAndIsTheOneItOpensWithFromThenOn() {
+    ready()
+    choose(2)
+    piano.press(60)
+    play(200)
+    assertEquals("the button says what comes next", activity(R.string.jam_night_train), chosen!!.aside)
+    chosen!!.aside(SystemClock.elapsedRealtime())
+    assertEquals(activity(R.string.jam_harbour_lights), chosen!!.aside)
+    assertEquals("not in the middle of a bar", JamMood.STILL_WATER, jam!!.mood)
+    until { jam!!.mood == JamMood.NIGHT_TRAIN }
+    play(50)
+    assertTrue("other keys fit", lights.fitting.isNotEmpty() && lights.fitting.all(JamMood.NIGHT_TRAIN::fits) && lights.fitting.any { it.mod(12) == 3 })
+    assertEquals("night-train", prefs.getString(JamPlay.MOOD, null))
+    piano.click(R.id.studioGames)
+    piano.pass(300)
+    assertFalse(games.active || shown("What is played") || shown("Beside the game"))
+    assertTrue("no key stays lit", lights.fitting.isEmpty() && lights.best.isEmpty())
+    piano.click(R.id.studioGames)
+    piano.pass(900)
+    assertEquals(activity(R.string.jam_night_train), face.offers[2].best)
+  }
+
+  @Test fun aTuneOfTheCelestaIsAskedForKeyByKeyAndNoOtherKeyIsWrong() {
+    ready()
+    choose(2)
+    piano.press(60)
+    until { jam!!.asked != null }
+    val call = jam!!.asked!!
+    until { lights.asked >= 0 }
+    assertEquals("once it has been heard its first key is lit", call.keys[0], lights.asked)
+    piano.press(call.keys[0])
+    piano.pass(50)
+    assertEquals(call.keys[1], lights.asked)
+    val other = lights.fitting.first { it.mod(12) != call.keys[1].mod(12) && it.mod(12) != call.keys[0].mod(12) }
+    piano.press(other)
+    piano.pass(50)
+    assertEquals("it begins again with the first", call.keys[0], lights.asked)
+    for (key in call.keys) {
+      piano.press(key)
+      piano.pass(50)
+    }
+    assertEquals(1, jam!!.answers)
+    assertEquals(-1, lights.asked)
+    assertTrue(log, "a tune of ${call.keys.size} notes was played back" in log)
   }
 
   private fun activity(id: Int) = piano.activity.getString(id)

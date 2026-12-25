@@ -74,12 +74,10 @@ private fun Offers(face: GamesFace, choose: (Int) -> Unit, modifier: Modifier) {
         val chosen = i == face.chosen
         Pressable({ choose(i) }, Modifier.weight(1f).fillMaxHeight().testTag("game_$i"), shape = RoundedCornerShape(24.dp),
           fill = SolidColor(if (chosen) Color(0xFF3A3110) else Hue.Raised), edge = if (chosen) Hue.Gold else Hue.Edge) {
-          Spacer(Modifier.width(12.dp))
-          GameSign(offer.mark, Modifier.size(50.dp))
-          Spacer(Modifier.width(12.dp))
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Words(offer.name, 25.sp, weight = FontWeight.SemiBold, line = 29.sp)
-            if (offer.best != null) Words(offer.best, 19.sp, color = Hue.Gold, weight = FontWeight.SemiBold, line = 23.sp, figures = true)
+          GameSign(offer.mark, Modifier.padding(start = 11.dp, end = 10.dp).size(44.dp))
+          Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
+            Words(offer.name, 22.sp, weight = FontWeight.SemiBold, line = 27.sp)
+            if (offer.best != null) Words(offer.best, 18.sp, color = Hue.Gold, weight = FontWeight.SemiBold, line = 22.sp, figures = true)
           }
         }
       }
@@ -115,6 +113,26 @@ internal fun GameStop(stop: () -> Unit) {
   }
 }
 
+/** Something else there is to press, on the other side. */
+@Composable
+internal fun GameAside(text: String, press: () -> Unit) {
+  DoorButton(text, press, Modifier.fillMaxSize().padding(2.dp).testTag("game_aside"), size = 22.sp, gap = 9.dp) {
+    Canvas(Modifier.size(20.dp)) {
+      val u = size.minDimension / 20f
+      val point = Path().apply {
+        moveTo(2.5f * u, 3f * u)
+        lineTo(13f * u, 10f * u)
+        lineTo(2.5f * u, 17f * u)
+        close()
+      }
+      drawPath(point, Color.White)
+      drawPath(point, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(2.4f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+      drawLine(Color.White, androidx.compose.ui.geometry.Offset(17.4f * u, 3f * u), androidx.compose.ui.geometry.Offset(17.4f * u, 17f * u), 3f * u,
+        androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+  }
+}
+
 /** A star with its tail, in two colours. */
 @Composable
 internal fun FallingStarMark(modifier: Modifier, star: Color = Hue.Gold, tail: Color = Hue.Sky) = Canvas(modifier) {
@@ -146,8 +164,29 @@ internal fun ConstellationMark(modifier: Modifier, star: Color = Hue.Gold, line:
   for ((i, middle) in at.withIndex()) drawCircle(star, (if (i % 2 == 0) 2.5f else 3.3f) * u, middle)
 }
 
+/** Two notes under one beam. */
+@Composable
+internal fun NotesMark(modifier: Modifier, note: Color = Hue.Gold, beam: Color = Hue.Sky) = Canvas(modifier) {
+  val u = size.minDimension / 24f
+  fun at(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * u, y * u)
+  val flag = Path().apply {
+    moveTo(8.4f * u, 4.6f * u)
+    lineTo(20.4f * u, 2.2f * u)
+    lineTo(20.4f * u, 7.4f * u)
+    lineTo(8.4f * u, 9.8f * u)
+    close()
+  }
+  drawPath(flag, beam)
+  drawPath(flag, beam, style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * u, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+  drawLine(beam, at(8.6f, 6f), at(8.6f, 18.4f), 2.1f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+  drawLine(beam, at(20.2f, 4f), at(20.2f, 15.8f), 2.1f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+  drawCircle(note, 4.1f * u, at(5.4f, 18.6f))
+  drawCircle(note, 4.1f * u, at(17f, 16.2f))
+}
+
 @Composable
 internal fun GameSign(mark: GameMark, modifier: Modifier) = when (mark) {
   GameMark.STAR -> FallingStarMark(modifier)
   GameMark.CONSTELLATION -> ConstellationMark(modifier)
+  GameMark.NOTES -> NotesMark(modifier)
 }

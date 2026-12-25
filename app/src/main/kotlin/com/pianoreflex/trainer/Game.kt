@@ -1,10 +1,10 @@
 package com.pianoreflex.trainer
 
-/** What a game is called on its card, what there is to do in it, and the best there has been, or null before the first. */
+/** What a game is called on its card, what there is to do in it, and the best there has been, or where it goes on: null before the first. */
 internal data class GameOffer(val mark: GameMark, val name: String, val how: String, val best: String?)
 
 /** The sign of a game. */
-internal enum class GameMark { STAR, CONSTELLATION }
+internal enum class GameMark { STAR, CONSTELLATION, NOTES }
 
 /** A line of what there is to say of a game that is over. */
 internal data class GameLine(val text: String, val of: Of = Of.PLAIN) {
@@ -20,10 +20,10 @@ internal interface GameWorld {
   fun mark(midi: Int, hue: Int) {}
   /** How well it is going, from 0 to 1. */
   fun heat(of: Float) {}
-  /** The night over the water is that of a song, or its own again. */
-  fun night(song: SongChart?) {}
-  /** Something fell into the water, so far to the right of its middle. */
-  fun splash(x: Float) {}
+  /** The night over the water is another, or its own again. */
+  fun night(of: Night?) {}
+  /** Something came down on the water, so far to the right of its middle. */
+  fun splash(x: Float, hue: Int) {}
   /** Something has been got through. */
   fun cleared() {}
   /** There has never been a better game. */
@@ -48,6 +48,11 @@ internal interface Game {
   fun press(midi: Int, now: Long)
   /** The next picture. Returns whether it goes on. */
   fun frame(now: Long): Boolean
+  /** The player wants to stop. Returns whether it comes to an end of its own, with something to say of it, or is simply left. */
+  fun stop(now: Long) = false
+  /** What the button at the left of the keys says while it is played, or null where there is none, and what that does. */
+  val aside: String? get() = null
+  fun aside(now: Long) {}
   /** It is over: what there is to say of it. What is to be kept of it is kept. */
   fun end(): GameEnd
   /** How it stands, for the log. */

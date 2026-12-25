@@ -63,13 +63,13 @@ internal class StarPlay(private val host: StudioHost, private val stage: GameSta
       is StarEvent.Wave -> {
         field.say("", string(R.string.game_wave_number, event.number), now + StarGame.NAMED_MS)
         if (event.number > 1) host.uiTick(3)
-        world.night(event.song)
+        world.night(Night.of(event.song.id))
       }
       is StarEvent.Born -> field.born(event.star)
       is StarEvent.Lost -> {
         field.lost(event.star, now)
         host.starLost()
-        world.splash(field.along(event.star))
+        world.splash(field.along(event.star), Glow.WRONG)
         world.heat(0f)
       }
       is StarEvent.Cleared -> {

@@ -576,10 +576,12 @@ class SpatialPanelRenderTest {
 
     // 7. The games: their card, and everything that is seen of them at the keys.
     run {
-      fun face(chosen: Int, stars: String?, echo: String?, end: GameEnd? = null) = GamesFace(listOf(
+      fun face(chosen: Int, stars: String?, echo: String?, end: GameEnd? = null, jam: String? = null) = GamesFace(listOf(
         GameOffer(GameMark.STAR, activity.getString(R.string.game_stars), activity.getString(R.string.game_stars_how), stars),
-        GameOffer(GameMark.CONSTELLATION, activity.getString(R.string.echo_name), activity.getString(R.string.echo_how), echo)), chosen, end)
+        GameOffer(GameMark.CONSTELLATION, activity.getString(R.string.echo_name), activity.getString(R.string.echo_how), echo),
+        GameOffer(GameMark.NOTES, activity.getString(R.string.jam_name), activity.getString(R.string.jam_how), jam)), chosen, end)
       fun card(name: String, face: GamesFace) {
+        assertEquals("$name has room for all of it", emptyList<String>(), cutOff(activity, SpatialDock.CARD_HEIGHT) { GameCard(face, {}, {}) {} })
         captures += Capture(name, renderConsole(activity, SpatialDock.CARD_HEIGHT) { GameCard(face, {}, {}) {} })
       }
       card("game-card-first", face(0, null, null))
@@ -590,6 +592,11 @@ class SpatialPanelRenderTest {
         listOf(GameLine("104 stars \u00B7 37 in a row"), GameLine("Look out for B", GameLine.Of.WATCH), GameLine("Wave 9", GameLine.Of.BEST)), true)))
       card("echo-over", face(1, null, "9 of 43", GameEnd("New best", "3", "constellations",
         listOf(GameLine("Longest: 10 notes"), GameLine("2 new to your sky", GameLine.Of.BEST), GameLine("9 of 43 in your sky")), true)))
+      card("jam-card", face(2, "999,990", "43 of 43", null, activity.getString(R.string.jam_paper_lanterns)))
+      card("jam-card-silent", GamesFace(listOf(GameOffer(GameMark.NOTES, activity.getString(R.string.jam_name), activity.getString(R.string.jam_silent), null)), 0))
+      card("jam-over", face(2, "12,340", "7 of 43", GameEnd(activity.getString(R.string.jam_night_train), "3:24", null, listOf(
+        GameLine(activity.resources.getQuantityString(R.plurals.jam_notes, 212, 212)),
+        GameLine(activity.resources.getQuantityString(R.plurals.jam_answers, 4, 4), GameLine.Of.BEST)), false), activity.getString(R.string.jam_night_train)))
       captures += Capture("game-stop", renderPanel(activity, SpatialGames.STOP_UNITS, SpatialGames.STOP_UNITS * SpatialGames.STOP_HEIGHT / SpatialGames.STOP_WIDTH) { GameStop {} })
 
       val star = StarView(activity)

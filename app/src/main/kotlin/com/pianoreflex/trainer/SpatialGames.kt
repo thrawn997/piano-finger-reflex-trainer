@@ -44,6 +44,8 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
   private var game: Game? = null
   private var card: StudioPanel? = null
   private var stopper: StudioPanel? = null
+  private var asider: StudioPanel? = null
+  private var aside by mutableStateOf("")
   private var where: SongPlacement? = null
   private var face by mutableStateOf(GamesFace(emptyList(), 0))
 
@@ -87,14 +89,14 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     prepare {
       val stage = stage ?: GameStage(activity, session, eyes).also {
         stage = it
-        games = listOf(StarPlay(host, it, world, kept), EchoPlay(host, it, world, kept))
+        games = listOf(StarPlay(host, it, world, kept), EchoPlay(host, it, world, kept), JamPlay(host, it, world, kept))
       }
       if (card == null) {
         card = StudioPanel(activity, session, "Game card", FloatSize2d(SpatialDock.WIDTH, SpatialDock.CARD_HEIGHT), SpatialDock.UNITS, Pose.Identity, stage.entity) {
           GameCard(face, { if (meant("A game")) choose(it) }, { if (meant("Start")) begin() }) { if (meant("Leave")) stop() }
         }
         stopper = StudioPanel(activity, session, "Stop the game", FloatSize2d(STOP_WIDTH, STOP_HEIGHT), STOP_UNITS, Pose.Identity, stage.entity) {
-          GameStop { if (meant("Stop")) stop() }
+          GameStop { if (meant("Stop")) finish() }
         }
         // The picture in hand goes out before the next panels are made.
         yield()
@@ -122,6 +124,13 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     stage?.entity?.setEnabled(true)
     card?.entity?.setEnabled(true)
     yield()
+    if (chosen.aside != null && asider == null) {
+      asider = StudioPanel(activity, session, "Beside the game", FloatSize2d(ASIDE_WIDTH, STOP_HEIGHT), ASIDE_WIDTH / STOP_WIDTH * STOP_UNITS, Pose.Identity, stage!!.entity) {
+        GameAside(aside) { if (meant(aside)) game?.aside(SystemClock.elapsedRealtime())?.also { host.uiTick(2) } }
+      }
+      lay(where!!)
+      yield()
+    }
     chosen.make()
     chosen.lay()
     chosen.rest()
@@ -146,8 +155,10 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     stage.place(at)
     val card = stage.at(0f, KeyboardSpan.STAND_UP, KeyboardSpan.STAND_BACK)
     this.card?.entity?.setPose(Pose(card, SongRunway.facing(at.adjustable)))
-    val stop = stage.at(STOP_ASIDE, STOP_UP, STOP_BACK)
-    stopper?.entity?.setPose(Pose(stop, SongRunway.leaned(stage.eye, stop)))
+    for ((button, aside) in listOf(stopper to STOP_ASIDE, asider to STOP_WIDTH / 2f - ASIDE_WIDTH / 2f - STOP_ASIDE)) {
+      val to = stage.at(aside, STOP_UP, STOP_BACK)
+      button?.entity?.setPose(Pose(to, SongRunway.leaned(stage.eye, to)))
+    }
   }
 
   private fun begin() {
@@ -162,6 +173,8 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     game.begin(now)
     card?.entity?.setEnabled(false)
     stopper?.entity?.setEnabled(true)
+    aside = game.aside.orEmpty()
+    asider?.entity?.setEnabled(aside.isNotEmpty())
     keepOn(true)
     host.uiTick(4)
     DiagLog.log("game", "${game.id} begins")
@@ -201,10 +214,12 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
           if (now - drawnAt > LATE_MS) late++
         }
         drawnAt = now
-        if (!game.frame(now)) {
+        val on = game.frame(now)
+        game.aside?.let { if (it != aside) aside = it }
+        if (!on) {
           phase = Phase.ENDING
           overAt = now + ENDING_MS
-          stopper?.entity?.setEnabled(false)
+          buttonsOff()
         }
       }
       // What was going on as it ended is seen through.
@@ -214,6 +229,16 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
       }
       else -> Unit
     }
+  }
+
+  /** The button beside the keys: a game that has an end of its own comes to it, and any other is left. */
+  private fun finish() {
+    if (phase == Phase.PLAYING && game?.stop(SystemClock.elapsedRealtime()) == true) buttonsOff() else stop()
+  }
+
+  private fun buttonsOff() {
+    stopper?.entity?.setEnabled(false)
+    asider?.entity?.setEnabled(false)
   }
 
   /** What there is to say of the game is said where it was started from. */
@@ -284,7 +309,7 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     keepOn(false)
     try {
       card?.entity?.setEnabled(false)
-      stopper?.entity?.setEnabled(false)
+      buttonsOff()
       game?.clear()
       stage?.entity?.setEnabled(false)
     } catch (e: RuntimeException) {
@@ -301,8 +326,10 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     button.setOnClickListener(null)
     card?.close()
     stopper?.close()
+    asider?.close()
     card = null
     stopper = null
+    asider = null
     try { stage?.close() } catch (e: RuntimeException) { DiagLog.log("game", "the stage was already gone: $e") }
     stage = null
     games = emptyList()
@@ -320,6 +347,7 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     const val STOP_WIDTH = .080f
     const val STOP_HEIGHT = .038f
     const val STOP_UNITS = 140f
+    const val ASIDE_WIDTH = .112f
     const val STOP_ASIDE = .300f
     const val STOP_UP = .046f
     const val STOP_BACK = .165f

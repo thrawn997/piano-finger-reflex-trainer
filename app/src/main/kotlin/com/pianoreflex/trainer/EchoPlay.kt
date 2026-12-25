@@ -96,7 +96,7 @@ internal class EchoPlay(private val host: StudioHost, private val stage: GameSta
       is EchoEvent.Melody -> {
         shift = shiftOf(event.notes)
         sky.melody(event.notes, now)
-        world.night(game.song)
+        world.night(game.song?.let { Night.of(it.id) })
       }
       is EchoEvent.Sound -> {
         if (event.index == 0 && !game.found) sky.dim(now)

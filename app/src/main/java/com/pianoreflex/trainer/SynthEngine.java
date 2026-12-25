@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * milliseconds of audio.
  */
 final class SynthEngine implements PromptVoice.Mouth {
-  enum Action { NOTE_ON, NOTE_OFF, SUSTAIN, SAY, HUSH }
+  enum Action { NOTE_ON, NOTE_OFF, SUSTAIN, SAY, HUSH, REST }
 
   private static final class Request {
     final Action action;
@@ -73,6 +73,8 @@ final class SynthEngine implements PromptVoice.Mouth {
   private AtomicBoolean alive;
   /** The stream ended without having been asked to. */
   private volatile boolean broken;
+  /** Who plays along, or null. */
+  private volatile Band band;
 
   /** Safe to call repeatedly; does nothing if already running. */
   void start(Context context) {
@@ -126,6 +128,18 @@ final class SynthEngine implements PromptVoice.Mouth {
   @Override public void hush() { queue.add(new Request(null, false)); }
 
   @Override public boolean canSpeak() { return alive != null && !broken; }
+
+  /**
+   * From now on {@code band} plays along, or nobody where that is null, and what is left of the notes of the one before dies away.
+   * Returns whether there is a stream for it to be heard from.
+   */
+  boolean band(Band band) {
+    if (band != this.band) {
+      this.band = band;
+      queue.add(new Request(Action.REST, -1, false));
+    }
+    return canSpeak();
+  }
 
   void miss(int midi) { enqueue(midi, Synth.Kind.MISS); }
 
@@ -188,11 +202,15 @@ final class SynthEngine implements PromptVoice.Mouth {
             synth.say(request.line, request.follows);
           } else if (request.action == Action.HUSH) {
             synth.hush();
+          } else if (request.action == Action.REST) {
+            synth.rest();
           }
         }
         clock.written = written;
         clock.stamped = stamped;
         clock.ahead = timing.bufferFrames;
+        Band playing = band;
+        if (playing != null && !closing) playing.frames(synth, burst, rate, clock);
         synth.renderStereo(mix, burst);
         for (int i = 0; i < mix.length; i++) pcm[i] = (short) (mix[i] * 32767f);
         for (int offset = 0; offset < pcm.length;) {
@@ -235,7 +253,7 @@ final class SynthEngine implements PromptVoice.Mouth {
   }
 
   /** Tells when the frames of the stream are heard, which is a little after they are made. */
-  private static final class Clock implements Synth.Heard {
+  private static final class Clock implements Synth.Heard, Band.Clock {
     private final int rate;
     private final AudioTimestamp stamp;
     long written;
@@ -258,6 +276,7 @@ final class SynthEngine implements PromptVoice.Mouth {
       return SystemClock.elapsedRealtime() + (at - now) / 1_000_000L;
     }
 
+    @Override public long heardAt(int ahead) { return heardAt(written + ahead); }
     @Override public void began(Synth.Line line, long frame) { line.told.began(heardAt(frame)); }
     @Override public void ended(Synth.Line line, long frame, boolean whole) { line.told.ended(heardAt(frame), whole); }
   }

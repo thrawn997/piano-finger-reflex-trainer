@@ -898,8 +898,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   private fun gameWorld(): GameWorld = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) object : GameWorld {} else object : GameWorld {
     override fun mark(midi: Int, hue: Int) { stage?.judge(midi, hue) }
     override fun heat(of: Float) { stage?.liven(of) }
-    override fun night(song: SongChart?) { stage?.night(song?.let { Night.of(it.id) } ?: Night.LAKE) }
-    override fun splash(x: Float) { stage?.splash(x, Glow.WRONG) }
+    override fun night(of: Night?) { stage?.night(of ?: Night.LAKE) }
+    override fun splash(x: Float, hue: Int) { stage?.splash(x, hue) }
     override fun cleared() { stage?.sweep(Glow.GOLD) }
     override fun best() { stage?.celebrate(3) }
   }

@@ -185,14 +185,17 @@ class GlassesFilmTest {
       }
     }?.run { assertTrue("$seen", seen.containsAll(listOf("Game card", "Star 1", "Star words", "Star score", "Lanterns", "Stop the game")) && ("Ray 1" in seen || "Ray 2" in seen)) }
 
-    if (getField<Any>(games, "phase").toString() != "READY") {
-      games.stop()
-      pass(400)
-      piano.click(R.id.studioGames)
+    fun card(game: Int) {
+      if (getField<Any>(games, "phase").toString() != "READY") {
+        games.stop()
+        pass(400)
+        piano.click(R.id.studioGames)
+        pass(900)
+      }
+      callInstanceMethod<Unit>(games, "choose", from(Int::class.javaPrimitiveType, game))
       pass(900)
     }
-    callInstanceMethod<Unit>(games, "choose", from(Int::class.javaPrimitiveType, 1))
-    pass(900)
+    card(1)
     film("echo") {
       frame()
       press(60)
@@ -207,6 +210,23 @@ class GlassesFilmTest {
         }
       }
     }?.run { assertTrue("$seen", seen.containsAll(listOf("Game card", "Constellation", "Whose turn", "Lanterns at the keys", "Constellations found"))) }
+
+    card(2)
+    film("jam") {
+      frame()
+      press(60)
+      var at = 0
+      roll(if (folder == null) 5000 else ms) {
+        // A tune of the player's own, bar after bar, over whatever the band plays.
+        val jam = getField<JamGame?>(getField<JamPlay>(games, "game"), "game") ?: return@roll
+        val beats = (SystemClock.elapsedRealtime() - jam.barAt) * jam.mood.bpm / 60_000f + jam.number * jam.mood.beats
+        val (beat, key) = OWN_TUNE[at % OWN_TUNE.size]
+        if (jam.bar != null && beats >= 4 + beat + at / OWN_TUNE.size * 16) {
+          at++
+          press(key, 76 + at * 11 % 30)
+        }
+      }
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Game card", "What is played", "Chord 1", "Chord 2", "Key lights", "Beside the game", "Stop the game"))) }
   }
 
   private companion object {
@@ -214,5 +234,8 @@ class GlassesFilmTest {
     const val KEYS_BACK = AtThePiano.KEYS_BACK
     const val PITCH = AtThePiano.PITCH
     val OFF_THE_BEAT = longArrayOf(0, 12, -18, 25, -8, 5)
+    /** The beats of four bars and the keys that are played on them. */
+    val OWN_TUNE = listOf(0f to 64, 1f to 67, 1.5f to 69, 2f to 72, 3.5f to 69, 4f to 67, 5.5f to 64, 6f to 62, 8f to 60, 8.5f to 62, 9f to 64, 10f to 67, 11.5f to 64,
+      12f to 62, 13f to 67, 13.5f to 69, 14f to 74)
   }
 }

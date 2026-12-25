@@ -49,6 +49,15 @@ internal class Night private constructor(val night: Int, val ridge: Int, val dus
       }
     }
 
+    /** The night a jam in this mood is played in. */
+    fun of(mood: JamMood) = when (mood) {
+      JamMood.STILL_WATER -> songs[1]
+      JamMood.NIGHT_TRAIN -> rain
+      JamMood.HARBOUR_LIGHTS -> songs[2]
+      JamMood.PAPER_LANTERNS -> lanterns
+      JamMood.FIRST_SNOW -> snow
+    }
+
     fun mix(a: Int, b: Int, t: Float): Int {
       fun part(shift: Int) = ((a shr shift and 255) + ((b shr shift and 255) - (a shr shift and 255)) * t).toInt() shl shift
       return part(24) or part(16) or part(8) or part(0)

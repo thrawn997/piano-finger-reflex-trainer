@@ -754,10 +754,11 @@ class SpatialDockTest {
       "dock_start", "dock_songs", "dock_games", "dock_drills", "dock_path")
 
     // The card of a game stands where this one did, and its Stop behind the right end of the keys.
-    val offers = listOf(GameOffer(GameMark.STAR, "Falling stars", "", "99,990"), GameOffer(GameMark.CONSTELLATION, "Echo", "", "43 of 43"))
+    val offers = listOf(GameOffer(GameMark.STAR, "Falling stars", "", "99,990"), GameOffer(GameMark.CONSTELLATION, "Echo", "", "43 of 43"),
+      GameOffer(GameMark.NOTES, "Jam", "", "Paper lanterns"))
     for ((name, end) in listOf("before a game" to null, "after one" to GameEnd("Wave 12", "12,340", null, listOf(GameLine("148 stars")), false))) {
       val found = targetsMm(s.activity, SpatialDock.CARD_HEIGHT) { GameCard(GamesFace(offers, 0, end), {}, {}) {} }
-      assertEquals(name, setOf("game_start", "game_leave") + if (end == null) setOf("game_0", "game_1") else emptySet(), found.map { it.tag }.toSet())
+      assertEquals(name, setOf("game_start", "game_leave") + if (end == null) setOf("game_0", "game_1", "game_2") else emptySet(), found.map { it.tag }.toSet())
       check(name, card, SpatialDock.CARD_HEIGHT, found, 5.9f)
     }
     val aside = eyes + Vector3(SpatialGames.STOP_ASIDE, SpatialGames.STOP_UP - .37f, -.30f - SpatialGames.STOP_BACK)

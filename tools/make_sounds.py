@@ -4,12 +4,13 @@
     python3 tools/make_sounds.py piano PIANO_DIR
     python3 tools/make_sounds.py piano-soft SOFT_DIR
     python3 tools/make_sounds.py celesta SOUNDFONT.sf2
+    python3 tools/make_sounds.py band SOUNDFONT.sf2
 
 PIANO_DIR and SOFT_DIR each hold a layer of the Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm (CC BY 3.0):
 the tenth of its sixteen, neither soft nor hard, and the sixth, for what is played under a tune. They are the folders "audio"
 of the npm packages @audio-samples/piano-velocity10 and @audio-samples/piano-velocity6.
-SOUNDFONT is MuseScore_General_Full.sf2 (MIT), from the Debian package musescore-general-soundfont-lossless. Needs numpy,
-scipy and soundfile.
+SOUNDFONT is MuseScore_General_Full.sf2 (MIT), from the Debian package musescore-general-soundfont-lossless. The band is a
+bass, an electric piano with its tines, a harp, strings and a drum kit played with brushes. Needs numpy, scipy and soundfile.
 
 The first line of a list says how many samples make a second. Then there is a line for each recording: the key it is of,
 the lowest and the highest key it is played for, by how many hundredths of a semitone it is played higher, how many dB
@@ -308,22 +309,73 @@ def heard(n, seconds):
     return out * 10 ** (-n['dies'] / 20 * np.arange(len(out)) / RATE)
 
 
-def celesta(path):
-    """Eight bars of a celesta, each looped once its attack is over. How fast it dies away is as the SoundFont has it."""
-    font, out = Font(path), []
-    for name, key, seconds in (('F#3', 54, 6.), ('C4', 60, 5.5), ('F#4', 66, 5.), ('C5', 72, 4.6), ('F#5', 78, 4.), ('C6', 84, 3.5), ('F#6', 90, 3.), ('C7', 96, 2.5)):
-        out.append(looped(font, 'Celesta ' + name, key, 100 / seconds))
+def struck_or_plucked(font, name, takes, loud, key, bar=False, made=lambda x: x):
+    """An instrument whose notes die away: each recording looped once its attack is over, in tune, and as loud as its neighbours have it. How many seconds it takes to die is as the SoundFont has it. The first half second of [key] is so [loud], in dB."""
+    out = [looped(font, name + ' ' + of, at, 100 / seconds) for of, at, seconds in takes]
+    for n in out: n['x'] = made(n['x'])
     keys = np.array([n['key'] for n in out], float)
     level = np.array([loudness(heard(n, .5), RATE) for n in out])
     even = np.polyval(np.polyfit(keys, level, 1), keys)
     for n, l, e in zip(out, level, even):
-        off, peak = tuning(heard(n, 1.2), RATE, n['key'], bar=True), np.abs(n['x']).max()
-        n.update(tune=-off, gain=e - l + 20 * np.log10(peak / .95) + BELLS - np.interp(84, keys, even), x=n['x'] * .95 / peak,
+        off, peak = tuning(heard(n, 1.2), RATE, n['key'], bar), np.abs(n['x']).max()
+        n.update(tune=-off, gain=e - l + 20 * np.log10(peak / .95) + loud - np.interp(key, keys, even), x=n['x'] * .95 / peak,
                  said='off %.1f, level %.1f of %.1f' % (off, l, e))
     return spread(out)
 
 
-BELLS = -24.  # dB, of the first half second of the C two octaves over the middle
+def celesta(font):
+    return struck_or_plucked(font, 'Celesta', (('F#3', 54, 6.), ('C4', 60, 5.5), ('F#4', 66, 5.), ('C5', 72, 4.6), ('F#5', 78, 4.), ('C6', 84, 3.5),
+        ('F#6', 90, 3.), ('C7', 96, 2.5)), -24., 84, bar=True)
+
+
+# --- The band.
+
+def bass(font):
+    """From speakers as small as those of the glasses little is heard of what is lower than 300 Hz, and the ear makes up a low note from its higher partials: there is more of these than a bass has."""
+    def made(x):
+        peak = np.abs(x).max()
+        x = peak * (np.tanh(3.5 * x / peak + .45) - np.tanh(.45))
+        return signal.sosfilt(signal.butter(2, 45, 'high', fs=RATE, output='sos'), shaped(x, RATE, 'over', 350., .5 ** .5, 10.))
+    return struck_or_plucked(font, 'Acoustic Bass', (('E2', 28, 29.), ('C3', 36, 22.), ('F3', 41, 17.), ('A#3', 46, 13.5), ('F#4', 54, 9.8)), -23., 41, made=made)
+
+
+def tines(font):
+    return struck_or_plucked(font, 'Rhodes', (('C4', 48, 19.5), ('G4', 55, 15.), ('C5', 60, 14.), ('G5', 67, 13.2), ('C6', 72, 12.), ('G6', 79, 10.7)), -28.5, 60)
+
+
+def harp(font):
+    return struck_or_plucked(font, 'Harp', (('F#3', 54, 10.2), ('C#4', 61, 9.), ('G#4', 68, 8.), ('C#5', 73, 7.), ('F#5', 78, 6.5), ('B5', 83, 6.)), -28.5, 68)
+
+
+def strings(font):
+    """Many players hold one note, and there is no saying where it began: a stretch of it whose end is faded into its beginning, all of it as loud."""
+    out, long, fade = [], int(2.6 * RATE), int(.7 * RATE)
+    for name, key in (('Celli_B1', 47), ('Celli_F2', 53), ('Violas_B2', 59), ('Violins_F#3', 66), ('Violins_C4', 72), ('Violins_G4', 79)):
+        l, r = font.take(name + '_v1L'), font.take(name + '_v1R')
+        n, rate = min(len(l[0]), len(r[0])), l[3]
+        x = signal.resample_poly(one(np.stack([l[0][:n], r[0][:n]], 1), rate, key), RATE, rate, window=('kaiser', 9.))
+        x = signal.sosfilt(signal.butter(2, .6 * 440 * 2 ** ((key - 69) / 12), 'high', fs=RATE, output='sos'), x)
+        level = np.sqrt(signal.fftconvolve(x ** 2, np.hanning(RATE // 2) / np.hanning(RATE // 2).sum(), 'same'))
+        x = (x / level)[len(x) - long - fade - RATE // 4:][:long + fade]
+        in_, over = np.sin(np.linspace(0, np.pi / 2, fade)), np.cos(np.linspace(0, np.pi / 2, fade))
+        x = np.concatenate([x[:fade] * in_ + x[long:] * over, x[fade:long]])
+        off, peak = tuning(np.tile(x, 2), RATE, key), np.abs(x).max()
+        out.append(dict(key=key, x=x * .95 / peak, loop=0, dies=0., tune=-off, gain=20 * np.log10(peak / .95) - 30.5 - loudness(x, RATE), said='off %.1f' % off))
+    return spread(out)
+
+
+def kit(font):
+    """Each of its sounds has a key of its own, as in General MIDI, and is as loud, in dB, as it has to be under the others."""
+    out = []
+    for name, key, seconds, loud in (('Std Kick 7', 36, .38, -23.5), ('Rim Tap', 37, .5, -30.5), ('Brush Snr 1', 38, .34, -29.5), ('Brush Snr 2', 39, .59, -28.5),
+                                     ('Brush Swirl', 40, .6, -32.5), ('Low Flr Studio', 41, .9, -26.5), ('Hi-Hat Foot', 44, .3, -34.5),
+                                     ('Ride1', 51, 1.8, -34.5), ('Low Tumba', 64, .5, -28.5), ('Triangle', 81, 1.6, -36.5), ('Small Shaker', 82, .6, -35.5), ('Sleigh Bells', 83, 1.2, -35.5)):
+        x, _, _, rate = font.take(name)
+        x = signal.resample_poly(x, RATE, rate, window=('kaiser', 9.))[:int(seconds * RATE)]
+        x[-len(x) // 4:] *= np.cos(np.linspace(0, np.pi / 2, len(x[-len(x) // 4:]))) ** 2
+        peak = np.abs(x).max()
+        out.append(dict(key=key, low=key, high=key, x=x * .95 / peak, loop=-1, dies=0., tune=0., gain=20 * np.log10(peak / .95) + loud - loudness(x[:RATE // 4], RATE), said=name))
+    return out
 
 
 def write(folder, name, notes):
@@ -341,8 +393,13 @@ def write(folder, name, notes):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    p.add_argument('instrument', choices=['piano', 'piano-soft', 'celesta'])
+    p.add_argument('instrument', choices=['piano', 'piano-soft', 'celesta', 'band'])
     p.add_argument('source')
     p.add_argument('--out', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '../app/src/main/assets/sound'))
     args = p.parse_args()
-    write(args.out, args.instrument, {'piano': grand, 'piano-soft': grand, 'celesta': celesta}[args.instrument](args.source))
+    if args.instrument.startswith('piano'):
+        write(args.out, args.instrument, grand(args.source))
+    else:
+        font = Font(args.source)
+        for made in [celesta] if args.instrument == 'celesta' else [bass, tines, harp, strings, kit]:
+            write(args.out, made.__name__, made(font))

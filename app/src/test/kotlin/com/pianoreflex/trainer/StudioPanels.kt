@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -95,6 +96,24 @@ internal fun targetsMm(activity: MainActivity, height: Float, width: Float = Spa
       node.children.forEach(::walk)
     }
     walk(root.semanticsOwner.rootSemanticsNode)
+    found
+  }
+}
+
+/** The words on a panel, as [targetsMm] has it, that there is not enough room for. */
+internal fun cutOff(activity: MainActivity, height: Float, width: Float = SpatialDock.WIDTH, units: Float = SpatialDock.UNITS,
+  content: @Composable () -> Unit): List<String> {
+  val scale = 2
+  return asPanel(activity, units, (units * scale).toInt(), (units * height / width * scale).toInt(), content) { compose ->
+    val root = (0 until compose.childCount).map { compose.getChildAt(it) }.filterIsInstance<RootForTest>().single()
+    val found = mutableListOf<String>()
+    fun walk(node: SemanticsNode) {
+      val laid = mutableListOf<TextLayoutResult>()
+      node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+      for (text in laid) if ((0 until text.lineCount).any(text::isLineEllipsized)) found += text.layoutInput.text.text
+      node.children.forEach(::walk)
+    }
+    walk(root.semanticsOwner.unmergedRootSemanticsNode)
     found
   }
 }
