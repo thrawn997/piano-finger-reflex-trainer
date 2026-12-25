@@ -17,11 +17,6 @@ final class PracticeRound {
   static final String[] WHITE = {"C", "D", "E", "F", "G", "A", "B"};
   /** Sentinel key id when no first hand or run start key has been pressed yet. */
   static final int NO_KEY = Integer.MIN_VALUE;
-  /** Runs: five white keys out and back. How far each note is from the first, and the finger that plays it. */
-  static final int[] RUN_OFFSET = {0, 1, 2, 3, 4, 3, 2, 1, 0};
-  /** A key this soon after the one beside it is the same sweep of the hand going on. */
-  static final long RUN_ON_MS = 1000L;
-  static final int[] RUN_FINGER = {1, 2, 3, 4, 5, 4, 3, 2, 1};
   /** What the finger check can find against a right key. */
   static final int AS_ASKED = 0, WRONG_HAND = 1, WRONG_FINGER = 2;
   /** After this many right keys turned down on one prompt, the next is taken as played: by then it may be the glasses. */
@@ -179,6 +174,7 @@ final class PracticeRound {
     BOTH_FIRST_KEY,
     RUN_NO_ROOM_SCREEN,
     RUN_STEP,
+    RUN_ADRIFT,
     PAIR_STEP,
     HOLD_ENGAGED,
     HOLD_NEED_ANCHOR,
@@ -328,15 +324,8 @@ final class PracticeRound {
   int firstKey = NO_KEY;
   long firstAt = 0L;
 
-  /** Runs: current step (0..8), starting key id, and arrival timestamp of each played step. */
-  int runStep = 0;
-  int runFirstKey = NO_KEY;
-  final long[] runTimes = new long[RUN_OFFSET.length];
-  /** Runs: the key before this one, right or wrong, and when it landed. */
-  private int runLastKey = NO_KEY;
-  private long runLastAt;
-  /** Runs: the starting key was reached by playing on after a slip, so what follows it may be a pause and not a slow note. */
-  private boolean runPlayedOn;
+  /** Runs: how far the one that is asked for has come. */
+  final RunJudge run = new RunJudge();
 
   /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
   Press held;
@@ -531,7 +520,7 @@ final class PracticeRound {
     running = false;
     awaiting = false;
     firstKey = NO_KEY;
-    runStep = 0;
+    run.reset();
     pairJudge.reset(null, 0L);
     resetPairVerdicts();
     clearHoldDown();
@@ -547,9 +536,7 @@ final class PracticeRound {
     awaiting = false;
     turnedDown = 0;
     firstKey = NO_KEY;
-    runStep = 0;
-    runLastKey = NO_KEY;
-    runPlayedOn = false;
+    run.reset();
     promptMissed = false;
     promptTries = 0;
     resetPairVerdicts();
@@ -753,7 +740,7 @@ final class PracticeRound {
       return new FingerCheckPlan("R", askedFinger, askedNote, true, true, askedFinger, rightKey, checked, wait, number, logLine);
     }
     boolean bothHands = eff.bothHands(), runs = eff.runs(), noFinger = eff.noFinger();
-    int finger = noFinger ? 0 : runs ? RUN_FINGER[Math.min(runStep, RUN_FINGER.length - 1)] : curFinger;
+    int finger = noFinger ? 0 : runs ? RunJudge.FINGER[run.getStep()] : curFinger;
     // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
     boolean checkHand = !bothHands;
     boolean askedRight = curRight;
@@ -891,60 +878,48 @@ final class PracticeRound {
     }
 
     int runMs = -1, even = -1, slowGap = 0;
-    String runExpected = null;
+    String runExpected = null, runSteps = "";
     if (runs && keyId >= 0) {
       int dir = curRight ? 1 : -1;
-      boolean sweeping = runLastKey == keyId + dir && pressedAt - runLastAt <= RUN_ON_MS;
-      runLastKey = keyId;
-      runLastAt = pressedAt;
-      // The sweep that slipped ended on this key, and here it is again: this is the real start.
-      if (runPlayedOn && runStep == 1 && keyId == runFirstKey) runStep = 0;
-      if (runStep == 0 && ok && keyIndex >= 0 && (keyIndex + 4 * dir > 13 || keyIndex + 4 * dir < 0)) {
+      boolean underWay = run.getStep() > 0;
+      boolean room = keyIndex < 0 || keyIndex + 4 * dir >= 0 && keyIndex + 4 * dir <= 13;
+      if (!underWay && ok && !room) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         return new InputOutcome(OutcomeKind.RUN_NO_ROOM_SCREEN, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
             eventAt, synth, false, true, true, false, false, false, cancelOtherHandHint, false, false, false, 0,
             false, false, null, null, null);
       }
-      if (runStep > 0) {
-        ok = keyId == runFirstKey + dir * RUN_OFFSET[runStep];
-        runExpected = WHITE[((idxOf(curNote) + dir * RUN_OFFSET[runStep]) % 7 + 7) % 7];
+      String next = WHITE[Math.floorMod(idxOf(curNote) + run.getNext(), 7)];
+      int step = run.getStep();
+      RunJudge.Verdict verdict = run.key(keyId, pressedAt, ok && room, curRight);
+      if (verdict == RunJudge.Verdict.STEP) {
+        return new InputOutcome(OutcomeKind.RUN_STEP, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, synth, false, true, true, true, keyId >= 1000, false, cancelOtherHandHint, false, false, false, 0,
+            false, false, promptMissed && run.getStep() == 1 ? from + " key " + note + ", the run is begun again" : null, null, null);
       }
+      if (verdict == RunJudge.Verdict.ADRIFT) {
+        return new InputOutcome(OutcomeKind.RUN_ADRIFT, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, synth, false, false, false, false, false, false, cancelOtherHandHint, false, false, false, 0,
+            false, false, from + " key " + note + ", not counted: after the slip the run begins again from " + curNote, null, null);
+      }
+      ok = verdict == RunJudge.Verdict.DONE;
       if (ok) {
-        if (runStep == 0) {
-          runFirstKey = keyId;
-          runPlayedOn = promptMissed && sweeping;
-        }
-        runTimes[runStep++] = pressedAt;
-        if (runStep < RUN_OFFSET.length) {
-          return new InputOutcome(OutcomeKind.RUN_STEP, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
-              eventAt, synth, false, true, true, true, keyId >= 1000, false, cancelOtherHandHint, false, false, false, 0,
-              false, false, null, null, null);
-        }
-        runMs = (int) Math.min(600000L, runTimes[runStep - 1] - runTimes[0]);
-        even = Progress.evenness(runTimes);
-        slowGap = Progress.longestGap(runTimes);
-        if (runPlayedOn) {
-          // Taken up again from the last key of the sweep that slipped. Where the hand stopped to think there,
-          // that is no part of the run: it is judged on the other gaps, and timed as if this one were like them.
-          long rest = (runTimes[runStep - 1] - runTimes[1]) / (runStep - 2);
-          if (runTimes[1] - runTimes[0] > 2 * rest) {
-            long[] played = Arrays.copyOfRange(runTimes, 1, runStep);
-            runMs = (int) Math.min(600000L, runTimes[runStep - 1] - runTimes[1] + rest);
-            even = Progress.evenness(played);
-            slowGap = Progress.longestGap(played) + 1;
-          }
-        }
+        runMs = run.getMillis();
+        even = run.getEvenness();
+        slowGap = run.getSlowest();
+        runSteps = ", steps of " + run.getGaps() + " ms";
         // The reaction time of a run is how long it took to find the starting key.
-        pressedAt = runTimes[0];
+        pressedAt = run.getFoundAt();
+      } else if (underWay) {
+        runExpected = next;
+        runSteps = ", key " + (step + 1) + " of the run was " + next;
       }
-      // A wrong note ends the attempt: the run starts again from the first key.
-      runStep = 0;
     }
 
     int el = (int) Math.max(80L, pressedAt - startMs);
     String logLine = from + " key " + note + ", asked for " + curNote + (noFinger ? "" : " with finger " + curFinger)
         + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
-        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "")
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "") + runSteps
         + ", handled " + arrivalDelay + " ms after it arrived";
     int targetMidi = eff.staff() ? curMidi : -1;
     int playedMidi = midiNote >= 0 ? midiNote : (eff.staff() && keyIndex >= 0 ? pitch : -1);

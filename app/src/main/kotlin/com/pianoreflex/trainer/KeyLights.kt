@@ -167,10 +167,12 @@ internal class KeyLightsView(context: Context) : View(context) {
  * The keys of a stage, lit where they lie. Over the studio's own keys a picture would keep the pointer off them: their lights stand in a row
  * behind them.
  */
-internal class KeyLights(private val stage: GameStage) {
+internal class KeyLights(private val stage: KeyStage) {
   private val view = KeyLightsView(stage.context)
   private val picture = stage.picture(view, WIDE, LONG, PER_METRE, "Key lights")
   private var size: FloatSize2d? = null
+  /** The key to be played next, or -1. */
+  val asked get() = view.asked
 
   /** Puts them on the keys the stage is at. */
   fun lay() {

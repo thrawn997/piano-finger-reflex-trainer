@@ -272,12 +272,22 @@ class SpatialPanelRenderTest {
       }
 
       val runsPrompt = KeyboardPromptView(activity).apply {
-        display(KeyboardPrompt("G", "Left hand", "1 · Thumb", KeyboardPrompt.LEFT, 1, "Thumb", step = 4, steps = 9))
+        display(KeyboardPrompt("G", "Left hand · down", "5 · Pinky", KeyboardPrompt.LEFT, 5, "Pinky", step = 4, steps = 9))
         sprint(42, 60)
         result("0.51 s", quick = true)
         momentum(8, 8)
       }
       captures += Capture("prompt-runs-left", renderView(runsPrompt, promptW, promptH))
+      val runAsked = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("C", "Right hand · up", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", steps = 9))
+        offerHint(true)
+        progress(6, 20)
+        momentum(3, 8)
+      }
+      captures += Capture("prompt-runs-right", renderView(runAsked, promptW, promptH))
+      runAsked.display(KeyboardPrompt("C", "Back to C", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", steps = 9, back = true))
+      runAsked.offerHint(false)
+      captures += Capture("prompt-runs-back", renderView(runAsked, promptW, promptH))
 
       val holdPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("G", "Right hand", "5 · Pinky", KeyboardPrompt.RIGHT, 5, "Pinky", holdNote = "E", holdFinger = 3, holding = true))

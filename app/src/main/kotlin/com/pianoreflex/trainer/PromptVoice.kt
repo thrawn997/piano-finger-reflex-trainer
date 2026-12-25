@@ -64,6 +64,8 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
   private var tellingUntil = -1L
   private var helped = 0
   private var helpedThisOne = false
+  /** The prompt is being held back to see whether it is needed, and not only until the playing has come to rest. */
+  private var waiting = false
 
   /** The device's own voice, once something has been left to it. */
   private var device: TextToSpeech? = null
@@ -71,8 +73,10 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
   private var leftToDevice: (() -> Unit)? = null
 
   private val slow = Runnable {
-    if (!helpedThisOne) helped++
-    helpedThisOne = true
+    if (waiting) {
+      if (!helpedThisOne) helped++
+      helpedThisOne = true
+    }
     sayPrompt()
   }
 
@@ -87,11 +91,18 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
     again(prompt, waits)
   }
 
-  /** The same prompt is still to be played, after a wrong key or something said of the last one. It may have become a shorter one. */
-  fun again(prompt: SpokenPrompt, waits: Boolean) {
+  /**
+   * The same prompt is still to be played, after a wrong key or something said of the last one. It may have become a shorter one.
+   *
+   * @param rest how long no key is to have been played before it is said, where the voice does not wait anyway.
+   */
+  @JvmOverloads
+  fun again(prompt: SpokenPrompt, waits: Boolean, rest: Long = 0) {
     clock.removeCallbacks(slow)
     asked = prompt
-    if (waits) clock.postDelayed(slow, SLOW_MS) else sayPrompt()
+    waiting = waits
+    val after = if (waits) SLOW_MS else rest
+    if (after > 0) clock.postDelayed(slow, after) else sayPrompt()
   }
 
   /** A key has been played: the player has made up their mind, and needs no help with this prompt unless it is asked for [again]. */
@@ -198,6 +209,8 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
   companion object {
     /** How long a player has to read the card for themselves before a voice that waits helps out. */
     const val SLOW_MS = 2000L
+    /** After a slip in a run: how long the hand is still before it is told where to go. The keys of a run are closer together. */
+    const val REST_MS = 700L
     /** How far to the side a hand's prompts come from. */
     const val SIDE = .6f
     /** At most this much later than it was asked for something is heard. A prompt that waits for nothing any more is said at once. */

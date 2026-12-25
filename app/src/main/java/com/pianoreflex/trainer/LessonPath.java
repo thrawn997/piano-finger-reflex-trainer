@@ -182,7 +182,7 @@ final class LessonPath {
     Standing behind = null;
     for (int hand = 1; hand <= 2; hand++) {
       List<Integer> even = new ArrayList<>();
-      int[] slow = new int[PracticeRound.RUN_OFFSET.length - 1];
+      int[] slow = new int[RunJudge.OFFSET.length - 1];
       int told = 0;
       for (int i = runs.size() - 1; i >= 0 && even.size() < RUN_WINDOW; i--) {
         Rep r = runs.get(i);

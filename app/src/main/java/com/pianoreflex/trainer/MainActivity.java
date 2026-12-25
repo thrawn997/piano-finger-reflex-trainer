@@ -1249,8 +1249,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       case EVENNESS:
         // Where most runs are slow in the same place, that is what to do about it; the turn on the little finger has words of its own.
         text = s.slowGap < 0 ? getString(R.string.path_short_even, s.have, s.want)
-            : PracticeRound.RUN_FINGER[s.slowGap] == 5 ? getString(R.string.path_short_even_turn, s.have, s.want)
-            : getString(R.string.path_short_even_at, PracticeRound.RUN_FINGER[s.slowGap], PracticeRound.RUN_FINGER[s.slowGap + 1], s.have, s.want);
+            : RunJudge.FINGER[s.slowGap] == 5 ? getString(R.string.path_short_even_turn, s.have, s.want)
+            : getString(R.string.path_short_even_at, RunJudge.FINGER[s.slowGap], RunJudge.FINGER[s.slowGap + 1], s.have, s.want);
         break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
       // Counts are short as they are, and say their own hand.
@@ -1281,7 +1281,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       case EVENNESS:
         text = getString(R.string.path_lack_even, s.have, s.want);
         if (s.slowGap >= 0) {
-          text = getString(R.string.path_lack_even_at, text, PracticeRound.RUN_FINGER[s.slowGap], PracticeRound.RUN_FINGER[s.slowGap + 1],
+          text = getString(R.string.path_lack_even_at, text, RunJudge.FINGER[s.slowGap], RunJudge.FINGER[s.slowGap + 1],
               s.slowGapIn, s.slowGapOf);
         }
         break;
@@ -2446,6 +2446,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         voice.played();
         showRunProgress();
         break;
+      case RUN_ADRIFT:
+        // The slip has been answered already.
+        speakAfterSlip();
+        break;
       case PAIR_STEP:
         break;
       case HOLD_ENGAGED:
@@ -2528,7 +2532,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       }
       if (scored.feedback == PracticeRound.FeedbackKind.HOLD_LIFTED) showCard();
       // Re-speak the active prompt after a wrong key so an eyes-on-keys player can recover if they misheard it.
-      if (scored.fault == PracticeRound.AS_ASKED) speakAgain();
+      if (scored.fault == PracticeRound.AS_ASKED) {
+        if (!mixedReview && runs) speakAfterSlip(); else speakAgain();
+      }
       return;
     }
 
@@ -2608,7 +2614,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         return getString(R.string.feedback_run_even, p.even);
       case RUN_UNEVEN:
         // Uneven: point at the place the hand hesitated.
-        return getString(R.string.feedback_run_uneven, p.even, PracticeRound.RUN_FINGER[p.slowGap], PracticeRound.RUN_FINGER[p.slowGap + 1]);
+        return getString(R.string.feedback_run_uneven, p.even, RunJudge.FINGER[p.slowGap], RunJudge.FINGER[p.slowGap + 1]);
       case HANDS_APART:
         // The hands were measurably apart: say which one to wait for.
         return getString(p.leftLed ? R.string.feedback_left_led : R.string.feedback_right_led, p.gap);
@@ -2782,11 +2788,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     boolean curRight = practice.curRight;
     int dir = curRight ? 1 : -1, start = PracticeRound.idxOf(practice.curNote);
     android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
-    for (int i = 0; i < PracticeRound.RUN_OFFSET.length; i++) {
+    for (int i = 0; i < RunJudge.OFFSET.length; i++) {
       if (i > 0) sb.append("  ");
       int from = sb.length();
-      sb.append(WHITE[((start + dir * PracticeRound.RUN_OFFSET[i]) % 7 + 7) % 7]);
-      if (i < practice.runStep) {
+      sb.append(WHITE[Math.floorMod(start + dir * RunJudge.OFFSET[i], 7)]);
+      if (i < practice.run.getStep()) {
         sb.setSpan(new android.text.style.ForegroundColorSpan(curRight ? colorPrimary : colorTertiary), from, sb.length(), 0);
         sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, sb.length(), 0);
       }
@@ -3464,8 +3470,15 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   }
 
   /** The prompt is still to be played: it is read out again, unless it is just making way for the next. */
-  private void speakAgain() {
-    if (voiceOn && practice.running && !practice.awaiting) voice.again(spokenPrompt(), voiceLate);
+  private void speakAgain() { speakAgain(0); }
+
+  private void speakAgain(long rest) {
+    if (voiceOn && practice.running && !practice.awaiting) voice.again(spokenPrompt(), voiceLate, rest);
+  }
+
+  /** A run went wrong: the prompt is said again once the hand has come to rest, unless it has begun again already. */
+  private void speakAfterSlip() {
+    if (practice.run.getBack()) speakAgain(PromptVoice.REST_MS);
   }
 
   private SpokenPrompt spokenPrompt() {

@@ -111,6 +111,26 @@ class GlassesFilmTest {
     if (piano.activity.studioHost().roundRunning()) piano.click(R.id.btnStart)
     pass(1500)
 
+    film("run") {
+      setField(piano.activity, "lettersOnly", false)
+      setField(piano.activity, "runs", true)
+      piano.click(R.id.btnStart)
+      roll(500)
+      val asked = answer()
+      val way = if (getField<PracticeRound>(piano.activity, "practice").curRight) 1 else -1
+      val white = StudioKeys.whiteIndex(asked)
+      fun play(vararg places: Int) = places.forEach { press(StudioKeys.semitoneOfWhite(white + way * it)); roll(180) }
+      // The third key is wrong, and the hand goes on to the end before it goes back.
+      play(0, 1, 3, 2, 1, 0)
+      roll(900)
+      play(0, 1, 2, 3, 4, 3, 2, 1, 0)
+      roll(700)
+    }?.run { assertTrue("$seen", seen.containsAll(listOf("Key lights", "Piano hand and note"))) }
+    if (piano.activity.studioHost().roundRunning()) piano.click(R.id.btnStart)
+    setField(piano.activity, "runs", false)
+    setField(piano.activity, "lettersOnly", true)
+    pass(1500)
+
     piano.click(R.id.studioSongs)
     val songs = piano.songs
     pass(600)

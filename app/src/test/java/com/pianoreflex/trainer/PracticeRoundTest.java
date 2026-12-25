@@ -227,8 +227,8 @@ public class PracticeRoundTest {
     for (int octave = -2; octave <= 2; octave++) {
       int key = 1035 + 7 * octave;
       for (int i = 0; i < 9; i++) {
-        int white = key + PracticeRound.RUN_OFFSET[i];
-        InputOutcome step = practice.onInput(cfg, history, "CDEFG".substring(PracticeRound.RUN_OFFSET[i], PracticeRound.RUN_OFFSET[i] + 1), -1, false,
+        int white = key + RunJudge.OFFSET[i];
+        InputOutcome step = practice.onInput(cfg, history, "CDEFG".substring(RunJudge.OFFSET[i], RunJudge.OFFSET[i] + 1), -1, false,
             white, StudioKeys.semitoneOfWhite(white - 1000), 1_100L + 10 * i, 1_100L + 10 * i, WALL);
         assertEquals("octave " + octave + " step " + i, i < 8 ? OutcomeKind.RUN_STEP : OutcomeKind.SCORED, step.kind);
       }
@@ -263,7 +263,7 @@ public class PracticeRoundTest {
     InputOutcome screenEdge = practice.onInput(cfg, history, "G", 11, true, 11, -1, 1_700L, 1_700L, WALL + 200);
     assertEquals(OutcomeKind.RUN_NO_ROOM_SCREEN, screenEdge.kind);
     assertTrue(screenEdge.flash && screenEdge.flashOk && !screenEdge.flashStep);
-    assertEquals(0, practice.runStep);
+    assertEquals(0, practice.run.getStep());
 
     // Start a run from C4 (keyId 1035), play C-D-E, then miss F by playing G -> resets runStep to 0.
     practice.nextPrompt(cfg, history, 2_000L);
@@ -273,14 +273,14 @@ public class PracticeRoundTest {
     assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "C", -1, false, 1035, 60, 2_500L, 2_500L, WALL + 500).kind);
     assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "D", -1, false, 1036, 62, 2_700L, 2_700L, WALL + 700).kind);
     assertEquals(OutcomeKind.RUN_STEP, practice.onInput(cfg, history, "E", -1, false, 1037, 64, 2_900L, 2_900L, WALL + 900).kind);
-    assertEquals(3, practice.runStep);
+    assertEquals(3, practice.run.getStep());
 
     InputOutcome wrongMid = practice.onInput(cfg, history, "G", -1, false, 1039, 67, 3_100L, 3_100L, WALL + 1100);
     assertEquals(OutcomeKind.SCORED, wrongMid.kind);
     assertFalse(wrongMid.scored.ok);
     assertEquals(FeedbackKind.WRONG_RUN, wrongMid.scored.feedback);
     assertEquals("F", wrongMid.scored.press.runExpected);
-    assertEquals(0, practice.runStep);
+    assertEquals(0, practice.run.getStep());
 
     // Complete all nine notes evenly spaced by 200 ms: reaction time is to the first note, evenness is 100%.
     String[] notes = {"C", "D", "E", "F", "G", "F", "E", "D", "C"};
@@ -293,13 +293,13 @@ public class PracticeRoundTest {
           at, at, WALL + 2000 + i * 200L);
       if (i < notes.length - 1) {
         assertEquals(OutcomeKind.RUN_STEP, last.kind);
-        assertEquals(i + 1, practice.runStep);
+        assertEquals(i + 1, practice.run.getStep());
       }
     }
     assertNotNull(last);
     assertEquals(OutcomeKind.SCORED, last.kind);
     assertTrue(last.scored.ok);
-    assertEquals(0, practice.runStep);
+    assertEquals(0, practice.run.getStep());
     assertEquals(2000, last.scored.press.el);     // 4000 - 2000 (time to the first note)
     assertEquals(1600, last.scored.press.runMs);  // 8 gaps * 200 ms
     assertEquals(100, last.scored.press.even);
@@ -331,7 +331,7 @@ public class PracticeRoundTest {
     practice.curFinger = 1;
     // C D E, F left out, G, and on back down to C as if nothing had happened.
     sweep(practice, cfg, history, new int[] {0, 1, 2, 4, 3, 2, 1, 0}, new long[] {2000, 2200, 2400, 2600, 2800, 3000, 3200, 3400});
-    assertEquals("the C it ended on stands as a start", 1, practice.runStep);
+    assertTrue("the player is told to go back to C", practice.run.getBack());
     return practice;
   }
 
@@ -358,6 +358,46 @@ public class PracticeRoundTest {
     assertEquals(1600, end.scored.press.runMs);
     assertEquals(100, end.scored.press.even);
     assertEquals("only the finished run is a new row", rows + 1, history.size());
+  }
+
+  @Test public void aRunFromTheWrongKeyIsOneMissHoweverLongItIsPlayedOn() {
+    List<Rep> history = new ArrayList<>();
+    Settings cfg = runs();
+    RoundTally tally = new RoundTally();
+    PracticeRound practice = new PracticeRound(tally, new Random(5));
+    practice.start();
+    practice.nextPrompt(cfg, history, 1_000L);
+    practice.curNote = "C";
+    practice.curRight = true;
+    practice.curFinger = 1;
+    tally.momentum = 5;
+    InputOutcome first = sweep(practice, cfg, history, new int[] {1}, new long[] {2000});
+    assertEquals(OutcomeKind.SCORED, first.kind);
+    assertEquals(FeedbackKind.WRONG_LETTERS, first.scored.feedback);
+    // D is not C. The rest of the run from D makes a sound on the on-screen piano, and nothing else.
+    for (int i = 1; i < 9; i++) {
+      InputOutcome next = sweep(practice, cfg, history, new int[] {1 + RunJudge.OFFSET[i]}, new long[] {2000 + 200 * i});
+      assertEquals(OutcomeKind.RUN_ADRIFT, next.kind);
+      assertNull(next.scored);
+      assertFalse(next.playMiss || next.flash || next.buzz || next.guideStrike);
+      assertTrue(next.logLine, next.logLine.endsWith("the run begins again from C"));
+    }
+    assertEquals(1, tally.misses);
+    assertEquals(3, tally.momentum);
+    assertEquals(1, history.size());
+    assertFalse(history.get(0).correct);
+    assertEquals("D", history.get(0).played);
+
+    InputOutcome begun = sweep(practice, cfg, history, new int[] {0}, new long[] {6000});
+    assertEquals(OutcomeKind.RUN_STEP, begun.kind);
+    assertEquals("keyboard key C, the run is begun again", begun.logLine);
+    InputOutcome end = sweep(practice, cfg, history, new int[] {1, 2, 3, 4, 3, 2, 1, 0}, new long[] {6200, 6400, 6600, 6800, 7000, 7200, 7400, 7600});
+    assertTrue(end.scored.ok);
+    assertTrue(end.logLine, end.logLine.contains(", run 1600 ms, evenness 100, steps of [200, 200, 200, 200, 200, 200, 200, 200] ms"));
+    assertEquals(5000, end.scored.press.el);
+    assertEquals("the second try", 2, end.scored.recorded.attempt);
+    assertEquals(1, tally.misses);
+    assertEquals(1, tally.done);
   }
 
   @Test public void aSlowFirstNoteStillCountsWhenTheRunWasStartedAfresh() {

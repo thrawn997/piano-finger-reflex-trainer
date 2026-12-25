@@ -834,7 +834,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
-        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights, { say(it) }) { menuOpen }
+        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights, { say(it) }, { headLean.eyes }) { menuOpen }
         val initialMastery = buildMap {
           lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
           quick?.let { put(Progress.QUICK, it) }

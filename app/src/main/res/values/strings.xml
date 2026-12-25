@@ -60,7 +60,7 @@
   <string name="feedback_together_faster">Hands together, and %1$s faster than usual</string>
   <string name="feedback_together_slower">Hands together, but %1$s slower than usual</string>
   <string name="feedback_together_first">Hands together · %1$s</string>
-  <string name="feedback_run_wrong">That was %1$s, not %2$s. Start the run again from %3$s.</string>
+  <string name="feedback_run_wrong">That was %1$s, not %2$s. Back to %3$s.</string>
   <string name="feedback_run_no_room">Not enough keys that way. Start from the other %1$s.</string>
   <string name="feedback_run_even">Even run · %1$d%%</string>
   <string name="feedback_run_uneven">%1$d%% even. Longest gap was between fingers %2$d and %3$d.</string>
@@ -75,6 +75,7 @@
   <string name="hand_both">Both hands</string>
   <string name="run_right">Right hand · up</string>
   <string name="run_left">Left hand · down</string>
+  <string name="run_back">Back to %1$s</string>
   <string name="hand_right_word">right</string>
   <string name="hand_left_word">left</string>
   <string name="hand_right_title">Right</string>

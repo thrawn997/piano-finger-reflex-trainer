@@ -44,6 +44,7 @@ internal class RealPianoGuide(
   strikes: Map<Strike, GltfModel>,
   lights: Map<KeyLight, GltfModel>,
   private val say: (Int) -> Unit,
+  private val eyes: () -> Vector3? = { null },
   private val suppressIdleCard: () -> Boolean = { false },
 ) {
   private val host: StudioHost = activity.studioHost()
@@ -52,6 +53,8 @@ internal class RealPianoGuide(
   private val effects = PianoStrikeEffects(activity, session, strikes, lights, PianoStrikeEffects.QUIET_MS)
   private var card: PanelEntity? = null
   private var cardView: KeyboardPromptView? = null
+  /** The key a run goes back to after a slip. Made as the first run is asked for, and not while one is played. */
+  private var wanted: WantedKey? = null
   /** Where the card was last put while following the finger, in the tracker's space. */
   private var cardNear: Vector3? = null
   private var cardMovedAt = 0L
@@ -658,6 +661,7 @@ internal class RealPianoGuide(
     try {
       card?.setEnabled(false)
       markers.forEach { it.setEnabled(false) }
+      wanted?.hide()
     } catch (e: IllegalStateException) {
       DiagLog.log("studio", "guide already unavailable: $e")
     }
@@ -1601,7 +1605,7 @@ internal class RealPianoGuide(
           result(null, false)
           momentum(0, 0)
         }
-        offerHint(prompt != null && !hint && roundCue != GuideCue.Clear)
+        offerHint(prompt != null && !hint && !prompt.back && roundCue != GuideCue.Clear)
         offerStart(between && !hideIdleCard)
       }
       // The pointers are only put down when they change. If the device has moved its space since, they are put down again.
@@ -1618,6 +1622,7 @@ internal class RealPianoGuide(
         hint -> roundCue
         else -> GuideCue.Clear
       }
+      if (wanted != null || prompt != null && prompt.steps > 0) light(host.wantedKey(), measured)
       val status = if (between) R.string.guide_ready else R.string.guide_active
       if (message != status) setMessage(status)
       if (cue == lastCue) return
@@ -1634,6 +1639,19 @@ internal class RealPianoGuide(
       lastCue = cue
     } catch (e: RuntimeException) {
       failed(e)
+    }
+  }
+
+  /** After a slip in a run the key it goes back to is lit without being asked for. */
+  private fun light(midi: Int, measured: KeyboardSpan) {
+    try {
+      val key = wanted ?: WantedKey(activity, session, eyes).also { wanted = it }
+      if (midi < 0 || !measured.reaches(midi)) return key.hide()
+      if (midi == key.midi && lastCue != null) return
+      if (midi != key.midi) DiagLog.log("studio", "key $midi is lit: the run goes back to it")
+      key.show(midi, SongPlacement.physical(session, drawn(measured)))
+    } catch (e: RuntimeException) {
+      DiagLog.log("studio", "could not light the key to go back to: $e")
     }
   }
 
@@ -1761,8 +1779,9 @@ internal class RealPianoGuide(
       }
     }
     markers.clear()
-    // The effects are the same for any alignment, so they are kept for the next one.
+    // The effects are the same for any alignment, so they are kept for the next one, and so is the light.
     effects.hideAll()
+    wanted?.hide()
     hideMastery()
     for (list in masterySlabs.values) for (entity in list) try { entity.parent = null } catch (_: IllegalStateException) {}
     masterySlabs.clear()
@@ -1785,6 +1804,8 @@ internal class RealPianoGuide(
     clear()
     try { pictureLine?.parent = null } catch (_: IllegalStateException) { }
     pictureLine = null
+    try { wanted?.close() } catch (e: RuntimeException) { DiagLog.log("studio", "the light on a key was already gone: $e") }
+    wanted = null
     effects.clear()
   }
 
