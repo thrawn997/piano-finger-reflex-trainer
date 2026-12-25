@@ -41,7 +41,7 @@
   <string name="rhythm_on_the_beat">Right on the beat</string>
   <string name="rhythm_mostly_early">Mostly early</string>
   <string name="rhythm_mostly_late">Mostly late</string>
-  <string name="rhythm_left_out">%1$d left out</string>
+  <string name="rhythm_left_out" tools:ignore="PluralsCandidate">%1$d left out</string>
   <string name="rhythm_hold_longer">Hold the long ones</string>
   <string name="rhythm_listen">Listen for the click</string>
   <string name="rhythm_nothing">No key was played</string>
