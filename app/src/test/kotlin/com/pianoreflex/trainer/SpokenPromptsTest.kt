@@ -70,6 +70,7 @@ class SpokenPromptsTest {
       // A note on the staff is never told: it is what is being read.
       texts += SpokenPrompt(side, finger).words(res)
       for (note in notes) texts += SpokenPrompt(side, finger, note).words(res)
+      for (note in notes) texts += SpokenPrompt(side, finger, note, back = true).words(res)
       if (finger > 0 && side != 0) for (held in PracticeRound.WHITE) for (heldFinger in 1..5) {
         texts += SpokenPrompt(side, finger, "E", holdNote = held, holdFinger = heldFinger).words(res)
       }
@@ -185,7 +186,7 @@ class SpokenPromptsTest {
     done()
   }
 
-  @Test fun afterASlipInARunThePromptIsSaidAgainOnceTheHandHasComeToRest() = with(Listening()) {
+  @Test fun afterASlipInARunItIsSaidWhereToGoBackToOnceTheHandHasComeToRest() = with(Listening()) {
     tapStart()
     setField(activity, "lettersOnly", false)
     setField(activity, "runs", true)
@@ -201,7 +202,8 @@ class SpokenPromptsTest {
     assertEquals(said, voice.lines.size)
     pass(500)
     assertEquals(said + 1, voice.lines.size)
-    assertEquals("Right, C", voice.last)
+    assertEquals("Back to C", voice.last)
+    assertEquals("from the side of its hand", PromptVoice.SIDE, voice.lines.last().pan)
     pass(10_000)
     assertEquals("and it is said once", said + 1, voice.lines.size)
 

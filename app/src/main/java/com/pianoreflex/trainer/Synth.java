@@ -45,6 +45,18 @@ final class Synth {
   /** Louder than this it does not get. Then all of it steps back, stays there until it has been quieter for a moment, and takes its time to return. */
   private static final float LOUDEST = .68f, STAY_S = .03f, RETURN_S = .3f;
 
+  /** Recorded words have fewer samples than what is played. For a place between two of them, one of PLACES, what NEAR of them on either side weigh. */
+  private static final int NEAR = 12, PLACES = 64;
+  private static final float[][] BETWEEN = new float[PLACES + 1][2 * NEAR];
+  static {
+    for (int p = 0; p <= PLACES; p++) {
+      for (int k = 0; k < 2 * NEAR; k++) {
+        double away = k + 1 - NEAR - p / (double) PLACES, fade = Math.cos(Math.PI * away / (2 * NEAR));
+        BETWEEN[p][k] = (float) ((away == 0 ? 1 : Math.sin(Math.PI * away) / (Math.PI * away)) * fade * fade);
+      }
+    }
+  }
+
   /** Words recorded beforehand, to be said one after another. The samples are shared and never written to. */
   static final class Line {
     /** What is said. */
@@ -747,14 +759,17 @@ final class Synth {
       Arrays.fill(late, 0f);
     }
 
-    /** The sample at {@code at} of the part that is being said, on a smooth curve through the four around it. */
+    /** The sample at {@code at} of the part that is being said. Nothing is added above what was recorded: with an "s" that would be a hiss. */
     private float sample() {
-      short[] s = line.samples;
-      int a = line.from[part], b = line.until[part], i = (int) at;
-      float t = (float) (at - i);
-      float p0 = i > 0 ? s[a + i - 1] : 0f, p1 = s[a + i], p2 = a + i + 1 < b ? s[a + i + 1] : 0f, p3 = a + i + 2 < b ? s[a + i + 2] : 0f;
-      float c1 = .5f * (p2 - p0), c2 = p0 - 2.5f * p1 + 2f * p2 - .5f * p3, c3 = .5f * (p3 - p0) + 1.5f * (p1 - p2);
-      return (((c3 * t + c2) * t + c1) * t + p1) / 32768f;
+      int from = line.from[part], until = line.until[part], i = (int) at;
+      float place = (float) (at - i) * PLACES, sum = 0f;
+      int p = (int) place;
+      float[] weights = BETWEEN[p], more = BETWEEN[Math.min(p + 1, PLACES)];
+      int first = from + i + 1 - NEAR;
+      for (int k = Math.max(0, from - first), end = Math.min(2 * NEAR, until - first); k < end; k++) {
+        sum += line.samples[first + k] * (weights[k] + (place - p) * (more[k] - weights[k]));
+      }
+      return sum / 32768f;
     }
 
     /** Adds its next frame to the {@code i}th of {@code interleaved}, or says that there is no more. */

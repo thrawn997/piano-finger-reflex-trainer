@@ -98,6 +98,16 @@ class SpeechTest {
     assertTrue(synth.silent())
   }
 
+  @Test fun nothingIsHeardAboveWhatWasRecorded() {
+    // An "s" is loudest up here. Were the samples between the recorded ones guessed too simply, the same would be heard once more, mirrored at 12 kHz.
+    for (hertz in listOf(7000.0, 9000.0)) {
+      val said = Synth(rate).run { say(hum("s", hertz), false); play(400) }.first
+      val tone = strength(said, hertz, ms(100), ms(200))
+      val mirrored = strength(said, 24000 - hertz, ms(100), ms(200))
+      assertTrue("${20 * log10(mirrored / tone)} dB at ${24000 - hertz} Hz", mirrored < tone * .01)
+    }
+  }
+
   @Test fun aNewPromptTakesThePlaceOfTheOldOneWithoutAClick() {
     val heard = Heard()
     val synth = Synth(rate).apply { this.heard = heard }
@@ -217,6 +227,65 @@ class SpeechTest {
       assertEquals(name, 0f, all.first(), .002f)
       assertEquals(name, 0f, all.last(), .002f)
       assertTrue("$name is ${line.ms()} ms long", line.ms() in 250..1600)
+    }
+  }
+
+  @Test fun theVoiceDoesNotCreak() {
+    val rough = words.known.associateWith { name ->
+      val line = words.line(name, 0f)!!
+      creak(DoubleArray(line.until[0] - line.from[0]) { line.samples[line.from[0] + it] / 32768.0 }) / line.ms() * 100
+    }
+    // The names of the keys are heard most of all. What is said once in a while may have a little in it.
+    val name = Regex("[a-g]( sharp| flat)?")
+    assertEquals("per cent of a word that creak", emptyMap<String, Double>(), rough.filter { (word, creaks) -> creaks > if (name.matches(word)) 1.0 else 2.5 })
+  }
+
+  /**
+   * For how many ms a word creaks, each of them counted by how loud it is. A voice that creaks, as many do where a sentence
+   * ends, has periods that are not alike, or all at once far longer ones. On small speakers that is a rattle.
+   */
+  private fun creak(word: DoubleArray): Double {
+    fun mean(a: DoubleArray, over: Int): DoubleArray {
+      val sums = DoubleArray(a.size + 1)
+      for (i in a.indices) sums[i + 1] = sums[i] + a[i]
+      return DoubleArray(a.size) { (sums[minOf(a.size, it + (over + 1) / 2)] - sums[maxOf(0, it - over / 2)]) / over }
+    }
+    // Only the pitch and its first overtones, in 8 kHz.
+    val low = mean(mean(word, 8), 8).let { all -> DoubleArray(all.size / 3) { all[it * 3] } }
+    val slow = mean(low, 134)
+    val longest = 160
+    val x = DoubleArray(low.size + 2 * longest).also { for (i in low.indices) it[i + longest] = low[i] - slow[i] }
+    val steps = low.size / 40
+    val loud = DoubleArray(steps)
+    val alike = DoubleArray(steps)
+    val period = IntArray(steps)
+    val breath = BooleanArray(steps)
+    for (s in 0 until steps) {
+      val at = longest + 40 * s
+      loud[s] = 10 * log10((at - 40 until at + 40).sumOf { x[it] * x[it] } / 80 + 1e-12)
+      // How much what comes before this moment is like what comes after it, for every length a period can have.
+      val like = DoubleArray(longest + 1) { p ->
+        var both = 0.0
+        var before = 0.0
+        var after = 0.0
+        if (p >= 19) for (i in at - p until at) {
+          both += x[i] * x[i + p]
+          before += x[i] * x[i]
+          after += x[i + p] * x[i + p]
+        }
+        if (before * after > 1e-18) both / sqrt(before * after) else 0.0
+      }
+      alike[s] = like.max()
+      period[s] = like.indexOfFirst { it >= .97 * alike[s] }
+      val around = maxOf(1, 120 * s - 120) until minOf(word.size, 120 * s + 120)
+      breath[s] = around.sumOf { (word[it] - word[it - 1]).let { d -> d * d } } > .5 * around.sumOf { word[it] * word[it] }
+    }
+    val most = loud.max()
+    val usual = period.filterIndexed { s, _ -> alike[s] > .9 && loud[s] > most - 12 }.sorted().let { it[it.size / 2] }
+    val under = loud.indexOfFirst { it > most - 6 }
+    return (under until steps).sumOf { s ->
+      val even = alike[s] >= .86 && period[s] < 1.5 * usual && period[s] > usual / 1.6
+      if (even || breath[s] || alike[s] < .55 || loud[s] < most - 26) 0.0 else 5 * Math.pow(10.0, (loud[s] - most) / 20)
     }
   }
 }

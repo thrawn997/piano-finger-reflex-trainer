@@ -78,7 +78,7 @@ pip install numpy scipy onnxruntime
 python3 tools/make_voice.py MODEL_DIR
 ```
 
-The script says which files `MODEL_DIR` needs and where they come from. To have something new said, add it to the lists in the script, run it, and add it to `everythingThereIsToSayWasRecorded` in [SpokenPromptsTest](../app/src/test/kotlin/com/pianoreflex/trainer/SpokenPromptsTest.kt). What was never recorded is left to the text-to-speech of the device.
+The script says which files `MODEL_DIR` needs and where they come from. To have something new said, add it to the lists in the script, run it, and add it to `everythingThereIsToSayWasRecorded` in [SpokenPromptsTest](../app/src/test/kotlin/com/pianoreflex/trainer/SpokenPromptsTest.kt). Begin with a speed of 1.1, style 0 and all of it. If `theVoiceDoesNotCreak` in [SpeechTest](../app/src/test/kotlin/com/pianoreflex/trainer/SpeechTest.kt) finds it rough, let the sentence go on after it (`[…], ˈi,`), then try other speeds and styles (any number from 1 to 509 will do, 45 to 130 are the calmest), and only then an earlier end. Listen that no word lost its last sound. What was never recorded is left to the text-to-speech of the device.
 
 ## Make the instruments again
 

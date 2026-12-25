@@ -18,7 +18,7 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
 
-In Runs the card at the keys shows the nine fingers of the run, with the next one lit. A slip counts as one miss, however far you play on after it. The card then says which key to go back to, that key lights up until you play it, and nothing before that is counted.
+In Runs the card at the keys shows the nine fingers of the run, with the next one lit. A slip counts as one miss, however far you play on after it. The card then says which key to go back to, and so does the voice if it is on. That key lights up until you play it, and nothing before that is counted.
 
 **Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Drills** on the card over your piano has them too:
 
