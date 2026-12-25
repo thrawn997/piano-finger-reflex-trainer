@@ -352,6 +352,28 @@ class SpatialGamesTest {
     assertEquals(activity(R.string.jam_night_train), face.offers[2].best)
   }
 
+  @Test fun noLanternCoversTheNameOnAnother() {
+    ready()
+    val size = getField<SongPlacement>(games, "where").scale
+    for (mood in JamMood.entries) {
+      prefs.edit().putString(JamPlay.MOOD, mood.id).commit()
+      choose(2)
+      piano.press(60)
+      var made = 0
+      until { piano.pass(34)
+        val at = (1..6).filter { shown("Chord $it") }.map { piano.panel("Chord $it")!!.getPose().translation.x / size }.sorted()
+        for ((one, next) in at.zipWithNext()) assertTrue("${mood.id}: $at", next - one > .060f)
+        if (at.size > 1) made++
+        jam!!.number > mood.chords.take(4).sumOf { it.bars } }
+      assertTrue("there was more than one at a time", made > 20)
+      // Away from Jam and back to it, for the next mood.
+      piano.click(R.id.studioGames)
+      piano.pass(300)
+      piano.click(R.id.studioGames)
+      piano.pass(900)
+    }
+  }
+
   @Test fun aTuneOfTheCelestaIsAskedForKeyByKeyAndNoOtherKeyIsWrong() {
     ready()
     choose(2)
