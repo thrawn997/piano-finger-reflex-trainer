@@ -104,6 +104,7 @@ internal class RealPianoGuide(
   private val indexAt = LongArray(2)
   /** The last C played outside a round and when, in case the next note is the C that goes with it. */
   private var loneC = -1
+  private val held = HeldCs()
   private var loneCAt = 0L
   private var together: Job? = null
   /** Where the guide's fixed points fell in the space it is drawn in when it was last drawn there. */
@@ -652,6 +653,14 @@ internal class RealPianoGuide(
     }
   }
 
+  /** That the keys are lined up, and by how many holds in a row, so that one knows whether to go on. */
+  private fun linedUp(): KeyboardNotice {
+    val count = held.count
+    if (count < 2) return notice(KeyboardNotice.Badge.PLAY, R.string.guide_card_ready, R.string.guide_card_ready_detail, KeyboardNotice.Tone.GOOD)
+    return KeyboardNotice(KeyboardNotice.Badge.PLAY, activity.getString(if (count < HeldCs.ENOUGH) R.string.guide_card_better else R.string.guide_card_best),
+      activity.getString(R.string.guide_card_holds, count), KeyboardNotice.Tone.GOOD)
+  }
+
   /** Puts everything out of sight but keeps the alignment. */
   private fun hide() {
     restoreEndpoints?.cancel()
@@ -978,6 +987,7 @@ internal class RealPianoGuide(
     val first = low ?: return
     val second = pendingHigh ?: return
     val measured = pendingSpan ?: KeyboardSpan.measure(first, second) ?: return
+    held.clear()
     capture?.cancel()
     cardView?.hold(0)
     aligned(first, second, measured, "")
@@ -1145,14 +1155,16 @@ internal class RealPianoGuide(
         notTogether(R.string.guide_together_retry, true)
         return@launch
       }
-      val low = GuidePoint(lower, left)
-      val high = GuidePoint(higher, right)
-      val measured = KeyboardSpan.measure(low, high)
-      if (measured == null) {
+      val asHeld = GuidePoint(lower, left) to GuidePoint(higher, right)
+      val alone = KeyboardSpan.measure(asHeld.first, asHeld.second)
+      if (alone == null) {
         notTogether(R.string.guide_together_spacing, true)
         return@launch
       }
-      aligned(low, high, measured, ", both held at once")
+      val (low, high) = held.add(asHeld.first, asHeld.second, now)
+      val off = maxOf((low.tip - asHeld.first.tip).length, (high.tip - asHeld.second.tip).length)
+      aligned(low, high, KeyboardSpan.measure(low, high) ?: alone, ", both held at once" +
+        if (held.count > 1) ", by the middle of ${held.count} holds, this one %.0f mm from it".format(java.util.Locale.US, off * 1000) else "")
     }
     return true
   }
@@ -1591,12 +1603,12 @@ internal class RealPianoGuide(
       cardView?.apply {
         offerSkip(false)
         if (prompt != null) {
+          held.clear()
           display(prompt)
         } else if (between) {
           // Between rounds the card is the way back in, so a round can be started without looking up.
           val summary = host.roundSummary()
-          display(if (summary == null) notice(KeyboardNotice.Badge.PLAY, R.string.guide_card_ready, R.string.guide_card_ready_detail, KeyboardNotice.Tone.GOOD)
-            else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
+          display(if (summary == null || held.count > 1) linedUp() else KeyboardNotice(KeyboardNotice.Badge.PLAY, summary[0], summary[1], KeyboardNotice.Tone.GOOD))
         }
         // Otherwise leave the answered prompt steady during the brief pause before the next card.
         progress(host.roundDone(), if (between || host.roundLength() < 0) 0 else host.roundLength())
