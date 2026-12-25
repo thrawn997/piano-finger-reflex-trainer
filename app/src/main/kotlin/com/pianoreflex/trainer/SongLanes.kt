@@ -21,10 +21,13 @@ internal enum class SongWay(val label: Int) {
 }
 
 /**
- * What shows of a key, as it is seen on the plane its light lies in: its corners, by turns right of the middle and out from the line, and the
- * middle and the width of the part its name goes on.
+ * What shows of a key, as it is seen on the plane its light lies in: its corners, by turns right of the middle and out from the line, and where
+ * its name goes: where there is most room, or [past] a hand that lies on the keys.
  */
-internal class KeyFace(val corners: FloatArray, val x: Float, val y: Float, val wide: Float)
+internal class KeyFace(val corners: FloatArray, val name: Place, val past: Place = name) {
+  /** The middle and the width of a part of it. */
+  class Place(val x: Float, val y: Float, val wide: Float)
+}
 
 /**
  * The flat of the road, on the stage: it goes through the keys at the line where notes land and rises over
@@ -84,15 +87,18 @@ internal class RoadPlane(middle: Float, line: Float, up: Float, rise: Float) {
     val half = half(black)
     val left = across - half
     val right = across + half
-    val (x, y) = seen(at.top(midi, across, if (black) BLACK_NAME else (WHITE_FRONT + WHITE_BACK) / 2f), eye)
-    val shows = if (black) corners(at, midi, eye, left, BLACK_FRONT, right, BLACK_FRONT, right, BLACK_END, left, BLACK_END) else {
-      val side = at.shape.tailWidth(key) / 2f - BESIDE_BLACK / KeyboardSpan.FULL_SIZE_PITCH
-      val tail = at.shape.tail(key)
-      val from = maxOf(left, tail - side)
-      val to = minOf(right, tail + side)
-      corners(at, midi, eye, left, WHITE_FRONT, right, WHITE_FRONT, right, WHITE_BACK, to, WHITE_BACK, to, BLACK_END, from, BLACK_END, from, WHITE_BACK, left, WHITE_BACK)
+    fun place(from: Float, to: Float, up: Float): KeyFace.Place {
+      val (x, y) = seen(at.top(midi, (from + to) / 2f, up), eye)
+      return KeyFace.Place(x, y, (to - from) * KeyboardSpan.FULL_SIZE_PITCH * at.scale)
     }
-    return KeyFace(shows, x, y, 2f * half * KeyboardSpan.FULL_SIZE_PITCH * at.scale)
+    if (black) return KeyFace(corners(at, midi, eye, left, BLACK_FRONT, right, BLACK_FRONT, right, BLACK_END, left, BLACK_END),
+      place(left, right, BLACK_NAME), place(left, right, PAST_HAND))
+    val side = at.shape.tailWidth(key) / 2f - BESIDE_BLACK / KeyboardSpan.FULL_SIZE_PITCH
+    val tail = at.shape.tail(key)
+    val from = maxOf(left, tail - side)
+    val to = minOf(right, tail + side)
+    val shows = corners(at, midi, eye, left, WHITE_FRONT, right, WHITE_FRONT, right, WHITE_BACK, to, WHITE_BACK, to, BLACK_END, from, BLACK_END, from, WHITE_BACK, left, WHITE_BACK)
+    return KeyFace(shows, place(left, right, (WHITE_FRONT + WHITE_BACK) / 2f), place(from, to, PAST_HAND))
   }
 
   /** Half the width of what is lit of a key at its front, in white keys. */
@@ -116,6 +122,8 @@ internal class RoadPlane(middle: Float, line: Float, up: Float, rise: Float) {
     /** Where the middle of a black key's name is, and how far from the black keys the light on the tail of a white one stays. */
     private const val BLACK_NAME = .056f
     private const val BESIDE_BLACK = .001f
+    /** So far up the keys the fingertips no longer hide them, also while they are lifted over the next ones. */
+    private const val PAST_HAND = .082f
 
     /** The road at the keys of [at], with its middle so far along them. */
     fun at(at: SongPlacement, middle: Float): RoadPlane {

@@ -367,6 +367,8 @@ final class StudioBridge implements StudioHost {
 
   @Override public RhythmDrill rhythm() { return a.rhythm; }
 
+  @Override public ScaleDrill scale() { return a.scale; }
+
   @Override public void drillOpened(int step) { a.drillOpened(step - 1); }
 
   @Override public void setUpDrill(int step, boolean again) { a.setUpDrill(step - 1, again); }

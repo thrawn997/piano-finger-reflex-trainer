@@ -86,13 +86,14 @@ interface StudioHost {
   float stepNear(int step);
   /** Begins the drill of a step, whichever it is: nothing on the path is locked. */
   void playStep(int step);
-  /** Phrases to be played in rhythm, for the stage at the keys. */
+  /** Phrases to be played in rhythm, and runs of a scale, for the stage at the keys. */
   RhythmDrill rhythm();
+  ScaleDrill scale();
   /** The drill of a step has the keys from here on. */
   void drillOpened(int step);
   /** Has the drill of a step ask for what that is short of, the first time or {@code again}. */
   void setUpDrill(int step, boolean again);
-  /** Starts the drill of a step, or stops it with nothing judged. */
+  /** Starts the drill of a step. Or it is over with: what is being played of it is stopped, with nothing judged. */
   void runDrill(int step, boolean on);
   void updateLogCopy();
   void syncStatsCopy();

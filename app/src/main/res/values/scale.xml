@@ -73,6 +73,29 @@
   <string name="scale_heard_clean">Scale: clean run, %1$d%% even</string>
   <string name="scale_heard">Scale: %1$d%% even</string>
   <string name="scale_heard_wrong">Scale: wrong key at step %1$d</string>
+  <!-- On the stage at the keys, where they are read in passing: a few words each. -->
+  <string name="path_short_scale_runs" tools:ignore="PluralsCandidate">%1$d of %2$d clean runs in a row</string>
+  <string name="scale_starts">Start on the lit key</string>
+  <string name="scale_under">thumb under</string>
+  <string name="scale_over">3 over</string>
+  <string name="scale_came_next">%1$s came next</string>
+  <string name="scale_back_to">Back to %1$s</string>
+  <string name="scale_even">even</string>
+  <string name="scale_clean">Clean run</string>
+  <string name="scale_takes">%1$s takes finger %2$d</string>
+  <string name="scale_slow_into">Slow into %1$s</string>
+  <string name="scale_quick_into">Quick into %1$s</string>
+  <string name="scale_loud_on">Loud on %1$s</string>
+  <string name="scale_soft_on">Soft on %1$s</string>
+  <string name="scale_loud_crossing">Loud at the crossings</string>
+  <string name="scale_soft_crossing">Soft at the crossings</string>
+  <string name="scale_join">Join the keys</string>
+  <string name="scale_told">Best run %1$d%% even</string>
+  <plurals name="scale_runs">
+    <item quantity="one">%1$d run</item>
+    <item quantity="other">%1$d runs</item>
+  </plurals>
+
   <string name="scale_a11y_summary" tools:ignore="PluralsCandidate">%1$d of %2$d steps right</string>
   <string name="scale_a11y_wrong_finger" tools:ignore="PluralsCandidate">%1$d wrong finger</string>
   <string name="scale_a11y_wrong_key" tools:ignore="PluralsCandidate">%1$d of %2$d steps right, wrong key at step %3$d</string>

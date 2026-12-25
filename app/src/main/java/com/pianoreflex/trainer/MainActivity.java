@@ -423,6 +423,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         String name = SEMI_NAMES[((note % 12) + 12) % 12];
         if (studio != null) {
           if (studio.songPress(note, at, vel)) {
+            speakBackToFirst();
             if (note >= 60 && note < 60 + StudioKeys.KEY_COUNT) studio.mirror(note);
             if (hands.getRunning()) hands.heard(note);
             return;
@@ -1257,6 +1258,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         break;
       case RHYTHM_NOTES: text = getString(R.string.path_short_rhythm_notes, s.part, s.have, s.want); break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
+      case SCALE_RUNS: text = getString(R.string.path_short_scale_runs, s.have, s.want); break;
       // Counts are short as they are, and say their own hand.
       default: return lackText(s);
     }
@@ -1322,8 +1324,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       // So has the scale: open it on the hand the step is for, asked to be played evenly.
       studioHost.panelNeeded("for the scale card");
       openScale();
-      scale.set(hand == 2 ? Scale.Pattern.LEFT : Scale.Pattern.RIGHT, scale.getBpm(), Scale.Shape.EVEN);
-      setScale(scale.getPattern(), scale.getBpm());
+      setScaleFor(step);
       log("path: scale card opened for the " + (hand == 2 ? "left" : "right") + " hand");
       return;
     }
@@ -1344,39 +1345,59 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   // ---------------------------------------------------------------- Steps that are played on a stage at the keys
 
-  /** What was played since the drill was opened there: how many times it was gone through, the notes, and how many of these were in time. */
-  private int drillGoes, drillNotes, drillNear;
+  /** What was played since the drill was opened there: how many times it was gone through, the notes, how many of these were in time, and the most even run. */
+  private int drillGoes, drillNotes, drillNear, drillBest;
+  /** A run of the scale went wrong there, and has not been begun again. */
+  private boolean scaleAstray;
 
   /** Whether the drill of a step has the keys, on a stage of its own. */
   private boolean atKeys() { return studio != null && studio.drilling(); }
 
   void drillOpened(int step) {
     if (rhythmOpen || melodyOpen || scaleOpen) showPrompt();
-    drillGoes = drillNotes = drillNear = 0;
+    drillGoes = drillNotes = drillNear = drillBest = 0;
+    scaleAstray = false;
     roundLine = null;
     roundResult = null;
     roundDrill = stepLabel(step);
   }
 
-  /** What the step is short of comes first. Once it has been done, the metres take turns, at the tempo that was chosen. */
   void setUpDrill(int step, boolean again) {
-    if (!stepDone(step)) setRhythmFor(step);
+    if (LessonPath.MODE[step] == StatsStore.SCALE) {
+      setScaleFor(step);
+      if (!again && voiceOn) voice.ask(scalePrompt(false), voiceLate);
+    }
+    // What the step is short of comes first. Once it has been done, the metres take turns, at the tempo that was chosen.
+    else if (!stepDone(step)) setRhythmFor(step);
     else if (again) setRhythm(rhythm.getMetre() == 3 ? 4 : 3, rhythm.getBpm());
   }
 
   void runDrill(int step, boolean on) {
-    if (on) startRhythm(); else if (rhythm.getRunning()) stopRhythm();
+    if (on) voice.played(); else voice.roundOver();
+    scaleAstray = false;
+    if (LessonPath.MODE[step] == StatsStore.SCALE) {
+      if (on) startScale(); else if (scale.getRunning()) stopScale();
+    } else if (on) startRhythm();
+    else if (rhythm.getRunning()) stopRhythm();
   }
 
-  /** It has been gone through once more: what all of it comes to, for the card at the piano. */
-  private void drillPlayed(int notes, int near) {
+  /** The hand that plays the scale, and the key it begins on. */
+  private SpokenPrompt scalePrompt(boolean back) {
+    boolean right = scale.getPattern() == Scale.Pattern.RIGHT;
+    return new SpokenPrompt(right ? 1 : -1, 0, Staff.letter(Scale.keys(right)[0]), 0, "", 0, back);
+  }
+
+  /** Once the hand has come to rest after a slip in the scale it is told where to go back to. */
+  private void speakBackToFirst() {
+    if (scaleAstray && voiceOn) voice.again(scalePrompt(true), false, PromptVoice.REST_MS);
+  }
+
+  /** It has been gone through once more: what all of it comes to as a [share], and how often that was, for the card at the piano. */
+  private void drillTold(int share, int told, int goes) {
     drillGoes++;
-    drillNotes += notes;
-    drillNear += near;
-    int share = drillNotes == 0 ? 0 : Math.round(drillNear * 100f / drillNotes);
-    String goes = getResources().getQuantityString(R.plurals.rhythm_phrases, drillGoes, drillGoes);
-    roundLine = new String[]{getString(R.string.rhythm_told, share), goes + "\n" + getString(R.string.card_recap_again)};
-    roundResult = new RoundResult(drillNotes, share, pathReachedNow, getString(R.string.rhythm_told, share) + " · " + goes);
+    String how = getString(told, share), often = getResources().getQuantityString(goes, drillGoes, drillGoes);
+    roundLine = new String[]{how, often + "\n" + getString(R.string.card_recap_again)};
+    roundResult = new RoundResult(drillNotes, share, pathReachedNow, how + " · " + often);
     if (pathDone != null && voiceOn) {
       int next = pathStep();
       voice.tell(next >= LessonPath.STEPS ? getString(R.string.path_voice_all) : getString(R.string.path_voice_next, stepLabel(next)), true);
@@ -1685,7 +1706,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   // ---------------------------------------------------------------- The scale
 
-  private ScaleDrill scale;
+  ScaleDrill scale;
   private View scaleContent;
   private MaterialButton btnScale, btnScaleStart, btnScaleShape;
   private TextView tvScaleTempo, tvScaleResult;
@@ -1736,6 +1757,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     btnScale.setOnClickListener(v -> { if (scaleOpen) closeScale(); else openScale(); });
     btnScaleStart.setOnClickListener(v -> { if (scale.getRunning()) stopScale(); else startScale(); });
     showScaleChoices();
+  }
+
+  /** The hand a step of the path is for, asked to play evenly. */
+  private void setScaleFor(int step) {
+    scale.set(LessonPath.HAND[step] == 2 ? Scale.Pattern.LEFT : Scale.Pattern.RIGHT, scale.getBpm(), Scale.Shape.EVEN);
+    setScale(scale.getPattern(), scale.getBpm());
   }
 
   private void setScale(Scale.Pattern pattern, int bpm) {
@@ -1846,7 +1873,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     log("scale in the round: " + scaleWay() + ", ended at step " + (step + 1) + " of " + Scale.NOTES + ": " + Staff.name(asked) + " with finger "
         + finger + " was wanted, " + Staff.name(played) + " was played. Not a clean run");
     tvScaleResult.setText(getString(R.string.scale_wrong_key, step + 1, Staff.letter(asked), finger, Staff.name(played)));
-    if (studio != null) studio.heard(getString(R.string.scale_heard_wrong, step + 1));
+    scaleAstray = atKeys();
+    speakBackToFirst();
+    if (studio != null && !scaleAstray) studio.heard(getString(R.string.scale_heard_wrong, step + 1));
   }
 
   private void scaleFinished(Scale.Run r, int streak) {
@@ -1908,10 +1937,14 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         : streak >= Scale.MARK_RUNS ? getString(R.string.scale_mark_met, streak)
         : getString(R.string.scale_streak, streak, Scale.MARK_RUNS));
     tvScaleResult.setText(text);
-    if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
+    if (studio != null && !atKeys()) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
     // The scale is a step on the path for each hand: a run may have finished it, or changed what it is short of.
     refreshPath(true);
-    if (pathDone != null) {
+    if (atKeys()) {
+      drillNotes += Scale.NOTES;
+      drillBest = Math.max(drillBest, timing);
+      drillTold(drillBest, R.string.scale_told, R.plurals.scale_runs);
+    } else if (pathDone != null) {
       tvScaleResult.append("\n" + pathDone);
       if (studio != null) studio.heard(pathDone);
     }
@@ -2195,8 +2228,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (studio != null && r.getPlayed() > 0 && !atKeys()) studio.heard(getString(R.string.rhythm_heard, r.getNearShare()));
     // Rhythm is a step on the path: a round may have finished it, or changed what it is short of.
     refreshPath(true);
-    if (atKeys()) drillPlayed(r.getNotes() + r.getExtras().size(), r.getNear());
-    else if (pathDone != null) {
+    if (atKeys()) {
+      drillNotes += r.getNotes() + r.getExtras().size();
+      drillNear += r.getNear();
+      drillTold(Math.round(drillNear * 100f / drillNotes), R.string.rhythm_told, R.plurals.rhythm_phrases);
+    } else if (pathDone != null) {
       tvRhythmResult.append("\n" + pathDone);
       if (studio != null) studio.heard(pathDone);
     }

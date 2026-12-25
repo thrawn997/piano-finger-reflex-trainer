@@ -25,6 +25,17 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     fun scaleWrongKey(step: Int, played: Int)
   }
 
+  /** Whoever else shows a run of one hand while it is played, besides the card it has in the app's own window. */
+  internal interface Watcher {
+    /** The key of a [step] was played. */
+    fun played(step: Int, press: Scale.Press)
+    /** The run ended with another key than that of the [step], and [Host.scaleWrongKey] has been told. */
+    fun slipped(step: Int, press: Scale.Press)
+    /** It has been played to the end, and [Host.scaleDone] has been told. */
+    fun over(run: Scale.Run, streak: Int)
+  }
+  internal var watcher: Watcher? = null
+
   var pattern = Scale.Pattern.RIGHT
     private set
   /** How loud the run is asked to be. The hands together are always asked for an even run. */
@@ -80,7 +91,8 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     rightDown = null
     view.show(pattern)
     view.at(0)
-    if (bpm > 0) after(LEAD_MS) { tick() }
+    // Where the first key begins the run, that is the first beat.
+    if (bpm > 0) after(if (watcher == null) LEAD_MS else Rhythm.beatMs(bpm).toLong()) { tick() }
   }
 
   private fun after(ms: Long, what: () -> Unit) {
@@ -105,7 +117,12 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
   /** @return true when the press was the scale's, so nothing else should answer it. */
   fun noteOn(midi: Int, velocity: Int, at: Long): Boolean {
     if (!running) return false
-    if (closing) return true
+    if (closing) {
+      // Whoever goes on at once with the next run need not wait for the last of this one.
+      if (watcher == null || midi != presses.firstOrNull()?.midi || at - presses.last().on < RELEASE_WAIT_MS) return true
+      conclude()
+      return false
+    }
     val press = Scale.Press(at, midi, velocity)
     if (pattern.together) {
       val l = leftKeys[position]
@@ -114,7 +131,7 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
         l == r && midi == l -> { leftDown = press; rightDown = press }
         midi == l && leftDown == null -> { leftDown = press; host.scaleFinger(press, false, Scale.leftFingers(pattern)[position]) }
         midi == r && rightDown == null -> { rightDown = press; host.scaleFinger(press, true, Scale.fingers(true)[position]) }
-        else -> { wrong(midi); return true }
+        else -> { wrong(press); return true }
       }
       down[midi] = press
       val left = leftDown
@@ -125,10 +142,17 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
       rightDown = null
     } else {
       val right = pattern == Scale.Pattern.RIGHT
-      if (midi != (if (right) rightKeys else leftKeys)[position]) { wrong(midi); return true }
+      val keys = if (right) rightKeys else leftKeys
+      // The first key once more, before anything has followed it, only begins the run anew.
+      if (position == 1 && midi == keys[0]) {
+        position = 0
+        presses.clear()
+      }
+      if (midi != keys[position]) { wrong(press); return true }
       down[midi] = press
       presses += press
       host.scaleFinger(press, right, Scale.fingers(right)[position])
+      watcher?.played(position, press)
     }
     view.mark(position, ScaleView.GOOD)
     position++
@@ -141,14 +165,15 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     return true
   }
 
-  private fun wrong(midi: Int) {
+  private fun wrong(press: Scale.Press) {
     handler.removeCallbacksAndMessages(token)
     running = false
     streak = 0
     view.mark(position, ScaleView.OFF)
     view.at(ScaleView.NONE)
     view.setResultSummary(view.context.getString(R.string.scale_a11y_wrong_key, position, Scale.NOTES, position + 1))
-    host.scaleWrongKey(position, midi)
+    host.scaleWrongKey(position, press.midi)
+    if (!pattern.together) watcher?.slipped(position, press)
   }
 
   fun noteOff(midi: Int, at: Long): Boolean {
@@ -173,6 +198,7 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
   }
 
   private fun conclude() {
+    handler.removeCallbacksAndMessages(token)
     running = false
     closing = false
     if (pattern.together) {
@@ -190,6 +216,7 @@ class ScaleDrill(private val view: ScaleView, private val host: Host) {
     view.setResultSummary(scaleSummary(Scale.NOTES - bad, bad))
     streak = if (run.lack(shape) == null) streak + 1 else 0
     host.scaleDone(run, streak)
+    watcher?.over(run, streak)
   }
 
   private fun scaleSummary(good: Int, wrongFingers: Int): String {

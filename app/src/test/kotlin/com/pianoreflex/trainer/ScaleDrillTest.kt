@@ -181,6 +181,64 @@ class ScaleDrillTest {
   }
 
   @Test
+  fun shownAtTheKeysItsFirstKeyIsTheFirstBeatAndTheNextRunNeedNotWaitForTheEndOfTheLast() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    // In small steps, for the app's own pictures to be drawn on the way: until they are, they hold up everything else.
+    fun pass(ms: Long) = repeat((ms / 10).toInt()) { clock.idleFor(Duration.ofMillis(10)) }
+    pass(1000)
+    val start = SystemClock.elapsedRealtime()
+    val clicks = ArrayList<Long>()
+    val told = ArrayList<String>()
+    val drill = ScaleDrill(ScaleView(activity), object : ScaleDrill.Host {
+      override fun scaleClick() { clicks += SystemClock.elapsedRealtime() - start }
+      override fun scaleFinger(press: Scale.Press, right: Boolean, finger: Int) = Unit
+      override fun scaleFingersChecked() = true
+      override fun scaleDone(run: Scale.Run, streak: Int) { told += "done in ${run.durationMs} ms, $streak in a row" }
+      override fun scaleTogetherDone(run: Scale.Together, streak: Int) = Unit
+      override fun scaleWrongKey(step: Int, played: Int) { told += "wrong at $step" }
+    })
+    drill.watcher = object : ScaleDrill.Watcher {
+      override fun played(step: Int, press: Scale.Press) { told += "$step" }
+      override fun slipped(step: Int, press: Scale.Press) { told += "slip at $step on ${press.midi}" }
+      override fun over(run: Scale.Run, streak: Int) { told += "over" }
+    }
+    fun key(midi: Int, after: Long): Boolean {
+      pass(after)
+      return drill.noteOn(midi, 70, SystemClock.elapsedRealtime())
+    }
+    drill.set(Scale.Pattern.RIGHT, 60)
+    drill.begin()
+    assertTrue(key(60, 0))
+    pass(990)
+    assertEquals("the first key was the first beat", emptyList<Long>(), clicks)
+    pass(40)
+    assertEquals(1000.0, clicks.single().toDouble(), 20.0)
+
+    // The first key once more only begins it anew, and is no wrong key.
+    assertTrue(key(60, 100))
+    assertEquals(1, drill.position)
+    for (step in 1 until Scale.NOTES) assertTrue(key(Scale.keys(true)[step], 1000))
+    assertEquals(listOf("0", "0") + (1..14).map { "$it" }, told)
+    told.clear()
+
+    // Its last key is waited for, to be looked at, and bounces. But then the first one begins the next run, and does not belong to this one.
+    assertTrue(key(60, 100))
+    assertTrue(drill.running && told.isEmpty())
+    assertFalse(key(60, ScaleDrill.RELEASE_WAIT_MS))
+    assertEquals(listOf("done in 14000 ms, 1 in a row", "over"), told)
+    told.clear()
+    pass(3000)
+    assertTrue("and it is over only once", told.isEmpty() && !drill.running)
+
+    drill.begin()
+    key(60, 0)
+    key(64, 500)
+    assertEquals(listOf("0", "wrong at 1", "slip at 1 on 64"), told)
+    assertFalse(drill.running)
+  }
+
+  @Test
   fun theLeftHandIsMeasuredForAHesitantThumpedCrossingAndDetachedKeys() {
     val clock = shadowOf(Looper.getMainLooper())
     val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()

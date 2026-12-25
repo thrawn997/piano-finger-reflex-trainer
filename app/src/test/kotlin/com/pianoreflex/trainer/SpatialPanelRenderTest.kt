@@ -658,7 +658,7 @@ class SpatialPanelRenderTest {
       val keys = KeyLightsView(activity).apply {
         wide = .20f
         before = .010f
-        face = { midi -> ((midi - 63) * .012f).let { x -> KeyFace(floatArrayOf(x - .0098f, 0f, x + .0098f, 0f, x + .0098f, .1f, x - .0098f, .1f), x, .022f, .0196f) } }
+        face = { midi -> ((midi - 63) * .012f).let { x -> KeyFace(floatArrayOf(x - .0098f, 0f, x + .0098f, 0f, x + .0098f, .1f, x - .0098f, .1f), KeyFace.Place(x, .022f, .0196f)) } }
       }
       keys.strike(57, Look.SKY, 1000, 500)
       keys.strike(59, Look.LILAC, 700, 500)
@@ -728,7 +728,7 @@ class SpatialPanelRenderTest {
         fun at(beats: Float) = 10_000L + (beats * Rhythm.beatMs(72)).toLong()
         fun phrase(name: String, beat: Float, now: Float) {
           sheet.tell(beat, 1f, at(now), true)
-          captures += Capture("phrase-$metre-$name", renderView(sheet, (PhraseShape.W * 2.4f).toInt(), (PhraseShape.H * 2.4f).toInt()))
+          captures += Capture("phrase-$metre-$name", renderView(sheet, (SheetView.W * 2.4f).toInt(), (SheetView.H * 2.4f).toInt()))
         }
         // Every note but one is played, two of them off the beat, and the first of two beats is let go early.
         val presses = ArrayList<Rhythm.Press>()
@@ -761,6 +761,51 @@ class SpatialPanelRenderTest {
         val result = Rhythm.judge(written, 72, at(0f), presses, at(end))
         sheet.over(result, activity.getString(R.string.rhythm_share, result.nearShare), activity.getString(R.string.rhythm_in_time), activity.getString(R.string.rhythm_hold_longer), at(end))
         phrase("told", end, end + 2f)
+      }
+
+      // A run of the scale: before it, in the middle of it, ended by a wrong key, and as it was played.
+      run {
+        val sheet = HillView(activity)
+        var now = 50_000L
+        fun hill(name: String, after: Long) {
+          now += after
+          sheet.tell(1f, now, true)
+          captures += Capture("scale-$name", renderView(sheet, (SheetView.W * 2.4f).toInt(), (SheetView.H * 2.4f).toInt()))
+        }
+        fun run(right: Boolean, ms: (Int) -> Int = { 400 }, loud: (Int) -> Int = { 78 + it * 5 % 7 }, held: (Int) -> Int = { ms(it) + 20 }, finger: Int = -1): Scale.Run {
+          var on = 0L
+          val presses = List(Scale.NOTES) { i ->
+            if (i > 0) on += ms(i)
+            Scale.Press(on, Scale.keys(right)[i], loud(i)).apply {
+              off = on + if (i + 1 < Scale.NOTES) held(i + 1) else 300
+              if (i == finger) this.finger = 4
+            }
+          }
+          return Scale.Run(right, presses, on + 300)
+        }
+        fun told(name: String, run: Scale.Run, stars: Int, words: String) {
+          sheet.write(run.right, 0, 480, now)
+          sheet.begin()
+          for (i in 0 until Scale.NOTES) sheet.played(i, now - 6000 + run.presses[i].on)
+          sheet.over(run, stars, activity.getString(R.string.rhythm_share, run.timingEvenness), activity.getString(R.string.scale_even), words, now)
+          hill(name, 2000)
+        }
+        sheet.write(true, 1, 480, now)
+        hill("ready", 4000)
+        sheet.write(false, 0, 480, now)
+        hill("pace", 1100 + 480 * 5 + 200)
+        hill("ready-left", 9000)
+        sheet.write(true, 1, 480, now)
+        sheet.begin()
+        for (i in 0..8) sheet.played(i, now + i * 400)
+        hill("playing", 8 * 400 + 120)
+        sheet.slipped(9, activity.getString(R.string.scale_came_next, "A"), activity.getString(R.string.scale_back_to, "C"), now)
+        hill("slip", 400)
+        told("clean", run(true), 2, activity.getString(R.string.scale_clean))
+        told("slow", run(true, { if (it == 3) 720 else 400 + it % 3 * 30 }), 0, activity.getString(R.string.scale_slow_into, "F"))
+        told("loud", run(false, loud = { if (it in Scale.crossings(false)) 108 else 78 }), 0, activity.getString(R.string.scale_loud_crossing))
+        told("apart", run(false, held = { if (it % 5 == 0) 390 else 330 }), 0, activity.getString(R.string.scale_join))
+        told("finger", run(true, finger = 3), 0, activity.getString(R.string.scale_takes, "F", 1))
       }
 
       val atlas = AtlasView(activity, tunes)
