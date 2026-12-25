@@ -185,6 +185,44 @@ class SpokenPromptsTest {
     done()
   }
 
+  @Test fun afterASlipInARunThePromptIsSaidAgainOnceTheHandHasComeToRest() = with(Listening()) {
+    tapStart()
+    setField(activity, "lettersOnly", false)
+    setField(activity, "runs", true)
+    ask(true, "C")
+    val said = voice.lines.size
+    val round = getField<RoundTally>(activity, "round")
+    // A run from D: one slip, and nobody talks into the rest of it.
+    for (note in listOf(62, 64, 65, 67, 69, 67, 65, 64, 62)) {
+      key(note)
+      pass(250)
+    }
+    assertEquals(1, round.misses)
+    assertEquals(said, voice.lines.size)
+    pass(500)
+    assertEquals(said + 1, voice.lines.size)
+    assertEquals("Right, C", voice.last)
+    pass(10_000)
+    assertEquals("and it is said once", said + 1, voice.lines.size)
+
+    // One that goes wrong on its way and is begun again at once needs no voice.
+    for (note in listOf(60, 62, 64, 67, 60)) {
+      key(note)
+      pass(400)
+    }
+    assertEquals(2, round.misses)
+    pass(3000)
+    assertEquals(said + 1, voice.lines.size)
+    for (note in listOf(62, 64, 65, 67, 65, 64, 62, 60)) {
+      key(note)
+      pass(200)
+    }
+    assertTrue(last().correct && last().runMs > 0)
+    assertEquals(2, round.misses)
+    assertEquals("a wrong key and the run", 2, getField<List<TrainerAudioStore.Rep>>(activity, "history").size)
+    done()
+  }
+
   @Test fun aWrongKeyRepeatsThePromptAndOnlyAFinishedRoundIsAnnounced() = with(Listening(length = Progress.MIN_SAMPLES)) {
     tapStart()
     ask(true, "D")

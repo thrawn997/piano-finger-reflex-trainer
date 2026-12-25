@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
+import org.robolectric.util.ReflectionHelpers.setField
 
 /** The note guide lined up again from the keys themselves, and kept on them when the device moves its space. */
 @RunWith(RobolectricTestRunner::class)
@@ -706,6 +707,71 @@ class GuideAtTheKeysTest {
     assertTrue(getField<Boolean>(view, "stepComplete"))
     view.display(KeyboardPrompt("D", "Right hand", "2 · Index", KeyboardPrompt.RIGHT, 2, "Index", 0, 9))
     assertFalse(getField<Boolean>(view, "stepComplete"))
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun afterASlipInARunTheKeyItGoesBackToIsShownAndTheCardSaysSo() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    setField(activity, "lettersOnly", false)
+    setField(activity, "runs", true)
+    click(R.id.btnStart)
+    val round = getField<PracticeRound>(activity, "practice")
+    fun ask(note: String, right: Boolean) {
+      round.curNote = note
+      round.curRight = right
+      round.run.reset()
+      getField<SpatialStudio>(activity, "studio").updateCue()
+    }
+    fun play(vararg notes: Int) = notes.forEach { midi.onNoteOn(it, 90, "Test piano"); pass(150) }
+    fun said() = card()!!.contentDescription.toString()
+    fun shown() = getField<WantedKey>(guide, "wanted").midi
+
+    ask("C", true)
+    pass(300)
+    assertTrue(said(), said().startsWith(text(R.string.run_right)))
+    assertEquals("where to begin is for the player to find", -1, shown())
+    // From the D over middle C. The C beside it is lit.
+    play(62, 64, 65)
+    assertEquals(activity.getString(R.string.run_back, "C"), said().substringBefore(","))
+    assertEquals(60, shown())
+    assertEquals("and nothing else points at a key", emptyList<Vector3>(), markers())
+    // Begun from there, the light is out and the card is on the way again.
+    play(60)
+    assertEquals(-1, shown())
+    assertTrue(said(), said().startsWith(text(R.string.run_right)))
+
+    // Wrong further on: back to the C it was begun on, wherever the hand is by now.
+    play(62, 64, 67, 71, 74)
+    assertEquals(60, shown())
+    // The device moves its space, and the light goes where the keys are drawn now.
+    val stage = getField<KeyStage>(getField(guide, "wanted"), "stage")
+    val before = stage.entity.getPose().translation
+    val moved = Vector3(.10f, .02f, -.05f)
+    val perception = callInstanceMethod<Any>(session().scene.perceptionSpace, "getRtScenePose\$scenecore")
+    callInstanceMethod<Unit>(perception, "setActivitySpacePose", ClassParameter.from(Pose::class.java, Pose(moved, Quaternion.Identity)))
+    pass(1100)
+    near(before + moved, stage.entity.getPose().translation)
+    assertEquals(60, shown())
+
+    // The left hand goes down from its key. There is room for that under the lowest C that was held, but none under the lowest of a piano.
+    ask("C", false)
+    pass(300)
+    assertEquals(-1, shown())
+    play(47)
+    assertEquals(48, shown())
+    ask("C", false)
+    play(38)
+    assertEquals(48, shown())
+    // Out of sight, and back.
+    getField<RealPianoGuide>(getField<SpatialStudio>(activity, "studio"), "guide").run {
+      show(false)
+      assertEquals(-1, shown())
+      show(true)
+      assertEquals(48, shown())
+    }
+    click(R.id.btnStart)
+    assertEquals("the round is over", -1, shown())
     controller.pause().stop().destroy()
   }
 

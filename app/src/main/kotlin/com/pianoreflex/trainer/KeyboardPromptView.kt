@@ -33,7 +33,7 @@ internal data class KeyboardPrompt(
   val side: Int = RIGHT,
   val finger: Int = 0,
   val fingerName: String = "",
-  /** In a run: how many of its [steps] notes have been played. */
+  /** In a run: how many of its [steps] keys have been played. */
   val step: Int = 0,
   val steps: Int = 0,
   /** In Hold & play: key letter and finger to keep held down, and whether it is currently held. */
@@ -50,6 +50,8 @@ internal data class KeyboardPrompt(
   val staffBass: Boolean = false,
   /** Staff notes: whether Treble G, Bass F, and Middle C landmark anchor lines are emphasized. */
   val staffLandmarks: Boolean = false,
+  /** In a run: whether it goes back to its first key after a slip. */
+  val back: Boolean = false,
 ) {
   companion object {
     const val LEFT = 0
@@ -199,8 +201,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     } else ""
     contentDescription = listOf(value.hand, holdPart, if (value.staff >= 0) context.getString(R.string.guide_card_staff) else value.note, value.detail)
       .filter { it.isNotEmpty() }.joinToString(", ")
-    // The notes along a run follow so close on one another that they only bob. A new prompt has to be noticed by someone looking at the keys.
-    if (moved && value.step > 0) land(.8f)
+    // The keys of a run follow so close on one another that the next finger only bobs. A new prompt has to be noticed by someone looking at the keys.
+    if (moved && (value.step > 0 || value.back)) land(.8f)
     else if (moved) {
       land(.5f)
       arriver = run(arriver, ARRIVE_MS, null) { arrived = it }
@@ -377,7 +379,6 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       // While it lasts, a caution or cheer banner takes the place of the progress bar and last time, only during prompts.
       if (cue != null && !cautionBand(this) && !cheerBand(this)) {
         footer(this)
-        if (cue.steps > 0) trail(this, cue.step, cue.steps)
       }
       if (cue != null && momentumOf > 0) gauge(this)
     }
@@ -408,8 +409,8 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   }
 
   /** What is to be read first: a bright rim round a quiet middle or, for something to press, [solid] light. */
-  private fun coin(c: Canvas, accent: Int, solid: Boolean = false, inside: Canvas.() -> Unit) {
-    c.withScale(landed, landed, COIN_X, COIN_Y) {
+  private fun coin(c: Canvas, accent: Int, solid: Boolean = false, large: Float = landed, inside: Canvas.() -> Unit) {
+    c.withScale(large, large, COIN_X, COIN_Y) {
       ink.style = Paint.Style.FILL
       ink.color = if (solid) accent else ColorUtils.blendARGB(CARD, accent, .14f)
       drawCircle(COIN_X, COIN_Y, COIN_R, ink)
@@ -463,13 +464,18 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun prompt(c: Canvas, cue: KeyboardPrompt, accent: Int) {
     val onStaff = cue.staff >= 0
-    if (onStaff) staff(c, cue, accent) else coin(c, accent) { letter(this, cue.note) }
+    // In a run the letter is where it begins, and stays.
+    if (onStaff) staff(c, cue, accent) else coin(c, accent, large = if (cue.step > 0) 1f else landed) { letter(this, cue.note) }
     val right = cue.side == KeyboardPrompt.RIGHT
     val from = if (onStaff) STAFF_X + STAFF_WIDTH / 2f + 14f else TEXT_X
     // The hint's ring is in the corner, and the hand's name stops short of it.
     val room = W - (if (hintOffered) 38f else 20f) - from
     ink.letterSpacing = .05f
-    if (cue.holdNote.isNotEmpty()) {
+    if (cue.steps > 0) {
+      fitted(c, cue.hand.uppercase(), from, 29f, if (cue.back) 21f else 17f, if (cue.back) Color.WHITE else accent, if (cue.back) bold else semibold, room)
+      ink.letterSpacing = 0f
+      way(c, cue, accent)
+    } else if (cue.holdNote.isNotEmpty()) {
       fitted(c, cue.hand.uppercase(), from, 28f, 16f, accent, semibold, room)
       ink.letterSpacing = 0f
       held(c, cue, accent)
@@ -641,18 +647,20 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     return true
   }
 
-  /** The notes of a run as a row of dots under the text column, clear of the badge and footer bar. */
-  private fun trail(c: Canvas, step: Int, steps: Int) {
-    ink.style = Paint.Style.FILL
-    for (i in 0 until steps) {
-      val completed = i < step || (stepComplete && i == step)
-      val current = !stepComplete && i == step
-      if (current) {
-        ink.color = ColorUtils.setAlphaComponent(SKY, 90)
-        c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, 5.2f, ink)
+  /** A run as the way its fingers go, up and back for the right hand and down and back for the left. The next one is lit. */
+  private fun way(c: Canvas, cue: KeyboardPrompt, accent: Int) {
+    val rise = if (cue.side == KeyboardPrompt.LEFT) WAY_RISE else -WAY_RISE
+    fun x(i: Int) = WAY_X + i * WAY_STEP
+    fun y(i: Int) = WAY_Y + (RunJudge.OFFSET[i] - 2) * rise
+    for (i in 0 until cue.steps) {
+      val next = i == cue.step && !stepComplete
+      if (next) c.withScale(landed, landed, x(i), y(i)) {
+        ink.style = Paint.Style.FILL
+        ink.color = accent
+        drawCircle(x(i), y(i), 12f, ink)
       }
-      ink.color = if (completed) MINT else if (i == step) Color.WHITE else ColorUtils.setAlphaComponent(Color.WHITE, 60)
-      c.drawCircle(TEXT_X + 3f + i * 11f, 86.5f, if (current) 3.1f else 2.5f, ink)
+      val color = if (next) Look.INK else if (i <= cue.step && (i < cue.step || stepComplete)) MINT else TEXT
+      text(c, RunJudge.FINGER[i].toString(), x(i), y(i), if (next) 20f else 18f, color, bold, Paint.Align.CENTER, middle = true)
     }
   }
 
@@ -809,6 +817,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     private const val TEXT_X = 105f
     /** The middle of a hand that has the right of the card to itself. */
     private const val HAND_X = 240f
+    /** The way of a run: where its first finger stands, the middle of its height, and how far along and up the next is. */
+    private const val WAY_X = 116f
+    private const val WAY_Y = 60.5f
+    private const val WAY_STEP = 19.7f
+    private const val WAY_RISE = 8f
     /** The staff: its middle, how long its lines are, and how far apart. */
     private const val STAFF_X = 94f
     private const val STAFF_WIDTH = 156f

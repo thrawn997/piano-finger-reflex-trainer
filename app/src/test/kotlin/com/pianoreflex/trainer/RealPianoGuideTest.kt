@@ -248,13 +248,21 @@ class RealPianoGuideTest {
     press(StudioKeys.semitoneOfWhite(other))
     assertEquals(run, activity.studioHost().guideCue())
     assertTrue(strikes().any { kotlin.math.abs(it.getPose().translation.x - (other - 28) * .0235f) < .0001f })
-    // First a miss at the second key, then play that same physical key correctly within the burst.
+    // That was the slip. A key played on after it is neither counted nor marked.
+    val marked = strikes().size
     press(StudioKeys.semitoneOfWhite(nextWhite))
-    val missX = (nextWhite - 28) * .0235f
+    assertEquals(marked, strikes().size)
+    assertEquals(StudioKeys.semitoneOfWhite(start), activity.studioHost().wantedKey())
+    // Begun again after a pause. First a miss at the third key, then play that same physical key correctly within the burst.
+    clock.idleFor(java.time.Duration.ofMillis(1100))
+    press(StudioKeys.semitoneOfWhite(start))
+    press(StudioKeys.semitoneOfWhite(start + 2 * dir))
+    val missX = (start + 2 * dir - 28) * .0235f
     val oldMiss = strikes().single { kotlin.math.abs(it.getPose().translation.x - missX) < .0001f }
     for ((step, offset) in listOf(0, 1, 2, 3, 4, 3, 2, 1, 0).withIndex()) {
       val white = start + offset * dir
-      checkPrompt(letters[white % 7].toString())
+      // The letter is that of the key the run begins on, all the way.
+      checkPrompt(letters[start % 7].toString())
       assertTrue(activity.studioHost().keyboardPrompt()!!.detail.startsWith((offset + 1).toString()))
       assertEquals(0, visibleMarkers())
       label.performClick()
@@ -263,7 +271,7 @@ class RealPianoGuideTest {
         assertEquals((white - 28) * .0235f, marker.getPose().translation.x, .0001f)
       }
       press(StudioKeys.semitoneOfWhite(white))
-      if (step == 1) {
+      if (step == 2) {
         assertFalse(oldMiss.isEnabled())
         assertEquals(1, strikes().count { kotlin.math.abs(it.getPose().translation.x - missX) < .0001f })
       }
@@ -277,17 +285,18 @@ class RealPianoGuideTest {
     guide.updateCue()
     // The top C of the two that were held is as good a place to start a run as any: it goes on past the guide.
     press(72)
-    checkPrompt("D")
+    checkPrompt("C")
     assertEquals(GuideCue.Single(43), activity.studioHost().guideCue())
     assertEquals(0, visibleMarkers())
     press(74)
-    checkPrompt("E")
+    checkPrompt("C")
+    assertEquals(GuideCue.Single(44), activity.studioHost().guideCue())
     click(R.id.btnSkip)
     practice(activity).curRight = true
     practice(activity).curNote = "C"
     guide.updateCue()
     press(60)
-    checkPrompt("D")
+    checkPrompt("C")
     assertEquals(GuideCue.Single(36), activity.studioHost().guideCue())
     click(R.id.btnStart)
     click(R.id.studioGuide)

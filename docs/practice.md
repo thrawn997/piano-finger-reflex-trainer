@@ -11,12 +11,14 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 | Letters only | Use the named hand to play the letter shown, in any octave. |
 | Finger + key | Play the letter with the named finger. Your thumb is 1 and your little finger is 5 on either hand. |
 | Both hands | Play the same letter in two octaves, once with each hand, using the finger shown. The trainer measures the time between the two presses. |
-| Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. If you lose your place, begin the pattern again. |
+| Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. After a slip, go back to the named key. |
 | Black keys | Use the named hand to play the sharp or flat shown, in any octave. |
 | Hold &amp; play | On a MIDI keyboard, hold the anchor key down with one finger while answering prompts with the other fingers of the same hand. Lifting the held key counts as a miss. |
 | Staff notes | Play the key the note on the treble staff stands for, with your right hand. The octave counts: middle C is the C on the short line below the staff. |
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
+
+In Runs the card at the keys shows the nine fingers of the run, with the next one lit. A slip counts as one miss, however far you play on after it. The card then says which key to go back to, that key lights up until you play it, and nothing before that is counted.
 
 **Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Drills** on the card over your piano has them too:
 

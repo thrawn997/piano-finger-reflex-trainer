@@ -19,6 +19,8 @@ interface StudioHost {
   void returnToPractice();
   boolean midiConnected();
   GuideCue guideCue();
+  /** The key a run goes back to after a slip, as a MIDI note, or -1. */
+  int wantedKey();
   KeyboardPrompt keyboardPrompt();
   int roundDone();
   int roundLength();
