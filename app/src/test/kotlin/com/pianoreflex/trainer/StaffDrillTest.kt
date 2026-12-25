@@ -262,7 +262,7 @@ class StaffDrillTest {
     // Verify KeyboardPromptView renders the XR badge differently with staffLandmarks enabled.
     fun renderCard(landmarks: Boolean): Bitmap {
       val kv = KeyboardPromptView(activity)
-      kv.display(KeyboardPrompt("", "Right hand", "", KeyboardPrompt.RIGHT, 0, "", 0, 0, "", 0, false, 64, -1, 0, false, landmarks))
+      kv.display(KeyboardPrompt("", "Right hand", "", KeyboardPrompt.RIGHT, 0, "", 0, null, "", 0, false, 64, -1, 0, false, landmarks))
       kv.measure(MeasureSpec.makeMeasureSpec(KeyboardPromptView.W.toInt(), MeasureSpec.EXACTLY),
         MeasureSpec.makeMeasureSpec(KeyboardPromptView.H.toInt(), MeasureSpec.EXACTLY))
       kv.layout(0, 0, KeyboardPromptView.W.toInt(), KeyboardPromptView.H.toInt())

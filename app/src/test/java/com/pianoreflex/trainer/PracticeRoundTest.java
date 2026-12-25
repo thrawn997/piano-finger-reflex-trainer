@@ -227,8 +227,8 @@ public class PracticeRoundTest {
     for (int octave = -2; octave <= 2; octave++) {
       int key = 1035 + 7 * octave;
       for (int i = 0; i < 9; i++) {
-        int white = key + RunJudge.OFFSET[i];
-        InputOutcome step = practice.onInput(cfg, history, "CDEFG".substring(RunJudge.OFFSET[i], RunJudge.OFFSET[i] + 1), -1, false,
+        int white = key + RunJudge.Way.WHOLE.offset[i];
+        InputOutcome step = practice.onInput(cfg, history, "CDEFG".substring(RunJudge.Way.WHOLE.offset[i], RunJudge.Way.WHOLE.offset[i] + 1), -1, false,
             white, StudioKeys.semitoneOfWhite(white - 1000), 1_100L + 10 * i, 1_100L + 10 * i, WALL);
         assertEquals("octave " + octave + " step " + i, i < 8 ? OutcomeKind.RUN_STEP : OutcomeKind.SCORED, step.kind);
       }
@@ -376,7 +376,7 @@ public class PracticeRoundTest {
     assertEquals(FeedbackKind.WRONG_LETTERS, first.scored.feedback);
     // D is not C. The rest of the run from D makes a sound on the on-screen piano, and nothing else.
     for (int i = 1; i < 9; i++) {
-      InputOutcome next = sweep(practice, cfg, history, new int[] {1 + RunJudge.OFFSET[i]}, new long[] {2000 + 200 * i});
+      InputOutcome next = sweep(practice, cfg, history, new int[] {1 + RunJudge.Way.WHOLE.offset[i]}, new long[] {2000 + 200 * i});
       assertEquals(OutcomeKind.RUN_ADRIFT, next.kind);
       assertNull(next.scored);
       assertFalse(next.playMiss || next.flash || next.buzz || next.guideStrike);
@@ -398,6 +398,96 @@ public class PracticeRoundTest {
     assertEquals("the second try", 2, end.scored.recorded.attempt);
     assertEquals(1, tally.misses);
     assertEquals(1, tally.done);
+  }
+
+  /** The latest runs of one hand, all alike. */
+  private static void ranLately(List<Rep> history, boolean right, int evenness, int slowGap) {
+    for (int i = 0; i < 14; i++) {
+      Rep r = new Rep(WALL - 200_000L + i * 5_000L, StatsStore.RUNS, right, 1, "CDEFGAB".substring(i % 7, i % 7 + 1), 900, true, -1, 1200, evenness, true);
+      r.slowGap = slowGap;
+      history.add(r);
+    }
+  }
+
+  /** The first prompts of a round: W for a whole run and t for its turn alone. */
+  private static String askedFor(PracticeRound practice, Settings cfg, List<Rep> history, int prompts) {
+    StringBuilder asked = new StringBuilder();
+    for (int i = 0; i < prompts; i++) {
+      PracticeRound.PromptChosen next = practice.nextPrompt(cfg, history, 1_000L, WALL);
+      boolean turn = practice.run.getWay() == RunJudge.Way.TURN;
+      asked.append(turn ? 't' : 'W');
+      assertEquals(turn ? 3 : 1, next.finger);
+      assertEquals(next.finger, practice.curFinger);
+      assertEquals(next.note, practice.curNote);
+      if (next.logLine != null) assertEquals(next.logLine, turn, next.logLine.contains("only the turn: 3 on " + next.note));
+    }
+    return asked.toString();
+  }
+
+  @Test public void whereRunsHangInTheTurnSomePromptsAreTheTurnAlone() {
+    for (boolean weakSpots : new boolean[] {false, true}) {
+      Settings cfg = new Settings(StatsStore.RUNS, 0, 20, 50, weakSpots, true);
+      List<Rep> history = new ArrayList<>();
+      PracticeRound practice = new PracticeRound(new RoundTally(), new Random(5));
+      // On the way to the little finger with one hand, and on the way back from it with the other.
+      ranLately(history, true, 60, 3);
+      ranLately(history, false, 60, 4);
+      assertEquals("what is shown before a round is a run", "WWWW", askedFor(practice, cfg, history, 4));
+      practice.start();
+      assertEquals("WWtWWtWWt", askedFor(practice, cfg, history, 9));
+      practice.start();
+      assertEquals("and each round begins with whole ones", "WWt", askedFor(practice, cfg, history, 3));
+      // Once they are even there is nothing to work on, wherever the longest gap is.
+      ranLately(history, true, 85, 3);
+      ranLately(history, false, 85, 4);
+      practice.start();
+      assertEquals("WWWWWWWWW", askedFor(practice, cfg, history, 9));
+      // Nor does it help runs that hang somewhere else.
+      ranLately(history, true, 60, 1);
+      ranLately(history, false, 60, 6);
+      practice.start();
+      assertEquals("WWWWWWWWW", askedFor(practice, cfg, history, 9));
+    }
+  }
+
+  @Test public void theTurnAloneCountsInTheRoundAndNowhereElse() {
+    for (boolean right : new boolean[] {true, false}) {
+      Settings cfg = new Settings(StatsStore.RUNS, right ? 1 : 2, 20, 50, false, true);
+      List<Rep> history = new ArrayList<>();
+      ranLately(history, right, 60, 4);
+      // The next right answer would be the day's goal, and any time under a second and a half the best on its key.
+      Settings goal = new Settings(StatsStore.RUNS, right ? 1 : 2, 20, history.size() + 1, false, true);
+      List<Rep> before = new ArrayList<>(history);
+      RoundTally tally = new RoundTally();
+      PracticeRound practice = new PracticeRound(tally, new Random(5));
+      practice.start();
+      assertEquals("WWt", askedFor(practice, cfg, history, 3));
+      practice.curNote = right ? "E" : "A";
+      int[] keys = right ? new int[] {2, 3, 4, 3, 2} : new int[] {5, 4, 3, 4, 5};
+      InputOutcome slip = sweep(practice, goal, history, new int[] {keys[0], keys[2]}, new long[] {1_800L, 2_000L});
+      assertFalse(slip.scored.ok);
+      assertEquals(FeedbackKind.WRONG_RUN, slip.scored.feedback);
+      assertNull(slip.scored.recorded);
+      InputOutcome end = sweep(practice, goal, history, keys, new long[] {3_600L, 3_800L, 4_000L, 4_200L, 4_400L});
+      assertTrue(end.scored.ok);
+      assertNull("not saved", end.scored.recorded);
+      assertEquals("neither as a slip nor as a run", before, history);
+      assertEquals(FeedbackKind.RUN_EVEN, end.scored.feedback);
+      assertEquals(PracticeRound.AWARD_NONE, end.scored.award);
+      assertTrue(end.logLine, end.logLine.contains(", only the turn, 800 ms, evenness 100, steps of [200, 200, 200, 200] ms"));
+      assertEquals(1, tally.done);
+      assertEquals(1, tally.misses);
+      assertTrue("the round's own figures are of whole runs", tally.runMs.isEmpty() && tally.even.isEmpty());
+      // A whole one is saved as ever.
+      practice.nextPrompt(cfg, history, 6_000L, WALL);
+      assertEquals(RunJudge.Way.WHOLE, practice.run.getWay());
+      practice.curNote = right ? "C" : "G";
+      end = sweep(practice, cfg, history, right ? new int[] {0, 1, 2, 3, 4, 3, 2, 1, 0} : new int[] {4, 3, 2, 1, 0, 1, 2, 3, 4},
+          new long[] {7000, 7200, 7400, 7600, 7800, 8000, 8200, 8400, 8600});
+      assertEquals(before.size() + 1, history.size());
+      assertEquals(1600, end.scored.recorded.runMs);
+      assertEquals(1, tally.runMs.size());
+    }
   }
 
   @Test public void aSlowFirstNoteStillCountsWhenTheRunWasStartedAfresh() {

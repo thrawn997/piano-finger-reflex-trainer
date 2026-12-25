@@ -20,6 +20,8 @@ A round normally lasts 20 prompts. At the end you can see your average time and 
 
 In Runs the card at the keys shows the nine fingers of the run, with the next one lit. A slip counts as one miss, however far you play on after it. The card then says which key to go back to, and so does the voice if it is on. That key lights up until you play it, and nothing before that is counted.
 
+When a run is asked for, a light goes along its fingers once, at the pace to play. Follow it or not: nothing is judged by it. While your runs are uneven it gives you more time than you have been taking, up to 2.2 seconds for the nine keys, and once they are even it goes a little quicker. If most of your runs are slowest where the hand turns round at the little finger, every third prompt is only that turn: five keys with the fingers 3 4 5 4 3, starting with the middle finger on the named key. The short ones count in the round but are not saved, so they change neither your progress nor today's count.
+
 **Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Drills** on the card over your piano has them too:
 
 - **At once** says every prompt as it comes up, so that you can keep your eyes on the keys.

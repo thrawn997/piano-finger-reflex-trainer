@@ -186,6 +186,26 @@ class SpokenPromptsTest {
     done()
   }
 
+  @Test fun theTurnOfARunIsAskedForByTheFingerItBeginsWith() = with(Listening()) {
+    val history = getField<MutableList<TrainerAudioStore.Rep>>(activity, "history")
+    val now = System.currentTimeMillis()
+    for (i in 0 until 28) history += TrainerAudioStore.Rep(now - 400_000 + i * 5000, StatsStore.RUNS, i % 2 == 0, 1, StatsStore.WHITE_NOTES[i / 2 % 7],
+      900, true, -1, 1200, 60, true).apply { slowGap = 4 }
+    setField(activity, "lettersOnly", false)
+    setField(activity, "runs", true)
+    tapStart()
+    val card = { activity.studioHost().keyboardPrompt()!! }
+    assertEquals("a run is so long, as they are uneven: 1.6 s for eight steps", 200, card().pace)
+    assertEquals(RunJudge.Way.WHOLE, card().run)
+    assertEquals("Right, ${practice.curNote}".takeIf { practice.curRight } ?: "Left, ${practice.curNote}", voice.last)
+    repeat(2) { callInstanceMethod<Unit>(activity, "nextCard") }
+    assertEquals(RunJudge.Way.TURN, card().run)
+    assertEquals(3, card().finger)
+    assertEquals(if (practice.curRight) "Right hand \u00B7 turn" else "Left hand \u00B7 turn", card().hand)
+    assertEquals((if (practice.curRight) "Right 3, " else "Left 3, ") + practice.curNote, voice.last)
+    done()
+  }
+
   @Test fun afterASlipInARunItIsSaidWhereToGoBackToOnceTheHandHasComeToRest() = with(Listening()) {
     tapStart()
     setField(activity, "lettersOnly", false)

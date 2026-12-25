@@ -4,12 +4,25 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Follows the keys of a run: five white keys out from the thumb and back again, nine in all.
+ * Follows the keys of a run: white keys one after another, out from the first and back again.
  *
  * A slip counts once. After it the run goes back to its first key, and until that is played nothing else is counted:
  * not the rest of a run that went wrong early, nor a hand that is looking for the place to begin.
  */
 internal class RunJudge {
+  /** What there is to play: how far each key is from the first, and the finger that plays it. */
+  enum class Way(@JvmField val offset: IntArray, @JvmField val finger: IntArray) {
+    /** Five fingers, out from the thumb and back again: nine keys. */
+    WHOLE(intArrayOf(0, 1, 2, 3, 4, 3, 2, 1, 0), intArrayOf(1, 2, 3, 4, 5, 4, 3, 2, 1)),
+    /** The turn on the little finger alone, from the middle finger and back to it. */
+    TURN(intArrayOf(0, 1, 2, 1, 0), intArrayOf(3, 4, 5, 4, 3));
+
+    /** How many keys it has. */
+    val keys get() = offset.size
+    /** How far it goes before it comes back. A run from a wrong key can have as many keys of the right one on its way, and no more. */
+    val reach get() = keys / 2
+  }
+
   enum class Verdict {
     /** The next key of the run. */
     STEP,
@@ -21,10 +34,13 @@ internal class RunJudge {
     ADRIFT,
   }
 
+  /** What is asked for. */
+  var way = Way.WHOLE
+    private set
   private var played = 0
   private var direction = 1
   /** When each key of the run was played. */
-  private val times = LongArray(OFFSET.size)
+  private var times = LongArray(way.keys)
   /** A slip has been counted, and another wrong key would still belong to it. */
   private var slipped = false
   /** The hand came past the first key, or ended there, in playing on after a slip. It may not know that it is where it should be. */
@@ -60,10 +76,13 @@ internal class RunJudge {
   /** How many keys of the run have been played, as far as the player is told. */
   val step get() = if (back) 0 else played
   /** How far from the first key the next one is, in white keys. Up is positive. */
-  val next get() = direction * OFFSET[played]
+  val next get() = direction * way.offset[played]
 
-  /** A new run is asked for. */
-  fun reset() {
+  /** A new run is asked for: the whole one, or only its turn. */
+  @JvmOverloads
+  fun reset(way: Way = Way.WHOLE) {
+    this.way = way
+    times = LongArray(way.keys)
     played = 0
     slipped = false
     playedOn = false
@@ -92,8 +111,8 @@ internal class RunJudge {
     if (played > 0 && key == first + next) {
       times[played++] = at
       // Taken up after a pause, or so far along that it can be no other run: from here on it is a new try.
-      if (!soon || played > BY_CHANCE) slipped = false
-      if (played < OFFSET.size) return Verdict.STEP
+      if (!soon || played > way.reach) slipped = false
+      if (played < way.keys) return Verdict.STEP
       finish()
       return Verdict.DONE
     }
@@ -136,15 +155,10 @@ internal class RunJudge {
   }
 
   companion object {
-    /** How far each key of a run is from the first, and the finger that plays it. */
-    @JvmField val OFFSET = intArrayOf(0, 1, 2, 3, 4, 3, 2, 1, 0)
-    @JvmField val FINGER = intArrayOf(1, 2, 3, 4, 5, 4, 3, 2, 1)
     /** No key. */
     const val NONE = Int.MIN_VALUE
     /** A key this soon after the one beside it is the same sweep of the hand going on. */
     private const val PLAYED_ON_MS = 1000L
-    /** A run from a wrong key can have this many keys of the right one on its way, and no more. */
-    private const val BY_CHANCE = 4
     private const val LONGEST_MS = 600_000L
   }
 }

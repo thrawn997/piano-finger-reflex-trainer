@@ -197,6 +197,32 @@ public class LessonPathTest {
     assertTrue(step(3).met());
   }
 
+  @Test public void hurriedUnevenRunsAreToBeSlowerUntilThereIsTimeForEveryKey() {
+    // How long runs took lately, how even they were, and how long the next is to take: 0 where that is no advice.
+    int[][] cases = {{900, 55, 1600}, {1200, 60, 1600}, {1500, 60, 1875}, {1800, 70, 2200}, {2100, 70, 0}, {3000, 70, 0}};
+    for (int[] c : cases) {
+      for (String note : NOTES) for (boolean right : new boolean[] {true, false}) {
+        all.add(new Rep(at += 9000, StatsStore.RUNS, right, 1, note, 900, true, -1, c[0], c[1], true, "", 1));
+        all.add(new Rep(at += 9000, StatsStore.RUNS, right, 1, note, 900, true, -1, c[0], c[1], true, "", 1));
+      }
+      Standing s = step(3);
+      assertEquals(Lack.EVENNESS, s.lack);
+      assertEquals(c[0] + " ms", c[2], s.slowerMs);
+      assertEquals("never quicker while they are uneven", Math.max(c[0], c[2]), LessonPath.runsLately(all, true).pace(), 100);
+    }
+  }
+
+  @Test public void evenRunsMayGoALittleQuicker() {
+    assertEquals("before the first there is time", 2200, LessonPath.runsLately(all, true).pace());
+    for (int ms : new int[] {2000, 1000, 4000}) {
+      for (int i = 0; i < 14; i++) all.add(new Rep(at += 9000, StatsStore.RUNS, true, 1, "C", 900, true, -1, ms, 88, true, "", 1));
+      LessonPath.Runs lately = LessonPath.runsLately(all, true);
+      assertFalse(lately.hurried());
+      assertEquals(ms == 2000 ? 1800 : ms == 1000 ? 1000 : 2200, lately.pace());
+    }
+    assertEquals("the other hand has its own", 2200, LessonPath.runsLately(all, false).pace());
+  }
+
   @Test public void unevenRunsSayWhereTheyAreSlowWhenItIsMostlyOnePlace() {
     for (String note : NOTES) run(true, note, true, 90);
     for (String note : NOTES) run(false, note, true, 65);

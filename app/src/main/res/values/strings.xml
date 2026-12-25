@@ -75,6 +75,8 @@
   <string name="hand_both">Both hands</string>
   <string name="run_right">Right hand · up</string>
   <string name="run_left">Left hand · down</string>
+  <string name="run_right_turn">Right hand · turn</string>
+  <string name="run_left_turn">Left hand · turn</string>
   <string name="run_back">Back to %1$s</string>
   <string name="hand_right_word">right</string>
   <string name="hand_left_word">left</string>
@@ -158,6 +160,7 @@
   <string name="prompt_description_letters">%1$s, play %2$s</string>
   <string name="prompt_description_run_up">%1$s, thumb on %2$s, five keys up and back</string>
   <string name="prompt_description_run_down">%1$s, thumb on %2$s, five keys down and back</string>
+  <string name="prompt_description_run_turn">%1$s, middle finger on %2$s, out to the little finger and back</string>
   <string name="prompt_description_finger">%1$s, finger %2$d, play %3$s</string>
   <string name="prompt_description_hold">%1$s, hold %2$s with finger %3$d, play %4$s with finger %5$d</string>
 

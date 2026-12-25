@@ -21,6 +21,8 @@ final class PracticeRound {
   static final int AS_ASKED = 0, WRONG_HAND = 1, WRONG_FINGER = 2;
   /** After this many right keys turned down on one prompt, the next is taken as played: by then it may be the glasses. */
   static final int TURN_DOWN_MAX = 3;
+  /** Runs that hang in the turn: after this many whole ones comes one that is only the turn. */
+  static final int TURN_AFTER = 2;
   /** How long a right key waits for the finger check before it is scored without it. */
   static final long HELD_MS = 800L;
   /** A wrong key this soon after another key is a neighbour brushed in passing, and no answer to anything. */
@@ -326,6 +328,10 @@ final class PracticeRound {
 
   /** Runs: how far the one that is asked for has come. */
   final RunJudge run = new RunJudge();
+  /** Runs: how long a whole one is to take, in ms, as the latest of the hand that is asked for show it. */
+  int runPaceMs = LessonPath.RUN_CALM_MS;
+  /** How many whole runs there have been in the round since one that was only the turn. */
+  private int wholeRuns;
 
   /** A right key not scored yet: the glasses say which hand and finger played it a third of a second after the note. */
   Press held;
@@ -437,6 +443,9 @@ final class PracticeRound {
     mixedModeStreak = 0;
   }
 
+  /** Whether what is asked for is the turn of a run by itself. */
+  private boolean onlyTheTurn(Settings eff) { return eff.runs() && run.getWay() == RunJudge.Way.TURN; }
+
   /** Effective single-drill settings for the prompt currently showing (delegates Mixed review to its active drill). */
   private Settings activeSettings(Settings cfg) {
     if (!cfg.mixed) return cfg;
@@ -485,6 +494,7 @@ final class PracticeRound {
 
   void start() {
     running = true;
+    wholeRuns = 0;
     holdNeedAnchor = true;
     clearHoldDown();
     holdDrops = 0;
@@ -675,6 +685,18 @@ final class PracticeRound {
     }
 
     lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
+    if (runs) {
+      LessonPath.Runs lately = LessonPath.runsLately(history, right);
+      runPaceMs = lately.pace();
+      // Where most runs hang as the hand turns round, some prompts are that turn alone, with the hand where the run would have had it.
+      if (running && lately.even < LessonPath.RUN_EVENNESS && lately.lateInTheTurn && ++wholeRuns > TURN_AFTER) {
+        wholeRuns = 0;
+        run.reset(RunJudge.Way.TURN);
+        finger = run.getWay().finger[0];
+        note = WHITE[Math.floorMod(idxOf(note) + (right ? finger - 1 : 1 - finger), WHITE.length)];
+        if (logLine != null) logLine += ", only the turn: " + finger + " on " + note;
+      }
+    }
     curBass = bass;
     if (bass) {
       // As on the treble staff: the letter first, then one of its places by lot, and never the same place twice running.
@@ -740,7 +762,7 @@ final class PracticeRound {
       return new FingerCheckPlan("R", askedFinger, askedNote, true, true, askedFinger, rightKey, checked, wait, number, logLine);
     }
     boolean bothHands = eff.bothHands(), runs = eff.runs(), noFinger = eff.noFinger();
-    int finger = noFinger ? 0 : runs ? RunJudge.FINGER[run.getStep()] : curFinger;
+    int finger = noFinger ? 0 : runs ? run.getWay().finger[run.getStep()] : curFinger;
     // Runs go by too fast for one finger's fall to be picked out, so they are recorded but not checked.
     boolean checkHand = !bothHands;
     boolean askedRight = curRight;
@@ -882,7 +904,8 @@ final class PracticeRound {
     if (runs && keyId >= 0) {
       int dir = curRight ? 1 : -1;
       boolean underWay = run.getStep() > 0;
-      boolean room = keyIndex < 0 || keyIndex + 4 * dir >= 0 && keyIndex + 4 * dir <= 13;
+      int far = keyIndex + run.getWay().getReach() * dir;
+      boolean room = keyIndex < 0 || far >= 0 && far <= 13;
       if (!underWay && ok && !room) {
         // The on-screen keyboard ends before the run would: not a mistake, just the wrong octave to start in.
         return new InputOutcome(OutcomeKind.RUN_NO_ROOM_SCREEN, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
@@ -919,7 +942,7 @@ final class PracticeRound {
     int el = (int) Math.max(80L, pressedAt - startMs);
     String logLine = from + " key " + note + ", asked for " + curNote + (noFinger ? "" : " with finger " + curFinger)
         + (bothHands ? ", both hands" : curRight ? ", right hand" : ", left hand") + ", " + (ok ? "right" : "wrong") + ", " + el + " ms"
-        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? ", run " + runMs + " ms, evenness " + even : "") + runSteps
+        + (gap >= 0 ? ", hands " + gap + " ms apart" : "") + (runMs >= 0 ? (onlyTheTurn(eff) ? ", only the turn, " : ", run ") + runMs + " ms, evenness " + even : "") + runSteps
         + ", handled " + arrivalDelay + " ms after it arrived";
     int targetMidi = eff.staff() ? curMidi : -1;
     int playedMidi = midiNote >= 0 ? midiNote : (eff.staff() && keyIndex >= 0 ? pitch : -1);
@@ -1089,6 +1112,8 @@ final class PracticeRound {
         : keyId >= 1000 && keyId < 2000 ? StudioKeys.semitoneOfWhite(keyId - 1000) : -1;
     boolean ok = press.ok && fault == AS_ASKED;
     boolean heldConfirmedStrike = ok && press.number != 0 && running && strikeMidi >= 0;
+    // The turn of a run by itself is for practice: the round counts it, and nothing else does.
+    boolean turn = onlyTheTurn(eff);
 
     // Where this key stood before the press, so the feedback can say how the press compares.
     List<Rep> before = StatsStore.forMode(history, recMode);
@@ -1102,7 +1127,7 @@ final class PracticeRound {
     int tallyKey = cfg.mixed ? Math.max(0, StatsStore.noteSemitone(curNote)) : key;
     boolean noFinger = eff.noFinger();
     Rep recorded = null;
-    if (ok || !promptMissed) {
+    if (!turn && (ok || !promptMissed)) {
       String clef = !eff.staff() ? "" : curBass ? "bass" : "treble";
       recorded = new Rep(nowWallMs, recMode, curRight, noFinger ? 0 : curFinger, curNote, el, ok, gap, runMs, even,
           true, StatsStore.normalizeNote(note), promptTries + 1,
@@ -1111,9 +1136,9 @@ final class PracticeRound {
       if (ok && runMs >= 0) recorded.slowGap = press.slowGap;
       history.add(recorded);
     }
-    if (ok) {
+    if (ok && !turn) {
       learnt.answered(curRight, noFinger ? 0 : curFinger, key, !promptMissed, el, nowWallMs, rng);
-    } else {
+    } else if (!ok) {
       promptMissed = true;
       promptTries++;
     }
@@ -1152,7 +1177,7 @@ final class PracticeRound {
     }
 
     awaiting = true;
-    round.answered(tallyKey, el, gap, runMs, even);
+    round.answered(tallyKey, el, gap, turn ? -1 : runMs, even);
     round.recordMode(recMode);
 
     FeedbackKind feedback;
@@ -1162,7 +1187,10 @@ final class PracticeRound {
     boolean celebrate = false;
     int award = AWARD_NONE;
 
-    if (todayBefore + 1 == eff.dailyGoal) {
+    if (turn) {
+      positive = even >= Progress.EVEN_GOOD;
+      feedback = positive ? FeedbackKind.RUN_EVEN : FeedbackKind.RUN_UNEVEN;
+    } else if (todayBefore + 1 == eff.dailyGoal) {
       feedback = FeedbackKind.GOAL;
       positive = true;
       celebrate = true;

@@ -701,11 +701,11 @@ class GuideAtTheKeysTest {
     assertNull(card()!!.cheerShown)
 
     val view = card()!!
-    view.display(KeyboardPrompt("C", "Right hand", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", 8, 9))
+    view.display(KeyboardPrompt("C", "Right hand", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", 8, RunJudge.Way.WHOLE))
     assertFalse(getField<Boolean>(view, "stepComplete"))
     view.right()
     assertTrue(getField<Boolean>(view, "stepComplete"))
-    view.display(KeyboardPrompt("D", "Right hand", "2 · Index", KeyboardPrompt.RIGHT, 2, "Index", 0, 9))
+    view.display(KeyboardPrompt("D", "Right hand", "2 · Index", KeyboardPrompt.RIGHT, 2, "Index", 0, RunJudge.Way.WHOLE))
     assertFalse(getField<Boolean>(view, "stepComplete"))
     controller.pause().stop().destroy()
   }
