@@ -138,15 +138,32 @@ Notes fall out of the sky as stars. Play the note on a star, in any octave, befo
 
 A game for your ears. You hear the first notes of a song. When it says **Your turn**, play them back, in any octave and as slowly as you like. Then you hear a few more, until you have played the whole opening. The song tells you its name, and its notes fly up as a constellation that stays in your sky.
 
-![A treble staff of light stands over a dark lake. Two notes E on it burn as gold stars, joined by a line, and four stars after them are still empty. A ray of light runs from the piano key just played to its star.](xr-echo.webp)
+![A treble staff of light stands over a dark lake. The notes E and D on it burn as gold stars, joined by a line, and two stars after them are still empty. The D key just played is lit in gold from front to back, and a ray of light runs from it to its star. Below the staff it says: Your turn.](xr-echo.webp)
 
-*Two of six notes played back, as the app draws it. The room and the piano are drawn too.*
+*Two of four notes played back, as the app draws it. The room and the piano are drawn too.*
 
 - At first the key of every note you hear lights up, with its letter on it. From melody to melody fewer are shown, until you get only the first note and find the rest by ear.
 - The stars stand where the notes are written, so you can see which way the tune goes.
 - A wrong key turns red, the right one lights up beside it, and one of three lanterns goes out. You then hear the same notes again with their keys shown. A melody without a mistake lights one lantern again.
 - If you look for a note for a while, a dotted line leads to its key, and the key pulses. That costs nothing.
 - There are 64 constellations so far. The ones you don’t have yet come first.
+
+### Jam
+
+Nothing to get right: a small band plays, and you play over it whatever you like. Every key that fits is lit, and the ones the band is playing just now are brighter and have their letters on them.
+
+![The chord G is sounding: its lantern floats at the keys, and the D and G keys are lit with their letters. C and A minor follow on lanterns behind it. A ray of light runs from the D key just played to a star on the staff behind the water, at the end of a line of notes.](xr-jam.webp)
+
+*A melody over the first mood, as the app draws it. The room and the piano are drawn too.*
+
+- The chords come over the water on lanterns with their names. When one reaches the keys, its chord is heard and its keys light up. Start your tunes there and end them there, and they sound finished.
+- What you play is written on the staff behind the water, note by note. Gold is a white key and lilac a black one.
+- The band listens. The more you play, the fuller it gets, and when you leave it room it calms down.
+- When you rest for two bars, a celesta plays a short tune and lights its keys one after the other. You can play it back, and the next one is a note longer, or play something else.
+- The button behind the left end of the keys goes on to the next of five moods, each with other keys and another night: *Still water*, *Night train*, *Harbour lights*, *Paper lanterns*, which has only black keys, and *First snow*.
+- **Stop** brings the band to an end on its last chord.
+
+The band needs **Settings → Key sounds**.
 
 ## Save your practice or get help
 

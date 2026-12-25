@@ -460,10 +460,76 @@ internal class RayView(context: Context) : View(context) {
   }
 }
 
-/** The lanterns on the water: as many burn as there are stars that may still be lost. Everything is in millimetres. */
-internal class LanternsView(context: Context, private val apart: Float = APART) : View(context) {
+/** A lantern of paper on the water, drawn round the place where it touches it. In millimetres. */
+internal class PaperLantern {
   private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
   private val paper = Path()
+
+  /** Its light round it and on the water, as bright as [light] at the moment [seconds]. Lanterns with another number [i] move otherwise. */
+  fun shine(c: Canvas, i: Int, light: Float, seconds: Float) {
+    if (light <= 0f) return
+    // In dashes that get shorter and fainter towards the player.
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.ROUND
+    for (k in 0 until 6) {
+      val y = 5f + 5.4f * k
+      val half = (22f - 2.6f * k) * (.75f + .25f * sin(seconds * 2.3f + k * 1.9f + i))
+      ink.strokeWidth = 2.6f
+      ink.color = faded(if (k % 2 == 0) Look.GOLD else 0xFFFF9A4D.toInt(), light * (.85f - .12f * k))
+      c.drawLine(-half + 3f * sin(seconds * 1.7f + k), y, half + 3f * sin(seconds * 1.7f + k), y, ink)
+    }
+    ink.style = Paint.Style.FILL
+    ink.shader = RadialGradient(0f, -30f, 46f, faded(0xFFFFA24D.toInt(), .50f * light), faded(0xFFFFA24D.toInt(), 0f), Shader.TileMode.CLAMP)
+    c.drawCircle(0f, -30f, 46f, ink)
+    ink.shader = null
+  }
+
+  /** The lantern itself, burning as brightly as [light], with its edges in the colours of one that is so far [lit]. */
+  fun body(c: Canvas, lit: Float, light: Float) {
+    paper.rewind()
+    paper.moveTo(-15f, -3f)
+    paper.cubicTo(-27f, -14f, -27f, -42f, -14f, -53f)
+    paper.lineTo(14f, -53f)
+    paper.cubicTo(27f, -42f, 27f, -14f, 15f, -3f)
+    paper.close()
+    ink.style = Paint.Style.FILL
+    ink.color = 0xFF141B40.toInt()
+    c.drawPath(paper, ink)
+    if (lit > 0f) {
+      ink.shader = RadialGradient(0f, -22f, 38f, intArrayOf(faded(0xFFFFF6D8.toInt(), light), faded(Look.GOLD, light), faded(0xFFFF8A3D.toInt(), light)),
+        floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
+      c.drawPath(paper, ink)
+      ink.shader = null
+    }
+    ink.style = Paint.Style.STROKE
+    ink.strokeCap = Paint.Cap.ROUND
+    ink.strokeWidth = 1.4f
+    ink.color = if (lit > .5f) 0xB3A8420F.toInt() else faded(Look.EDGE, .55f)
+    for (y in floatArrayOf(-14f, -28f, -42f)) c.drawLine(-22f + (if (y == -28f) -1.5f else 1f), y, 22f + (if (y == -28f) 1.5f else -1f), y, ink)
+    ink.strokeWidth = 3f
+    ink.color = Night.mix(Look.EDGE, 0xFFFFE2A6.toInt(), lit)
+    c.drawPath(paper, ink)
+    ink.strokeWidth = 5f
+    c.drawLine(-12f, -55f, 12f, -55f, ink)
+    c.drawLine(-15f, -1.5f, 15f, -1.5f, ink)
+  }
+
+  /** The smoke of one that has just gone out, [lit] of whose light is left. */
+  fun smoke(c: Canvas, lit: Float) {
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 3f
+    ink.color = faded(Look.SOFT, lit * .9f)
+    val up = 1f - lit
+    paper.rewind()
+    paper.moveTo(0f, -58f)
+    paper.cubicTo(9f, -66f - 6f * up, -9f, -74f - 8f * up, 3f + 5f * up, -82f - 9f * up)
+    c.drawPath(paper, ink)
+  }
+}
+
+/** The lanterns on the water: as many burn as there are stars that may still be lost. Everything is in millimetres. */
+internal class LanternsView(context: Context, private val apart: Float = APART) : View(context) {
+  private val paper = PaperLantern()
   /** How brightly each burns, from 0 to 1, on its way to where it should be. */
   private val lit = FloatArray(StarGame.LANTERNS)
   private var burning = 0
@@ -500,64 +566,10 @@ internal class LanternsView(context: Context, private val apart: Float = APART) 
   }
 
   private fun lantern(c: Canvas, i: Int, lit: Float) {
-    val flicker = .88f + .12f * sin(seconds * (7f + i) + 2f * i) * sin(seconds * 3.1f + i)
-    val light = lit * flicker
-    val bob = 1.6f * sin(seconds * 1.3f + i * 2.1f)
-    if (light > 0f) {
-      // Its light on the water, in dashes that get shorter and fainter towards the player.
-      ink.style = Paint.Style.STROKE
-      ink.strokeCap = Paint.Cap.ROUND
-      for (k in 0 until 6) {
-        val y = 5f + 5.4f * k
-        val half = (22f - 2.6f * k) * (.75f + .25f * sin(seconds * 2.3f + k * 1.9f + i))
-        ink.strokeWidth = 2.6f
-        ink.color = faded(if (k % 2 == 0) Look.GOLD else 0xFFFF9A4D.toInt(), light * (.85f - .12f * k))
-        c.drawLine(-half + 3f * sin(seconds * 1.7f + k), y, half + 3f * sin(seconds * 1.7f + k), y, ink)
-      }
-      ink.style = Paint.Style.FILL
-      ink.shader = RadialGradient(0f, -30f, 46f, faded(0xFFFFA24D.toInt(), .50f * light), faded(0xFFFFA24D.toInt(), 0f), Shader.TileMode.CLAMP)
-      c.drawCircle(0f, -30f, 46f, ink)
-      ink.shader = null
-    }
-    c.withTranslation(0f, bob) {
-      paper.rewind()
-      paper.moveTo(-15f, -3f)
-      paper.cubicTo(-27f, -14f, -27f, -42f, -14f, -53f)
-      paper.lineTo(14f, -53f)
-      paper.cubicTo(27f, -42f, 27f, -14f, 15f, -3f)
-      paper.close()
-      ink.style = Paint.Style.FILL
-      ink.color = 0xFF141B40.toInt()
-      drawPath(paper, ink)
-      if (lit > 0f) {
-        ink.shader = RadialGradient(0f, -22f, 38f, intArrayOf(faded(0xFFFFF6D8.toInt(), light), faded(Look.GOLD, light), faded(0xFFFF8A3D.toInt(), light)),
-          floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
-        drawPath(paper, ink)
-        ink.shader = null
-      }
-      ink.style = Paint.Style.STROKE
-      ink.strokeCap = Paint.Cap.ROUND
-      ink.strokeWidth = 1.4f
-      ink.color = if (lit > .5f) 0xB3A8420F.toInt() else faded(Look.EDGE, .55f)
-      for (y in floatArrayOf(-14f, -28f, -42f)) drawLine(-22f + (if (y == -28f) -1.5f else 1f), y, 22f + (if (y == -28f) 1.5f else -1f), y, ink)
-      ink.strokeWidth = 3f
-      ink.color = Night.mix(Look.EDGE, 0xFFFFE2A6.toInt(), lit)
-      drawPath(paper, ink)
-      ink.strokeWidth = 5f
-      drawLine(-12f, -55f, 12f, -55f, ink)
-      drawLine(-15f, -1.5f, 15f, -1.5f, ink)
-    }
-    if (lit > 0f && lit < 1f && i >= burning) {
-      // The smoke of the one that has just gone out.
-      ink.style = Paint.Style.STROKE
-      ink.strokeWidth = 3f
-      ink.color = faded(Look.SOFT, lit * .9f)
-      val up = 1f - lit
-      paper.rewind()
-      paper.moveTo(0f, -58f)
-      paper.cubicTo(9f, -66f - 6f * up, -9f, -74f - 8f * up, 3f + 5f * up, -82f - 9f * up)
-      c.drawPath(paper, ink)
-    }
+    val light = lit * (.88f + .12f * sin(seconds * (7f + i) + 2f * i) * sin(seconds * 3.1f + i))
+    paper.shine(c, i, light, seconds)
+    c.withTranslation(0f, 1.6f * sin(seconds * 1.3f + i * 2.1f)) { paper.body(this, lit, light) }
+    if (lit > 0f && lit < 1f && i >= burning) paper.smoke(c, lit)
   }
 
   companion object {

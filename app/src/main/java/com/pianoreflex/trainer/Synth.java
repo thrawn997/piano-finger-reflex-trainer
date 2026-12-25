@@ -6,13 +6,14 @@ import java.util.Arrays;
  * Everything the app plays: a grand piano and a celesta from recordings, laid out as they lie before the
  * player, and small sounds of its own making, a wooden tick for the metronome, a drop of glass for the
  * controls, a knock for the wrong hand and a dull thud for a wrong key. They are heard in a {@link Hall},
- * and over them a voice may speak. While there is no recording its notes are made of sines. Pure Java
+ * and over them a voice may speak. While there is no recording its notes are made of sines. A {@link Band}
+ * is played from recordings too, and without them it is silent. Pure Java
  * (no Android classes) so it can be unit tested; {@link SynthEngine} feeds its output to the speaker.
  *
  * Not thread safe: call everything from the one audio thread.
  */
 final class Synth {
-  static final int VOICES = 24;
+  static final int VOICES = 40;
   /** Reference MIDI velocity for fire-and-forget piano notes (on-screen taps, previews, accompaniment). */
   static final int DEFAULT_VELOCITY = 96;
   /** The velocity that the recordings of the piano struck softly stand for, and up to which they are played. */
@@ -23,14 +24,20 @@ final class Synth {
   private static final int RINGS_MS = 550;
   /** How fast a damper hushes middle C, in powers of e a second, and how fast a note dies away that nobody lets go. */
   private static final double DAMPER = 28, HUSH = 5;
+  /** How long strings take to come in, in seconds. */
+  private static final double BOWED_S = .35;
 
   enum Kind {
-    PIANO,
-    MISS,
-    WOODBLOCK,
-    CHIME,
-    UI_TICK,
-    HAND_NUDGE
+    PIANO(.28f), MISS(0), WOODBLOCK(0), CHIME(.32f), UI_TICK(0), HAND_NUDGE(0),
+    /** The band. The key of a drum says which it is, as in General MIDI. */
+    BASS(.05f), TINES(.24f), HARP(.34f), STRINGS(.42f), KIT(.14f);
+
+    /** How much of it goes into the hall. */
+    final float hall;
+
+    Kind(float hall) { this.hall = hall; }
+
+    boolean band() { return ordinal() >= BASS.ordinal(); }
   }
 
   /** Relative strength of piano harmonics 1-8; the upper ones also fade faster, as on a real string. */
@@ -159,12 +166,13 @@ final class Synth {
 
   /** The same, and lets it go after {@code ms}, unless that is {@link #HELD} or {@link #ALONE}. */
   void noteOn(int midi, Kind kind, int velocity, int ms) {
+    if (kind.band() && (sounds.of(kind) == null || sounds.of(kind).take(midi) == null)) return;
     int vel = clampVelocity(velocity);
     Voice free = null, oldestReleasing = null, oldest = null;
     for (Voice v : voices) {
       if (!v.active) { if (free == null) free = v; continue; }
       // The same key/kind struck again: fade the old strike quickly rather than stacking the two.
-      if (v.midi == midi && v.kind == kind) v.release();
+      if (v.midi == midi && v.kind == kind) v.again();
       if (v.releasing || v.damping) {
         if (oldestReleasing == null || v.started < oldestReleasing.started) oldestReleasing = v;
       }
@@ -172,7 +180,7 @@ final class Synth {
     }
     if (free != null) free.start(midi, kind, vel, ms, clock);
     else (oldestReleasing != null ? oldestReleasing : oldest).restartAfterFade(midi, kind, vel, ms);
-    if (reverbSendFor(kind) > 0f) {
+    if (kind.hall > 0f) {
       if (reverbReleasing) {
         hall.clear();
         reverbReleasing = false;
@@ -227,6 +235,9 @@ final class Synth {
    * {@code follows}. Only one can wait: a second takes the place of the first.
    */
   void say(Line line, boolean follows) { speech.say(line, follows); }
+
+  /** The band lets go of what it is playing. */
+  void rest() { for (Voice v : voices) if (v.active && v.kind.band()) v.damp(); }
 
   /** Breaks off what is being said. */
   void hush() { speech.hush(); }
@@ -359,26 +370,24 @@ final class Synth {
     return x < 0 ? -y : y;
   }
 
-  private static float reverbSendFor(Kind kind) {
+  /** Where it is heard, from -1 at the left to +1 at the right: the keys as they lie before the player, and the band round them. */
+  private static double panFor(int midi, Kind kind) {
     switch (kind) {
-      case PIANO: return 0.28f;
-      case CHIME: return 0.32f;
-      default: return 0f;
+      case PIANO: case CHIME: return within(.55, (midi - 60) / 36.0);
+      case UI_TICK: return within(.25, (midi - 84) / 12.0);
+      case BASS: return -.1;
+      case TINES: return within(.6, (midi - 60) / 40.0 - .3);
+      case HARP: return within(.6, (midi - 70) / 40.0 + .3);
+      case STRINGS: return within(.7, (midi - 62) / 14.0);
+      case KIT: return DRUMS_LEFT.indexOf(midi) >= 0 ? -.4 : DRUMS_RIGHT.indexOf(midi) >= 0 ? .45 : 0;
+      default: return 0;
     }
   }
 
-  /** Constant-power pan from -1 (left) to +1 (right) using player's keyboard perspective. */
-  private static double panFor(int midi, Kind kind) {
-    if (kind == Kind.PIANO || kind == Kind.CHIME) {
-      double p = (midi - 60) / 36.0;
-      return Math.max(-0.55, Math.min(0.55, p));
-    }
-    if (kind == Kind.UI_TICK) {
-      double p = (midi - 84) / 12.0;
-      return Math.max(-0.25, Math.min(0.25, p));
-    }
-    return 0.0;
-  }
+  /** The hi-hat, the stick on the rim, the floor drum and the bells, and the cymbal, the small drum, the triangle and the shaker. */
+  private static final java.util.List<Integer> DRUMS_LEFT = Arrays.asList(37, 41, 42, 44, 83), DRUMS_RIGHT = Arrays.asList(51, 64, 81, 82);
+
+  private static double within(double most, double x) { return Math.max(-most, Math.min(most, x)); }
 
   private final class Voice {
     boolean active, pending;
@@ -425,10 +434,10 @@ final class Synth {
       double angle = (pan + 1.0) * (Math.PI / 4.0);
       panL = Math.cos(angle);
       panR = Math.sin(angle);
-      reverbSend = reverbSendFor(kind);
+      reverbSend = kind.hall;
 
       boolean soft = kind == Kind.PIANO && velocity <= SOFT_UNTIL && sounds.soft != null;
-      Instrument of = soft ? sounds.soft : kind == Kind.PIANO ? sounds.piano : kind == Kind.CHIME ? sounds.celesta : null;
+      Instrument of = soft ? sounds.soft : sounds.of(kind);
       take = of == null ? null : of.take(midi);
       if (take != null) {
         play(velocity, soft ? SOFT_VELOCITY : DEFAULT_VELOCITY);
@@ -539,19 +548,17 @@ final class Synth {
       pace = take.pace(midi, sampleRate);
       once = twice = 0;
       open = 1;
-      gain = take.gain;
-      if (kind == Kind.PIANO) {
-        gain *= strength(velocity) / strength(DEFAULT_VELOCITY);
-        int harder = velocity - recorded;
-        if (harder != 0) {
-          // As in recordings of the same piano played more softly: 28 less take away half of what is at 2300 Hz, and more above.
-          double edge = harder > 0 ? 2300 : Math.max(3 * 440 * Math.pow(2, (midi - 69) / 12.0), 500 + 15500 * Math.pow(2, harder / 9.0));
-          open = 1 - Math.exp(-2 * Math.PI * Math.min(edge, sampleRate * .45) / sampleRate);
-          bright = harder > 0 ? 1 + .8 * harder / (127 - DEFAULT_VELOCITY) : 0;
-        }
-        if (alone) hold = (int) (RINGS_MS / 1000.0 * sampleRate);
+      gain = take.gain * strength(velocity) / strength(DEFAULT_VELOCITY);
+      int harder = velocity - recorded;
+      if (harder != 0 && kind != Kind.BASS && kind != Kind.KIT) {
+        // As in recordings of the same piano played more softly: 28 less take away half of what is at 2300 Hz, and more above.
+        double edge = harder > 0 ? 2300 : Math.max(3 * 440 * Math.pow(2, (midi - 69) / 12.0), 500 + 15500 * Math.pow(2, harder / 9.0));
+        open = 1 - Math.exp(-2 * Math.PI * Math.min(edge, sampleRate * .45) / sampleRate);
+        bright = harder > 0 ? 1 + .8 * harder / (127 - DEFAULT_VELOCITY) : 0;
       }
-      attack = 1;
+      if (alone && kind == Kind.PIANO) hold = (int) (RINGS_MS / 1000.0 * sampleRate);
+      attack = kind == Kind.STRINGS ? 0 : 1;
+      attackStep = 1 / (BOWED_S * sampleRate);
       env = 1;
       envStep = Math.pow(take.left, 1.0 / sampleRate);
     }
@@ -595,7 +602,7 @@ final class Synth {
       damping = true;
       sustained = false;
       double rate = Math.max(18.0, Math.min(50.0, DAMPER * Math.pow(2.0, (midi - 60) / 36.0)));
-      if (take != null && alone) rate = HUSH;
+      if (take != null && (alone || kind == Kind.STRINGS)) rate = HUSH;
       for (int k = 0; take == null && k < oscCount; k++) {
         // Felt dampers hush upper partials slightly faster than the fundamental, warming the release.
         double extra = Math.exp(-rate * (1.0 + 0.12 * k) / sampleRate);
@@ -604,6 +611,9 @@ final class Synth {
       }
       envStep *= Math.exp(-rate / sampleRate);
     }
+
+    /** The same is struck once more. A string or a bar of metal is silenced by it, and what rings on in the band is not. */
+    void again() { if (kind == Kind.KIT || kind == Kind.STRINGS || kind == Kind.HARP) damp(); else release(); }
 
     void release() {
       if (releasing) return;

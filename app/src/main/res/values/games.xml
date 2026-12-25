@@ -48,4 +48,25 @@
         <item quantity="other">%1$d new to your sky</item>
     </plurals>
     <string name="echo_in_sky">%1$d of %2$d in your sky</string>
+
+    <!-- A jam: a band plays, and the player plays along whatever they like. The keys that fit are lit. -->
+    <string name="jam_name">Jam</string>
+    <string name="jam_how">Play anything you like: all the lit keys fit</string>
+    <!-- In place of that while the sound of keys is off in Settings, where it is called this. -->
+    <string name="jam_silent">Turn on Key sounds in Settings to hear the band</string>
+    <!-- What the band can play. -->
+    <string name="jam_still_water">Still water</string>
+    <string name="jam_night_train">Night train</string>
+    <string name="jam_harbour_lights">Harbour lights</string>
+    <string name="jam_paper_lanterns">Paper lanterns</string>
+    <string name="jam_first_snow">First snow</string>
+    <plurals name="jam_notes">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <!-- A celesta in the band plays a few notes, and the player plays them after it. -->
+    <plurals name="jam_answers">
+        <item quantity="one">%1$d tune played back</item>
+        <item quantity="other">%1$d tunes played back</item>
+    </plurals>
 </resources>

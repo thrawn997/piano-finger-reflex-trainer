@@ -17,8 +17,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Keys lit whole, with their names on them: one that sounds, one that was played, and one to be played next. In metres: to the right of the
- * middle of the picture, and out from the line that is [before] over its lower edge.
+ * Keys lit whole, with their names on them: one that sounds, one that was played, and one to be played next; and under these the keys that fit,
+ * for as long as they do. In metres: to the right of the middle of the picture, and out from the line that is [before] over its lower edge.
  */
 internal class KeyLightsView(context: Context) : View(context) {
   private class Light(val midi: Int, val hue: Int, val at: Long, val until: Long)
@@ -35,11 +35,20 @@ internal class KeyLightsView(context: Context) : View(context) {
       invalidate()
     }
 
+  /** What a key is called. */
+  private var called: (Int) -> String = FallingStar::name
+
   private val lights = ArrayList<Light>()
   /** The key to be played next, or -1. */
   var asked = -1
     private set
   private var askedIn = Look.MINT
+  /** The keys that fit, and those that fit best, and since when these do. */
+  var fitting: Collection<Int> = emptyList()
+    private set
+  var best: Set<Int> = emptySet()
+    private set
+  private var bestAt = 0L
   /** The keys that are lit because they sound or were played, the last one last. */
   val lit get() = lights.map { it.midi }
   val burning get() = asked >= 0 || lights.isNotEmpty()
@@ -75,11 +84,28 @@ internal class KeyLightsView(context: Context) : View(context) {
     changed(now)
   }
 
+  /** The keys that fit stay lit from here on, each called by its [name], and none of them is one that fits best yet. */
+  fun fit(keys: Collection<Int>, name: (Int) -> String) {
+    fitting = keys
+    called = name
+    best = emptySet()
+    invalidate()
+  }
+
+  /** The keys that fit best just now: they are brighter, flare as they come, and have their names on them. */
+  fun best(keys: Set<Int>, now: Long) {
+    if (keys == best) return
+    best = keys
+    bestAt = now
+    invalidate()
+  }
+
   /** All of it goes out at once. */
   fun out() {
-    if (!burning) return
+    if (!burning && fitting.isEmpty() && best.isEmpty()) return
     lights.clear()
     asked = -1
+    fit(emptyList(), FallingStar::name)
     changed(now)
   }
 
@@ -90,16 +116,22 @@ internal class KeyLightsView(context: Context) : View(context) {
   }
 
   fun frame(now: Long, animate: Boolean) {
-    if (!burning) return
+    // What is lit all the while is drawn again only as long as it flares.
+    if (!burning && (best.isEmpty() || this.now - bestAt > FLARE_MS)) return
     this.now = now
     this.animate = animate
     if (lights.removeAll { now >= it.until + if (animate) FADE_MS else 0L }) changed(now) else invalidate()
   }
 
   override fun onDraw(canvas: Canvas) {
-    if (width == 0 || !burning) return
+    if (width == 0) return
     perMetre = width / wide
     CornerPathEffect(ROUND * perMetre).let { line.pathEffect = it; fill.pathEffect = it }
+    for (midi in fitting) if (midi !in best) key(canvas, midi, Look.EDGE, .06f, 0f, .0010f, .7f, named = false)
+    if (best.isNotEmpty()) {
+      val flare = if (animate) (1f - ((now - bestAt) / FLARE_MS.toFloat()).coerceIn(0f, 1f)).let { it * it } else 0f
+      for (midi in best) if (midi != asked) key(canvas, midi, Look.SKY, .20f + .45f * flare, .5f * flare, .0016f + .0010f * flare, 1f)
+    }
     if (asked >= 0 && asked !in lit) {
       val beat = if (animate) .5f + .5f * sin(now % 100_000L / 1000f * 2f * PI.toFloat() * BEATS) else 1f
       key(canvas, asked, askedIn, .22f + .38f * beat, .20f * beat, .0018f + .0008f * beat, 1f)
@@ -112,7 +144,7 @@ internal class KeyLightsView(context: Context) : View(context) {
     }
   }
 
-  private fun key(c: Canvas, midi: Int, hue: Int, light: Float, white: Float, wide: Float, left: Float) {
+  private fun key(c: Canvas, midi: Int, hue: Int, light: Float, white: Float, wide: Float, left: Float, named: Boolean = true) {
     val face = face(midi) ?: return
     path.rewind()
     for (i in face.corners.indices step 2) {
@@ -126,7 +158,7 @@ internal class KeyLightsView(context: Context) : View(context) {
     line.color = faded(Night.mix(hue, Color.WHITE, .35f + .5f * white), left)
     line.strokeWidth = wide * perMetre
     c.drawPath(path, line)
-    name(c, FallingStar.name(midi), face, left)
+    if (named) name(c, called(midi), face, left)
   }
 
   private fun x(right: Float) = width / 2f + right * perMetre
@@ -156,6 +188,7 @@ internal class KeyLightsView(context: Context) : View(context) {
     private const val MOST = 12
     const val FADE_MS = 280L
     private const val STRUCK_MS = 240f
+    private const val FLARE_MS = 700L
     /** How often the key to be played next pulses, in a second. */
     private const val BEATS = 1.5f
     /** How round the corners of a key are, in metres. */
@@ -231,6 +264,15 @@ internal class KeyLights(private val stage: KeyStage) {
     view.ask(midi ?: -1, hue, now)
     if (midi != null) picture.show(true)
   }
+
+  /** The keys that fit are lit from here on, each called by its [name]. */
+  fun fit(keys: Collection<Int>, name: (Int) -> String) {
+    view.fit(keys, name)
+    picture.show(true)
+  }
+
+  /** The keys among them that fit best just now. */
+  fun best(keys: Set<Int>, now: Long) = view.best(keys, now)
 
   fun frame(now: Long, animate: Boolean) = view.frame(now, animate)
 

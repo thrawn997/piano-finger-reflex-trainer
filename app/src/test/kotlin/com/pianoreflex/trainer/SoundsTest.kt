@@ -19,8 +19,8 @@ class SoundsTest {
   @Test
   fun theInstrumentsComeWithTheAppAndTheLogSaysHowLongTheyTook() {
     DiagLog.use(DiagLog(null, 10))
-    for (name in listOf("piano", "piano-soft", "celesta")) {
-      assertNotNull(name, Sounds.open(assets, name)?.take(60))
+    for (name in listOf("piano", "piano-soft", "celesta", "bass", "tines", "harp", "strings", "kit")) {
+      assertNotNull(name, Sounds.open(assets, name)?.take(if (name == "kit") 38 else 60))
       assertTrue(DiagLog.shared().text().contains("the recorded $name is read, in "))
     }
   }
@@ -28,7 +28,7 @@ class SoundsTest {
   @Test
   fun oneThatIsNotThereIsLeftToTheSines() {
     DiagLog.use(DiagLog(null, 10))
-    assertNull(Sounds.open(assets, "harp"))
-    assertTrue(DiagLog.shared().text().contains("the recorded harp cannot be read"))
+    assertNull(Sounds.open(assets, "organ"))
+    assertTrue(DiagLog.shared().text().contains("the recorded organ cannot be read"))
   }
 }

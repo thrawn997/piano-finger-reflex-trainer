@@ -1,7 +1,8 @@
-The app's chimes are the celesta of MuseScore_General, a SoundFont by S. Christian Collins made from Frank Wen's Fluid (R3) GM,
-as the Debian package musescore-general-soundfont-lossless has it.
+The app's chimes and the band of Jam are the celesta, the acoustic bass, the electric piano, the harp, the strings and the drums of
+MuseScore_General, a SoundFont by S. Christian Collins made from Frank Wen's Fluid (R3) GM, as the Debian package
+musescore-general-soundfont-lossless has it.
 
-What was changed: its recordings were brought to one tuning and one loudness and packed. tools/make_sounds.py in the app's source
+What was changed: its recordings were brought to one tuning and one loudness and packed, and the bass has more overtones. tools/make_sounds.py in the app's source
 does it. The licence, as it comes with the SoundFont:
 
 Licence:

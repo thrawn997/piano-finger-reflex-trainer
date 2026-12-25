@@ -40,7 +40,7 @@ NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/round /tmp/round
 NODE_LIBS=/tmp/libs node tools/glasses_view/shoot.mjs /tmp/film/song /tmp/song all --video 30
 ```
 
-`GLASSES_SCENES` picks from `opening,round,wheel,song,game,echo`; `GLASSES_SONG`, `GLASSES_PACE` (`STEP`, `PRACTICE` or `FULL`) and `GLASSES_MS` say which song is played, how and for how long. The view takes settings after the frames, such as `"look=.16,.93,-1&fov=60"`: a point to look at in metres, and a wider view with the edge of the glasses drawn in. The video needs `ffmpeg`.
+`GLASSES_SCENES` picks from `opening,round,run,wheel,song,game,echo,jam`; `GLASSES_SONG`, `GLASSES_PACE` (`STEP`, `PRACTICE` or `FULL`) and `GLASSES_MS` say which song is played, how and for how long. The view takes settings after the frames, such as `"look=.16,.93,-1&fov=60"`: a point to look at in metres, and a wider view with the edge of the glasses drawn in. The video needs `ffmpeg`.
 
 It shows shapes, places, sizes and timing truly. It does not show how bright the lenses are, how the room behind them looks, or whether the glasses can keep up, so a picture from it is never a reason to call something tested on the glasses. Keep films and pictures out of the repository.
 
@@ -82,16 +82,17 @@ The script says which files `MODEL_DIR` needs and where they come from. To have 
 
 ## Make the instruments again
 
-The app plays a recorded piano, with recordings of their own for softly struck keys, and a recorded celesta. [make_sounds.py](../tools/make_sounds.py) makes what is in [assets/sound](../app/src/main/assets/sound) from the original recordings, with every key in tune with the others and as loud as they are:
+The app plays a recorded piano, with recordings of their own for softly struck keys, a recorded celesta, and in *Jam* the instruments of a band. [make_sounds.py](../tools/make_sounds.py) makes what is in [assets/sound](../app/src/main/assets/sound) from the original recordings, with every key in tune with the others and as loud as they are:
 
 ```sh
 pip install numpy scipy soundfile
 python3 tools/make_sounds.py piano PIANO_DIR
 python3 tools/make_sounds.py piano-soft SOFT_DIR
 python3 tools/make_sounds.py celesta SOUNDFONT.sf2
+python3 tools/make_sounds.py band SOUNDFONT.sf2
 ```
 
-The script says which recordings it needs and how the files are laid out. `RecordedSoundTest` plays every key through the app's own sound engine and checks its tuning, its loudness, how soon it is heard and how clear the strike of the hammer is. Until an instrument has been read, and where it cannot be, its notes are made of sines. [Credits and licences](../app/src/main/assets/licenses)
+The script says which recordings it needs and how the files are laid out. `RecordedSoundTest` plays every key through the app's own sound engine and checks its tuning, its loudness, how soon it is heard and how clear the strike of the hammer is. `BandSoundTest` does the same for all that the band can be asked to play. Until the piano or the celesta has been read, and where it cannot be, its notes are made of sines; the band is only heard once it has been read. [Credits and licences](../app/src/main/assets/licenses)
 
 ## Release an update
 
