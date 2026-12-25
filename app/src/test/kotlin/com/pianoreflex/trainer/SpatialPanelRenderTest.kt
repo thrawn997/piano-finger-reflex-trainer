@@ -593,6 +593,20 @@ class SpatialPanelRenderTest {
       ray.thread(.55f, .4f, Look.MINT)
       captures += Capture("game-thread", renderView(ray, RayView.W.toInt() * 3, RayView.H.toInt() * 3))
 
+      // Seven keys in a row, 23 mm wide, as they are lit when they sound, are played, are wrong and are asked for.
+      val keys = KeyLightsView(activity).apply {
+        wide = .20f
+        before = .010f
+        face = { midi -> ((midi - 63) * .012f).let { x -> KeyFace(floatArrayOf(x - .0098f, 0f, x + .0098f, 0f, x + .0098f, .1f, x - .0098f, .1f), x, .022f, .0196f) } }
+      }
+      keys.strike(57, Look.SKY, 1000, 500)
+      keys.strike(59, Look.LILAC, 700, 500)
+      keys.strike(61, Look.GOLD, 1000, 60)
+      keys.strike(63, Look.CORAL, 900, 500)
+      keys.ask(67, Look.MINT, 1000)
+      keys.frame(1220, true)
+      captures += Capture("game-keys", renderView(keys, 880, 528))
+
       val lanterns = LanternsView(activity)
       lanterns.tell(3, 1000, 9f, false)
       lanterns.tell(2, 1400, .35f, true)

@@ -85,7 +85,7 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
     quietUntil = Long.MAX_VALUE
     onActive(true)
     prepare {
-      val stage = stage ?: GameStage(activity, session).also {
+      val stage = stage ?: GameStage(activity, session, eyes).also {
         stage = it
         games = listOf(StarPlay(host, it, world, kept), EchoPlay(host, it, world, kept))
       }
@@ -143,12 +143,11 @@ internal class SpatialGames(private val activity: MainActivity, private val sess
 
   private fun lay(at: SongPlacement) {
     val stage = stage ?: return
-    val eye = at.eye(eyes())
-    stage.place(at, eye)
+    stage.place(at)
     val card = stage.at(0f, KeyboardSpan.STAND_UP, KeyboardSpan.STAND_BACK)
     this.card?.entity?.setPose(Pose(card, SongRunway.facing(at.adjustable)))
     val stop = stage.at(STOP_ASIDE, STOP_UP, STOP_BACK)
-    stopper?.entity?.setPose(Pose(stop, SongRunway.leaned(eye, stop)))
+    stopper?.entity?.setPose(Pose(stop, SongRunway.leaned(stage.eye, stop)))
   }
 
   private fun begin() {

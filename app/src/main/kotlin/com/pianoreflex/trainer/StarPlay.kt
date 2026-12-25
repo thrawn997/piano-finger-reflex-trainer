@@ -42,7 +42,7 @@ internal class StarPlay(private val host: StudioHost, private val stage: GameSta
         world.heat(game.row / HOTTEST)
       }
       StarAnswer.Stray -> {
-        field.played(midi)
+        field.stray(midi, now)
         world.mark(midi, Glow.WRONG)
         world.heat(0f)
       }

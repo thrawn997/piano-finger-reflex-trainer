@@ -91,6 +91,7 @@ internal class StarField(private val stage: GameStage) {
     slot.endedAt = now
     slot.points = points
     stage.ray(stage.placement.top(key), slot.at, hue, now)
+    stage.keys.strike(key, hue, now, LIT_MS)
     caughtAt = now
   }
 
@@ -102,6 +103,12 @@ internal class StarField(private val stage: GameStage) {
 
   /** Where the player's hands are, for a letter that several keys answer. */
   fun played(key: Int) { hand = key }
+
+  /** No star wanted [key]. */
+  fun stray(key: Int, now: Long) {
+    hand = key
+    stage.keys.strike(key, Look.CORAL, now, LIT_MS)
+  }
 
   /** Where along the keys a star landed, from the middle of the water. */
   fun along(star: FallingStar) = way(star, 1f).x - stage.middle
@@ -127,8 +134,8 @@ internal class StarField(private val stage: GameStage) {
       lanternsAt = now
     }
     for (slot in slots) draw(slot, now, animate)
-    stage.frame(now, animate)
     draw(game?.helped(now), now, animate)
+    stage.frame(now, animate)
   }
 
   private fun draw(slot: Slot, now: Long, animate: Boolean) {
@@ -156,13 +163,18 @@ internal class StarField(private val stage: GameStage) {
     slot.picture.show(true)
   }
 
-  /** The thread from a star to the key it wants. */
+  /** The thread from a star to the key it wants, which is lit. */
   private fun draw(star: FallingStar?, now: Long, animate: Boolean) {
     val slot = star?.let { slots.firstOrNull { slot -> slot.star === it && slot.endedAt == 0L } }
-    if (star == null || slot == null) return thread.show(false)
-    val key = stage.placement.top(keyOf(star))
-    thread.view.thread(stage.aim(thread, key, slot.at), if (animate) now % THREAD_MS / THREAD_MS.toFloat() else 0f, if (star.sharp) Look.LILAC else Look.MINT)
+    if (star == null || slot == null) {
+      stage.keys.ask(null, Look.MINT, now)
+      return thread.show(false)
+    }
+    val key = keyOf(star)
+    val hue = if (star.sharp) Look.LILAC else Look.MINT
+    thread.view.thread(stage.aim(thread, stage.placement.top(key), slot.at), if (animate) now % THREAD_MS / THREAD_MS.toFloat() else 0f, hue)
     thread.show(true)
+    stage.keys.ask(key, hue, now)
   }
 
   /** The key a star wants: of those that will do, the one nearest to where the player's hands are. */
@@ -190,6 +202,8 @@ internal class StarField(private val stage: GameStage) {
     const val BURST_MS = 720f
     const val SINK_MS = 760f
     private const val THREAD_MS = 520L
+    /** For how long a key is lit that was played. */
+    private const val LIT_MS = 240L
     private const val FRESH_MS = 260f
     private const val FLICKER_MS = 60L
     /** From one lantern being lit to the next. */

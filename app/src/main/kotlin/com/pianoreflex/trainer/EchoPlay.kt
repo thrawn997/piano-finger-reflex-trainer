@@ -71,7 +71,7 @@ internal class EchoPlay(private val host: StudioHost, private val stage: GameSta
       }
       is EchoAnswer.Wrong -> {
         again = true
-        sky.wrong(answer.index, now)
+        sky.wrong(answer.index, midi, game.notes[answer.index].midi + shift, now)
         host.starLost()
         world.mark(midi, Glow.WRONG)
         world.heat(0f)
