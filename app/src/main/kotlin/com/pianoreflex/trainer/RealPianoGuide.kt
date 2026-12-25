@@ -1622,7 +1622,7 @@ internal class RealPianoGuide(
         hint -> roundCue
         else -> GuideCue.Clear
       }
-      if (wanted != null || prompt != null && prompt.steps > 0) light(host.wantedKey(), measured)
+      if (wanted != null || prompt?.run != null) light(host.wantedKey(), measured)
       val status = if (between) R.string.guide_ready else R.string.guide_active
       if (message != status) setMessage(status)
       if (cue == lastCue) return

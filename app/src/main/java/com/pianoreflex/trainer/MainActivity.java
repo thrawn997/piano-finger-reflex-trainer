@@ -1247,10 +1247,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       case SLOW_FINGER: text = getString(R.string.path_short_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case GAP: text = getString(R.string.path_short_gap, s.have + " ms", s.want + " ms"); break;
       case EVENNESS:
-        // Where most runs are slow in the same place, that is what to do about it; the turn on the little finger has words of its own.
-        text = s.slowGap < 0 ? getString(R.string.path_short_even, s.have, s.want)
-            : RunJudge.FINGER[s.slowGap] == 5 ? getString(R.string.path_short_even_turn, s.have, s.want)
-            : getString(R.string.path_short_even_at, RunJudge.FINGER[s.slowGap], RunJudge.FINGER[s.slowGap + 1], s.have, s.want);
+        // It is the hurried runs that are uneven: slower first, until every key comes in time.
+        text = s.slowerMs > 0 ? getString(R.string.path_short_even_slower, Ui.secondsShort(s.slowerMs), s.have, s.want)
+            : getString(R.string.path_short_even, s.have, s.want);
         break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
       // Counts are short as they are, and say their own hand.
@@ -1281,9 +1280,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       case EVENNESS:
         text = getString(R.string.path_lack_even, s.have, s.want);
         if (s.slowGap >= 0) {
-          text = getString(R.string.path_lack_even_at, text, RunJudge.FINGER[s.slowGap], RunJudge.FINGER[s.slowGap + 1],
-              s.slowGapIn, s.slowGapOf);
+          int[] fingers = RunJudge.Way.WHOLE.finger;
+          text = getString(R.string.path_lack_even_at, text, fingers[s.slowGap], fingers[s.slowGap + 1], s.slowGapIn, s.slowGapOf);
         }
+        if (s.slowerMs > 0) text = getString(R.string.path_lack_even_slower, text, Ui.secondsShort(s.slowerMs));
         break;
       case SCALE_RUNS: text = getString(R.string.path_lack_scale_runs, s.have, s.want); break;
       case RHYTHM_NOTES:
@@ -2309,10 +2309,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
             : getString(practice.curBass ? R.string.prompt_description_staff_bass_finger : R.string.prompt_description_staff_finger, hand, curFinger))
         : curNoFinger
         ? getString(R.string.prompt_description_letters, hand, spoken)
-        : curRuns ? getString(curRight ? R.string.prompt_description_run_up : R.string.prompt_description_run_down, hand, spoken)
+        : curRuns ? getString(practice.run.getWay() == RunJudge.Way.TURN ? R.string.prompt_description_run_turn
+            : curRight ? R.string.prompt_description_run_up : R.string.prompt_description_run_down, hand, spoken)
         : curHold ? getString(R.string.prompt_description_hold, hand, StatsStore.noteSpoken(practice.holdNote), practice.holdFinger, spoken, curFinger)
         : getString(R.string.prompt_description_finger, hand, curFinger, spoken));
-    tvHand.setText(curRuns ? getString(curRight ? R.string.run_right : R.string.run_left) : hand);
+    tvHand.setText(curRuns ? getString(runName()) : hand);
     tvHand.setTextColor(Ui.attr(this, curBoth ? com.google.android.material.R.attr.colorOnSecondaryContainer
         : curRight ? com.google.android.material.R.attr.colorOnPrimaryContainer
         : com.google.android.material.R.attr.colorOnTertiaryContainer));
@@ -2614,7 +2615,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         return getString(R.string.feedback_run_even, p.even);
       case RUN_UNEVEN:
         // Uneven: point at the place the hand hesitated.
-        return getString(R.string.feedback_run_uneven, p.even, RunJudge.FINGER[p.slowGap], RunJudge.FINGER[p.slowGap + 1]);
+        int[] fingers = practice.run.getWay().finger;
+        return getString(R.string.feedback_run_uneven, p.even, fingers[p.slowGap], fingers[p.slowGap + 1]);
       case HANDS_APART:
         // The hands were measurably apart: say which one to wait for.
         return getString(p.leftLed ? R.string.feedback_left_led : R.string.feedback_right_led, p.gap);
@@ -2783,15 +2785,23 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     badge.performHapticFeedback(effect);
   }
 
-  /** While a run is under way the feedback line shows its nine notes, with the ones already played picked out. */
+  /** What run is asked for: the hand, and which way it goes or that it is only the turn. */
+  int runName() {
+    boolean right = practice.curRight;
+    return practice.run.getWay() == RunJudge.Way.TURN ? (right ? R.string.run_right_turn : R.string.run_left_turn)
+        : right ? R.string.run_right : R.string.run_left;
+  }
+
+  /** While a run is under way the feedback line shows its notes, with the ones already played picked out. */
   private void showRunProgress() {
     boolean curRight = practice.curRight;
     int dir = curRight ? 1 : -1, start = PracticeRound.idxOf(practice.curNote);
     android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
-    for (int i = 0; i < RunJudge.OFFSET.length; i++) {
+    int[] offsets = practice.run.getWay().offset;
+    for (int i = 0; i < offsets.length; i++) {
       if (i > 0) sb.append("  ");
       int from = sb.length();
-      sb.append(WHITE[Math.floorMod(start + dir * RunJudge.OFFSET[i], 7)]);
+      sb.append(WHITE[Math.floorMod(start + dir * offsets[i], 7)]);
       if (i < practice.run.getStep()) {
         sb.setSpan(new android.text.style.ForegroundColorSpan(curRight ? colorPrimary : colorTertiary), from, sb.length(), 0);
         sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, sb.length(), 0);
@@ -3485,7 +3495,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     boolean pair = !mixedReview && staffNotes && staffPairs && practice.curPair != null;
     boolean both = !mixedReview && bothHands;
     boolean hold = !mixedReview && holdPlay && !practice.holdDown;
-    boolean noFinger = promptNoFinger() || !mixedReview && runs;
+    // A run begins with the thumb. Where it is only the turn, it is told which finger does.
+    boolean noFinger = promptNoFinger() || !mixedReview && runs && practice.run.getWay() == RunJudge.Way.WHOLE;
     // The voice names the hand, and the finger where one is asked for, but never a note on the staff: that is what is being read.
     return new SpokenPrompt(both ? 0 : pair || practice.curRight ? 1 : -1,
         pair ? practice.curPair.lowFinger : noFinger ? 0 : practice.curFinger,

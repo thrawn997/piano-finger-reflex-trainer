@@ -86,19 +86,22 @@ final class StudioBridge implements StudioHost {
     int degree = PracticeRound.idxOf(a.practice.curNote);
     if (!a.mixedReview && a.runs) {
       RunJudge run = a.practice.run;
-      if (run.getStep() == 0) return new GuideCue.Note(degree, a.practice.curRight ? 4 : -4, -1);
+      if (run.getStep() == 0) return new GuideCue.Note(degree, reach(run), -1);
       return run.getFirst() < 1000 ? GuideCue.Clear.INSTANCE : new GuideCue.Single(run.getFirst() - 1000 + run.getNext());
     }
     int played = !a.mixedReview && a.bothHands && a.practice.firstKey >= 1000 ? a.practice.firstKey - 1000 : -1;
     return new GuideCue.Note(degree, 0, played);
   }
 
+  /** How far a run goes from its first key, up being positive. */
+  private int reach(RunJudge run) { return a.practice.curRight ? run.getWay().getReach() : -run.getWay().getReach(); }
+
   @Override public int wantedKey() {
     RunJudge run = a.practice.run;
     if (!a.practice.running || a.practice.awaiting || a.mixedReview || !a.runs || !run.getBack()) return -1;
     if (run.getFirst() >= 1000) return StudioKeys.semitoneOfWhite(run.getFirst() - 1000);
     // It never was begun: the nearest place where it could be, on the five octaves that a piano for a table has.
-    int stray = run.getStray(), degree = PracticeRound.idxOf(a.practice.curNote), over = a.practice.curRight ? 4 : -4;
+    int stray = run.getStray(), degree = PracticeRound.idxOf(a.practice.curNote), over = reach(run);
     if (stray < 1000) return -1;
     int near = stray < 2000 ? stray - 1000 : StudioKeys.whiteIndex(stray - 2001);
     int wanted = -1;
@@ -123,7 +126,7 @@ final class StudioBridge implements StudioHost {
     String note = curStaff ? "" : StatsStore.noteDisplay(a.practice.curNote);
     String hand = back ? a.getString(R.string.run_back, note)
         : a.getString(curBoth ? (a.practice.firstKey == PracticeRound.NO_KEY ? R.string.hand_both : R.string.guide_other_hand)
-        : curRuns ? (a.practice.curRight ? R.string.run_right : R.string.run_left)
+        : curRuns ? a.runName()
         : a.practice.curRight ? R.string.hand_right : R.string.hand_left);
     String[] fingerNames = a.getResources().getStringArray(R.array.finger_names);
     if (curPairs) {
@@ -131,16 +134,18 @@ final class StudioBridge implements StudioHost {
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, 0, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, false);
+          0, null, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, false, 0);
     }
-    int finger = curRuns ? RunJudge.FINGER[step] : a.practice.curFinger;
+    RunJudge.Way way = curRuns ? a.practice.run.getWay() : null;
+    int finger = curRuns ? way.finger[step] : a.practice.curFinger;
     String fingerName = fingerNames[finger - 1];
     String detail = curNoFinger ? (a.mixedReview ? a.mixedDrillLabel(a.practice.activeMode) : "")
         : a.getString(R.string.guide_finger, finger, fingerName);
     return new KeyboardPrompt(note, hand, detail, curBoth ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
-        curNoFinger ? 0 : finger, curNoFinger ? "" : fingerName, step, curRuns ? RunJudge.OFFSET.length : 0,
+        curNoFinger ? 0 : finger, curNoFinger ? "" : fingerName, step, way,
         curHold ? StatsStore.noteDisplay(a.practice.holdNote) : "", curHold ? a.practice.holdFinger : 0, curHold && a.practice.holdDown,
-        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass, a.staffLandmarks, back);
+        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass, a.staffLandmarks, back,
+        curRuns ? a.practice.runPaceMs / (RunJudge.Way.WHOLE.getKeys() - 1) : 0);
   }
 
   @Override public int roundDone() { return a.round.done; }

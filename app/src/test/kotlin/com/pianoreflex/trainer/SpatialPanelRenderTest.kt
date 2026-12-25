@@ -160,7 +160,7 @@ class SpatialPanelRenderTest {
       R.string.mode_mixed_short to Mark.MIXED)
     return DockFace(
       kicker = text(R.string.home_step, 1, 4, 10), title = text(R.string.mode_runs),
-      line = text(R.string.path_lack_hand, text(R.string.path_short_even_at, 1, 2, 67, 80), text(R.string.hand_right_word)),
+      line = text(R.string.path_lack_hand, text(R.string.path_short_even_slower, "2.2 s", 67, 80), text(R.string.hand_right_word)),
       step = 4, near = .84f, byPath = true, play = DockButton("Path", text(R.string.home_play)),
       songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
       leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
@@ -272,22 +272,34 @@ class SpatialPanelRenderTest {
       }
 
       val runsPrompt = KeyboardPromptView(activity).apply {
-        display(KeyboardPrompt("G", "Left hand · down", "5 · Pinky", KeyboardPrompt.LEFT, 5, "Pinky", step = 4, steps = 9))
+        display(KeyboardPrompt("G", "Left hand · down", "5 · Pinky", KeyboardPrompt.LEFT, 5, "Pinky", step = 4, run = RunJudge.Way.WHOLE))
         sprint(42, 60)
         result("0.51 s", quick = true)
         momentum(8, 8)
       }
       captures += Capture("prompt-runs-left", renderView(runsPrompt, promptW, promptH))
       val runAsked = KeyboardPromptView(activity).apply {
-        display(KeyboardPrompt("C", "Right hand · up", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", steps = 9))
+        display(KeyboardPrompt("C", "Right hand · up", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", run = RunJudge.Way.WHOLE))
         offerHint(true)
         progress(6, 20)
         momentum(3, 8)
       }
       captures += Capture("prompt-runs-right", renderView(runAsked, promptW, promptH))
-      runAsked.display(KeyboardPrompt("C", "Back to C", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", steps = 9, back = true))
+      runAsked.display(KeyboardPrompt("C", "Back to C", "1 · Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", run = RunJudge.Way.WHOLE, back = true))
       runAsked.offerHint(false)
       captures += Capture("prompt-runs-back", renderView(runAsked, promptW, promptH))
+      for ((name, side, ahead) in listOf(Triple("prompt-turn-right", KeyboardPrompt.RIGHT, -1f), Triple("prompt-turn-left", KeyboardPrompt.LEFT, 1.2f))) {
+        val right = side == KeyboardPrompt.RIGHT
+        val turnAsked = KeyboardPromptView(activity).apply {
+          display(KeyboardPrompt("E", if (right) "Right hand \u00B7 turn" else "Left hand \u00B7 turn", "3 \u00B7 Middle", side, 3, "Middle", run = RunJudge.Way.TURN))
+          progress(6, 20)
+          momentum(3, 8)
+          ReflectionHelpers.setField(this, "ahead", ahead)
+        }
+        captures += Capture(name, renderView(turnAsked, promptW, promptH))
+      }
+      ReflectionHelpers.setField(runAsked.apply { display(KeyboardPrompt("D", "Right hand \u00B7 up", "1 \u00B7 Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", run = RunJudge.Way.WHOLE)) }, "ahead", 3f)
+      captures += Capture("prompt-runs-pace", renderView(runAsked, promptW, promptH))
 
       val holdPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("G", "Right hand", "5 · Pinky", KeyboardPrompt.RIGHT, 5, "Pinky", holdNote = "E", holdFinger = 3, holding = true))

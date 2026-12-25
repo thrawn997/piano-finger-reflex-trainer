@@ -33,9 +33,9 @@ internal data class KeyboardPrompt(
   val side: Int = RIGHT,
   val finger: Int = 0,
   val fingerName: String = "",
-  /** In a run: how many of its [steps] keys have been played. */
+  /** In a [run]: how many of its keys have been played. */
   val step: Int = 0,
-  val steps: Int = 0,
+  val run: RunJudge.Way? = null,
   /** In Hold & play: key letter and finger to keep held down, and whether it is currently held. */
   val holdNote: String = "",
   val holdFinger: Int = 0,
@@ -52,6 +52,8 @@ internal data class KeyboardPrompt(
   val staffLandmarks: Boolean = false,
   /** In a run: whether it goes back to its first key after a slip. */
   val back: Boolean = false,
+  /** In a run: how long to take from one key to the next, in ms, or 0 to show nothing of it. */
+  val pace: Int = 0,
 ) {
   companion object {
     const val LEFT = 0
@@ -132,6 +134,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   private var flasher: ValueAnimator? = null
   private var shaker: ValueAnimator? = null
   private var holder: ValueAnimator? = null
+  /** The light that goes along a run once to show its pace: which key it is at, or -1 while there is none. */
+  private var ahead = -1f
+  private var leader: ValueAnimator? = null
 
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
@@ -196,6 +201,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     if (!fresh) return
     stepComplete = false
     prompt = value
+    if (moved && value.run != null && value.pace > 0 && value.step == 0 && !value.back) lead(value.run, value.pace) else if (moved || value.back) alone()
     val holdPart = if (value.holdNote.isNotEmpty()) {
       context.getString(if (value.holding) R.string.hold_cue_holding else R.string.hold_cue_press, value.holdNote, value.holdFinger)
     } else ""
@@ -216,6 +222,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     notice = value
     prompt = null
     stepComplete = false
+    alone()
     cheer = null
     cheerUntil = 0L
     removeCallbacks(cheerOver)
@@ -317,6 +324,25 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     invalidate()
   }
 
+  /** Shows once how fast a run is to go, before it is begun. */
+  private fun lead(run: RunJudge.Way, pace: Int) {
+    alone()
+    // It would only sit at the end of its way with system animations off.
+    if (!ValueAnimator.areAnimatorsEnabled()) return
+    val whole = LEAD_AFTER_MS + pace * (run.keys - 1) + LEAD_STAY_MS
+    leader = run(null, whole, null) {
+      val keys = (it * whole - LEAD_AFTER_MS) / pace
+      ahead = if (it == 1f || keys < 0f) -1f else keys.coerceAtMost(run.keys - 1f)
+    }
+  }
+
+  /** The player goes at their own pace. */
+  private fun alone() {
+    leader?.cancel()
+    leader = null
+    ahead = -1f
+  }
+
   private fun land(from: Float) {
     lander = run(lander, 240, OvershootInterpolator(2.4f)) { landed = from + (1f - from) * it }
   }
@@ -349,7 +375,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   override fun onDetachedFromWindow() {
     removeCallbacks(cautionOver)
     removeCallbacks(cheerOver)
-    for (a in listOf(lander, arriver, flasher, shaker, holder)) a?.cancel()
+    for (a in listOf(lander, arriver, flasher, shaker, holder, leader)) a?.cancel()
     super.onDetachedFromWindow()
   }
 
@@ -471,10 +497,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     // The hint's ring is in the corner, and the hand's name stops short of it.
     val room = W - (if (hintOffered) 38f else 20f) - from
     ink.letterSpacing = .05f
-    if (cue.steps > 0) {
+    if (cue.run != null) {
       fitted(c, cue.hand.uppercase(), from, 29f, if (cue.back) 21f else 17f, if (cue.back) Color.WHITE else accent, if (cue.back) bold else semibold, room)
       ink.letterSpacing = 0f
-      way(c, cue, accent)
+      way(c, cue, cue.run, accent)
     } else if (cue.holdNote.isNotEmpty()) {
       fitted(c, cue.hand.uppercase(), from, 28f, 16f, accent, semibold, room)
       ink.letterSpacing = 0f
@@ -648,20 +674,34 @@ internal class KeyboardPromptView(context: Context) : View(context) {
   }
 
   /** A run as the way its fingers go, up and back for the right hand and down and back for the left. The next one is lit. */
-  private fun way(c: Canvas, cue: KeyboardPrompt, accent: Int) {
-    val rise = if (cue.side == KeyboardPrompt.LEFT) WAY_RISE else -WAY_RISE
-    fun x(i: Int) = WAY_X + i * WAY_STEP
-    fun y(i: Int) = WAY_Y + (RunJudge.OFFSET[i] - 2) * rise
-    for (i in 0 until cue.steps) {
+  private fun way(c: Canvas, cue: KeyboardPrompt, run: RunJudge.Way, accent: Int) {
+    // Fewer keys are larger, and take up as much of the card.
+    val large = if (run == RunJudge.Way.WHOLE) 1f else TURN_LARGE
+    val rise = (if (cue.side == KeyboardPrompt.LEFT) WAY_RISE else -WAY_RISE) * large
+    val along = WAY_STEP * large
+    val from = WAY_X + (WAY_STEP * (RunJudge.Way.WHOLE.keys - 1) - along * (run.keys - 1)) / 2f
+    fun x(i: Int) = from + i * along
+    fun y(i: Int) = WAY_Y + (run.offset[i] - run.reach / 2f) * rise
+    for (i in 0 until run.keys) {
       val next = i == cue.step && !stepComplete
       if (next) c.withScale(landed, landed, x(i), y(i)) {
         ink.style = Paint.Style.FILL
         ink.color = accent
-        drawCircle(x(i), y(i), 12f, ink)
+        drawCircle(x(i), y(i), 12f * large, ink)
       }
       val color = if (next) Look.INK else if (i <= cue.step && (i < cue.step || stepComplete)) MINT else TEXT
-      text(c, RunJudge.FINGER[i].toString(), x(i), y(i), if (next) 20f else 18f, color, bold, Paint.Align.CENTER, middle = true)
+      text(c, run.finger[i].toString(), x(i), y(i), (if (next) 20f else 18f) * large, color, bold, Paint.Align.CENTER, middle = true)
     }
+    if (ahead < 0f || cue.step > 0) return
+    // It rests on a finger for as long as its key would sound, and is quick to the next.
+    val i = ahead.toInt()
+    val on = ((ahead - i - LEAD_RESTS) / (1f - LEAD_RESTS)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val to = minOf(i + 1, run.keys - 1)
+    ink.style = Paint.Style.STROKE
+    ink.strokeWidth = 2.6f
+    ink.color = Color.WHITE
+    c.drawCircle(x(i) + (x(to) - x(i)) * on, y(i) + (y(to) - y(i)) * on, (11f + 3f * (1f - (ahead - i) * 4f).coerceAtLeast(0f)) * large, ink)
+    ink.style = Paint.Style.FILL
   }
 
   /** Quick right answers in a row, as a bar that rises up the right-hand edge and turns gold at the top. */
@@ -822,6 +862,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     private const val WAY_Y = 60.5f
     private const val WAY_STEP = 19.7f
     private const val WAY_RISE = 8f
+    private const val TURN_LARGE = 1.4f
+    /** The light that shows the pace: how long after the prompt it sets out and stays at the end, and how much of the time between two keys it rests on the first. */
+    private const val LEAD_AFTER_MS = 500L
+    private const val LEAD_STAY_MS = 260L
+    private const val LEAD_RESTS = .5f
     /** The staff: its middle, how long its lines are, and how far apart. */
     private const val STAFF_X = 94f
     private const val STAFF_WIDTH = 156f

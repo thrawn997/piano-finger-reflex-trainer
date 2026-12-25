@@ -27,6 +27,8 @@ final class LessonPath {
   static final int RUN_STARTS = 14, RUN_EVENNESS = 80, RUN_WINDOW = 14;
   /** Fewer runs than this that say where they were slow say nothing about a habit. */
   static final int RUN_SLOW_LEAST = 6;
+  /** How long the app asks a run to take, in ms: an uneven one from {@code RUN_EASY_MS} up to {@code RUN_CALM_MS}, and an even one no less than {@code RUN_QUICK_MS}. */
+  static final int RUN_CALM_MS = 2200, RUN_EASY_MS = 1600, RUN_QUICK_MS = 1000;
   static final int STAFF_PROMPTS = 60, STAFF_FIRST_TRY = 90, STAFF_MEDIAN_MS = 2200, STAFF_SLOWEST_MS = 3500;
   static final int STAFF_PAIR_PROMPTS = 30, STAFF_PAIR_FIRST_TRY = 85, STAFF_PAIR_MEDIAN_MS = 3000;
   static final int STAFF_BASS_PROMPTS = 60, STAFF_BASS_FIRST_TRY = 90, STAFF_BASS_MEDIAN_MS = 2500, STAFF_BASS_SLOWEST_MS = 3800;
@@ -53,6 +55,8 @@ final class LessonPath {
     int metre;
     /** For uneven runs, the gap that is the longest in most of them (as {@link Rep#slowGap}), else -1; and in how many of how many. */
     int slowGap = -1, slowGapIn, slowGapOf;
+    /** For uneven runs that are hurried, how long one is to take instead, in ms; else 0. */
+    int slowerMs;
 
     Standing(int step, Lack lack, int have, int want, int hand, String part) {
       this.step = step; this.lack = lack; this.have = have; this.want = want; this.hand = hand; this.part = part;
@@ -181,27 +185,64 @@ final class LessonPath {
     // With both hands short of the mark, the one further from it is the one to work on.
     Standing behind = null;
     for (int hand = 1; hand <= 2; hand++) {
-      List<Integer> even = new ArrayList<>();
-      int[] slow = new int[RunJudge.OFFSET.length - 1];
-      int told = 0;
-      for (int i = runs.size() - 1; i >= 0 && even.size() < RUN_WINDOW; i--) {
-        Rep r = runs.get(i);
-        if (r.rightHand == (hand == 1) && r.correct && r.evenness >= 0) {
-          even.add(r.evenness);
-          if (r.slowGap >= 0 && r.slowGap < slow.length) { slow[r.slowGap]++; told++; }
-        }
-      }
-      Collections.sort(even);
-      if (!even.isEmpty() && median(even) < (behind == null ? RUN_EVENNESS : behind.have)) {
-        Standing s = new Standing(3, Lack.EVENNESS, median(even), RUN_EVENNESS, hand, "");
-        for (int i = 0; told >= RUN_SLOW_LEAST && i < slow.length; i++) {
-          // More than half of them slow in one place: that place is what there is to work on.
-          if (slow[i] * 2 > told) { s.slowGap = i; s.slowGapIn = slow[i]; s.slowGapOf = told; }
-        }
-        behind = s;
+      Runs lately = runsLately(all, hand == 1);
+      if (lately.even >= 0 && lately.even < (behind == null ? RUN_EVENNESS : behind.have)) {
+        behind = new Standing(3, Lack.EVENNESS, lately.even, RUN_EVENNESS, hand, "");
+        behind.slowGap = lately.slowGap;
+        behind.slowGapIn = lately.slowGapIn;
+        behind.slowGapOf = lately.slowGapOf;
+        behind.slowerMs = lately.hurried() ? lately.pace() : 0;
       }
     }
     return behind == null ? met(3) : behind;
+  }
+
+  /** The latest runs of one hand, up to {@link #RUN_WINDOW} of them. */
+  static final class Runs {
+    /** Half of them were at least this even, in per cent, and took at least this long, in ms. -1 where there are none. */
+    int even = -1, millis = -1;
+    /** The gap that is the longest in more than half of them, else -1; and in how many of how many. */
+    int slowGap = -1, slowGapIn, slowGapOf;
+    /** Most of them hang where the hand turns round: on the way to the little finger or back from it. */
+    boolean lateInTheTurn;
+
+    /** How long the next ones should take, in ms: longer while they are uneven, until there is time to hear each key, and a little shorter once they are even. */
+    int pace() {
+      if (millis < 0) return RUN_CALM_MS;
+      if (even >= RUN_EVENNESS) return Math.max(RUN_QUICK_MS, Math.min(RUN_CALM_MS, millis * 9 / 10));
+      return Math.max(millis, Math.min(RUN_CALM_MS, Math.max(RUN_EASY_MS, millis * 5 / 4)));
+    }
+
+    /** They are uneven, and there would be more time for them. */
+    boolean hurried() { return even >= 0 && even < RUN_EVENNESS && pace() > millis * 1.1; }
+  }
+
+  static Runs runsLately(List<Rep> all, boolean right) {
+    List<Integer> even = new ArrayList<>(), took = new ArrayList<>();
+    RunJudge.Way whole = RunJudge.Way.WHOLE;
+    int[] slow = new int[whole.getKeys() - 1];
+    int told = 0;
+    for (int i = all.size() - 1; i >= 0 && even.size() < RUN_WINDOW; i--) {
+      Rep r = all.get(i);
+      if (r.mode != StatsStore.RUNS || r.rightHand != right || !r.correct || r.evenness < 0) continue;
+      even.add(r.evenness);
+      if (r.runMs > 0) took.add(r.runMs);
+      if (r.slowGap >= 0 && r.slowGap < slow.length) { slow[r.slowGap]++; told++; }
+    }
+    Runs lately = new Runs();
+    Collections.sort(even);
+    Collections.sort(took);
+    if (!even.isEmpty()) lately.even = median(even);
+    if (!took.isEmpty()) lately.millis = median(took);
+    if (told < RUN_SLOW_LEAST) return lately;
+    int turning = 0;
+    for (int i = 0; i < slow.length; i++) {
+      // More than half of them slow in one place: that place is what there is to work on.
+      if (slow[i] * 2 > told) { lately.slowGap = i; lately.slowGapIn = slow[i]; lately.slowGapOf = told; }
+      if (whole.finger[i] == 5 || whole.finger[i + 1] == 5) turning += slow[i];
+    }
+    lately.lateInTheTurn = turning * 2 > told;
+    return lately;
   }
 
   /** Reading single notes from the treble staff. A key in the wrong octave is saved as a miss, so it counts against the first-try share. */

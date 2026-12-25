@@ -28,6 +28,7 @@ class RunJudgeTest {
 
   private val clean = intArrayOf(0, 1, 2, 3, 4, 3, 2, 1, 0)
   private val nine = List(8) { STEP } + DONE
+  private val turn = intArrayOf(0, 1, 2, 1, 0)
 
   @Test fun aRunGoesUpForTheRightHandAndDownForTheLeft() {
     assertEquals(nine, play(*clean))
@@ -39,6 +40,30 @@ class RunJudgeTest {
     assertEquals(2400, run.millis)
     run.reset()
     assertEquals(listOf(STEP, SLIP), play(0, 1, right = false))
+  }
+
+  @Test fun theTurnAloneIsFiveKeysAndOneSlipCountsOnceThereToo() {
+    val five = List(4) { STEP } + DONE
+    fun asked() = run.reset(RunJudge.Way.TURN)
+    asked()
+    assertEquals(five, play(*turn))
+    assertEquals(800, run.millis)
+    assertEquals(List(4) { 200L }, run.gaps)
+    asked()
+    assertEquals("the left hand goes down", five, play(0, -1, -2, -1, 0, right = false))
+    for (from in listOf(1, -1, -2)) {
+      asked()
+      val played = play(*IntArray(5) { from + turn[it] })
+      assertEquals("from $from", 1, slips(played))
+      assertFalse(DONE in played)
+      back()
+      assertEquals("and then from the right one", five, play(*turn))
+    }
+    asked()
+    val whole = play(-2, -1, 0, 1, 2, 1, 0)
+    assertEquals("the whole run in its place has the turn in it, after one slip", listOf(1, DONE), listOf(slips(whole), whole.last()))
+    run.reset()
+    assertEquals("the next one is a whole run again", nine, play(*clean))
   }
 
   @Test fun aRunFromTheWrongKeyIsOneSlipHoweverFarItIsPlayed() {
