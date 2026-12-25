@@ -90,7 +90,7 @@ class KeyLightsTest {
         // Or else further up than the fingers reach, between the black keys.
         val (aside, far) = onKeys(midi, face.past.x, face.past.y)
         assertEquals("$midi", at.shape.tail(key), aside, .03f)
-        assertTrue("$midi at $far", far in .075f..0.095f)
+        assertTrue("$midi at $far", far in .085f..0.100f)
         assertTrue(face.past.wide in .009f..at.shape.tailWidth(key) * KeyboardSpan.FULL_SIZE_PITCH * at.scale)
       }
     }
