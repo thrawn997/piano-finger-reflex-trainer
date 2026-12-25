@@ -445,3 +445,53 @@ internal class IndexHold(private val pressedAt: Long) {
     const val STILL = .008f
   }
 }
+
+/**
+ * Two Cs that are held once more, and once more after that, with the keyboard left where it is. No two holds put them in the same
+ * place: a fingertip is seen some millimetres off, and is not put on the same spot of the key every time. Their middle is the
+ * nearer to the keys the more of them there are.
+ */
+internal class HeldCs {
+  private val holds = ArrayList<Pair<GuidePoint, GuidePoint>>()
+  private var lastAt = 0L
+  /** How many holds in a row there have been by now. */
+  val count get() = holds.size
+
+  fun clear() = holds.clear()
+
+  /**
+   * [low] and [high] have been held, at [now] in ms. Returns where they are by all the holds of the row. One that comes late, is of other
+   * keys, or is so far off that the keyboard must have been moved, begins a new row.
+   */
+  fun add(low: GuidePoint, high: GuidePoint, now: Long): Pair<GuidePoint, GuidePoint> {
+    val before = middle()
+    if (before != null) {
+      val along = (before.second.tip - before.first.tip).let { Vector3(it.x, 0f, it.z).toNormalized() }
+      fun near(one: GuidePoint, other: GuidePoint): Boolean {
+        val off = one.tip - other.tip
+        val aside = off.dot(along)
+        return one.midi == other.midi && abs(aside) <= ALONG && (off - along * aside).length <= ACROSS
+      }
+      if (now - lastAt > ROW_MS || !near(low, before.first) || !near(high, before.second)) clear()
+    }
+    holds += low to high
+    lastAt = now
+    return middle()!!
+  }
+
+  private fun middle(): Pair<GuidePoint, GuidePoint>? {
+    if (holds.isEmpty()) return null
+    fun of(all: List<GuidePoint>) = GuidePoint(all.last().midi, all.map { it.tip }.reduce { a, b -> a + b } / all.size.toFloat())
+    return of(holds.map { it.first }) to of(holds.map { it.second })
+  }
+
+  companion object {
+    /** The next hold of a row begins no later than this after the last one. */
+    const val ROW_MS = 30_000L
+    /** No C of a row is further than this from the middle of those before it: along the keys, where a centimetre is a keyboard that was moved, and across them. */
+    const val ALONG = .008f
+    const val ACROSS = .018f
+    /** After so many, one more makes no difference that can be seen. */
+    const val ENOUGH = 4
+  }
+}

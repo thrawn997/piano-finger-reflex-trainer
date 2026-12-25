@@ -1,0 +1,1 @@
+**Lining up gets better with every hold.** If the lights are still a little off your keys, hold the two Cs again: the app takes the average of your holds now, and the card says when another one makes no difference any more.

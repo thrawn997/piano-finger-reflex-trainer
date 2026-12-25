@@ -621,6 +621,10 @@
   <string name="guide_card_together_detail">Hold both Cs still,\nan index finger on each</string>
   <string name="guide_card_ready">Lined up</string>
   <string name="guide_card_ready_detail">Tap here to start a round.\nTips off? Hold both Cs</string>
+  <!-- Instead of the two lines before, once both Cs have been held more than once in a row: each hold brings the guide closer to the keys, until it makes no difference any more. -->
+  <string name="guide_card_better">Closer now</string>
+  <string name="guide_card_best">As close as it gets</string>
+  <string name="guide_card_holds">Average of %1$d holds.\nTap here to start a round</string>
   <string name="card_goal">Daily goal reached</string>
   <string name="card_level">%1$s is now %2$s</string>
   <string name="card_best">New best on %1$s</string>

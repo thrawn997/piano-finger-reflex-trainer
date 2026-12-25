@@ -235,6 +235,45 @@ class KeyboardGuideTest {
     assertNull(twice.center())
   }
 
+  @Test fun everyFurtherHoldOfTheTwoCsBringsThemNearerToTheKeys() {
+    val chance = java.util.Random(7)
+    fun off(point: GuidePoint, along: Float, across: Float) =
+      GuidePoint(point.midi, point.tip + Vector3((chance.nextGaussian() * across).toFloat(), (chance.nextGaussian() * across).toFloat(), (chance.nextGaussian() * along).toFloat()))
+    // How far the lower C is out along the keys after so many holds, over many rows of them. These keys run along Z.
+    val out = FloatArray(6)
+    var whole = 0
+    while (whole < 300) {
+      val held = HeldCs()
+      val row = List(out.size) { held.add(off(low, .002f, .004f), off(high, .002f, .004f), 5_000L * it).first.tip.z - low.tip.z }
+      if (held.count < out.size) continue
+      whole++
+      for ((i, z) in row.withIndex()) out[i] += kotlin.math.abs(z) / 300
+    }
+    assertTrue(out.joinToString(), out[1] < .8f * out[0] && out[3] < .6f * out[0] && out[5] < .5f * out[0])
+  }
+
+  @Test fun aRowOfHoldsEndsWhereTheKeyboardWasMovedOrSomeTimeWentBy() {
+    fun moved(by: Vector3) = GuidePoint(low.midi, low.tip + by) to GuidePoint(high.midi, high.tip + by)
+    val held = HeldCs()
+    held.add(low, high, 0)
+    moved(Vector3(.012f, .004f, .006f)).let { (l, h) -> held.add(l, h, 8_000) }
+    assertEquals("a fingertip further up the key, and a little beside it, is the same keyboard", 2, held.count)
+    // A centimetre along the keys is a keyboard that was moved. The hold stands alone.
+    val aside = moved(Vector3(0f, 0f, .014f))
+    val alone = held.add(aside.first, aside.second, 12_000)
+    assertEquals(1, held.count)
+    assertEquals(aside.first.tip, alone.first.tip)
+    assertEquals(aside.second.tip, alone.second.tip)
+    held.add(aside.first, aside.second, 12_000 + HeldCs.ROW_MS)
+    assertEquals(2, held.count)
+    held.add(aside.first, aside.second, 12_001 + 2 * HeldCs.ROW_MS)
+    assertEquals("much later", 1, held.count)
+    held.add(GuidePoint(60, aside.first.tip), GuidePoint(84, aside.second.tip), 13_000 + 2 * HeldCs.ROW_MS)
+    assertEquals("other keys", 1, held.count)
+    held.clear()
+    assertEquals(0, held.count)
+  }
+
   @Test fun threePointBlackKeyCalibrationCancelsLargeDepthOffsetPreservesGoodTwoCsAndCentersLaterally() {
     // Standard horizontal piano along +X, keys facing +Z (back = -Z), true Z = -0.500.
     // Across published keyboards (DIN 8995, Fatar TP/8O & TP/9S, Roland GO:KEYS 3, Fatar TP/40GH),

@@ -219,6 +219,52 @@ class GuideAtTheKeysTest {
     assertFalse(songs().active)
   }
 
+  @Test fun twoCsHeldAgainAreAveragedAndTheCardSaysWhenThatIsEnough() {
+    atThePiano()
+    fun said() = card()!!.contentDescription.toString()
+    fun holds(count: Int) = activity.getString(R.string.guide_card_holds, count).replace('\n', ' ')
+    together(48, 72, 0f, .329f)
+    pass(1500)
+    // Nothing was moved, but the fingertips are seen a little off this time.
+    together(48, 72, .006f, .335f)
+    near(listOf(Vector3(.003f, .818f, -.5f), Vector3(.332f, .818f, -.5f)), markers())
+    assertTrue(said(), text(R.string.guide_card_better) in said() && holds(2) in said())
+    assertTrue(card()!!.offersStart)
+    assertTrue("by the middle of 2 holds, this one 3 mm from it" in DiagLog.shared().text())
+    pass(1500)
+    together(48, 72, 0f, .329f)
+    pass(1500)
+    together(48, 72, .002f, .331f)
+    near(listOf(Vector3(.002f, .818f, -.5f), Vector3(.331f, .818f, -.5f)), markers())
+    assertTrue(said(), text(R.string.guide_card_best) in said() && holds(4) in said())
+    // A round goes by, and the next hold is the first of its own.
+    click(R.id.btnStart)
+    pass(200)
+    click(R.id.btnStart)
+    pass(1500)
+    together(48, 72, .006f, .335f)
+    near(listOf(Vector3(.006f, .818f, -.5f), Vector3(.335f, .818f, -.5f)), markers())
+    assertFalse(said(), holds(2) in said())
+  }
+
+  @Test fun twoCsHeldAgainWhileASongIsOpenAreAveragedToo() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    songs().start(ode(), SongPace.PRACTICE)
+    clock.idle()
+    countIn()
+    // The lanes look a little off, and the fingertips are seen a little off in the other direction.
+    for ((seen, middle) in listOf(.006f to .003f, .003f to .003f, -.005f to .001f)) {
+      together(48, 72, seen, seen + .329f)
+      clock.idle()
+      near(Vector3(middle, .8f, -.5f), span()!!.ends.first.tip)
+      countIn()
+      assertTrue(songs().active)
+      assertEquals(.1645f + middle, lanes().getPose().translation.x, .0005f)
+    }
+    assertTrue("by the middle of 4 holds, this one 6 mm from it" in DiagLog.shared().text())
+  }
+
   @Test fun twoCsHeldDuringASongLineTheKeysUpAgainAndTheSongStartsOverOnThem() {
     atThePiano()
     together(48, 72, 0f, .329f)
