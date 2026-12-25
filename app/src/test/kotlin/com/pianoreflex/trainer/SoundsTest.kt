@@ -19,7 +19,7 @@ class SoundsTest {
   @Test
   fun theInstrumentsComeWithTheAppAndTheLogSaysHowLongTheyTook() {
     DiagLog.use(DiagLog(null, 10))
-    for (name in listOf("piano", "celesta")) {
+    for (name in listOf("piano", "piano-soft", "celesta")) {
       assertNotNull(name, Sounds.open(assets, name)?.take(60))
       assertTrue(DiagLog.shared().text().contains("the recorded $name is read, in "))
     }

@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.log2
@@ -25,6 +26,7 @@ class RecordedSoundTest {
     const val BURST = 144
     val sounds = Sounds().apply {
       piano = instrument("piano")
+      soft = instrument("piano-soft")
       celesta = instrument("celesta")
     }
 
@@ -47,6 +49,17 @@ class RecordedSoundTest {
 
   private fun note(midi: Int, kind: Synth.Kind = Synth.Kind.PIANO, velocity: Int = Synth.DEFAULT_VELOCITY, ms: Int = Synth.HELD, seconds: Double = 1.5) =
     synth().apply { noteOn(midi, kind, velocity, ms) }.mono(seconds)
+
+  /** The first half second of the recording there is of [key], as it is played but without the hall. */
+  private fun alone(piano: Instrument, key: Int): FloatArray {
+    val take = piano.take(key)!!
+    val pace = take.pace(key, RATE)
+    return FloatArray(RATE / 2) {
+      val at = (it * pace).toInt()
+      val on = it * pace - at
+      (take.gain * (take.samples[at] * (1 - on) + take.samples[at + 1] * on)).toFloat()
+    }
+  }
 
   private fun level(x: FloatArray, from: Double, until: Double): Double {
     var sum = 0.0
@@ -110,7 +123,11 @@ class RecordedSoundTest {
       assertTrue("key $key is $off off", abs(off) < if (key in 41..84) 6.0 else 13.0)
       loudness(x, .5)
     }
-    for (key in 37..96) assertTrue("$key by ${loud.getValue(key) - loud.getValue(key - 1)} dB", abs(loud.getValue(key) - loud.getValue(key - 1)) < 1.8)
+    for (key in 37..96) assertTrue("$key by ${loud.getValue(key) - loud.getValue(key - 1)} dB", abs(loud.getValue(key) - loud.getValue(key - 1)) < 2)
+    // Some of that is the hall, which makes more of one tone than of the next. The recordings by themselves are closer.
+    for (piano in listOf(sounds.piano!!, sounds.soft!!)) (36..96).map { it to loudness(alone(piano, it), .5) }.zipWithNext { (_, last), (key, next) ->
+      assertTrue("$key by ${next - last} dB, without the hall", abs(next - last) < 1.3)
+    }
     assertTrue("$loud", loud.values.max() - loud.values.min() < 11)
     for (key in 72..100) assertTrue("bell $key", abs(off(note(key, Synth.Kind.CHIME), key, 1)) < 2)
   }
@@ -218,6 +235,43 @@ class RecordedSoundTest {
   }
 
   @Test
+  fun aKeyStruckALittleHarderIsNeverHeardAsMuchSofterOrDarker() {
+    // From one velocity to the next the recordings change, somewhere in between.
+    for (key in 36..96 step 3) {
+      val steps = (70..94).map { velocity ->
+        val x = note(key, velocity = velocity, seconds = .6)
+        val high = FloatArray(x.size) { if (it == 0) 0f else x[it] - x[it - 1] }
+        loudness(x, .5) to level(high, 0.0, .5) - level(x, 0.0, .5)
+      }
+      for ((last, next) in steps.zipWithNext()) {
+        assertTrue("$key: ${last.first} to ${next.first} dB", next.first - last.first in -1.2..1.0)
+        assertTrue("$key: ${last.second} to ${next.second} dB", abs(next.second - last.second) < 1.5)
+      }
+      assertTrue("$key", steps.last().first > steps.first().first + 3)
+    }
+  }
+
+  @Test
+  fun theHammerIsHeard() {
+    for ((name, piano) in listOf("piano" to sounds.piano!!, "soft" to sounds.soft!!)) {
+      val strikes = (48..84 step 3).map { key ->
+        // What is above 1 kHz: in the first hundredth of a second, and a little later, when only the string is left.
+        val take = piano.take(key)!!
+        val hold = exp(-2 * PI * 1000 / take.rate)
+        var high = DoubleArray(take.samples.size) { take.samples[it].toDouble() }
+        repeat(2) {
+          val from = high
+          high = DoubleArray(from.size)
+          for (i in 1 until from.size) high[i] = hold * (high[i - 1] + from[i] - from[i - 1])
+        }
+        fun level(from: Double, until: Double) = 10 * log10(high.slice((from * take.rate).toInt() until (until * take.rate).toInt()).sumOf { it * it } / (until - from))
+        level(0.0, .01) - level(.1, .3)
+      }
+      assertTrue("$name: $strikes", strikes.average() > 2 && strikes.min() > -5)
+    }
+  }
+
+  @Test
   fun aBellRingsOnWithoutASeamWhereItsRecordingIsPlayedOverAndOver() {
     for (key in 54..100) {
       val take = sounds.celesta!!.take(key)!!
@@ -254,6 +308,7 @@ class RecordedSoundTest {
   fun everyKeyThereIsHasARecording() {
     for (key in 0..127) {
       assertNotNull("piano $key", sounds.piano!!.take(key))
+      assertNotNull("soft $key", sounds.soft!!.take(key))
       assertNotNull("celesta $key", sounds.celesta!!.take(key))
     }
     assertNull(sounds.piano!!.take(-1))

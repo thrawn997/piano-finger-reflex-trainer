@@ -127,7 +127,7 @@ internal class UserSongsUi @JvmOverloads constructor(
     val baseMidi = if (chart.twoHands) 48 else 60
     val firstEighth = groups[0][0].eighth
     fun play(group: List<SongNote>) {
-      for (note in group) host.songTone(baseMidi + note.semitone, chart.force(note), chart.held(note))
+      for (note in group) host.songTone(baseMidi + note.semitone, chart.force(note), chart.rings(note))
     }
     play(groups[0])
     val now = SystemClock.uptimeMillis()

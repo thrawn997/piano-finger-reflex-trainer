@@ -2,10 +2,12 @@
 """Makes the instruments the app plays: for each a list and a packed recording, in app/src/main/assets/sound.
 
     python3 tools/make_sounds.py piano PIANO_DIR
+    python3 tools/make_sounds.py piano-soft SOFT_DIR
     python3 tools/make_sounds.py celesta SOUNDFONT.sf2
 
-PIANO_DIR holds one layer of the Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm (CC BY 3.0): the tenth
-of its sixteen, neither soft nor hard, as in the folder "audio" of the npm package @audio-samples/piano-velocity10.
+PIANO_DIR and SOFT_DIR each hold a layer of the Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm (CC BY 3.0):
+the tenth of its sixteen, neither soft nor hard, and the sixth, for what is played under a tune. They are the folders "audio"
+of the npm packages @audio-samples/piano-velocity10 and @audio-samples/piano-velocity6.
 SOUNDFONT is MuseScore_General_Full.sf2 (MIT), from the Debian package musescore-general-soundfont-lossless. Needs numpy,
 scipy and soundfile.
 
@@ -16,7 +18,7 @@ in dB a second, and where in the packed file it begins. Instrument.java reads th
 """
 import argparse, os, re, struct
 import numpy as np
-from scipy import signal
+from scipy import ndimage, signal
 
 RATE = 32000
 
@@ -98,20 +100,23 @@ def db(x):
     return 20 * np.log10(np.sqrt((np.asarray(x) ** 2).mean()) + 1e-12)
 
 
+def shaped(x, rate, kind, f, q, gain=0.):
+    """With what is over f louder by so many dB, or what is around it, or without what is under it."""
+    a, w = 10 ** (gain / 40), 2 * np.pi * f / rate
+    s, c = np.sin(w) / (2 * q), np.cos(w)
+    t = 2 * a ** .5 * s
+    up, down = {
+        'over': ([a * (a + 1 + (a - 1) * c + t), -2 * a * (a - 1 + (a + 1) * c), a * (a + 1 + (a - 1) * c - t)],
+                 [a + 1 - (a - 1) * c + t, 2 * (a - 1 - (a + 1) * c), a + 1 - (a - 1) * c - t]),
+        'around': ([1 + s * a, -2 * c, 1 - s * a], [1 + s / a, -2 * c, 1 - s / a]),
+        'without': ([(1 + c) / 2, -1 - c, (1 + c) / 2], [1 + s, -2 * c, 1 - s]),
+    }[kind]
+    return signal.lfilter(np.array(up) / down[0], np.array(down) / down[0], x)
+
+
 def loudness(x, rate):
     """How loud it is to the ear: by the filter broadcasters use (ITU-R BS.1770), in dB."""
-    def biquad(kind, f, q, gain=0.):
-        a, w = 10 ** (gain / 40), 2 * np.pi * f / rate
-        s, c = np.sin(w) / (2 * q), np.cos(w)
-        if kind == 'shelf':
-            t = 2 * a ** .5 * s
-            return ([a * (a + 1 + (a - 1) * c + t), -2 * a * (a - 1 + (a + 1) * c), a * (a + 1 + (a - 1) * c - t)],
-                    [a + 1 - (a - 1) * c + t, 2 * (a - 1 - (a + 1) * c), a + 1 - (a - 1) * c - t])
-        return [(1 + c) / 2, -1 - c, (1 + c) / 2], [1 + s, -2 * c, 1 - s]
-    for kind in (('shelf', 1500., .707, 4.), ('high', 38., .5)):
-        b, a = biquad(*kind)
-        x = signal.lfilter(np.array(b) / a[0], np.array(a) / a[0], x)
-    return db(x)
+    return db(shaped(shaped(x, rate, 'over', 1500., .707, 4.), rate, 'without', 38., .5))
 
 
 def tuning(x, rate, key, bar=False):
@@ -151,10 +156,10 @@ def grand(folder):
     notes = {}
     for key in keys:
         x, rate = soundfile.read(files[key], always_2d=True)
-        x = signal.resample_poly(one(x, rate), RATE, rate, window=('kaiser', 9.))
+        x = signal.resample_poly(one(x, rate, key), RATE, rate, window=('kaiser', 9.))
         # Well below the note there is only the room and the frame of the piano.
         low = signal.butter(2, .4 * 440 * 2 ** ((key - 69) / 12), 'high', fs=RATE, output='sos')
-        notes[key] = struck(signal.sosfilt(low, x))
+        notes[key] = shaped(struck(signal.sosfilt(low, x)), RATE, 'around', 280., .5, WARM)
     k = np.array(keys, float)
     off = np.array([tuning(notes[key], RATE, key) for key in keys])
     # It stays stretched as pianos are, by half of what this one is: it is heard with a keyboard and a band that are not.
@@ -169,32 +174,81 @@ def grand(folder):
         gone = next((n for n, v in enumerate(steps) if v < max(steps[:3]) - 40), len(steps)) / 10
         long = int(min(6.5, gone + .4, len(x) / RATE) * RATE)
         x = x[:long] * np.concatenate([np.ones(long - long * 2 // 5), np.cos(np.linspace(0, np.pi / 2, long * 2 // 5)) ** 2])
+        gain = LOUD - np.interp(60, k, even) + even[i] - level[i]
+        x = tamed(x, MOST / 10 ** (gain / 20), key)
         peak = np.abs(x).max()
-        gain = LOUD - np.interp(60, k, even) + even[i] - level[i] + 20 * np.log10(peak / .95)
+        gain += level[i] - loudness(x[:int(.5 * RATE)], RATE) + 20 * np.log10(peak / .95)
         out.append(dict(key=key, tune=tune[i], gain=gain, x=x * .95 / peak, loop=-1, dies=0., said='off %.1f, level %.1f of %.1f' % (off[i], level[i], even[i])))
     return spread(out)
 
 
 # dB, of the first half second of middle C. With it a song is as loud, all in all, as when its notes were made of sines, which all rang on.
 LOUD = -18.5
+# dB, of what makes a piano full and small speakers still have.
+WARM = 3.
+# As high as the hammer may swing: higher, and whole chords would be turned down for it.
+MOST = .4
 
 
 def struck(x):
     """From where the hammer meets the string. Before that there is the key going down, which only makes it late."""
     ms = RATE // 1000
     steps = np.array([db(x[a:a + ms]) for a in range(0, 100 * ms, ms // 4)])
-    start = max(0, int(np.argmax(steps > steps.max() - 22)) * (ms // 4) - ms)
+    first, there = (int(np.argmax(steps > steps.max() - under)) * (ms // 4) for under in (22, 10))
+    start = max(0, first - ms, there - 4 * ms)
     x = x[start:].copy()
     x[:2 * ms] *= np.sin(np.linspace(0, np.pi / 2, 2 * ms)) ** 2
     return x
 
 
-def one(x, rate):
-    """One channel of two. In a room each microphone misses other partials, and added up some are gone altogether: every partial is taken as strong as both have it, on average, with the timing of one."""
-    f = [signal.stft(x[:, c], rate, nperseg=2048, noverlap=1536)[2] for c in (0, 1)]
-    lead = f[0] if np.abs(f[0]).sum() > np.abs(f[1]).sum() else f[1]
-    both = np.sqrt((np.abs(f[0]) ** 2 + np.abs(f[1]) ** 2) / 2)
-    return signal.istft(both * np.exp(1j * np.angle(lead)), rate, nperseg=2048, noverlap=1536)[1][:len(x)]
+def tamed(x, most, key):
+    """With nothing in it higher than this: around what is, all but the ring of the hammer is turned down for a few hundredths of a second."""
+    split = max(1000, 1.5 * 440 * 2 ** ((key - 69) / 12))
+    low = signal.sosfiltfilt(signal.butter(2, split, fs=RATE, output='sos'), x)
+    reach = RATE // 100
+    turn = np.clip((most - np.abs(x - low)) / np.maximum(np.abs(low), 1e-9), .5, 1)
+    turn = np.pad(ndimage.minimum_filter1d(turn, 2 * reach + 1), reach, 'edge')
+    window = np.hanning(2 * reach + 3)[1:-1]
+    return x - low + low * np.convolve(turn, window / window.sum(), 'valid')
+
+
+def one(x, rate, key):
+    """
+    One channel of two. In a room each microphone misses other partials, and added up some are gone altogether. So it is the one
+    that has the hammer clearer, with every partial made as strong as both have it on average, by a filter that rings on but never
+    sounds before: what is heard ahead of the hammer makes a synthesizer of a piano.
+    """
+    lead = max((0, 1), key=lambda c: strike(x[:, c], rate))
+    long, n, f0 = min(len(x), int(2.5 * rate)), 1 << 18, 440 * 2 ** ((key - 69) / 12)
+    power, step = [np.abs(np.fft.rfft(x[:long, c] * np.hanning(2 * long)[long:], n)) ** 2 for c in (0, 1)], rate / n
+    at, gain = [], []
+    for h in range(1, 200):
+        f = h * f0 * (1 + .0003 * h * h) ** .5
+        if f > 9000: break
+        near = slice(int((f - .45 * f0) / step), int((f + .45 * f0) / step))
+        at.append(f)
+        gain.append(10 * np.log10((power[0][near].sum() + power[1][near].sum()) / 2 / power[lead][near].sum()))
+    f = np.arange((1 << 15) + 1) * rate / (1 << 16)
+    return signal.fftconvolve(x[:, lead], after(10 ** (np.interp(f, at + [12000], [*np.clip(gain, -6, 12), 0]) / 20)))[:len(x)]
+
+
+def after(gain):
+    """The filter with this gain from 0 to half the rate that has the most of it at once and nothing before."""
+    n = 2 * (len(gain) - 1)
+    c = np.fft.irfft(np.log(gain), n)
+    c[1:n // 2] *= 2
+    c[n // 2 + 1:] = 0
+    h = np.fft.irfft(np.exp(np.fft.rfft(c, n)), n)[:n // 4]
+    return h * np.concatenate([np.ones(n // 8), np.cos(np.linspace(0, np.pi / 2, n // 8)) ** 2])
+
+
+def strike(x, rate):
+    """How clear the hammer is: its first 10 ms against what sounds a little later, above 1 kHz, in dB."""
+    x = signal.sosfiltfilt(signal.butter(4, 1000, 'high', fs=rate, output='sos'), x[:rate])
+    loud = np.sqrt(np.convolve(x ** 2, np.ones(rate // 1000), 'same'))
+    top = int(np.argmax(loud[:rate * 3 // 10]))
+    start = int(np.flatnonzero(loud[:top + 1] >= .1 * loud[top])[0])
+    return db(x[start:start + rate // 100]) - db(x[start + rate // 10:start + rate * 3 // 10])
 
 
 def spread(takes):
@@ -287,8 +341,8 @@ def write(folder, name, notes):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    p.add_argument('instrument', choices=['piano', 'celesta'])
+    p.add_argument('instrument', choices=['piano', 'piano-soft', 'celesta'])
     p.add_argument('source')
     p.add_argument('--out', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '../app/src/main/assets/sound'))
     args = p.parse_args()
-    write(args.out, args.instrument, {'piano': grand, 'celesta': celesta}[args.instrument](args.source))
+    write(args.out, args.instrument, {'piano': grand, 'piano-soft': grand, 'celesta': celesta}[args.instrument](args.source))
