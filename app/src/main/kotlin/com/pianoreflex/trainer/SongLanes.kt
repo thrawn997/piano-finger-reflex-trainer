@@ -21,6 +21,12 @@ internal enum class SongWay(val label: Int) {
 }
 
 /**
+ * What shows of a key, as it is seen on the plane its light lies in: its corners, by turns right of the middle and out from the line, and the
+ * middle and the width of the part its name goes on.
+ */
+internal class KeyFace(val corners: FloatArray, val x: Float, val y: Float, val wide: Float)
+
+/**
  * The flat of the road, on the stage: it goes through the keys at the line where notes land and rises over
  * the water from there. A place on it is said as metres to the right of its middle, and metres out from
  * the line.
@@ -53,6 +59,72 @@ internal class RoadPlane(middle: Float, line: Float, up: Float, rise: Float) {
     val met = if (across > -.001f) at else eye + look * ((origin - eye).dot(normal) / across)
     val from = met - origin
     return from.dot(right) to from.dot(out)
+  }
+
+  /**
+   * The corners of what is lit of a key, by turns right of the middle and out from the line, for an eye at [eye]: the front of a white key, or
+   * the top of a black one from where it begins to [blackEnd]. Null where there is no such key, or nothing of it to light.
+   */
+  fun outline(at: SongPlacement, midi: Int, eye: Vector3, blackEnd: Float = BLACK_END): FloatArray? {
+    if (midi !in at.midiRange) return null
+    val black = KeyShape.isBlack(midi - at.base)
+    val across = at.shape.front(midi - at.base)
+    val half = half(black)
+    val near = if (black) BLACK_FRONT else WHITE_FRONT
+    val far = if (black) minOf(BLACK_END, blackEnd) else WHITE_BACK
+    if (far - near < .010f) return null
+    return corners(at, midi, eye, across - half, near, across + half, near, across + half, far, across - half, far)
+  }
+
+  /** All that shows of a key, for an eye at [eye]: the front of a white one with its tail between the black ones, or the top of a black one. */
+  fun face(at: SongPlacement, midi: Int, eye: Vector3): KeyFace {
+    val key = midi - at.base
+    val black = KeyShape.isBlack(key)
+    val across = at.shape.front(key)
+    val half = half(black)
+    val left = across - half
+    val right = across + half
+    val (x, y) = seen(at.top(midi, across, if (black) BLACK_NAME else (WHITE_FRONT + WHITE_BACK) / 2f), eye)
+    val shows = if (black) corners(at, midi, eye, left, BLACK_FRONT, right, BLACK_FRONT, right, BLACK_END, left, BLACK_END) else {
+      val side = at.shape.tailWidth(key) / 2f - BESIDE_BLACK / KeyboardSpan.FULL_SIZE_PITCH
+      val tail = at.shape.tail(key)
+      val from = maxOf(left, tail - side)
+      val to = minOf(right, tail + side)
+      corners(at, midi, eye, left, WHITE_FRONT, right, WHITE_FRONT, right, WHITE_BACK, to, WHITE_BACK, to, BLACK_END, from, BLACK_END, from, WHITE_BACK, left, WHITE_BACK)
+    }
+    return KeyFace(shows, x, y, 2f * half * KeyboardSpan.FULL_SIZE_PITCH * at.scale)
+  }
+
+  /** Half the width of what is lit of a key at its front, in white keys. */
+  private fun half(black: Boolean) = (if (black) .0047f else .0098f) / KeyboardSpan.FULL_SIZE_PITCH
+
+  /** Where places on the top of a key are [seen], each given as how far across the keys and how far up them it is. */
+  private fun corners(at: SongPlacement, midi: Int, eye: Vector3, vararg places: Float) = FloatArray(places.size).also { out ->
+    for (i in places.indices step 2) {
+      val (x, y) = seen(at.top(midi, places[i], places[i + 1]), eye)
+      out[i] = x
+      out[i + 1] = y
+    }
+  }
+
+  companion object {
+    /** From where to where the front of a white key is lit, and a black key up to just short of where it ends. */
+    private const val WHITE_FRONT = -.008f
+    private const val WHITE_BACK = .036f
+    private const val BLACK_FRONT = .041f
+    private const val BLACK_END = .110f
+    /** Where the middle of a black key's name is, and how far from the black keys the light on the tail of a white one stays. */
+    private const val BLACK_NAME = .056f
+    private const val BESIDE_BLACK = .001f
+
+    /** The road at the keys of [at], with its middle so far along them. */
+    fun at(at: SongPlacement, middle: Float): RoadPlane {
+      val line = at.gate * at.scale
+      // Over measured keys it lies just clear of the water. The studio's own keys are drawn, and would hide what is lower than their tops.
+      val up = if (at.adjustable) WaterLevel.at(line) + SongRoad.CLEAR - SongPlacement.PHYSICAL_ORIGIN_UP * at.scale
+        else at.blackUp * at.scale + SongRoad.CLEAR
+      return RoadPlane(middle, line, up, at.risePerKey / KeyboardSpan.FULL_SIZE_PITCH)
+    }
   }
 }
 

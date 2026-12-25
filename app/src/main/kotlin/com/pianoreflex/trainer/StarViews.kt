@@ -47,6 +47,37 @@ private fun starPath(r: Float, waist: Float = .62f): Path {
   }
 }
 
+/** Drawn and not written: the typeface has no sharp of its own. [x] and [y] are its middle, and it is [high]. */
+internal fun Canvas.sharp(ink: Paint, x: Float, y: Float, high: Float) {
+  ink.style = Paint.Style.STROKE
+  ink.strokeCap = Paint.Cap.BUTT
+  ink.strokeWidth = high * .13f
+  val across = high * .17f
+  for (side in floatArrayOf(-1f, 1f)) drawLine(x + side * across, y - high / 2f - side * high * .06f, x + side * across, y + high / 2f - side * high * .06f, ink)
+  ink.strokeWidth = high * .19f
+  for (side in floatArrayOf(-1f, 1f)) drawLine(x - high * .37f, y + side * high * .17f + high * .08f, x + high * .37f, y + side * high * .17f - high * .08f, ink)
+  ink.strokeCap = Paint.Cap.ROUND
+}
+
+/** The same for a flat. */
+internal fun Canvas.flat(ink: Paint, x: Float, y: Float, high: Float) {
+  ink.style = Paint.Style.STROKE
+  ink.strokeCap = Paint.Cap.ROUND
+  ink.strokeWidth = high * .13f
+  val left = x - high * .20f
+  val low = y + high * .46f
+  drawLine(left, y - high * .60f, left, low, ink)
+  val bowl = Path().apply {
+    moveTo(left, y + high * .06f)
+    cubicTo(x + high * .06f, y - high * .16f, x + high * .42f, y + high * .02f, x + high * .20f, y + high * .22f)
+    cubicTo(x + high * .10f, y + high * .32f, x - high * .06f, y + high * .40f, left, low)
+  }
+  drawPath(bowl, ink)
+}
+
+/** Whichever of the two [name] has after its letter. */
+internal fun Canvas.sign(ink: Paint, name: String, x: Float, y: Float, high: Float) = if (name[1] == '\u266D') flat(ink, x, y, high) else sharp(ink, x, y, high)
+
 /**
  * The body of a star with a note on it, [HEAD] millimetres from its middle to a point: what falls in one game and stands in the sky of
  * another. It is drawn round the origin.
@@ -95,7 +126,7 @@ internal class StarHead(context: Context) {
     if (name != null) letter(c, name, faded(Color.WHITE, strength))
   }
 
-  /** The letter, with a sharp set up beside it. */
+  /** The letter, with a sharp or a flat set up beside it. */
   private fun letter(c: Canvas, name: String, color: Int) {
     ink.shader = null
     ink.style = Paint.Style.FILL
@@ -103,25 +134,12 @@ internal class StarHead(context: Context) {
     ink.typeface = bold
     ink.textAlign = Paint.Align.LEFT
     ink.textSize = LETTER
-    val sharp = name.length > 1
     val wide = ink.measureText(name, 0, 1)
-    val sign = if (sharp) LETTER * .46f else 0f
+    val sign = if (name.length > 1) LETTER * .46f else 0f
     val left = -(wide + sign) / 2f
     // Capitals are seven tenths of the type's size.
     c.drawText(name, 0, 1, left, 1.5f + LETTER * .35f, ink)
-    if (sharp) sharp(c, left + wide + sign * .56f, 1.5f - LETTER * .15f, LETTER * .40f)
-  }
-
-  /** Drawn and not written: the typeface has none of its own. */
-  private fun sharp(c: Canvas, x: Float, y: Float, high: Float) {
-    ink.style = Paint.Style.STROKE
-    ink.strokeCap = Paint.Cap.BUTT
-    ink.strokeWidth = high * .13f
-    val across = high * .17f
-    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x + side * across, y - high / 2f - side * high * .06f, x + side * across, y + high / 2f - side * high * .06f, ink)
-    ink.strokeWidth = high * .19f
-    for (side in floatArrayOf(-1f, 1f)) c.drawLine(x - high * .37f, y + side * high * .17f + high * .08f, x + high * .37f, y + side * high * .17f - high * .08f, ink)
-    ink.strokeCap = Paint.Cap.ROUND
+    if (name.length > 1) c.sign(ink, name, left + wide + sign * .56f, 1.5f - LETTER * .15f, LETTER * .40f)
   }
 
   companion object {
@@ -370,15 +388,13 @@ internal class RayView(context: Context) : View(context) {
   private var hue = Look.GOLD
   private var long = 0f
   private var ray = -1f
-  private var lands = false
   private var phase = 0f
 
-  /** A ray to something [metres] away, [t] of the way through its life. [lands]: it lights up the place it comes to until its life is over. */
-  fun ray(metres: Float, t: Float, hue: Int, lands: Boolean = false) {
+  /** A ray to something [metres] away, [t] of the way through its life. */
+  fun ray(metres: Float, t: Float, hue: Int) {
     long = metres * 1000f
     ray = t
     this.hue = hue
-    this.lands = lands
     invalidate()
   }
 
@@ -401,8 +417,7 @@ internal class RayView(context: Context) : View(context) {
 
   private fun beam(c: Canvas) {
     val head = min(1f, ray / HEAD_BY)
-    val gone = ((ray - HEAD_BY) / (1f - HEAD_BY)).coerceIn(0f, 1f)
-    val left = 1f - if (lands) min(1f, gone * 2f) else gone
+    val left = 1f - ((ray - HEAD_BY) / (1f - HEAD_BY)).coerceIn(0f, 1f)
     // Its foot leaves the key as it fades.
     val from = long * (1f - left).pow(2) * .7f
     val to = long * head
@@ -418,22 +433,6 @@ internal class RayView(context: Context) : View(context) {
     ink.color = faded(Color.WHITE, left)
     c.drawCircle(0f, 0f, 8f * left, ink)
     if (head < 1f) c.drawCircle(to, 0f, 9f, ink)
-    if (lands && head == 1f) landed(c, gone)
-  }
-
-  /** The place it came to: a ring that spreads, and a light that stays. */
-  private fun landed(c: Canvas, t: Float) {
-    val spread = 1f - (1f - t).pow(3)
-    ink.style = Paint.Style.STROKE
-    ink.strokeWidth = 1f + 4f * (1f - spread)
-    ink.color = faded(hue, 1f - spread)
-    c.drawCircle(long, 0f, 9f + 16f * spread, ink)
-    ink.style = Paint.Style.FILL
-    val light = min(1f, (1f - t) / .15f)
-    for ((r, color) in listOf(15f to faded(hue, .35f * light), 10f to faded(hue, light), 5.5f to faded(Color.WHITE, light))) {
-      ink.color = color
-      c.drawCircle(long, 0f, r, ink)
-    }
   }
 
   private fun thread(c: Canvas) {
@@ -446,13 +445,6 @@ internal class RayView(context: Context) : View(context) {
       c.drawCircle(x, 0f, 2.7f, ink)
       x -= gap
     }
-    val beat = .5f + .5f * sin(phase * 2f * PI.toFloat())
-    ink.color = faded(hue, .35f)
-    c.drawCircle(0f, 0f, 15f + 3f * beat, ink)
-    ink.color = hue
-    c.drawCircle(0f, 0f, 9.5f, ink)
-    ink.color = Color.WHITE
-    c.drawCircle(0f, 0f, 5f + 1.5f * beat, ink)
   }
 
   companion object {

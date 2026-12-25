@@ -126,7 +126,7 @@ Notes fall out of the sky as stars. Play the note on a star, in any octave, befo
 
 - A star that lands puts out one of three lanterns. When the last one is out, the game is over. A whole wave without a slip lights one again.
 - The higher you catch a star, the more it is worth. After six in a row everything counts double, then three and four times. A wrong key ends the row, but puts out no lantern.
-- A dotted line leads to the key the first time a note you are still learning comes by, and whenever a star is close to the water.
+- A dotted line leads to the key the first time a note you are still learning comes by, and whenever a star is close to the water. That key is lit whole.
 - The stars of a wave are the opening notes of a song. You find out which one when the wave is over.
 - Waves start with letters. Black keys join later on, and notes on the staff once you have reached them on the path.
 
@@ -138,10 +138,10 @@ A game for your ears. You hear the first notes of a song. When it says **Your tu
 
 *Two of six notes played back, as the app draws it. The room and the piano are drawn too.*
 
-- At first a light shows the key of every note you hear. From melody to melody fewer are shown, until you get only the first note and find the rest by ear.
+- At first the key of every note you hear lights up, with its letter on it. From melody to melody fewer are shown, until you get only the first note and find the rest by ear.
 - The stars stand where the notes are written, so you can see which way the tune goes.
-- A wrong key puts out one of three lanterns. You then hear the same notes again with their keys shown. A melody without a mistake lights one lantern again.
-- If you look for a note for a while, a dotted line leads to its key. That costs nothing.
+- A wrong key turns red, the right one lights up beside it, and one of three lanterns goes out. You then hear the same notes again with their keys shown. A melody without a mistake lights one lantern again.
+- If you look for a note for a while, a dotted line leads to its key, and the key pulses. That costs nothing.
 - There are 64 constellations so far. The ones you don’t have yet come first.
 
 ## Save your practice or get help

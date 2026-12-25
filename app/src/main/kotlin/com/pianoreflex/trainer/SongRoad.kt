@@ -816,9 +816,7 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     val at = placement
     val across = song.lanes.map { at.top(at.base + it).x }
     val line = at.gate * at.scale
-    // Over measured keys it lies just clear of the water. The studio's own keys are drawn, and would hide what is lower than their tops.
-    val up = if (at.adjustable) WaterLevel.at(line) + CLEAR - SongPlacement.PHYSICAL_ORIGIN_UP * at.scale else at.blackUp * at.scale + CLEAR
-    plane = RoadPlane((across.min() + across.max()) / 2f, line, up, at.risePerKey / KeyboardSpan.FULL_SIZE_PITCH)
+    plane = RoadPlane.at(at, (across.min() + across.max()) / 2f)
     view.reach = WaterLevel.DEPTH + (WaterLevel.BEHIND_KEYS - line) / cos(WaterLevel.DEGREES * PI.toFloat() / 180f)
     // The keys are lit in the same picture where they are the player's own. Over the studio's it would keep the pointer off them.
     view.before = if (at.adjustable) line + LIP else VIRTUAL_BEFORE
@@ -840,32 +838,13 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     val at = placement
     eye = from
     corners.clear()
-    view.corners = { key -> if (at.adjustable) corners.getOrPut(key) { outline(key) } else null }
+    // Black keys as far as the place their notes land on.
+    view.corners = { key -> if (at.adjustable) corners.getOrPut(key) { plane.outline(at, at.base + key, eye, at.up(at.base + key) - .013f) } else null }
     val pitch = KeyboardSpan.FULL_SIZE_PITCH * at.scale
     val lanes = SongLane.of(song, way, view.reach, { plane.seen(at.top(at.base + it), eye) }) {
       if (KeyShape.isBlack(it)) BLACK_HALF * at.scale else at.shape.tailWidth(it) * pitch / 2f - .0005f
     }
     view.lay(lanes, (lanes.last().x - lanes.first().x) / 2f + EDGE)
-  }
-
-  /** The front of a white key, or the top of a black one as far as the place its notes land on. */
-  private fun outline(key: Int): FloatArray? {
-    val at = placement
-    val midi = at.base + key
-    if (midi !in at.midiRange) return null
-    val black = KeyShape.isBlack(key)
-    val across = at.shape.front(key)
-    val half = (if (black) .0047f else .0098f) / KeyboardSpan.FULL_SIZE_PITCH
-    val near = if (black) .041f else -.008f
-    val far = if (black) minOf(.110f, at.up(midi) - .013f) else .036f
-    if (far - near < .010f) return null
-    val out = FloatArray(8)
-    for ((i, corner) in listOf(-half to near, half to near, half to far, -half to far).withIndex()) {
-      val (x, y) = plane.seen(at.top(midi, across + corner.first, corner.second), eye)
-      out[2 * i] = x
-      out[2 * i + 1] = y
-    }
-    return out
   }
 
   private fun resize(to: FloatSize2d) {
@@ -950,7 +929,7 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     private const val BESIDE = .075f
     private const val GLOW_ROOM = .020f
     /** The fronts of the keys go this far past where they were measured. */
-    private const val LIP = .014f
+    const val LIP = .014f
     private const val BLACK_HALF = .0056f
     /** Over the studio's own keys the picture ends short of where they are played, which it would keep the pointer off. */
     private const val VIRTUAL_BEFORE = .045f

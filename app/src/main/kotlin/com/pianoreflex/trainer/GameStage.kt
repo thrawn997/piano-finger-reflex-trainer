@@ -18,7 +18,7 @@ import kotlin.math.atan2
 /** A view on a panel of its own, at a place on the stage. */
 internal class Picture<V : View>(val view: V, private val panel: PanelEntity) {
   /** What the panel was given to be the size it was asked for. */
-  private val scale = panel.getScale()
+  private var scale = panel.getScale()
 
   fun show(on: Boolean) { if (panel.isEnabled(false) != on) panel.setEnabled(on) }
 
@@ -28,6 +28,15 @@ internal class Picture<V : View>(val view: V, private val panel: PanelEntity) {
     panel.setScale(scale * large)
   }
 
+  /** Makes it another size, with so many pixels to the metre. */
+  fun resize(to: FloatSize2d, perMetre: Float) {
+    panel.resizePicture(to, perMetre) { DiagLog.log("game", "a picture keeps its size: $it") }
+    scale = panel.getScale()
+  }
+
+  /** Lays it somewhere as it is. */
+  fun lie(at: Pose) = panel.setPose(at)
+
   fun close() { panel.parent = null }
 }
 
@@ -35,8 +44,10 @@ internal class Picture<V : View>(val view: V, private val panel: PanelEntity) {
  * Where the games are played: a stage at the keys, and the light that goes between the keys and what is over them.
  * The panels of a game are made when it is first opened and used again after that: they are only moved, drawn, shown and
  * hidden. Lengths are metres, X to the right along the keys, Y up and -Z away from the player.
+ *
+ * @param eyes where the player's eyes are, in the space the keys were measured in, or null while that is not known.
  */
-internal class GameStage(val context: Context, private val session: Session) {
+internal class GameStage(val context: Context, private val session: Session, private val eyes: () -> Vector3?) {
   val entity = Entity.create(session, "Games").apply { setEnabled(false) }
 
   private inner class Ray(val picture: Picture<RayView>) {
@@ -44,12 +55,13 @@ internal class GameStage(val context: Context, private val session: Session) {
     var to = Vector3.Zero
     var hue = 0
     var at = 0L
-    var life = 0f
-    var lands = false
   }
 
   private val pictures = ArrayList<Picture<*>>()
-  private val rays = List(2) { Ray(picture(RayView(context), RayView.WIDTH, RayView.HEIGHT, 800f, "Ray ${it + 1}")) }
+  private val rays = ArrayList<Ray>().also { rays(it, 2) }
+  /** The keys, to be lit. */
+  val keys = KeyLights(this)
+  private var lookedAt = 0L
 
   lateinit var placement: SongPlacement
     private set
@@ -66,13 +78,30 @@ internal class GameStage(val context: Context, private val session: Session) {
   fun <V : View> picture(view: V, width: Float, height: Float, perMetre: Float, name: String) =
     Picture(view, picturePanel(session, view, FloatSize2d(width, height), perMetre, name, entity) { DiagLog.log("game", it) }).also { pictures += it }
 
-  /** Brings the stage to the keys. [eye] is where it is seen from, on the stage. */
-  fun place(where: SongPlacement, eye: Vector3) {
+  /** So many lights can be on their way at once, from now on. */
+  fun rays(count: Int) = rays(rays, count)
+  private fun rays(all: ArrayList<Ray>, count: Int) {
+    while (all.size < count) all += Ray(picture(RayView(context), RayView.WIDTH, RayView.HEIGHT, 800f, "Ray ${all.size + 1}"))
+  }
+
+  /** Looks where the player's eyes are now: from somewhere else the tops of the keys are seen in another place. */
+  private fun look(now: Long) {
+    if (now - lookedAt < LOOK_MS) return
+    lookedAt = now
+    val at = placement.eye(eyes())
+    if ((at - eye).length < LEANED) return
+    eye = at
+    keys.look()
+  }
+
+  /** Brings the stage to the keys. */
+  fun place(where: SongPlacement) {
     placement = where
-    this.eye = eye
+    eye = where.eye(eyes())
     middle = where.wheel.x
     entity.parent = where.parent
     if (where.parent === session.scene.activitySpace) refresh() else entity.setPose(where.origin)
+    keys.lay()
   }
 
   /** The keys were measured in perception space, and the stage goes where that goes. */
@@ -113,28 +142,28 @@ internal class GameStage(val context: Context, private val session: Session) {
     return far / size
   }
 
-  /** Light goes [from] one place [to] another. [lands]: a ring spreads where it arrives, and stays for as long as the light does. */
-  fun ray(from: Vector3, to: Vector3, hue: Int, now: Long, life: Float = RAY_MS, lands: Boolean = false) {
+  /** Light goes [from] one place [to] another. */
+  fun ray(from: Vector3, to: Vector3, hue: Int, now: Long) {
     val ray = rays.minBy { it.at }
     ray.at = now
     ray.from = from
     ray.to = to
     ray.hue = hue
-    ray.life = life
-    ray.lands = lands
   }
 
   /** The next picture of the light. */
   fun frame(now: Long, animate: Boolean) {
+    look(now)
+    keys.frame(now, animate)
     for (ray in rays) {
       if (ray.at == 0L) continue
-      val t = (now - ray.at) / ray.life
-      if (t >= 1f || !animate && !ray.lands) {
+      val t = (now - ray.at) / RAY_MS
+      if (t >= 1f || !animate) {
         ray.at = 0L
         ray.picture.show(false)
         continue
       }
-      ray.picture.view.ray(aim(ray.picture, ray.from, ray.to), if (animate) t else RayView.HEAD_BY, ray.hue, ray.lands)
+      ray.picture.view.ray(aim(ray.picture, ray.from, ray.to), t, ray.hue)
       ray.picture.show(true)
     }
   }
@@ -142,6 +171,7 @@ internal class GameStage(val context: Context, private val session: Session) {
   /** Every picture is put away. */
   fun clear() {
     for (ray in rays) ray.at = 0L
+    keys.out()
     for (picture in pictures) picture.show(false)
   }
 
@@ -152,6 +182,9 @@ internal class GameStage(val context: Context, private val session: Session) {
 
   companion object {
     const val RAY_MS = 330f
+    /** Enough for a light on a black key to be a millimetre beside it. */
+    private const val LEANED = .040f
+    private const val LOOK_MS = 100L
 
     val animate get() = ValueAnimator.areAnimatorsEnabled()
   }
