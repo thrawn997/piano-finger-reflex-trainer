@@ -145,6 +145,23 @@ class LakeStageTest {
     assertTrue("those done outshine those ahead: $added", added.take(4).min() > added.drop(5).max() * 1.5)
   }
 
+  @Test fun theSkyMarksTheStepsThatAreLookedAtAndLightsOneReachedAheadOfItsTurn() {
+    fun path(early: List<Int> = emptyList(), looked: IntRange? = null) =
+      drawn(sky(climb = Climb().apply { goal = 1f; tell(3, .5f, early); look(looked); repeat(900) { settle(.016f) } }), 1530, 495)
+    fun around(picture: Bitmap, step: Int): Double {
+      val x = ((Climb.STARS[2 * step] / LakeStage.SKY_WIDTH + .5f) * 1530).toInt()
+      val y = ((1 - Climb.STARS[2 * step + 1] / LakeStage.SKY_HEIGHT) * 495).toInt()
+      return light(picture, x - 24..x + 24, y - 24..y + 24)
+    }
+    val plain = path()
+    val looked = path(looked = 4..5)
+    val more = (0 until LessonPath.STEPS).map { around(looked, it) - around(plain, it) }
+    assertTrue("a ring round two of them: $more", more.withIndex().all { (i, it) -> if (i in 4..5) it > .02 else it < .004 })
+    val early = path(early = listOf(7))
+    val lit = (0 until LessonPath.STEPS).map { around(early, it) - around(plain, it) }
+    assertTrue("one star more: $lit", lit.withIndex().all { (i, it) -> if (i == 7) it > .05 else it < .005 })
+  }
+
   @Test fun itStandsBehindTheKeysOnceTheyAreKnown() = with(atThePiano()) {
     open()
     pass(3_000)
@@ -293,6 +310,30 @@ class LakeStageTest {
     assertTrue(festive)
     pass(6_000)
     assertFalse(festive)
+  }
+
+  @Test fun theSkyFollowsWhatIsLookedAtOnTheConsole() = with(atThePiano { prefs(it).edit().putInt("pathReached", 0b10000111).commit() }) {
+    open()
+    lineUp()
+    pass(8_000)
+    val climb = getField<LakeStage>(studio, "stage").climb
+    fun marked(which: Int) = (0 until LessonPath.STEPS).filter { climb.marks[2 * it + which] == 1f }
+    assertEquals("lit ahead of its turn", listOf(7), marked(0))
+    assertEquals(emptyList<Int>(), marked(1))
+    val console = getField<SpatialDock>(studio, "dock")
+    console.open(Page.LESSONS)
+    pass(700)
+    assertEquals("one's own lesson is where one is anyway", emptyList<Int>(), marked(1))
+    console.openLesson(2)
+    pass(700)
+    assertEquals(listOf(4, 5), marked(1))
+    console.pickStep(5)
+    pass(700)
+    assertEquals(listOf(4), marked(1))
+    assertTrue("the plate stays at the player's own", getField<StepNameView>(getField<LakeStage>(studio, "stage"), "nameView").contentDescription.contains("4 OF 10"))
+    console.backToPath()
+    pass(700)
+    assertEquals(emptyList<Int>(), marked(1))
   }
 
   @Test fun theSwitchTakesItDownAndPutsItBack() = with(atThePiano()) {

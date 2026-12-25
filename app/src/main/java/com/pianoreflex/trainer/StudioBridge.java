@@ -179,7 +179,13 @@ final class StudioBridge implements StudioHost {
 
   @Override public int drillMode() { return a.mixedReview ? -1 : a.activeHistoryMode(); }
 
-  @Override public void startRound() { if (!a.practice.running) a.btnStart.performClick(); }
+  @Override public void startRound() { if (!a.practice.running && (a.studio == null || !a.studio.play())) a.btnStart.performClick(); }
+
+  @Override public String otherRound() {
+    String offered = a.studio == null ? null : a.studio.offered();
+    if (offered == null) offered = a.drillName();
+    return a.roundDrill == null || offered.equals(a.roundDrill) ? null : offered;
+  }
 
   @Override public void speak(String text) {
     if (a.voiceOn) a.voice.tell(text, false);
@@ -347,17 +353,17 @@ final class StudioBridge implements StudioHost {
     a.adapt(a.root.getWidth(), a.pages.getHeight() - a.pages.getPaddingTop() - a.pages.getPaddingBottom());
   }
 
-  @Override public String pathName() { int step = a.pathStep(); return step >= LessonPath.STEPS ? "" : a.stepLabel(step); }
-
-  @Override public int pathLesson() { int step = a.pathStep(); return step >= LessonPath.STEPS ? 0 : LessonPath.LESSON[step]; }
-
-  @Override public int pathButton() { return a.pathButton(); }
-
-  @Override public String pathJourney() { return a.pathJourney(); }
-
   @Override public int pathStepNumber() { int step = a.pathStep(); return step >= LessonPath.STEPS ? 0 : step + 1; }
 
-  @Override public float pathProgress() { return a.pathProgress(); }
+  @Override public String stepName(int step) { return a.stepLabel(step - 1); }
+
+  @Override public boolean stepDone(int step) { return a.stepDone(step - 1); }
+
+  @Override public String stepLacks(int step) { return a.stepLacks(step - 1); }
+
+  @Override public float stepNear(int step) { return a.stepNear(step - 1); }
+
+  @Override public void playStep(int step) { a.goToStep(step - 1); }
 
   @Override public void updateLogCopy() { a.updateLogCopy(); }
 

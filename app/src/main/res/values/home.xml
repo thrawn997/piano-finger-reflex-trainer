@@ -2,17 +2,30 @@
 <!-- The console at the piano. It is read over a keyboard, often in the middle of something: a few words each. -->
 <resources>
   <string name="home_step">Lesson %1$d · Step %2$d of %3$d</string>
-  <string name="home_free">Free practice</string>
-  <string name="home_free_line">%1$s, %2$s</string>
+  <string name="home_ahead">Looking ahead · Lesson %1$d</string>
+  <string name="home_ahead_line">Step %1$d · %2$s</string>
+  <string name="home_before">Done · Lesson %1$d</string>
+  <string name="home_before_line">Step %1$d · good for a warm-up</string>
+  <string name="home_extra">Extra practice</string>
+  <string name="home_extra_line">%1$s, %2$s</string>
+  <string name="home_all_done">Every step done</string>
+  <string name="home_round_of">%1$s · %2$s</string>
   <string name="home_hands_both">both hands</string>
   <string name="home_hand_right">right hand</string>
   <string name="home_hand_left">left hand</string>
   <string name="home_play">Play</string>
   <string name="home_again">Again</string>
   <string name="home_next_step">Next step</string>
-  <string name="home_drills">Drills</string>
+  <string name="home_lessons">Lessons</string>
+  <string name="home_lesson">Lesson %1$d</string>
+  <string name="home_place">Step %1$d</string>
+  <string name="home_here">You are here</string>
+  <string name="home_place_done">Done</string>
+  <string name="home_extras">Extras</string>
+  <string name="home_extra_drills">Drills</string>
+  <string name="home_each_round">Each round</string>
   <string name="home_back">Back</string>
-  <string name="home_back_to_step">Step %1$d</string>
+  <string name="home_back_to_step">Back to step %1$d</string>
   <string name="home_today">%1$d/%2$d today</string>
 
   <string name="home_round_done">Round done</string>

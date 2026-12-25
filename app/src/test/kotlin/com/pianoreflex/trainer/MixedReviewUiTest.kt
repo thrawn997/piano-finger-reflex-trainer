@@ -195,7 +195,7 @@ class MixedReviewUiTest {
     controller.pause().stop().destroy()
   }
 
-  @Test fun spatialDockSurfacesMixedWhenEligibleAndAll8ModeChipsMeet56dpTargets() {
+  @Test fun theConsoleHasMixedAmongTheExtrasWhenThereIsEnoughToReview() {
     writeSeededHistory(StatsStore.LETTERS, StatsStore.FINGER, StatsStore.STAFF)
     shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("android.software.xr.api.spatial", true)
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -212,18 +212,21 @@ class MixedReviewUiTest {
     val studio = getField<SpatialStudio>(activity, "studio")
     val dock = getField<SpatialDock>(studio, "dock")
     val mixedLabel = activity.getString(R.string.mode_mixed_short)
-    assertEquals("the console offers 7 drills and Mixed when there is enough to review", StatsStore.MODES + 1, dock.face.drills.size)
-    assertTrue(dock.face.drills.any { it.button.name == mixedLabel && it.mark == Mark.MIXED })
+    assertEquals("Mixed is among the extras when there is enough to review", 3, dock.face.extras.size)
+    assertTrue(dock.face.extras.any { it.button.name == mixedLabel && it.mark == Mark.MIXED })
 
-    // Choosing it puts Mixed review on the card, ready to be played. (SpatialDockTest measures all eight.)
+    // Choosing it puts Mixed review on the card, ready to be played. (SpatialDockTest measures them all.)
     ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))
-    dock.open(Page.DRILLS)
+    dock.open(Page.LESSONS)
     clock.idle()
     ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))
-    assertTrue(dock.chooseDrill(mixedLabel))
+    dock.openLesson(0)
+    clock.idle()
+    ShadowSystemClock.advanceBy(Duration.ofMillis(SpatialDock.TAP_GAP_MS))
+    assertTrue(dock.pickDrill(mixedLabel))
     clock.idle()
     assertTrue(activity.mixedReview)
-    assertEquals(mixedLabel, dock.face.drills.single { it.button.checked }.button.text)
+    assertEquals(mixedLabel, dock.face.extras.single { it.button.checked }.button.text)
     assertEquals(activity.getString(R.string.mode_mixed), dock.face.title)
     assertEquals(Mark.MIXED, dock.face.mark)
 

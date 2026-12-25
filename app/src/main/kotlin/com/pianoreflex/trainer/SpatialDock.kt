@@ -55,31 +55,42 @@ internal class SpatialDock(
   private val cardAtKeys: () -> Boolean,
   private val menuOpen: () -> Boolean,
   menu: () -> Unit,
+  /** Something else is on the card now, or the player looks at other steps than before. */
+  private val onTurned: () -> Unit = {},
   private val onDocked: () -> Unit = {}
 ) {
   private val host: StudioHost = activity.studioHost()
   private fun button(id: Int) = activity.findViewById<View>(id)
 
-  private val drillControls = listOf(R.id.modeLetters to R.string.mode_letters_short, R.id.modeFinger to R.string.mode_finger,
-    R.id.modeBoth to R.string.mode_both, R.id.modeRuns to R.string.mode_runs, R.id.modeBlack to R.string.mode_black,
-    R.id.modeHold to R.string.mode_hold_short, R.id.modeStaff to R.string.mode_staff_short,
-    R.id.modeMixed to R.string.mode_mixed_short)
-    .map { (id, label) -> DockControl(activity.getString(label), button(id), { activity.getString(label) }) }
+  /** The drills that are no step of the path. */
+  private val extras = listOf(DockControl(activity.getString(R.string.mode_black), button(R.id.modeBlack), { activity.getString(R.string.mode_black) }) to Mark.BLACK,
+    DockControl(activity.getString(R.string.mode_hold_short), button(R.id.modeHold), { activity.getString(R.string.mode_hold_short) }) to Mark.HOLD,
+    DockControl(activity.getString(R.string.mode_mixed_short), button(R.id.modeMixed), { activity.getString(R.string.mode_mixed_short) }) to Mark.MIXED)
   private val startControl = DockControl("Start", button(R.id.btnStart))
-  private val pathControl = DockControl("Path", button(R.id.btnPath))
+  /** Begins the step that is on the card. */
+  private val stepControl = DockControl("Step", null, act = ::play)
   private val songsControl = DockControl("Songs", button(R.id.studioSongs))
   private val gamesControl = DockControl("Games", button(R.id.studioGames))
   private val guideControl = DockControl("Note guide", button(R.id.studioGuide))
   private val menuControl = DockControl("Menu", null, act = menu)
   private val leaveControl = DockControl("Leave", button(R.id.studioSpace), { activity.getString(R.string.dock_leave) })
-  val controls = drillControls + listOf(startControl, pathControl, songsControl, gamesControl, guideControl, menuControl, leaveControl)
+  val controls = extras.map { it.first } + listOf(startControl, stepControl, songsControl, gamesControl, guideControl, menuControl, leaveControl)
   private val byName = controls.associateBy { it.name }
 
   private var notice = ""
   private var journeySaid = ""
   private var page = Page.HOME
-  /** The card offers the step of the path to be on, until a drill is picked by hand. */
-  private var byPath = true
+  /** The lesson that is open among the lessons, or 0 for the extras. */
+  private var lesson = 1
+  /** What the player has put on the card: a step of the path, counted from 1, [EXTRA], or [OWN], which is the step they are on and goes on with them. */
+  private var picked = OWN
+  /** The step that is on the card by that, or 0 for a drill that is none. */
+  private val on get() = if (picked == OWN) host.pathStepNumber() else if (picked == EXTRA) 0 else picked
+  /** The drill that is chosen in the app, as last seen: another one chosen there goes on the card. */
+  private var chosen = host.drillMode()
+  private var beginning = false
+  /** The steps that are looked at and what is on the card, as last told to [onTurned]. */
+  private var told: Pair<IntRange?, String>? = null
   /** The last round's result, once the player has gone on to something else and it is no longer news. */
   private var seen: RoundResult? = null
   private var put: Pose? = null
@@ -101,7 +112,7 @@ internal class SpatialDock(
   private fun makePanel(height: Float, name: String, pose: Pose, parent: Entity, content: @Composable () -> Unit) =
     StudioPanel(activity, session, name, FloatSize2d(WIDTH, height), UNITS, pose, parent, content = content)
 
-  private val actions = ConsoleActions(::tap, ::open, ::chooseDrill, ::backToPath, ::cycleLength, ::cycleHands, ::cycleVoice, ::dockHome)
+  private val actions = ConsoleActions(::tap, ::open, ::openLesson, ::pickStep, ::pickDrill, ::backToPath, ::cycleLength, ::cycleHands, ::cycleVoice, ::dockHome)
 
   private val strip = makePanel(STRIP_HEIGHT, "Piano controls", Pose(), session.scene.activitySpace) { ConsoleStrip(face, actions) }
   private val panel = strip.entity
@@ -195,38 +206,94 @@ internal class SpatialDock(
     val control = byName[name] ?: return false
     if (!control.usable || !takeTap()) return false
     DiagLog.log("studio", "console: ${control.name} tapped")
-    host.uiTick(if (name == "Start" || name == "Path") 4 else if (name == "Menu") 2 else 1)
-    if (name == "Start" || name == "Path") page = Page.HOME
+    host.uiTick(if (control === startControl || control === stepControl) 4 else if (control === menuControl) 2 else 1)
     control.act?.invoke() ?: control.source?.performClick()
     sync()
     cue()
     return true
   }
 
+  /** What is on the card, by name. */
+  fun offered(): String {
+    follow()
+    return on.let { if (it > 0) host.stepName(it) else host.drillName() }
+  }
+
+  /** Begins what is on the card, for a touch somewhere else than on the console. */
+  fun play() {
+    follow()
+    // On the way to a step the app may choose one drill after another.
+    beginning = true
+    on.let { if (it > 0) host.playStep(it) else startControl.source?.performClick() }
+    beginning = false
+  }
+
   fun open(to: Page) {
     if (!shown || !face.cardUp || page == to || !takeTap()) return
     page = to
+    // The lessons open at the one that is on the card.
+    lesson = if (picked == EXTRA) 0 else on.let { if (it > 0) LessonPath.LESSON[it - 1] else LessonPath.LESSON.last() }
     seen = host.roundResult()
     host.uiTick(if (to == Page.HOME) 0 else 3)
     sync()
   }
 
-  /** Puts a drill on the card. The step of the path is a drill too: picking that one is going back to the path. */
-  fun chooseDrill(name: String): Boolean {
-    if (page != Page.DRILLS || !tap(name)) return false
-    byPath = pathControl.usable && byName[name]?.source?.id == host.pathButton()
-    page = Page.HOME
-    seen = host.roundResult()
+  fun openLesson(number: Int) {
+    if (!shown || page != Page.LESSONS || lesson == number || !takeTap()) return
+    lesson = number
+    host.uiTick(1)
     sync()
+  }
+
+  /** Puts a step on the card, the player's own or any other. */
+  fun pickStep(step: Int): Boolean {
+    if (!shown || page != Page.LESSONS || !takeTap()) return false
+    host.uiTick(1)
+    turnTo(step)
+    return true
+  }
+
+  /** Puts a drill on the card that is no step of the path. */
+  fun pickDrill(name: String): Boolean {
+    if (page != Page.LESSONS || !tap(name)) return false
+    turnTo(EXTRA)
     return true
   }
 
   fun backToPath() {
     if (!shown || !takeTap()) return
-    byPath = true
-    seen = host.roundResult()
     host.uiTick(1)
-    DiagLog.log("studio", "console: back to the path")
+    turnTo(OWN)
+  }
+
+  /** A round has begun, from here or from the app's own window: the card has what is played on it, so that what it says of it afterwards is said of that. */
+  fun begun() {
+    chosen = host.drillMode()
+    turnTo(stepOf(chosen))
+  }
+
+  /** A drill chosen in the app's own window goes on the card too, so that there is only ever one to begin. */
+  private fun follow() {
+    val now = host.drillMode()
+    if (now == chosen || beginning) return
+    chosen = now
+    if (!host.roundRunning()) turnTo(stepOf(now))
+  }
+
+  private fun stepOf(drill: Int) = (LessonPath.MODE.indexOf(drill) + 1).takeIf { it > 0 } ?: EXTRA
+
+  private fun turnTo(what: Int) {
+    val was = picked
+    val own = host.pathStepNumber()
+    picked = if (what == own) OWN else what
+    page = Page.HOME
+    seen = host.roundResult()
+    if (picked != was) DiagLog.log("studio", "console: " + when {
+      picked == OWN -> "back to step $own"
+      picked == EXTRA -> "${host.drillName()} is on the card, which is no step, and the player is on step $own"
+      host.stepDone(picked) -> "step $picked is on the card, done before, and the player is on step $own"
+      else -> "looking ahead to step $picked (lesson ${LessonPath.LESSON[picked - 1]}) from step $own"
+    })
     sync()
   }
 
@@ -297,18 +364,26 @@ internal class SpatialDock(
     val running = host.roundRunning()
     val menu = menuOpen()
     if (menu || running) page = Page.HOME
-    val step = host.pathStepNumber()
-    // While a round runs the way to the path is not offered, but that does not take the player off it.
-    val onPath = byPath && step > 0 && (running || pathControl.usable)
-    val journey = host.pathJourney()
+    val own = host.pathStepNumber()
+    if (picked == own) picked = OWN
+    val on = on
+    val place = when {
+      on == 0 -> Place.EXTRA
+      on == own -> Place.OWN
+      host.stepDone(on) -> Place.DONE
+      else -> Place.AHEAD
+    }
+    val journey = if (own > 0) host.stepLacks(own) else ""
     if (journey != journeySaid && !running) {
       journeySaid = journey
-      if (journey.isNotEmpty()) DiagLog.log("studio", "the console shows the path: step $step of ${LessonPath.STEPS}, " +
-        "${(host.pathProgress() * 100).toInt()}% of the way to its mark, \"$journey\"")
+      if (journey.isNotEmpty()) DiagLog.log("studio", "the console shows the path: step $own of ${LessonPath.STEPS}, " +
+        "${(host.stepNear(own) * 100).toInt()}% of the way to its mark, \"$journey\"")
     }
     val result = host.roundResult().takeIf { it !== seen }
-    val said = result?.let { roundWords(activity.resources, it, host.pathName()) }
+    val said = result?.let { roundWords(activity.resources, it, if (own > 0) host.stepName(own) else "") }
     val length = host.roundLength()
+    fun text(id: Int, vararg with: Any) = activity.getString(id, *with)
+    val lessonOn = if (on > 0) LessonPath.LESSON[on - 1] else 0
     val (today, goal) = host.today()
     return DockFace(
       page = page,
@@ -323,34 +398,44 @@ internal class SpatialDock(
           else -> ""
         }
       },
-      kicker = said?.first ?: if (onPath) activity.getString(R.string.home_step, host.pathLesson(), step, LessonPath.STEPS)
-        else activity.getString(R.string.home_free),
-      title = said?.second ?: if (onPath) host.pathName() else host.drillName(),
-      line = said?.third ?: if (onPath) journey else activity.getString(R.string.home_free_line, lengthText(), activity.getString(when {
+      // How a round went is said of what was played, which is not the player's own step then.
+      kicker = said?.first?.let { if (place == Place.OWN || own == 0 || result.reached > 0) it
+          else text(R.string.home_round_of, it, if (on > 0) text(R.string.home_place, on) else host.drillName()) } ?: when (place) {
+        Place.OWN -> text(R.string.home_step, lessonOn, on, LessonPath.STEPS)
+        Place.AHEAD -> text(R.string.home_ahead, lessonOn)
+        Place.DONE -> text(R.string.home_before, lessonOn)
+        Place.EXTRA -> if (own == 0) text(R.string.home_all_done) else text(R.string.home_extra)
+      },
+      title = said?.second ?: if (on > 0) host.stepName(on) else host.drillName(),
+      line = said?.third ?: when (place) {
+        Place.OWN -> journey
+        Place.AHEAD -> text(R.string.home_ahead_line, on, host.stepLacks(on))
+        Place.DONE -> text(R.string.home_before_line, on)
+        Place.EXTRA -> text(R.string.home_extra_line, lengthText(), text(when {
           host.bothHandsMode() || host.handFilter() == 0 -> R.string.home_hands_both
           host.handFilter() == 1 -> R.string.home_hand_right
           else -> R.string.home_hand_left
-        })),
+        }))
+      },
       won = result != null && (result.reached > 0 || result.best),
-      step = step,
-      near = host.pathProgress(),
-      byPath = onPath,
-      play = DockButton(if (onPath) "Path" else "Start", activity.getString(when {
+      step = own,
+      on = on,
+      place = place,
+      path = (1..LessonPath.STEPS).map { PathStep(it, host.stepName(it), host.stepDone(it), host.stepNear(it)) },
+      play = if (on > 0) DockButton(stepControl.name, text(when {
         result == null -> R.string.home_play
-        result.reached > 0 && onPath -> R.string.home_next_step
+        result.reached > 0 && place == Place.OWN -> R.string.home_next_step
         else -> R.string.home_again
-      }), usable = if (onPath) pathControl.usable else startControl.usable),
-      again = result != null && result.reached == 0,
+      })) else DockButton(startControl.name, text(if (result == null) R.string.home_play else R.string.home_again), usable = startControl.usable),
+      news = result != null,
+      again = result != null && (result.reached == 0 || place != Place.OWN),
       songs = of(songsControl),
       games = of(gamesControl),
       guide = of(guideControl, shortGuideLabel(guideControl.text)),
       leave = of(leaveControl),
-      back = if (!onPath && step > 0) activity.getString(R.string.home_back_to_step, step) else "",
       mark = markOf(host.drillMode()),
-      drills = drillControls.filter { it.shown }.map { control ->
-        val mode = drillControls.indexOf(control).let { if (it < StatsStore.MODES) it else MIXED_DRILL }
-        DrillTile(of(control), markOf(mode), step > 0 && control.source?.id == host.pathButton())
-      },
+      lesson = lesson,
+      extras = extras.filter { (control, _) -> control.shown }.map { (control, mark) -> DrillTile(of(control).let { it.copy(checked = it.checked && picked == EXTRA) }, mark) },
       lengthLabel = lengthText(),
       handsLabel = handsText(),
       handsUsable = !host.bothHandsMode(),
@@ -371,9 +456,13 @@ internal class SpatialDock(
   private val cardWanted get() = shown && face.cardUp
 
   private fun sync() {
+    follow()
     val now = read()
     if (now != face) face = now
     showCard()
+    val was = told
+    told = now.looked.takeIf { shown } to offered()
+    if (was != null && was != told) onTurned()
   }
 
   private fun showCard() {
@@ -491,8 +580,10 @@ internal class SpatialDock(
     clock.removeCallbacks(watch)
     panel.setEnabled(show)
     shown = show
+    chosen = host.drillMode()
     if (!show) {
-      page = Page.HOME
+      // The player has gone somewhere else. When they are back it is their own step that is asked about, and no old news.
+      turnTo(OWN)
       clock.removeCallbacks(putCardAway)
       cardPanel.setEnabled(false)
     }
@@ -512,6 +603,9 @@ internal class SpatialDock(
   }
 
   companion object {
+    /** What can be on the card besides a step that was picked by its number. */
+    private const val OWN = 0
+    private const val EXTRA = -1
     /** Units a panel is laid out in across its width. At the distance it is read from, one is a dp of Android XR. */
     const val UNITS = 680f
     const val WIDTH = .340f

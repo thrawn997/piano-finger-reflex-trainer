@@ -22,7 +22,7 @@ In Runs the card at the keys shows the nine fingers of the run, with the next on
 
 When a run is asked for, a light goes along its fingers once, at the pace to play. Follow it or not: nothing is judged by it. While your runs are uneven it gives you more time than you have been taking, up to 2.2 seconds for the nine keys, and once they are even it goes a little quicker. If most of your runs are slowest where the hand turns round at the little finger, every third prompt is only that turn: five keys with the fingers 3 4 5 4 3, starting with the middle finger on the named key. The short ones count in the round but are not saved, so they change neither your progress nor today's count.
 
-**Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Drills** on the card over your piano has them too:
+**Settings → Speak prompts** lets a voice say what to play. The right hand is called from the right and the left hand from the left. There are three choices, and **Lessons**, then **Extras**, on the card over your piano has them too:
 
 - **At once** says every prompt as it comes up, so that you can keep your eyes on the keys.
 - **When I’m slow** leaves the card to you. The voice helps only if you have not played after two seconds, and the end of the round tells you how many prompts you managed without it.
@@ -73,7 +73,7 @@ With one hand you can also shape the run. Tap **Even** to change it to **Louder 
 
 ## Follow the path
 
-Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. For the scale it opens the Scale card on the hand the step is for. At your own piano the console has the same button, marked **Next**.
+Above the drills, Practice names the step to be on and what it is still short of, for example “Lesson 1 · Runs — 3 of 14 clean starts”. **Go** switches to that drill, chooses the hand that needs the work and begins a round, wherever you were before. For Rhythm it opens the Rhythm card on the metre still short, at a tempo the mark counts, and leaves the click for you to start. For the scale it opens the Scale card on the hand the step is for. At your own piano, **Play** on the card over it does the same.
 
 Each step has a mark, judged on your most recent prompts, so early slow rounds do not count against you:
 
@@ -102,7 +102,15 @@ Both hands and Runs use individual key presses to measure how you played. You ca
 
 On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**), and **Exit** returns to Home Space. With a MIDI keyboard connected, the studio opens directly at your own piano.
 
-A card over the piano shows the step of the path you are on, how near it is to its mark, and one large **Play** that starts it. In the sky behind the keys the same path is drawn in stars: gold for each step done, a ring that fills for the one you are on, and the way ahead of it. **Drills** on the card has every drill, with the length of a round and the hand it is for; **Songs** opens the songs. If you pick another drill, a **Step** button takes you back to the path. While you play, the card folds away and the strip under it counts the round and has **Stop**.
+A card over the piano shows the step of the path you are on, how near it is to its mark, and one large **Play** that starts it. In the sky behind the keys the same path is drawn in stars: gold for each step done, a ring that fills for the one you are on, and the way ahead of it. While you play, the card folds away and the strip under it counts the round and has **Stop**.
+
+**Lessons** on the card shows the path one lesson at a time and opens at yours. Gold stars are the steps you have done, **You are here** is at your own, and the steps ahead have their numbers. Touch any of them to put it on the card, and **Play** starts it, or a tap on the small card near the keys.
+
+![The card over a lake at night shows Lesson 1: three gold stars for Letters only, Finger + key and Both hands, joined by a line to Runs, which is at 71% and says “You are here”. In the sky the same path is drawn in stars.](xr-lessons.webp)
+
+You can try a later step whenever you like, and your own step stays where it is. While something else is on the card, its edge is purple instead of blue, it says **Looking ahead** or **Done**, and one touch of **Back to step 4** (or whichever is yours) takes you back. When you have played a round of it, that is the large button. If you reach the mark of a later step early, it is done, and its star is lit. The card also returns to your own step by itself when you go to the songs or the games, or close the app.
+
+**Extras**, the last of the lessons, has the drills that are no step of the path, and three things that hold for every round: its length, the hand it is for, and when the voice speaks.
 
 On the strip, **More** opens the app’s own window where the card was, and **Fold** puts it away. In that window you can also switch to **Use virtual piano** and pinch to play (choosing **Keys to my hands** to place it under your fingertips).
 

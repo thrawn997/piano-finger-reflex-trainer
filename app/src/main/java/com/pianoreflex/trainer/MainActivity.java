@@ -113,6 +113,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   static final int TURN_DOWN_MAX = PracticeRound.TURN_DOWN_MAX;
   /** The last finished round as a headline and a line beneath, for the card above a real piano's keys. */
   String[] roundLine;
+  /** What the last round was of, by name. */
+  String roundDrill;
   /** The same round in figures, for the console at the piano. */
   RoundResult roundResult;
   boolean showingSummary = false;
@@ -796,7 +798,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     btnStart.setOnClickListener(v -> { if (practice.running) stop(); else start(); });
     tvPath = findViewById(R.id.tvPath);
     btnPath = findViewById(R.id.btnPath);
-    btnPath.setOnClickListener(v -> goToPathStep());
+    btnPath.setOnClickListener(v -> goToStep(pathStep()));
     setUpRhythm();
     setUpMelody();
     setUpScale();
@@ -1076,6 +1078,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     endlessUnsynced = 0;
     roundLine = null;
     roundResult = null;
+    roundDrill = drillName();
     sprintNewBest = false;
     sprintShownSec = sprintTotalSec();
     sprintEndMs = isSprint() ? SystemClock.elapsedRealtime() + sprintTotalSec() * 1000L : 0L;
@@ -1177,10 +1180,13 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   /** The step the player is on, or {@link LessonPath#STEPS} when every step is done. A step once reached stays reached. */
   int pathStep() { return LessonPath.current(prefs.getInt("pathReached", 0)); }
 
+  /** Whether a step has been reached before. */
+  boolean stepDone(int step) { return (prefs.getInt("pathReached", 0) & 1 << step) != 0; }
+
   /**
    * Works out where each step stands against its mark and shows the one to be on. A step reached since
-   * the last look is kept and logged; when it was the step the player was on and {@code tell} is set,
-   * the round's summary, the console and the voice say so.
+   * the last look is kept and logged. Where {@code tell} is set the round's summary, the console and the
+   * voice say so, and name the step to be on now: the next one, or still the same if this one was ahead of it.
    */
   private void refreshPath(boolean tell) {
     pathStanding = LessonPath.standing(history);
@@ -1192,9 +1198,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       for (int i = 0; i < LessonPath.STEPS; i++) {
         if ((now & ~before & 1 << i) != 0) log("path: step reached, lesson " + LessonPath.LESSON[i] + " " + StatsStore.modeWord(LessonPath.MODE[i]));
       }
-      int next = LessonPath.current(now);
-      if (tell && next != LessonPath.current(before)) {
-        pathReachedNow = LessonPath.current(before) + 1;
+      int next = LessonPath.current(now), was = LessonPath.current(before);
+      if (tell) {
+        pathReachedNow = 1 + (next != was ? was : Integer.numberOfTrailingZeros(now & ~before));
         pathDone = next >= LessonPath.STEPS ? getString(R.string.path_done_all) : getString(R.string.path_done_next, stepLabel(next));
       }
     }
@@ -1216,17 +1222,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (studio != null) studio.showJourney();
   }
 
-  /** Where the player is and what the step is still short of, for the console at the piano. Empty when every step is done. */
-  String pathJourney() {
-    int step = pathStep();
-    if (step >= LessonPath.STEPS || pathStanding == null) return "";
-    return lackShort(pathStanding[step]);
-  }
+  /** What a step is still short of in a few words, for the console at the piano. */
+  String stepLacks(int step) { return pathStanding == null ? "" : lackShort(pathStanding[step]); }
 
-  /** How near the step being worked on is to its mark, from 0 to 1, for the bar on the console. */
-  float pathProgress() {
-    int step = pathStep();
-    if (step >= LessonPath.STEPS || pathStanding == null) return 0f;
+  /** How near a step is to its mark, from 0 to 1, for its ring on the console. */
+  float stepNear(int step) {
+    if (pathStanding == null) return 0f;
     LessonPath.Standing s = pathStanding[step];
     if (s.have <= 0 || s.want <= 0) return 0f;
     switch (s.lack) {
@@ -1296,21 +1297,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     return timed && voiceOn && !voiceLate ? getString(R.string.path_clock_voice, text) : text;
   }
 
-  /** The drill that is the step to be on, as the button that chooses it, or 0 where the step has a card of its own. */
-  int pathButton() {
-    int step = pathStep();
-    if (step >= LessonPath.STEPS) return 0;
-    int m = LessonPath.MODE[step];
-    if (m == StatsStore.RHYTHM || m == StatsStore.SCALE) return 0;
-    return MODE_BUTTON[m == StatsStore.STAFF_PAIR || m == StatsStore.STAFF_BASS ? StatsStore.STAFF : m];
-  }
-
-  /** One touch from anywhere: the drill of the step to be on, the hand it is short on, and a round begun. */
-  private void goToPathStep() {
-    int step = pathStep();
+  /** One touch from anywhere: the drill of a step, the hand it is short on, and a round begun. Any step can be played at any time. */
+  void goToStep(int step) {
     if (step >= LessonPath.STEPS || practice.running || pathStanding == null) return;
-    int m = LessonPath.MODE[step], hand = LessonPath.HAND[step] != 0 ? LessonPath.HAND[step] : pathStanding[step].hand;
-    log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m));
+    int m = LessonPath.MODE[step], hand = LessonPath.HAND[step] != 0 ? LessonPath.HAND[step] : pathStanding[step].hand, own = pathStep();
+    log("path: going to lesson " + LessonPath.LESSON[step] + " " + StatsStore.modeWord(m)
+        + (step == own ? "" : ", step " + (step + 1) + (stepDone(step) ? ", done before" : ", ahead of the player's own")));
     studioHost.returnToPractice();
     if (m == StatsStore.RHYTHM) {
       // Rhythm has its own card, in the app's own window: open it on the metre that is short, at a tempo the mark counts.
@@ -1873,8 +1865,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     tvScaleResult.setText(text);
     if (studio != null) studio.heard(getString(lack == null ? R.string.scale_heard_clean : R.string.scale_heard, timing));
     // The scale is a step on the path for each hand: a run may have finished it, or changed what it is short of.
-    boolean onStep = pathStep() < LessonPath.STEPS && LessonPath.MODE[pathStep()] == StatsStore.SCALE;
-    refreshPath(onStep);
+    refreshPath(true);
     if (pathDone != null) {
       tvScaleResult.append("\n" + pathDone);
       if (studio != null) studio.heard(pathDone);
@@ -2152,8 +2143,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     tvRhythmResult.setText(text);
     if (studio != null && r.getPlayed() > 0) studio.heard(getString(R.string.rhythm_heard, r.getNearShare()));
     // Rhythm is a step on the path: a round may have finished it, or changed what it is short of.
-    boolean onStep = pathStep() < LessonPath.STEPS && LessonPath.MODE[pathStep()] == StatsStore.RHYTHM;
-    refreshPath(onStep);
+    refreshPath(true);
     if (pathDone != null) {
       tvRhythmResult.append("\n" + pathDone);
       if (studio != null) studio.heard(pathDone);

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
 /**
@@ -104,6 +107,8 @@ internal object Hue {
   val Gold = Color(Look.GOLD)
   val Coral = Color(Look.CORAL)
   val Lilac = Color(Look.LILAC)
+  /** Behind something that is chosen and has an edge of gold. */
+  val Chosen = Color(CHOSEN_FILL)
   val Go = Brush.horizontalGradient(listOf(Mint, Aqua))
 }
 
@@ -129,10 +134,14 @@ internal fun StudioTheme(content: @Composable () -> Unit) {
   }
 }
 
-/** Words in the studio's typeface. Its weights are files of their own, so [weight] chooses among those. */
+/**
+ * Words in the studio's typeface. Its weights are files of their own, so [weight] chooses among those. Where [least] is
+ * given, words that do not fit get smaller down to that.
+ */
 @Composable
 internal fun Words(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = Color.White, weight: FontWeight = FontWeight.Medium,
-  lines: Int = 1, spacing: TextUnit = TextUnit.Unspecified, figures: Boolean = false, line: TextUnit = TextUnit.Unspecified) {
+  lines: Int = 1, spacing: TextUnit = TextUnit.Unspecified, figures: Boolean = false, line: TextUnit = TextUnit.Unspecified,
+  least: TextUnit = TextUnit.Unspecified) {
   val faces = LocalFaces.current
   val family = when {
     faces == null -> null
@@ -140,7 +149,8 @@ internal fun Words(text: String, size: TextUnit, modifier: Modifier = Modifier, 
     weight >= FontWeight.SemiBold -> faces.semibold
     else -> faces.medium
   }
-  Text(text, modifier, color = color, fontSize = size, fontFamily = family, letterSpacing = spacing, lineHeight = line, maxLines = lines,
+  val fitted = if (least.isSpecified) TextAutoSize.StepBased(least, size, .5.sp) else null
+  Text(text, modifier, color = color, autoSize = fitted, fontSize = size, fontFamily = family, letterSpacing = spacing, lineHeight = line, maxLines = lines,
     softWrap = lines > 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.let { if (figures) it.copy(fontFeatureSettings = EVEN_FIGURES) else it })
 }
 
@@ -162,12 +172,14 @@ internal fun Pressable(onClick: () -> Unit, modifier: Modifier, enabled: Boolean
 
 /** The thing to do next. There is one of these at a time. */
 @Composable
-internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector = Icons.Filled.PlayArrow) {
+internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector = Icons.Filled.PlayArrow,
+  iconSize: Dp = 32.dp) {
   Pressable(onClick, modifier, enabled, CircleShape, Hue.Go, null) {
-    Icon(icon, null, Modifier.size(32.dp), tint = Hue.Ink)
+    Spacer(Modifier.width(10.dp))
+    Icon(icon, null, Modifier.size(iconSize), tint = Hue.Ink)
     Spacer(Modifier.width(6.dp))
-    Words(text, 25.sp, color = Hue.Ink, weight = FontWeight.Bold)
-    Spacer(Modifier.width(8.dp))
+    Words(text, 25.sp, Modifier.weight(1f, fill = false), color = Hue.Ink, weight = FontWeight.Bold, least = 17.sp)
+    Spacer(Modifier.width(18.dp))
   }
 }
 
@@ -175,8 +187,7 @@ internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 @Composable
 internal fun DoorButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, chosen: Boolean = false,
   size: TextUnit = 20.sp, gap: Dp = 9.dp, shape: Shape = CircleShape, icon: (@Composable () -> Unit)? = null) {
-  Pressable(onClick, modifier, enabled, shape, androidx.compose.ui.graphics.SolidColor(if (chosen) Color(0xFF3A3110) else Hue.Raised),
-    if (chosen) Hue.Gold else Hue.Edge) {
+  Pressable(onClick, modifier, enabled, shape, SolidColor(if (chosen) Hue.Chosen else Hue.Raised), if (chosen) Hue.Gold else Hue.Edge) {
     if (icon != null) {
       icon()
       Spacer(Modifier.width(gap))
@@ -189,7 +200,7 @@ internal fun DoorButton(text: String, onClick: () -> Unit, modifier: Modifier = 
 @Composable
 internal fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = Hue.Soft,
   icon: (@Composable () -> Unit)? = null) {
-  Pressable(onClick, modifier, enabled, CircleShape, androidx.compose.ui.graphics.SolidColor(Color.Transparent), null) {
+  Pressable(onClick, modifier, enabled, CircleShape, SolidColor(Color.Transparent), null) {
     if (icon != null) {
       icon()
       Spacer(Modifier.width(8.dp))
@@ -213,21 +224,24 @@ internal fun NearRing(near: Float, modifier: Modifier, width: Dp = 9.dp, color: 
   }
 }
 
-/** The steps of the path in a row: the ones done, the one being worked on, and the ones ahead. */
+/**
+ * Steps of the path in a row, with a wider gap between two lessons: the ones done, the player's [own], the ones ahead,
+ * and a ring round the one that is [looked] at if that is another.
+ */
 @Composable
-internal fun StepDots(step: Int, steps: Int, modifier: Modifier = Modifier) {
-  Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (i in 1..steps) {
-      val here = step == i
-      Canvas(Modifier.size(if (here) 16.dp else 10.dp)) {
-        val r = size.minDimension / 2
+internal fun StepDots(steps: List<PathStep>, own: Int, looked: Int, modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    steps.forEachIndexed { i, step ->
+      if (i > 0) Spacer(Modifier.width(if (step.lesson == steps[i - 1].lesson) 2.dp else 12.dp))
+      val here = step.number == own
+      val seen = step.number == looked && !here
+      Canvas(Modifier.size(16.dp)) {
+        val r = if (here || seen) 3.4.dp.toPx() else 5.dp.toPx()
+        if (here || seen) drawCircle(if (here) Hue.Mint else Hue.Lilac, 6.8.dp.toPx(), style = Stroke(2.4.dp.toPx()))
         when {
-          here -> {
-            drawCircle(Hue.Mint, r - 1.2.dp.toPx(), style = Stroke(2.4.dp.toPx()))
-            drawCircle(Color.White, r * .42f)
-          }
-          step == 0 || i < step -> drawCircle(Hue.Gold, r)
-          else -> drawCircle(Hue.Edge, r - .9.dp.toPx(), style = Stroke(1.8.dp.toPx()))
+          here -> drawCircle(Color.White, r)
+          step.done -> drawCircle(Hue.Gold, r)
+          !seen -> drawCircle(Hue.Edge, r - .9.dp.toPx(), style = Stroke(1.8.dp.toPx()))
         }
       }
     }
@@ -237,4 +251,4 @@ internal fun StepDots(step: Int, steps: Int, modifier: Modifier = Modifier) {
 internal val CardShape = RoundedCornerShape(38.dp)
 
 /** What every panel in the studio stands on: a dark field with one bright edge. */
-internal fun Modifier.studioCard(shape: Shape = CardShape) = this.background(Hue.Field, shape).border(2.dp, Hue.Edge, shape)
+internal fun Modifier.studioCard(shape: Shape = CardShape, edge: Color = Hue.Edge) = this.background(Hue.Field, shape).border(2.dp, edge, shape)

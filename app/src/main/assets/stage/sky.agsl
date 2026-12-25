@@ -14,6 +14,7 @@ uniform float path;        // how strongly the path is drawn, 0 not at all
 uniform float climb;       // how many steps are done; on its way to the next one while that is being lit
 uniform float near;        // how close the step being worked on is to its mark, 0..1
 uniform float flash;       // 1 as a step is reached, dying away
+uniform float2 marks[10];  // each star: 1 if its step was reached ahead of its turn, and how strongly it is looked at on the console
 uniform float4 air;        // what is in it for some songs, 0..1 of each: snow, petals, rain, lanterns
 uniform float4 bursts[6];  // fireworks: metres right of the middle and up, seconds since it opened (under 0 while it climbs), how wide it opens
 uniform float3 fires[6];   // their colours
@@ -53,7 +54,7 @@ float2 line(float2 p, float2 a, float2 b) {
 
 // The path through the lessons: a star for each step, climbing to the moon.
 float3 constellation(float2 p, float3 pale) {
-  float3 gold = float3(1., .82, .40), blue = float3(.56, .68, 1.), mint = float3(.43, 1., .71);
+  float3 gold = float3(1., .82, .40), blue = float3(.56, .68, 1.), mint = float3(.43, 1., .71), lilac = float3(.78, .61, 1.);
   float3 light = float3(0.);
   float2 moonAt = float2(moon, metres.y * .54);
   for (int i = 0; i < 10; i++) {
@@ -69,7 +70,8 @@ float3 constellation(float2 p, float3 pale) {
     float lit = step(way.y, climb - k);
     light += mix(blue * .30 * step(.45, fract(way.y * 7.)), gold * .80, lit) * smoothstep(.0014, .0006, way.x) * clear;
     if (away > .08) continue;
-    float done = clamp(climb - k, 0., 1.);
+    float2 mark = marks[i];
+    float done = max(clamp(climb - k, 0., 1.), mark.x);
     float here = 1. - clamp(abs(climb - k), 0., 1.);
     // Done: a gold star with a white heart and four rays.
     float2 e = abs(q);
@@ -79,6 +81,8 @@ float3 constellation(float2 p, float3 pale) {
     // Ahead: an empty ring.
     float open_ = (1. - done) * (1. - here);
     light += open_ * blue * .80 * smoothstep(.0014, .0005, abs(away - .0056));
+    // Looked at on the console, and not the player's own, which stays the brighter.
+    light += mark.y * lilac * (.62 * smoothstep(.0026, .0014, abs(away - .0190)) + .12 * exp(-sq(away / .014)));
     // The one being worked on: a bright heart that breathes, in a ring that fills.
     float pulse = .5 + .5 * sin(time * 2.6);
     float turn = fract(atan(q.x, q.y) / 6.2831853);

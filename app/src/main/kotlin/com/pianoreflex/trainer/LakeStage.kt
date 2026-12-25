@@ -202,6 +202,7 @@ internal class SkyView(context: Context, metres: FloatSize2d, private val water:
     tell("climb", climb.at)
     tell("near", climb.near)
     tell("flash", climb.flash)
+    tellAll("marks", climb.marks)
     tellAll("bursts", fireworks.bursts)
     tellAll("fires", fireworks.hues)
   }
@@ -445,12 +446,18 @@ internal class LakeStage(
     putName()
   }
 
-  /** Where the player is on the path: the steps done, how near the next is to its mark, and what it is called. */
-  fun path(done: Int, near: Float, step: String, name: String) {
-    climb.tell(done, near)
+  /** Where the player is on the path: the steps done, how near the next is to its mark, what it is called, and the steps after it that were reached [early], counted from 0. */
+  fun path(done: Int, near: Float, step: String, name: String, early: List<Int> = emptyList()) {
+    climb.tell(done, near, early)
     this.step = done
     nameView.tell(step, name)
     putName()
+  }
+
+  /** The steps the player looks at on the console, counted from 1, that are not their own. */
+  fun look(steps: IntRange?) {
+    climb.look(steps?.let { it.first - 1..it.last - 1 })
+    wake()
   }
 
   /** How much of the path is seen: all of it between rounds, a little in one, and none in a song, which has a sky of its own. */
