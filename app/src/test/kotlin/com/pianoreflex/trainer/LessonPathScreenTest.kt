@@ -55,6 +55,39 @@ class LessonPathScreenTest {
   }
 
   @Test
+  fun theSummaryOfARoundIsGoneOnAnotherDay() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val clock = shadowOf(Looper.getMainLooper())
+    clock.idle()
+    fun shown(id: Int) = activity.findViewById<View>(id).visibility == View.VISIBLE
+    fun start() = activity.findViewById<View>(R.id.btnStart).contentDescription
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    repeat(Progress.MIN_SAMPLES) {
+      clock.idleFor(Duration.ofMillis(900))
+      activity.findViewById<View>(R.id.btnPlayed).performClick()
+    }
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    assertTrue(shown(R.id.summaryContent))
+    assertEquals(activity.getString(R.string.go_again), start())
+
+    // Gone and back on the same day, it is still there.
+    controller.pause().stop().start().resume()
+    clock.idle()
+    assertTrue(shown(R.id.summaryContent))
+
+    callInstanceMethod<Unit>(activity, "updateDaily", ClassParameter.from(Long::class.javaPrimitiveType, System.currentTimeMillis() - 2 * 86_400_000L))
+    controller.pause().stop().start().resume()
+    clock.idle()
+    assertFalse(shown(R.id.summaryContent))
+    assertTrue(shown(R.id.promptContent))
+    assertEquals(activity.getString(R.string.start), start())
+    assertEquals(activity.getString(R.string.today_value, Progress.MIN_SAMPLES, 50),
+      activity.findViewById<View>(R.id.tileToday).findViewById<TextView>(R.id.tileValue).text.toString())
+  }
+
+  @Test
   fun oneTouchGoesToTheStepToBeOnFromAnotherDrillAndTheStepIsKept() {
     val clock = shadowOf(Looper.getMainLooper())
     var activity = open()
