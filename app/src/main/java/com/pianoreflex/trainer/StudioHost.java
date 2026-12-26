@@ -97,4 +97,7 @@ interface StudioHost {
   void runDrill(int step, boolean on);
   void updateLogCopy();
   void syncStatsCopy();
+  /** Closes the app for good, once what it has to write is written; and whether it is at that. */
+  void closeApp();
+  boolean closing();
 }

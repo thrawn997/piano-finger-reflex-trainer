@@ -303,6 +303,10 @@ final class StudioBridge implements StudioHost {
 
   @Override public HandTracker handTracker() { return a.hands; }
 
+  @Override public void closeApp() { a.closeApp(); }
+
+  @Override public boolean closing() { return a.closing(); }
+
   @Override public void keyLine(HandTracker.KeyLine line) {
     a.hands.setKeyLine(line);
     MainActivity.log(line == null ? "hands are no longer checked against keys lined up by hand"

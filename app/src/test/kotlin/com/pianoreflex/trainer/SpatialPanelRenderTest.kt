@@ -163,7 +163,7 @@ class SpatialPanelRenderTest {
       step = 4, on = 4, path = (1..LessonPath.STEPS).map { PathStep(it, activity.stepLabel(it - 1), it < 4, if (it == 4) .84f else 0f) },
       play = DockButton("Step", text(R.string.home_play)),
       songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
-      leave = DockButton("Leave", text(R.string.dock_leave)), mark = Mark.RUN,
+      close = DockButton("Close", text(R.string.dock_close)), mark = Mark.RUN,
       extras = extras.map { (name, mark) -> DrillTile(DockButton(text(name), text(name), checked = mark == Mark.BLACK), mark) },
       lengthLabel = text(R.string.dock_length_keys, 20), handsLabel = text(R.string.hands_both),
       voiceLabel = activity.resources.getStringArray(R.array.voice_options_short)[MainActivity.VOICE_LATE], voiceMark = Mark.VOICE_LATE, today = 34, goal = 50)

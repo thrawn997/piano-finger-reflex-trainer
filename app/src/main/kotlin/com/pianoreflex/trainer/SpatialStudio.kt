@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -1720,6 +1721,16 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     assets.clear()
   }
 
+  /**
+   * The player is closing the app. What is noted while the studio opens, so that an app that dies of it knows
+   * the next time, is not to be taken for that.
+   */
+  fun closing() {
+    status.removeCallbacks(raising)
+    spatialPrefs.edit { putBoolean(STAGE_RISING, false) }
+    host.unsettled(false)
+  }
+
   override fun onStop(owner: LifecycleOwner) {
     if (panelHidden) {
       // A device that takes the app out of view because its window was put away cannot have the window put
@@ -1728,7 +1739,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // leaving the app a moment after closing the menu is only that.
       val after = stayedAway()
       // Not while the device's own questions are up: whatever it does to the app then is its doing.
-      if (!awayProven && !memory.asking && !headLean.asking) {
+      if (!awayProven && !memory.asking && !headLean.asking && !host.closing()) {
         stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
         if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
           keepPanel = true
@@ -1742,7 +1753,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     spatialAudio.stop()
     questionPanel?.hide()
     try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
-    if (panelHidden) windowBack()
+    if (panelHidden && !host.closing()) windowBack()
     offer(false)
     placing?.cancel()
     inView.fill(false)
