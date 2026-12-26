@@ -6,11 +6,13 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.TextView
 import androidx.xr.arcore.Anchor
+import androidx.xr.arcore.runtime.TrackingState
 import androidx.xr.arcore.testing.FakePerceptionRuntime
 import androidx.xr.arcore.testing.FakeRuntimeAnchor
 import androidx.xr.runtime.AnchorPersistenceMode
 import androidx.xr.runtime.Session
 import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.scene
 import java.io.ByteArrayOutputStream
@@ -305,7 +307,7 @@ class KeyboardMemoryTest {
     // Kept, but not followed: where it is, is not known.
     s.lineUp(GuidePoint(48, low.tip + Vector3(.03f, 0f, 0f)), GuidePoint(60, high.tip + Vector3(.03f, 0f, 0f)))
     s.rest(KeyboardMemory.SAVE_AFTER_MS + 500)
-    s.places.single().trackingState = androidx.xr.arcore.runtime.TrackingState.PAUSED
+    s.places.single().trackingState = TrackingState.PAUSED
     s.look()
     assertNotNull(s.kept.getString("waiting", null))
     s.pass(KeyboardMemory.MADE_MS + 500)
@@ -389,6 +391,188 @@ class KeyboardMemoryTest {
     s.refresh()
     assertNotNull(s.guide.songSpan())
     assertTrue(getField<Boolean>(s.guide, "recalled"))
+    s.close()
+  }
+
+  /** The glasses are taken off and put on again: the app is out of view for a while. */
+  private fun Studio.away(before: () -> Unit) {
+    controller.pause()
+    clock.idle()
+    if (device.state == FakePerceptionRuntime.State.RESUMED) device.pause()
+    controller.stop()
+    rest(60_000)
+    before()
+    controller.restart().resume()
+    clock.idle()
+  }
+
+  /** So much time in view, with the device looking at the room all along. */
+  private fun Studio.watch(ms: Long) = repeat((ms / KeyboardMemory.LOOK_MS).toInt()) { pass(KeyboardMemory.LOOK_MS) }
+
+  @Test fun afterTheGlassesWereOffTheKeysAreWhereTheirPlaceSaysTheyAreInTheNewSpace() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val hands = getField<HandTracker>(s.activity, "hands")
+    assertNotNull(hands.keyLine)
+    val written = s.kept.getString("span", null)
+    // What a point of the old space is called in one that begins elsewhere, facing another way.
+    val afresh = Pose(Vector3(.40f, -.28f, .35f), Quaternion.fromEulerAngles(0f, 67f, 0f))
+    val place = s.places.single()
+    val was = place.pose
+    s.away { }
+    // For a moment the device tells of the place as it was before.
+    s.watch(1000)
+    near(low.tip, s.guide.keys!!.ends.first.tip)
+    place.pose = afresh.compose(was)
+    s.watch(1000)
+    val (first, second) = s.guide.keys!!.ends
+    near(afresh.transformPoint(low.tip), first.tip)
+    near(afresh.transformPoint(high.tip), second.tip)
+    assertEquals(48 to 60, first.midi to second.midi)
+    assertTrue(s.log, s.log.contains("has begun afresh: by the place kept for them, seen after 1750 ms, they are 64 cm from where they were in it, turned +67 degrees"))
+    // As keys remembered from last time are: a head start, against which the hands are not checked.
+    assertTrue(s.guide.isRecalled)
+    assertNull(hands.keyLine)
+    assertEquals(s.text(R.string.guide_remembered), s.status)
+    assertEquals("they are where they were from their place", written, s.kept.getString("span", null))
+
+    // Lined up by hand after that, they are told apart from where the place had them, and kept from it anew.
+    fun off(by: Float, at: GuidePoint) = GuidePoint(at.midi, at.tip + Vector3(0f, by, 0f))
+    s.lineUp(off(.012f, first), off(.012f, second))
+    assertTrue(s.log, s.log.contains("the remembered keys were 12 mm out when corrected by hand"))
+    assertFalse(s.guide.isRecalled)
+    s.watch(4000)
+    assertNotEquals(written, s.kept.getString("span", null))
+
+    // And off and on once more, back to the first space.
+    s.away { place.pose = was }
+    s.watch(1000)
+    near(low.tip + Vector3(0f, .012f, 0f), s.guide.keys!!.ends.first.tip)
+    s.close()
+  }
+
+  @Test fun inASpaceThatIsStillTheSameTheKeysStayAsTheyWereLinedUp() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val lined = s.guide.keys
+    val place = s.places.single()
+    val was = place.pose
+    // The device has the place nearly a centimetre from where it had it, as it does.
+    s.away { place.pose = Pose(was.translation + Vector3(.006f, .006f, 0f)) }
+    s.watch(KeyboardMemory.SAME_MS + 1000)
+    assertSame(lined, s.guide.keys)
+    assertFalse(s.guide.isRecalled)
+    assertNotNull(getField<HandTracker>(s.activity, "hands").keyLine)
+    assertTrue(s.log, s.log.contains("the space the keys were measured in is still the same: the place kept for them is within 8 mm"))
+
+    // Away twice more, each time before it is clear, and then the space is another. What counts is where the place was when the keys were lined up.
+    s.away { }
+    s.watch(1000)
+    s.away { place.trackingState = TrackingState.PAUSED }
+    s.watch(2000)
+    assertSame(lined, s.guide.keys)
+    s.away {
+      place.trackingState = TrackingState.TRACKING
+      place.pose = Pose(was.translation + Vector3(0f, .30f, 0f))
+    }
+    s.watch(1000)
+    near(low.tip + Vector3(0f, .30f, 0f), s.guide.keys!!.ends.first.tip)
+    s.close()
+  }
+
+  @Test fun aPlaceTheDeviceHasWrongAtFirstIsFollowedToWhereItComesToRest() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val place = s.places.single()
+    val was = place.pose
+    fun up(by: Float) = Vector3(0f, by, 0f)
+    s.away { place.pose = Pose(was.translation + up(.50f)) }
+    s.watch(1000)
+    near(low.tip + up(.50f), s.guide.keys!!.ends.first.tip)
+    place.pose = Pose(was.translation + up(.30f))
+    s.watch(1000)
+    near(low.tip + up(.30f), s.guide.keys!!.ends.first.tip)
+    s.watch(KeyboardMemory.SAME_MS)
+    assertTrue(s.log, s.log.contains("the place kept for the keys has stayed where it was seen, within 0 mm"))
+    // After that it is for the playing and the player to say where the keys are.
+    place.pose = Pose(was.translation + up(.10f))
+    s.watch(2000)
+    near(low.tip + up(.30f), s.guide.keys!!.ends.first.tip)
+    s.close()
+  }
+
+  @Test fun keysThatWereNotYetWrittenDownAreWrittenDownFromWhereTheyAreFound() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val place = s.places.single()
+    val was = place.pose
+    fun along(at: GuidePoint) = GuidePoint(at.midi, at.tip + Vector3(.06f, 0f, 0f))
+    val before = s.kept.getString("span", null)
+    s.lineUp(along(low), along(high))
+    // The glasses come off at once, and the device no longer follows the place.
+    place.trackingState = TrackingState.PAUSED
+    s.look()
+    s.away { }
+    s.watch(6000)
+    assertEquals("not from a place that may be in another space", before, s.kept.getString("span", null))
+    place.trackingState = TrackingState.TRACKING
+    place.pose = Pose(was.translation + Vector3(0f, .30f, 0f))
+    s.watch(4000)
+    near(along(low).tip + Vector3(0f, .30f, 0f), s.guide.keys!!.ends.first.tip)
+    val written = s.kept.getString("span", null)!!.split(",").map { it.toFloat() }
+    near(was.inverse.transformPoint(along(low).tip), Vector3(written[1], written[2], written[3]))
+    near(was.inverse.transformPoint(along(high).tip), Vector3(written[5], written[6], written[7]))
+    s.close()
+  }
+
+  @Test fun aPlayerWhoLinesTheKeysUpBeforeTheirPlaceIsSeenHasTheLastWord() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    s.guide.clear()
+    s.memory.close()
+    s.refresh()
+    s.pass(500)
+    assertTrue(s.guide.isRecalled)
+    val place = getField<FakeRuntimeAnchor>(getField<Anchor>(s.memory, "anchor"), "runtimeAnchor")
+    s.away { place.trackingState = TrackingState.PAUSED }
+    s.watch(1000)
+    fun there(at: GuidePoint) = GuidePoint(at.midi, at.tip + Vector3(0f, -.25f, .40f))
+    val said = s.log.length
+    s.lineUp(there(low), there(high))
+    val lined = s.guide.keys
+    place.trackingState = TrackingState.TRACKING
+    place.pose = Pose(place.pose.translation + Vector3(0f, -.22f, .40f))
+    s.watch(KeyboardMemory.SAME_MS)
+    assertSame(lined, s.guide.keys)
+    assertFalse("it is not known how far out they were", s.log.drop(said).contains("the remembered keys were"))
+    s.close()
+  }
+
+  @Test fun aRoundThatWasBegunMeanwhileGoesOnAtTheKeysWhereTheyAreFound() {
+    allowed()
+    val s = Studio()
+    s.lineUp(low, high)
+    s.pass(KeyboardMemory.SAVE_AFTER_MS + 500)
+    val place = s.places.single()
+    s.away { place.trackingState = TrackingState.PAUSED }
+    s.click(R.id.btnStart)
+    assertTrue(s.activity.studioHost().roundRunning())
+    s.watch(500)
+    place.trackingState = TrackingState.TRACKING
+    place.pose = Pose(place.pose.translation + Vector3(0f, .30f, 0f))
+    s.watch(1000)
+    near(low.tip + Vector3(0f, .30f, 0f), s.guide.keys!!.ends.first.tip)
+    assertTrue(s.activity.studioHost().roundRunning())
     s.close()
   }
 

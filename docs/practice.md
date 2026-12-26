@@ -123,7 +123,7 @@ At your own piano, take a comfortable seat and choose **Align** between rounds. 
 Once the guide is in place, the card near the keys shows what to play. Tap the card if you’d like a hint. A check appears on the key you played correctly. If you play a different key, a cross shows where your finger landed and you can try the prompt again. You can grab the strip under the card to move both to a comfortable spot. **Dock** brings it back above the piano.
 
 - **If the guide shifts**, hold the two Cs together with your index fingers, keeping both hands in view until you hear the chime. With finger checking and **Find my keys from my playing** enabled, the guide can also align itself as you play.
-- **If you come back to the same piano**, **Settings → Remember where my keyboard is** lets the glasses recognise the room and restore the guide on supported devices. Check the amber tips against the two Cs when you sit down.
+- **If you come back to the same piano**, **Settings → Remember where my keyboard is** lets the glasses recognise the room and restore the guide on supported devices. Check the amber tips against the two Cs when you sit down. If the glasses have been off for a while with the app still open, the guide finds the keys again the same way, a few seconds after you put them back on.
 - **If you’d like fingering feedback**, turn on **Finger check** in Settings. It uses hand tracking to estimate which hand or finger played a MIDI note. Sometimes the view is unclear, particularly when two fingers move together. You can turn off **Play it again after the wrong hand or finger** to see the feedback and continue with the next prompt.
 
 When you feel like playing a tune, open **Songs** on the card. [Song guide](songs.md)

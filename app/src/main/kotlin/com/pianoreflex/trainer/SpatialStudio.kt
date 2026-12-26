@@ -728,7 +728,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     guide?.show(practicing && realPiano && !keysTaken)
     // Where the keys were last time, once the device knows the room again.
     if (practicing && realPiano && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-      memory.open { first, second, pitchDeg -> guide?.remembered(first, second, pitchDeg) == true }
+      memory.open({ guide?.keys }) { first, second, pitchDeg, instead ->
+        val taken = guide?.remembered(first, second, pitchDeg, instead) == true
+        if (taken && keysTaken) stagesMoved()
+        taken
+      }
     }
     maybeStartHeadLean()
     showStage()
@@ -1378,11 +1382,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun onKeysChanged() {
     // In a song nothing about the guide is shown or said, but the lanes follow the keys as the playing finds them.
     if (!keysTaken) guide?.keysChanged()
-    else if (guide?.keysSettled() == true) {
-      songs?.keysMoved()
-      games?.keysMoved()
-      drills?.keysMoved()
-    }
+    else if (guide?.keysSettled() == true) stagesMoved()
+  }
+
+  /** What is being played at the keys goes where they are. */
+  private fun stagesMoved() {
+    songs?.keysMoved()
+    games?.keysMoved()
+    drills?.keysMoved()
   }
 
   /** Dips the matching virtual key when a real keyboard plays a note, so the two can be compared. */

@@ -1056,11 +1056,20 @@ internal class RealPianoGuide(
    * room. The guide is drawn between them with nothing lined up. It is a head start: the playing moves it
    * as soon as the playing has found the keys, two Cs held together line it up by hand, and until one or
    * the other the hands are not checked against it. Returns whether the guide took them.
+   *
+   * @param instead the keys the guide has, where these take their place: the space those were measured in is gone.
    */
-  fun remembered(first: GuidePoint, second: GuidePoint, pitchDeg: Float = 0f): Boolean {
-    if (span != null || aligning || dismissed) return false
+  fun remembered(first: GuidePoint, second: GuidePoint, pitchDeg: Float = 0f, instead: KeyboardSpan? = null): Boolean {
+    if (span !== instead || aligning || dismissed) return false
+    if (instead != null && (together?.isActive == true || triads != null || picture != null)) return false
     val measured = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg) ?: return false
     try {
+      if (instead != null) {
+        // So is all that was seen of the hands in it: the holds of the two Cs, and the keys as the playing had them.
+        host.keyLine(null)
+        held.clear()
+        host.handTracker().learner.forget()
+      }
       span = measured
       dropPicture()
       learnt = null
@@ -1473,6 +1482,9 @@ internal class RealPianoGuide(
     }
     return markers[index]
   }
+
+  /** The keys as they were lined up, wherever they are drawn. */
+  val keys get() = span
 
   /** Snapshot the measured board before the song temporarily puts the drill card away. */
   fun songSpan(): KeyboardSpan? = if (aligning) null else span?.let(::drawn)
