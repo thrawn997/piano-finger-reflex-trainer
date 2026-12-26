@@ -2,6 +2,10 @@ package com.pianoreflex.trainer;
 
 import android.animation.ObjectAnimator;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
@@ -2316,10 +2320,37 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     momentumView.setContentDescription(getString(R.string.momentum_description, round.momentum, Progress.MOMENTUM_MAX));
   }
 
-  /** Today's count and the day streak, shown on both the Practice strip and the Progress tiles. */
-  private void updateDaily() {
-    long now = System.currentTimeMillis();
-    int today = Progress.correctOn(history, Progress.dayKey(now));
+  /** The day the count and the streak are shown for, as {@link Progress#dayKey} names it. */
+  private String dayShown;
+  /** The date, the clock or the time zone changed while the app is in view. */
+  private final BroadcastReceiver dayTurns = new BroadcastReceiver() {
+    @Override public void onReceive(Context context, Intent intent) { lookAtDay(false); }
+  };
+
+  /**
+   * An app that is left open is still running the next day. The count and the streak are that day's then, as in an
+   * app that is opened; and where the app comes {@code back} into view, how the last round went the day before is no longer news.
+   */
+  private void lookAtDay(boolean back) {
+    if (Progress.dayKey(System.currentTimeMillis()).equals(dayShown)) return;
+    updateStats();
+    log("a new day: " + todayCount + " of " + dailyGoal + " played in it");
+    if (!back) return;
+    roundLine = null;
+    roundResult = null;
+    if (showingSummary) {
+      showPrompt();
+      showIdleTimer();
+      setIdleHint();
+      resetRound();
+    }
+    styleStartButton();
+  }
+
+  /** The day's count and the day streak, shown on both the Practice strip and the Progress tiles. */
+  private void updateDaily(long now) {
+    dayShown = Progress.dayKey(now);
+    int today = Progress.correctOn(history, dayShown);
     todayCount = today;
     int streak = Progress.dayStreak(history, now);
     boolean reached = today >= dailyGoal;
@@ -2923,7 +2954,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   // ---------------------------------------------------------------- Progress
 
   private void updateStats() {
-    updateDaily();
+    updateDaily(System.currentTimeMillis());
     refreshMixedAvailability();
     // The Progress screen is rebuilt when it is opened, so there is no need to redraw it on every press.
     if (pageProgress.getVisibility() == View.VISIBLE) renderProgress();
@@ -3196,7 +3227,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         new String[]{"25", "50", "100"}, indexOf(goals, dailyGoal, 1), i -> {
           dailyGoal = goals[i];
           prefs.edit().putInt("dailyGoal", dailyGoal).apply();
-          updateDaily();
+          updateDaily(System.currentTimeMillis());
         });
     handsChoices = addChoice(inf, practice, R.string.pref_hands, R.string.pref_hands_summary,
         new String[]{getString(R.string.hands_both), getString(R.string.hand_right_title), getString(R.string.hand_left_title)}, handFilter, i -> {
@@ -3587,6 +3618,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   @Override protected void onStart() {
     super.onStart();
     log("app in view");
+    lookAtDay(true);
+    IntentFilter turns = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+    turns.addAction(Intent.ACTION_TIME_CHANGED);
+    turns.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+    ContextCompat.registerReceiver(this, dayTurns, turns, ContextCompat.RECEIVER_NOT_EXPORTED);
     // Catch up any unsynced presses or a prior offline failure without waiting for the player to tap Sync now.
     statsBackup.update(false, StatsBackup.REPORT_NONE);
     if (!handsResumed) {
@@ -3613,6 +3649,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (practice.running) stop(false);
     flushStats();
     log("app out of view");
+    unregisterReceiver(dayTurns);
     updateLogCopy();
     statsBackup.onStop();
     if (userSongsUi != null) userSongsUi.stopPreview();

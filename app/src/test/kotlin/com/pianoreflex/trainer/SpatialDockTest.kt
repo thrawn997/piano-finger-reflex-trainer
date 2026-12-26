@@ -457,6 +457,82 @@ class SpatialDockTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun anAppLeftOpenShowsTheCountOfTheDayItComesBackOn() {
+    val s = Studio(reached = 0b111)
+    s.click(R.id.studioInstrument)
+    val dock = s.dock!!
+    val host = s.activity.studioHost()
+    val now = System.currentTimeMillis()
+    val before = now - 2 * 86_400_000L
+    val history = getField<MutableList<Rep>>(s.activity, "history")
+    repeat(60) { history.add(Rep(before - 60_000 + it, StatsStore.LETTERS, true, 0, "C", 900, true, -1, -1, -1, true)) }
+    repeat(5) { history.add(Rep(now - 5 + it, StatsStore.LETTERS, true, 0, "C", 900, true, -1, -1, -1, true)) }
+    fun played() {
+      setField(s.activity, "roundResult", RoundResult(20, 92, 1900, -1, 0, 0, false, -1))
+      setField(s.activity, "roundLine", arrayOf("92% right", "Again"))
+      s.pass(300)
+      assertTrue(dock.face.news)
+    }
+    /** The app shows the day that [at] is in. */
+    fun shows(at: Long) {
+      callInstanceMethod<Unit>(s.activity, "updateDaily", ClassParameter.from(Long::class.javaPrimitiveType, at))
+      s.pass(300)
+    }
+    fun goneAndBack() {
+      // Left any sooner, the app takes it that the device will not have its window put away.
+      s.pass(11_000)
+      s.controller.pause().stop()
+      s.clock.idle()
+      s.controller.start().resume()
+      s.pass(300)
+      assertTrue(dock.shown)
+    }
+    fun turned() {
+      RuntimeEnvironment.getApplication().sendBroadcast(android.content.Intent(android.content.Intent.ACTION_DATE_CHANGED))
+      s.pass(300)
+    }
+
+    // Back on the same day, the last round can still be read of.
+    played()
+    shows(now)
+    goneAndBack()
+    assertEquals(5, dock.face.today)
+    assertNotNull(host.roundSummary())
+    assertFalse(s.log().contains("a new day"))
+
+    // Back on another day the count is that day's, and what was played the day before is not news.
+    shows(before)
+    assertEquals(60, dock.face.today)
+    goneAndBack()
+    assertEquals(5, dock.face.today)
+    assertFalse(dock.face.news)
+    assertNull(host.roundSummary())
+    assertNull(host.roundResult())
+    assertTrue(s.log(), s.log().contains("a new day: 5 of 50 played in it"))
+
+    // The day turns while the player reads how the round went: they can go on reading.
+    played()
+    shows(before)
+    turned()
+    assertEquals(5, dock.face.today)
+    assertTrue(dock.face.news)
+    assertNotNull(host.roundSummary())
+
+    // It turns in a round, and the round goes on.
+    s.tap("Start")
+    assertTrue(host.roundRunning())
+    shows(before)
+    assertEquals(60, dock.face.today)
+    turned()
+    assertEquals(5, dock.face.today)
+    assertTrue(host.roundRunning())
+
+    // Out of view it is not looked at until the app is back.
+    s.controller.pause().stop()
+    turned()
+    s.controller.destroy()
+  }
+
   @Test fun theCardAtTheKeysSaysWhatATouchOfItBegins() = with(AtThePiano {
     it.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE).edit().putInt("pathReached", 0b111).commit()
   }) {
