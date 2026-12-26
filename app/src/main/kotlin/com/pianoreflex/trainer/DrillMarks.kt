@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
 /** Small silhouettes read above a real keyboard, even when two accent colours wash out to white. */
-internal enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, MIXED, LENGTH, EXIT, DOCK, VOICE, VOICE_LATE, VOICE_OFF }
+internal enum class Mark { LETTER, FINGER, RIGHT, LEFT, BOTH, RUN, BLACK, HOLD, STAFF, MIXED, LENGTH, DOCK, VOICE, VOICE_LATE, VOICE_OFF }
 
 /** The mark for a drill, by its number in [StatsStore]. */
 internal fun markOf(mode: Int): Mark = when (mode) {
@@ -115,14 +115,6 @@ internal fun DrillMark(mark: Mark, ink: Color, edge: Int = 22, under: Color = Hu
           line(10f, 2f, 14f, 2f)
           line(12f, 14f, 15f, 11f)
           line(18f, 8f, 20f, 6f)
-        }
-        Mark.EXIT -> {
-          line(10f, 3f, 3f, 3f)
-          line(3f, 3f, 3f, 21f)
-          line(3f, 21f, 10f, 21f)
-          line(10f, 12f, 21f, 12f)
-          line(16f, 7f, 21f, 12f)
-          line(16f, 17f, 21f, 12f)
         }
         Mark.VOICE, Mark.VOICE_LATE, Mark.VOICE_OFF -> {
           drawPath(Path().apply {

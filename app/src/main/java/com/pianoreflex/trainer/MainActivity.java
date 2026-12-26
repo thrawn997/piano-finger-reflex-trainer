@@ -65,6 +65,7 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity implements BackupHost {
   private static final String[] WHITE = PracticeRound.WHITE;
@@ -274,6 +275,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   @Override protected void onCreate(Bundle state) {
     EdgeToEdge.enable(this);
     super.onCreate(state);
+    prefs = getSharedPreferences("piano_reflex_prefs", MODE_PRIVATE);
     if (DiagLog.shared() == null) {
       // One record for the whole app, begun before anything that might be worth reading about later.
       DiagLog.use(new DiagLog(new File(getFilesDir(), "diagnostics.txt"), DiagLog.MAX_LINES, DiagLog.MAX_KEY_LINES));
@@ -291,7 +293,6 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (Ui.hasGoogleSans()) getTheme().applyStyle(R.style.ThemeOverlay_App_GoogleSans, true);
     setContentView(R.layout.activity_main);
 
-    prefs = getSharedPreferences("piano_reflex_prefs", MODE_PRIVATE);
     logBackup = new LogBackup(this, this, prefs, io, logCopies, ui);
     statsBackup = new StatsBackup(this, this, prefs, io, statsCopies, ui);
     // Versions before 2.3 only stored whether Letters only was on.
@@ -2945,7 +2946,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   /** Waits a moment for presses still being saved, so leaving the app cannot lose the last one. */
   private void flushStats() {
     try {
-      statsWriter.submit(() -> { }).get(800, java.util.concurrent.TimeUnit.MILLISECONDS);
+      statsWriter.submit(() -> { }).get(800, TimeUnit.MILLISECONDS);
     } catch (Exception e) {
       log("stats still being saved when the app left view: " + e);
     }
@@ -3650,8 +3651,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     flushStats();
     log("app out of view");
     unregisterReceiver(dayTurns);
-    updateLogCopy();
-    statsBackup.onStop();
+    if (!closing) {
+      updateLogCopy();
+      statsBackup.onStop();
+    }
     if (userSongsUi != null) userSongsUi.stopPreview();
     voice.quiet();
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
@@ -3666,6 +3669,59 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     // The angle isn't reported again until it changes, so don't carry an old reading into the next start.
     hingeBent = false;
     super.onStop();
+    if (closing && written) endProcess();
+  }
+
+  /** The player has closed the app from the console: it goes as soon as what it has to write is written. */
+  private boolean closing, written;
+  /** When that was, for the next start, in ms since 1970. */
+  private static final String CLOSED_AT = "closedAt";
+  /** How long the writing is waited for, in ms. It mostly takes a fraction of a second. */
+  static long closeWithin = 6000;
+
+  boolean closing() { return closing; }
+
+  /**
+   * Closes the app for good: its task goes from Recents and its process ends, so that the next opening is a fresh start.
+   * A full space has no close button of its own. The copies in the player's own files come first, as one that is cut
+   * off is worse than an old one.
+   */
+  void closeApp() {
+    if (closing || isFinishing()) return;
+    closing = true;
+    log("closing, asked for on the console");
+    prefs.edit().putLong(CLOSED_AT, System.currentTimeMillis()).apply();
+    if (studio != null) studio.closing();
+    updateLogCopy();
+    statsBackup.update(false, StatsBackup.REPORT_NONE);
+    long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(closeWithin);
+    new Thread(() -> {
+      boolean all = true;
+      for (ExecutorService writer : new ExecutorService[]{statsWriter, io, statsCopies, logCopies}) {
+        // Each does one thing after another, so what is added now is done once all before it is.
+        try { writer.submit(() -> { }).get(Math.max(0, until - System.nanoTime()), TimeUnit.NANOSECONDS); } catch (Exception e) { all = false; }
+      }
+      final boolean done = all;
+      ui.post(() -> {
+        written = done;
+        if (!done) log("still writing after " + closeWithin + " ms: the app closes, and its process is left to finish that");
+        finishAndRemoveTask();
+        // It had been left by other means meanwhile.
+        if (done && !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) endProcess();
+      });
+    }, "closing").start();
+  }
+
+  /**
+   * Out of view, with everything written. The process goes at once, as it does when an app is closed in Recents. Taking the
+   * studio down piece by piece in the device's libraries first would be of no use to a process that ends, and on the
+   * glasses that has never been done.
+   */
+  @android.annotation.SuppressLint("ApplySharedPref")
+  private void endProcess() {
+    for (String store : new String[]{"piano_reflex_prefs", "keys", "songs", "games"}) getSharedPreferences(store, MODE_PRIVATE).edit().commit();
+    if (DiagLog.shared() != null) DiagLog.shared().flush();
+    android.os.Process.killProcess(android.os.Process.myPid());
   }
 
   @Override protected void onDestroy() {
@@ -3686,6 +3742,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   private void logLastExit() {
     DiagLog record = DiagLog.shared();
     if (record == null) return;
+    long closedAt = prefs.getLong(CLOSED_AT, 0L);
+    if (closedAt > 0) prefs.edit().remove(CLOSED_AT).apply();
     if (android.os.Build.VERSION.SDK_INT < 30) {
       record.recordMissingCleanExit();
       return;
@@ -3700,6 +3758,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         return;
       }
       android.app.ApplicationExitInfo exit = exits.get(0);
+      if (closedAt > 0 && exit.getTimestamp() >= closedAt) {
+        // Whatever became of it after that, it was over because the player said so.
+        log("the app was closed on the console last time, and ended " + (exit.getTimestamp() - closedAt) + " ms later: reason "
+            + exit.getReason() + exitName(exit.getReason()));
+        return;
+      }
       record.recordLastExit(exit.getTimestamp(), exit.getReason(), exitName(exit.getReason()),
           exit.getStatus(), exit.getImportance(), exit.getDescription());
     } catch (RuntimeException e) {

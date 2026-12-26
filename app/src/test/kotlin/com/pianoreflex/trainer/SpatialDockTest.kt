@@ -229,7 +229,7 @@ class SpatialDockTest {
     assertEquals("a piano is wanted before anything else", s.text(R.string.say_connect), face.notice)
     assertEquals(s.text(R.string.dock_align_short), face.guide.text)
     assertEquals(s.text(R.string.song_open), face.songs.text)
-    assertEquals(s.text(R.string.dock_leave), face.leave.text)
+    assertEquals(s.text(R.string.dock_close), face.close.text)
     assertFalse(face.menuOpen)
     assertFalse(face.canDock)
 
@@ -942,8 +942,8 @@ class SpatialDockTest {
     assertFalse(s.window.isEnabled())
     assertTrue(s.console.isEnabled() && s.dock!!.shown)
 
-    // Exit closes out of Spatial Studio cleanly; destroy disposes Compose composition and unparents panels.
-    s.tap("Leave")
+    // The app's window has the way to the home space; destroy disposes Compose composition and unparents panels.
+    s.click(R.id.studioSpace)
     assertTrue(DiagLog.shared().text().takeLast(600).contains("leaving, asking for the home space"))
     s.controller.pause().stop().destroy()
     assertNull(s.dock)
@@ -1109,9 +1109,9 @@ class SpatialDockTest {
       *(tabs + drills.map { "dock_mode_$it" } + listOf("dock_voice", "dock_length", "dock_hands")).toTypedArray())
 
     val longest = face.guide.copy(text = s.text(R.string.dock_remove_short))
-    val resting = strip("the strip", face.copy(guide = longest, canDock = true, today = 49), "dock_menu", "dock_guide", "dock_home", "dock_leave")
+    val resting = strip("the strip", face.copy(guide = longest, canDock = true, today = 49), "dock_menu", "dock_guide", "dock_home", "dock_close")
     val open = strip("the strip with the window open", face.copy(menuOpen = true, guide = longest, canDock = true, today = 49),
-      "dock_menu", "dock_guide", "dock_home", "dock_leave")
+      "dock_menu", "dock_guide", "dock_home", "dock_close")
     for (t in resting) assertEquals("${t.tag} stays where it is", t.left, open.single { it.tag == t.tag }.left, .01f)
     strip("the strip in a round", face.copy(running = true, done = 12, length = 20), "dock_start")
 
@@ -1170,7 +1170,7 @@ class SpatialDockTest {
     assertEquals(s.text(R.string.hands_both), dock.face.handsLabel)
     assertFalse(dock.face.menuOpen)
 
-    // 3. Hands cycler arriving as two taps advances only one step and cannot also fire Length or Exit.
+    // 3. Hands cycler arriving as two taps advances only one step and cannot also fire Length or Close.
     s.pass(SpatialDock.TAP_GAP_MS)
     dock.cycleHands()
     s.clock.idle()
@@ -1178,7 +1178,7 @@ class SpatialDockTest {
     s.pass(100)
     dock.cycleHands()
     dock.cycleLength()
-    assertFalse("bounce from Hands must not trigger Exit", dock.tap("Leave"))
+    assertFalse("bounce from Hands must not close the app", dock.tap("Close"))
     s.clock.idle()
     assertEquals(s.text(R.string.hand_right_title), dock.face.handsLabel)
     assertEquals(s.text(R.string.dock_length_keys, 30), dock.face.lengthLabel)

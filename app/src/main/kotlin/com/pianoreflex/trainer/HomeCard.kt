@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
@@ -111,7 +112,7 @@ internal data class DockFace(
   val songs: DockButton = DockButton("Songs", ""),
   val games: DockButton = DockButton("Games", ""),
   val guide: DockButton = DockButton("Note guide", ""),
-  val leave: DockButton = DockButton("Leave", ""),
+  val close: DockButton = DockButton("Close", ""),
   val mark: Mark = Mark.LETTER,
   /** The lesson that is open among the lessons, or 0 for the drills that are in none. */
   val lesson: Int = 1,
@@ -499,8 +500,8 @@ private fun RowScope.Resting(face: DockFace, act: ConsoleActions) {
     }
     Spacer(Modifier.width(12.dp))
   }
-  QuietButton(face.leave.text, { act.tap(face.leave.name) }, Modifier.width(106.dp).fillMaxHeight().testTag("dock_leave"), face.leave.usable) {
-    DrillMark(Mark.EXIT, Hue.Soft, 21)
+  QuietButton(face.close.text, { act.tap(face.close.name) }, Modifier.width(106.dp).fillMaxHeight().testTag("dock_close"), face.close.usable) {
+    Icon(Icons.Filled.Close, null, Modifier.size(23.dp), tint = Hue.Soft)
   }
 }
 

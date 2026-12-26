@@ -104,7 +104,7 @@ Both hands and Runs use individual key presses to measure how you played. You ca
 
 ## Find your keys in Android XR
 
-On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**), and **Exit** returns to Home Space. With a MIDI keyboard connected, the studio opens directly at your own piano.
+On a supported Android XR device, the app opens Spatial Studio automatically on launch (configurable under **Settings → Open spatial studio on launch**). With a MIDI keyboard connected, the studio opens directly at your own piano. **Close**, at the right end of the strip under the card, ends the app, and the next opening is a fresh start. **Back to Home Space** is under **More**.
 
 A card over the piano shows the step of the path you are on, how near it is to its mark, and one large **Play** that starts it. In the sky behind the keys the same path is drawn in stars: gold for each step done, a ring that fills for the one you are on, and the way ahead of it. While you play, the card folds away and the strip under it counts the round and has **Stop**.
 

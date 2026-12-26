@@ -76,8 +76,9 @@ internal class SpatialDock(
   private val gamesControl = DockControl("Games", button(R.id.studioGames))
   private val guideControl = DockControl("Note guide", button(R.id.studioGuide))
   private val menuControl = DockControl("Menu", null, act = menu)
-  private val leaveControl = DockControl("Leave", button(R.id.studioSpace), { activity.getString(R.string.dock_leave) })
-  val controls = extras.map { it.first } + listOf(startControl, stepControl, songsControl, gamesControl, guideControl, menuControl, leaveControl)
+  /** A full space has no frame with a close button on it, so there is one here. */
+  private val closeControl = DockControl("Close", null, { activity.getString(if (host.closing()) R.string.dock_closing else R.string.dock_close) }) { host.closeApp() }
+  val controls = extras.map { it.first } + listOf(startControl, stepControl, songsControl, gamesControl, guideControl, menuControl, closeControl)
   private val byName = controls.associateBy { it.name }
 
   private var notice = ""
@@ -439,7 +440,7 @@ internal class SpatialDock(
       songs = of(songsControl),
       games = of(gamesControl),
       guide = of(guideControl, shortGuideLabel(guideControl.text)),
-      leave = of(leaveControl),
+      close = of(closeControl),
       mark = markOf(host.drillMode()),
       lesson = lesson,
       extras = extras.filter { (control, _) -> control.shown }.map { (control, mark) -> DrillTile(of(control).let { it.copy(checked = it.checked && picked == EXTRA) }, mark) },
