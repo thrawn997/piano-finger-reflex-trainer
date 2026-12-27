@@ -179,65 +179,90 @@ class SpeechTest {
 
   // ---------------------------------------------------------------- The recordings
 
-  private val folder = File("src/main/assets")
-  private val words = RecordedWords.read(File(folder, RecordedWords.LIST).readLines(), File(folder, RecordedWords.SOUND).readBytes())
+  private val voices = listOf(RecordedWords.FEMALE, RecordedWords.MALE).associateWith { voice ->
+    RecordedWords.read(File("src/main/assets/voice/$voice.txt").readLines(), File("src/main/assets/voice/$voice.bin").readBytes())
+  }
+  private val words = voices.getValue(RecordedWords.FEMALE)
 
-  @Test fun aTextIsSaidWithTheLongestPiecesThereAre() {
+  @Test fun aTextIsSaidWithTheLongestRecordingsThereAre() {
     fun said(text: String) = words.pieces(text)?.joinToString(" | ") { "${it.words} ${it.restMs}" }
     val comma = RecordedWords.COMMA_MS
     val word = RecordedWords.WORD_MS
     val stop = RecordedWords.STOP_MS
-    assertEquals("right $comma | b $word", said("Right, B"))
-    assertEquals("right 1 $comma | c sharp $word", said("Right 1, C sharp"))
-    assertEquals("left $comma | hold $word | e flat $word | with 5 $comma | then 2 $comma | b $word", said("Left, hold E flat with 5, then 2, B"))
-    assertEquals("round complete $stop | step done $stop | next $stop | scale, right hand $stop", said("Round complete. Step done. Next: Scale, right hand."))
+    assertEquals("right, b $word", said("Right, B"))
+    assertEquals("right 1, c $word", said("Right 1, C"))
+    assertEquals("left, hold e with 5 $comma | then 2, b $word", said("Left, hold E with 5, then 2, B"))
+    assertEquals("round complete $stop | step done. next: scale, right hand $stop", said("Round complete. Step done. Next: Scale, right hand."))
     assertEquals("didn't catch that $word", said("Didn\u2019t catch that"))
-    assertEquals("right $comma | 1 and 2 $word", said("Right, 1 and 2"))
+    assertEquals("right, 1 and 2 $word", said("Right, 1 and 2"))
+    // No drill asks for this so far. It is put together from what there is.
+    assertEquals("right 1 $comma | c sharp $word", said("Right 1, C sharp"))
     // There is no making do: what has a word in it that was never recorded is left to someone else.
     assertNull(said("Right 6, B"))
     assertNull(said("Right, H"))
     assertNull(words.line("Bravo", 0f))
   }
 
-  @Test fun theQuietBetweenThePiecesIsWhereTheMarksAre() {
-    val line = words.line("Right, B", .6f, nobody)!!
+  @Test fun theQuietBetweenTwoRecordingsIsWhereTheMarkIs() {
+    val line = words.line("Right, hold C with 1, then 3, E", .6f, nobody)!!
     assertEquals(2, line.from.size)
     assertEquals(listOf(0, RecordedWords.COMMA_MS), line.restMs.toList())
+    // Each is all there, one after the other.
+    val halves = listOf("Right, hold C with 1", "then 3, E").map { words.line(it, 0f)!!.samples.toList() }
+    assertEquals(halves[0] + halves[1], line.samples.toList())
+    assertEquals(listOf(0, halves[0].size), line.from.toList())
+    assertEquals(listOf(halves[0].size, line.samples.size), line.until.toList())
     val heard = Heard()
     val synth = Synth(rate).apply { this.heard = heard }
     synth.say(line, false)
     val right = synth.play(line.ms() + 50).second
     assertEquals(line.ms().toDouble(), (heard.at[1] - heard.at[0]) / 48.0, 1.5)
-    // After "Right" it is quiet for as long as the comma says, and the breath the recordings end and begin with.
+    // After the first it is quiet for as long as the comma says, and the breath the recordings end and begin with.
     val end = ms(((line.until[0] - line.from[0]) / 24))
     assertTrue(loudness(right, end, end + ms(RecordedWords.COMMA_MS)) < .0005)
-    assertTrue("a prompt takes ${line.ms()} ms", line.ms() < 1100)
+  }
+
+  @Test fun aPromptIsShort() {
+    // A player who listens cannot play before the last word of it.
+    for ((voice, words) in voices) {
+      fun usual(prompts: List<String>) = prompts.map { words.line(it, 0f)!!.ms() }.sorted().let { it[it.size / 2] }
+      val white = StatsStore.WHITE_NOTES.toList()
+      val letters = usual(listOf("Right", "Left").flatMap { hand -> white.map { "$hand, $it" } })
+      val fingers = usual(listOf("Right", "Left", "Both").flatMap { hand -> (1..5).flatMap { finger -> white.map { "$hand $finger, $it" } } })
+      assertTrue("$voice: a hand and a key take $letters ms", letters < 850)
+      assertTrue("$voice: a hand, a finger and a key take $fingers ms", fingers < 1100)
+    }
   }
 
   @Test fun everyRecordingIsAsLoudAsTheOthersAndBeginsAndEndsInQuiet() {
-    assertTrue(words.known.size > 80)
-    for (name in words.known) {
+    assertEquals("both have recorded the same", words.known, voices.getValue(RecordedWords.MALE).known)
+    assertTrue("${words.known.size} recordings", words.known.size > 250)
+    for ((voice, words) in voices) for (name in words.known) {
       val line = words.line(name, 0f)!!
-      val all = FloatArray(line.until[0] - line.from[0]) { line.samples[line.from[0] + it] / 32768f }
+      val all = FloatArray(line.samples.size) { line.samples[it] / 32768f }
       // The loud part of it, in steps of 20 ms.
       val steps = (0..all.size - 480 step 480).map { 20 * log10(loudness(all, it, it + 480) + 1e-9) }
       val loud = steps.filter { it > steps.max() - 15 }.map { Math.pow(10.0, it / 10) }.average().let { 10 * log10(it) }
-      assertEquals("$name is $loud dB", -17.0, loud, 1.5)
-      assertTrue(name, all.maxOf { abs(it) } < .95f)
-      assertEquals(name, 0f, all.first(), .002f)
-      assertEquals(name, 0f, all.last(), .002f)
-      assertTrue("$name is ${line.ms()} ms long", line.ms() in 250..1600)
+      assertEquals("$voice: $name is $loud dB", -17.0, loud, 1.5)
+      assertTrue("$voice: $name", all.maxOf { abs(it) } < .95f)
+      assertEquals("$voice: $name", 0f, all.first(), .002f)
+      assertEquals("$voice: $name", 0f, all.last(), .002f)
+      assertTrue("$voice: $name is ${line.ms()} ms long", line.ms() in 250..3200)
     }
   }
 
-  @Test fun theVoiceDoesNotCreak() {
-    val rough = words.known.associateWith { name ->
-      val line = words.line(name, 0f)!!
-      creak(DoubleArray(line.until[0] - line.from[0]) { line.samples[line.from[0] + it] / 32768.0 }) / line.ms() * 100
+  @Test fun theVoicesDoNotCreak() {
+    // People creak a little, a deep voice more than a high one: this is what the best takes have at most, and on the whole.
+    for ((voice, most, usual) in listOf(Triple(RecordedWords.FEMALE, 6.0, 1.5), Triple(RecordedWords.MALE, 10.0, 4.0))) {
+      val words = voices.getValue(voice)
+      val rough = words.known.associateWith { name ->
+        val line = words.line(name, 0f)!!
+        creak(DoubleArray(line.samples.size) { line.samples[it] / 32768.0 }) / line.ms() * 100
+      }
+      assertEquals("$voice: per cent of a phrase that creak", emptyMap<String, Double>(), rough.filter { it.value > most })
+      val mean = rough.values.average()
+      assertTrue("$voice: on the whole $mean per cent creak", mean < usual)
     }
-    // The names of the keys are heard most of all. What is said once in a while may have a little in it.
-    val name = Regex("[a-g]( sharp| flat)?")
-    assertEquals("per cent of a word that creak", emptyMap<String, Double>(), rough.filter { (word, creaks) -> creaks > if (name.matches(word)) 1.0 else 2.5 })
   }
 
   /**

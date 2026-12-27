@@ -62,13 +62,13 @@ def foretell(r, samples, window, shift):
     return found[1]
 
 
-def pack(x):
+def pack(x, quieter=QUIETER):
     x = np.asarray(x, np.float64) * 32768
     full, bits = np.zeros(len(x) + ORDER, np.int64), Bits()
     for at in range(0, len(x), BLOCK):
         b, here = x[at:at + BLOCK], ORDER + at
         quiet = min(np.sqrt((b[i:i + PART] ** 2).mean()) for i in range(0, len(b), PART))
-        shift = int(np.clip(np.log2(max(quiet * 10 ** (-QUIETER / 20) * 12 ** .5, 1)), 0, 15))
+        shift = int(np.clip(np.log2(max(quiet * 10 ** (-quieter / 20) * 12 ** .5, 1)), 0, 15))
         q = np.clip(np.round(b / 2 ** shift), -(32768 >> shift), 32767 >> shift).astype(np.int64)
         full[here:here + len(b)] = q << shift
         f = full[max(ORDER, here - PART):here + len(b)]

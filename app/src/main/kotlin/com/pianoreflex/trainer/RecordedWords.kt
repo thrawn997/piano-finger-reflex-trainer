@@ -1,17 +1,20 @@
 package com.pianoreflex.trainer
 
 import android.content.res.AssetManager
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
- * The words there are recordings of, and how to say something with them. A text is said with the longest pieces there
- * are: "Right 1, B" with "right 1" and "b". What has a word in it that was never recorded cannot be said at all.
- * Capitals make no difference, nor does the mark a piece ends with, which only says how long it is quiet after it.
+ * What one voice has recorded, and how to say something with it. A text is said with the longest recordings there are. Every
+ * prompt is one, except where a key is held down: "Right, hold C with 1" and "then 3, E" are two. What nobody recorded whole is
+ * put together from shorter ones, and what has a word in it that was never recorded cannot be said at all. Capitals make no
+ * difference, nor does the mark a recording ends with, which only says how long it is quiet after it.
  *
- * tools/make_voice.py makes them: one long recording, and a list of what is where in it.
+ * tools/make_voice.py makes them: for each voice one packed file, and a list of what is where in it. They are unpacked as they
+ * are said.
  */
-internal class RecordedWords(private val samples: ShortArray, private val rate: Int, private val places: Map<String, IntRange>) {
+internal class RecordedWords(private val packed: ByteArray, private val rate: Int, private val places: Map<String, Place>) {
+  /** Where in the file a recording begins, and how many samples it has. */
+  class Place(val from: Int, val samples: Int)
+
   /** Something there is a recording of, and how long it is quiet after it, in ms. */
   data class Piece(val words: String, val restMs: Int)
 
@@ -22,23 +25,28 @@ internal class RecordedWords(private val samples: ShortArray, private val rate: 
   /** What [text] is said with, or null where some of it was never recorded. */
   fun pieces(text: String): List<Piece>? {
     val words = text.trim().lowercase().replace('\u2019', '\'').split(SPACES)
-    val said = ArrayList<Piece>()
-    var at = 0
-    while (at < words.size) {
-      // The marks within a piece belong to it: "right 1" is not what "Right, 1 and 2" begins with.
-      fun upTo(end: Int) = words.subList(at, end).joinToString(" ").trimEnd { it == ',' || it in STOPS }
-      val end = (minOf(words.size, at + longest) downTo at + 1).firstOrNull { upTo(it) in places } ?: return null
-      said += Piece(upTo(end), restAfter(words[end - 1]))
-      at = end
+    fun from(at: Int): List<Piece>? {
+      if (at == words.size) return emptyList()
+      for (end in minOf(words.size, at + longest) downTo at + 1) {
+        // The marks within a piece belong to it: "right 1" is not what "Right, 1 and 2" begins with.
+        val piece = words.subList(at, end).joinToString(" ").trimEnd { it == ',' || it in STOPS }
+        // The longest will not do where nothing goes on from it: "right 1, c" leaves "sharp" over.
+        if (piece in places) from(end)?.let { return listOf(Piece(piece, restAfter(words[end - 1]))) + it }
+      }
+      return null
     }
-    return said
+    return from(0)
   }
 
   /** [text] ready to be said from [pan], -1 at the player's left to 1 at the right, or null where some of it was never recorded. */
   fun line(text: String, pan: Float, told: Synth.Told? = null): Synth.Line? {
     val said = pieces(text) ?: return null
-    val at = said.map { places.getValue(it.words) }
-    return Synth.Line(text, samples, rate, IntArray(said.size) { at[it].first }, IntArray(said.size) { at[it].last + 1 },
+    val sounds = said.map { piece -> places.getValue(piece.words).let { Packed(packed, it.from).samples(it.samples) } }
+    val until = IntArray(said.size)
+    sounds.foldIndexed(0) { i, from, sound -> (from + sound.size).also { until[i] = it } }
+    val samples = ShortArray(until.last())
+    sounds.forEachIndexed { i, sound -> sound.copyInto(samples, until[i] - sound.size) }
+    return Synth.Line(text, samples, rate, IntArray(said.size) { until[it] - sounds[it].size }, until,
       IntArray(said.size) { if (it == 0) 0 else said[it - 1].restMs }, pan, told)
   }
 
@@ -56,20 +64,20 @@ internal class RecordedWords(private val samples: ShortArray, private val rate: 
       else -> WORD_MS
     }
 
-    const val LIST = "voice/words.txt"
-    const val SOUND = "voice/words.pcm"
+    /** The voices there are. */
+    const val FEMALE = "female"
+    const val MALE = "male"
 
-    fun load(assets: AssetManager): RecordedWords =
-      read(assets.open(LIST).bufferedReader().use { it.readLines() }, assets.open(SOUND).use { it.readBytes() })
+    fun load(assets: AssetManager, voice: String): RecordedWords =
+      read(assets.open("voice/$voice.txt").bufferedReader().use { it.readLines() }, assets.open("voice/$voice.bin").use { it.readBytes() })
 
-    /** The [list] begins with how many samples there are to a second; then come the words of each piece, where it begins and how long it is. */
-    fun read(list: List<String>, sound: ByteArray): RecordedWords {
+    /** The [list] begins with how many samples there are to a second; then come the words of each recording, where it begins and how many samples it has. */
+    fun read(list: List<String>, packed: ByteArray): RecordedWords {
       val places = list.drop(1).filter { it.isNotBlank() }.associate { line ->
-        val (words, from, count) = line.split('\t')
-        words to (from.toInt() until from.toInt() + count.toInt())
+        val (words, from, samples) = line.split('\t')
+        words to Place(from.toInt(), samples.toInt())
       }
-      val shorts = ByteBuffer.wrap(sound).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-      return RecordedWords(ShortArray(shorts.remaining()).also { shorts.get(it) }, list.first().toInt(), places)
+      return RecordedWords(packed, list.first().toInt(), places)
     }
   }
 }

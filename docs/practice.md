@@ -28,6 +28,8 @@ When a run is asked for, a light goes along its fingers once, at the pace to pla
 - **When I’m slow** leaves the card to you. The voice helps only if you have not played after two seconds, and the end of the round tells you how many prompts you managed without it.
 - **Off** leaves you with the card alone.
 
+**Settings → Voice** is where you choose who speaks: Female, which it begins with, or Male.
+
 The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
 
 ## Read notes from the staff

@@ -34,8 +34,8 @@ android {
     }
   }
   buildFeatures { compose true }
-  // The recorded words hardly shrink, and are read as the app opens.
-  androidResources { noCompress += 'pcm' }
+  // What is recorded is packed as small as it gets, and is read as the app opens.
+  androidResources { noCompress += 'bin' }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17

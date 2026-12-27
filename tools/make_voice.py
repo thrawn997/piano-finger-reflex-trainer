@@ -1,156 +1,132 @@
 #!/usr/bin/env python3
-"""Makes the words the app says: app/src/main/assets/voice/words.pcm and words.txt.
+"""Makes what the app says: a list and a packed recording for each voice, in app/src/main/assets/voice.
 
-    python3 tools/make_voice.py MODEL_DIR [--out app/src/main/assets/voice]
+    ELEVENLABS_API_KEY=... python3 tools/make_voice.py female|male TAKES_DIR EARS_DIR [--takes 2]
 
-MODEL_DIR holds model.onnx, tokenizer.json and the voice (af_heart.bin) of Kokoro-82M v1.0, an open voice under the
-Apache licence, from huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX. Needs numpy, scipy and onnxruntime.
+The voices are Bella and Eric of ElevenLabs. Every recording is kept in TAKES_DIR as it came and is never asked for twice, so that
+one word can be done again without paying for the rest, and without a key the same takes give the same voice. EARS_DIR holds
+model_quantized.onnx and vocab.json of huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX, which hears the sounds in a
+recording. Needs numpy, scipy and onnxruntime, and elevenlabs where something is still to be recorded.
 
-Everything the app can say is listed here. The voice creaks where a word ends or two of them meet, and that is what sounds
-rough. It does so in one take and not in another, and least in the middle of a sentence: hence the "i" or "si" after so many of
-these, which is not kept. Each piece is a smooth one of dozens of takes, some of hundreds, in which a phoneme recogniser still
-found every sound: where the creak is cut off, a "t" or an "f" at the end is easily lost with it.
+All that the drills ask for is recorded as one phrase, several times over, and the best take is kept: one in which every sound is
+heard, and the name of the key is told surely from the others through a small speaker and noise ("B", "D", "E", "G" and "C" differ
+in nothing but how they begin), that does not creak, is not slow, and is no higher or lower than the voice usually is. The name is
+then made as loud as what goes before it, and its consonant a little louder and brighter. SpokenPromptsTest checks that nothing
+the app says is missing here, and SpeechTest how it sounds.
 
-The names of the keys matter most: "B", "D", "E", "G" and "C" differ in nothing but how they begin. Of their smooth takes each
-is one that the recogniser told surely from the others through a small speaker and noise, with its consonant made louder and
-brighter. Another voice would need its own takes. SpokenPromptsTest checks that everything the app says can be said with what is
-here, and SpeechTest that it does not creak.
+The first line of a list says how many samples make a second. Then there is a line for each recording: what is said, where in the
+packed file it begins, and how many samples it has. RecordedWords.kt reads them, and make_sounds.py says how they are packed.
 """
-import argparse, json, os
+import argparse, base64, itertools, json, os, random, zlib
+from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import Pool
 import numpy as np
 import onnxruntime
 from scipy import ndimage, signal
+import make_sounds
 
-VOICE = 'af_heart'
+VOICES = {'female': 'hpp4J3VqNfWAUOO0d1Us', 'male': 'cjVigY5qzO86Huf0OWal'}
+MODEL = 'eleven_v4'
 RATE = 24000
-LOUDNESS = -17.0  # dB below full scale, of the loud part of a word
-PEAK = .62  # louder than this the app would turn it down itself
+LOUDNESS = -17.  # dB below full scale, of the loud part of a phrase
+PEAK = .8
+QUIETER = 42.  # dB: so far under the voice is the noise that packing it small adds
 
-# What is said for a piece, in the voice's own phonetic alphabet: what is in brackets is kept of it. How fast; in which of the
-# voice's styles (0: the one for that length); and after how many ms the piece is over, faded out before the voice creaks.
+# --- What there is to say, as the app writes it.
 
-# The names of the keys. The last three: by how much the beginning is lifted, in dB, and its treble on top of that, and for how
-# many ms. None: the end is, of "F", which is told from "A" and "E" by nothing else, and of which all is kept.
-NAMES = {
-    'c': ('[sˈi].', 1.12, 0, 390, 7, 7, 45),
-    'd': ('tˈu, [dˈi]!', 0.78, 30, 285, 8, 12, 45),
-    'e': ('lˈɛft, [ˈi].', 0.9, 90, 295, 5, 5, 50),
-    'f': ('ɹˈIt, [ˈɛf].', 1.04, 300, 0, 8, 8, None),
-    'g': ('[ʤˈi].', 1.12, 120, 395, 7, 7, 45),
-    'a': ('[ˈA]!', 0.97, 0, 400, 0, 0, 0),
-    'b': ('[bˈi].', 1.0, 60, 445, 8, 12, 45),
-    'c sharp': ('[sˈi ʃˈɑɹp].', 0.97, 0, 535, 9, 7, 35),
-    'd sharp': ('[dˈi ʃɑɹp]!', 1.2, 45, 560, 8, 9, 45),
-    'f sharp': ('[ˈɛf ʃˈɑɹp]!', 1.04, 90, 620, 8, 9, 45),
-    'g sharp': ('[ʤˈi ʃˈɑɹp].', 1.04, 90, 670, 7, 7, 45),
-    'a sharp': ('[ˈA ʃˈɑɹp]!', 1.12, 60, 570, 8, 9, 45),
-    'd flat': ('[dˈi flˈæt]!', 1.12, 90, 600, 8, 9, 45),
-    'e flat': ('[ˈi flˈæt]!', 1.12, 120, 605, 5, 5, 50),
-    'g flat': ('[ʤˈi flˈæt].', 1.04, 120, 685, 4, 6, 45),
-    'a flat': ('[ˈA flˈæt],', 1.12, 90, 535, 9, 7, 35),
-    'b flat': ('[bˈi flˈæt]!', 1.04, 300, 710, 8, 9, 45),
-}
-
-# The hand comes from its own side as well, and the player waits for what follows it: it is said quickly.
-QUICK = {
-    'right': ('[ɹˈIt], ˈi,', 1.2, 90, 290),
-    'left': ('[lˈɛft], sˈi.', 1.12, 90, 0),
-    'both': ('[bˈOθ], sˈi.', 1.12, 200, 0),
-    'back to': ('[bˈæk tʊ],', 1.2, 0, 495),
-    'right 1': ('[ɹˈI twˈʌn],', 1.36, 0, 420),
-    'right 2': ('[ɹˈI ttˈu],', 1.44, 90, 445),
-    'right 3': ('[ɹIt θɹˈi],', 1.28, 60, 560),
-    'right 4': ('[ɹˈI tfˈɔɹ],', 1.44, 45, 550),
-    'right 5': ('[ɹˈI tfˈIv], ˈi,', 1.36, 130, 570),
-    'left 1': ('[lˌɛft wˈʌn],', 1.44, 60, 500),
-    'left 2': ('[lˌɛft tˈu],', 1.36, 0, 415),
-    'left 3': ('[lˈɛf θɹˈi],', 1.44, 90, 485),
-    'left 4': ('[lˌɛft fˈɔɹ],', 1.36, 45, 535),
-    'left 5': ('[lˈɛft fˈIv],', 1.36, 60, 580),
-    'both 1': ('[bˌOθ wˈʌn],', 1.44, 45, 470),
-    'both 2': ('[bˈOθ tˈu],', 1.36, 60, 470),
-    'both 3': ('[bˈOθ θɹˈi],', 1.36, 60, 505),
-    'both 4': ('[bˈOθ fˈɔɹ],', 1.44, 90, 520),
-    'both 5': ('[bˌOθ fˈIv], ˈi,', 1.2, 130, 600),
-    'with 1': ('[wɪð wˈʌn],', 1.44, 60, 415),
-    'with 2': ('[wɪð tˈu],', 1.44, 45, 475),
-    'with 3': ('[wɪθ θɹˈi],', 1.44, 130, 515),
-    'with 4': ('[wɪð fˈɔɹ],', 1.44, 45, 465),
-    'with 5': ('[wɪð fˈIv],', 1.44, 200, 515),
-    'then 1': ('[ðˈɛn wˈʌn],', 1.44, 45, 400),
-    'then 2': ('[ðˈɛn tˈu],', 1.44, 45, 490),
-    'then 3': ('[ðˈɛn θɹˈi],', 1.44, 200, 595),
-    'then 4': ('[ðˈɛn fˈɔɹ],', 1.44, 45, 500),
-    'then 5': ('[ðˈɛn fˈIv],', 1.44, 130, 520),
-    '1 and 2': ('[wˈʌnəntˈu],', 1.36, 130, 565),
-    '1 and 3': ('[wˈʌnən θɹˈi],', 1.36, 45, 530),
-    '1 and 4': ('[wˈʌ nən fˈɔɹ], ˈi,', 1.36, 45, 535),
-    '1 and 5': ('[wˈʌnən fˈIv],', 1.36, 45, 555),
-    '2 and 3': ('[tˈuənd θɹˈi],', 1.36, 60, 570),
-    '2 and 4': ('[tˈuən fˈɔɹ],', 1.36, 0, 495),
-    '2 and 5': ('[tˈuən fˈIv],', 1.36, 130, 610),
-    '3 and 4': ('[θɹˈiənd fˈɔɹ],', 1.36, 45, 620),
-    '3 and 5': ('[θɹˈi jən fˈIv], ˈi,', 1.36, 130, 640),
-    '4 and 5': ('[fˈɔɹənd fˈIv], ˈi,', 1.28, 75, 685),
-    'hold': ('[hˈOld],', 1.2, 90, 465),
-}
-
-CALM = {
-    'wrong hand': ('[ɹˈɔŋ hˈænd], ˈi,', 1.18, 60, 0),
-    'wrong finger': ('[ɹˈɔŋ fˈɪŋɡəɹ], ˈi,', 1.1, 0, 0),
-    'round complete': ('[ɹˈWnd kəmplˈit].', 1.1, 200, 845),
-    'step done': ('[stˈɛp dʌn], ˈi,', 1.26, 90, 630),
-    'next': ('[nˈɛkst].', 1.1, 90, 595),
-    'that is every step so far': ('[ðæt ɪ zˈɛvɹi stˈɛp sˌO fˈɑɹ], ˈi,', 1.18, 90, 0),
-    'letters only': ('[lˈɛɾəɹzˌOnli], ˈi,', 1.26, 60, 765),
-    'finger + key': ('[fˈɪŋɡə ɹən kˈi], ˈi,', 1.26, 90, 0),
-    'both hands': ('[bˈOθ hˈændz],', 1.1, 60, 750),
-    'runs': ('[ɹˈʌnz].', 1.1, 60, 475),
-    'black keys': ('[blˈæk kˈiz]!', 1.1, 60, 725),
-    'hold & play': ('[hˈOl dən plˈA], ˈA.', 1.26, 90, 0),
-    'staff notes': ('[stˈæf nˌOts], ˈi,', 1.18, 45, 560),
-    'staff pairs': ('[stˈæf pˈɛɹz],', 1.04, 60, 790),
-    'bass staff notes': ('[bˈAs stˈæf nˈOts], ˈA.', 1.26, 90, 0),
-    'rhythm': ('[ɹˈɪðəm].', 1.1, 60, 485),
-    'scale, right hand': ('[skˈAl, ɹˈIt hˈænd], ˈi,', 1.18, 45, 0),
-    'scale, left hand': ('[skˈAl, lˈɛft hˈænd].', 1.18, 0, 770),
-    'hold the lowest c': ('[hˌOld ðə lˈOəst sˈi], ˈA.', 1.18, 0, 850),
-    'now a higher c': ('[nˈWə hˌIɚ sˈi], ˈi,', 1.26, 130, 895),
-    'now a black key': ('[nˈW wə blˈæk kˈi], ˈA.', 1.18, 60, 0),
-    "that wasn't a c": ('[ðæt wˈʌzənə sˈi]!', 1.1, 90, 920),
-    'hold a higher c': ('[hˈOldə hˌIɚ sˈi], sˈi.', 1.26, 90, 0),
-    'hold a black key': ('[hˈOl də blˈæk kˈi], ˈA.', 1.26, 45, 0),
-    'too far apart': ('[tˈu fˈɑɹəpˈɑɹt], ˈA.', 1.26, 90, 715),
-    'spacing looks off': ('[spˈAsɪŋ lˈʊk sˈɔf], ˈA.', 1.26, 60, 0),
-    'depth looks off': ('[dˈɛpθ lˈʊk sˈɔf], ˈi,', 1.26, 60, 0),
-    'lined up': ('[lˈInd ˈʌp],', 1.04, 130, 525),
-    'keyboard found': ('[kˈibˌɔɹd fˈWnd], ˈA.', 1.18, 45, 0),
-    "didn't catch that": ('[dˈɪdᵊnt kˈæʧ ðˈæt]!', 1.1, 200, 820),
-}
+WHITE = list('cdefgab')
+BLACK = ['c sharp', 'd flat', 'd sharp', 'e flat', 'f sharp', 'g flat', 'g sharp', 'a flat', 'a sharp', 'b flat']
+FINGERS = '12345'
 
 
-class Kokoro:
-    def __init__(self, folder, voice):
-        self.sounds = json.load(open(os.path.join(folder, 'tokenizer.json')))['model']['vocab']
-        self.model = onnxruntime.InferenceSession(os.path.join(folder, 'model.onnx'), providers=['CPUExecutionProvider'])
-        self.styles = np.fromfile(os.path.join(folder, voice + '.bin'), dtype=np.float32).reshape(-1, 1, 256)
+def quick():
+    """The prompts: a player who listens cannot play before the last word of one."""
+    for hand in ('right', 'left'):
+        yield hand
+        yield from (f'{hand} {finger}' for finger in FINGERS)
+        yield from (f'{hand}, {note}' for note in WHITE + BLACK)
+        yield from (f'{hand} {finger}, {note}' for finger in FINGERS for note in WHITE)
+    yield from (f'both {finger}, {note}' for finger in FINGERS for note in WHITE)
+    yield from (f'back to {note}' for note in WHITE)
+    yield from (f'right, {low} and {high}' for low, high in itertools.combinations(FINGERS, 2))
+    # No drill asks for these alone. With them a prompt that nobody has thought of yet can still be put together.
+    yield from WHITE + BLACK + ['both'] + [f'both {finger}' for finger in FINGERS]
 
-    def say(self, phonemes, speed, style=0):
-        ids = [self.sounds[c] for c in phonemes]
-        return self.model.run(None, {'input_ids': np.array([[0, *ids, 0]], dtype=np.int64), 'style': self.styles[style or len(ids)],
-                                     'speed': np.array([speed], dtype=np.float32)})[0].reshape(-1).astype(np.float64)
 
-    def piece(self, said, speed, style, ends, fade):
-        """What is in brackets of what is said, until it ends: over the last [fade] seconds before that it fades. 0: all of it."""
-        before, rest = said.split('[')
-        kept, after = rest.split(']')
-        x = phrase(self.say(before + kept + after, speed, style), last=bool(before), first=len(after) > 1)
-        if ends:
-            x = x[:int(ends / 1000 * RATE)]
-            k = min(int(fade * RATE), len(x) // 3)
-            x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 1.5
-        return x
+def held():
+    """Hold a key and play another: said in one breath and cut at the comma in the middle, as all of them would be too many."""
+    left = {}
+    for hand, root, first, then in itertools.product(('right', 'left'), range(4), range(5), range(5)):
+        note = [WHITE[(root + (f if hand == 'right' else 4 - f)) % 7] for f in (first, then)]
+        if first != then: left.setdefault(f'{hand}, hold {note[0]} with {first + 1}', []).append(f'then {then + 1}, {note[1]}')
+    said = {}
+    for begun, ends in left.items():
+        end = min(ends, key=lambda e: said.get(e, 0))
+        said[end] = said.get(end, 0) + 1
+        yield f'{begun}, {end}'
+    # Every end there is has to be said once.
+    for begun, ends in left.items():
+        for end in ends:
+            if end not in said:
+                said[end] = 1
+                yield f'{begun}, {end}'
 
+
+CALM = ['wrong hand', 'wrong finger', 'round complete', *('step done. next: ' + step for step in (
+    'letters only', 'finger + key', 'both hands', 'runs', 'staff notes', 'staff pairs', 'rhythm', 'bass staff notes', 'scale, right hand', 'scale, left hand')),
+    'step done. that is every step so far', 'hold the lowest c', 'now a higher c', 'now a black key', "that wasn't a c", 'hold a higher c', 'hold a black key',
+    'too far apart', 'spacing looks off', 'depth looks off', 'lined up', 'keyboard found', "didn't catch that"]
+
+SPELT = {'1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '+': 'and'}
+
+
+def halves(text):
+    """What it is recorded as."""
+    return [text.split(', then ')[0], 'then ' + text.split(', then ')[1]] if ', then ' in text else [text]
+
+
+def asked_for(text):
+    """How it is written for the voice. Without its comma a prompt is said in one go, as somebody calls it out."""
+    if ' hold ' not in text and text not in CALM: text = text.replace(',', '')
+    words = [SPELT.get(w.strip(',.:'), w.strip(',.:')) + (w[-1] if w[-1] in ',.:' else '') for w in text.split(' ')]
+    names = [i for i, w in enumerate(words) if w.strip(',') in WHITE and (i == len(words) - 1 or words[i + 1] in ('sharp', 'flat', 'with') or w.endswith(','))]
+    words = [w.upper() if i in names else w for i, w in enumerate(words)]
+    said = ' '.join(words)
+    return '. '.join(s[0].upper() + s[1:] for s in said.split('. ')) + '.'
+
+
+# --- Recording.
+
+def recorded(voice, folder, take, texts):
+    """A take of each of the texts, or of either half of one that is said in two: (text, sound)."""
+    texts, lots = sorted(texts), []
+    random.Random(take).shuffle(texts)
+    kinds = [t for t in texts if ' hold ' in t], [t for t in texts if t in CALM], [t for t in texts if ' hold ' not in t and t not in CALM]
+    for many, some, before in zip((6, 9, 12), kinds, ('[speaking fast] ', '', '[speaking fast] ')):
+        for lot in (some[i:i + many] for i in range(0, len(some), many)):
+            text = before + '\n\n'.join(map(asked_for, lot))
+            lots.append((lot, text, os.path.join(folder, '%s-%d-%08x' % (voice, take, zlib.crc32(text.encode())))))
+    with ThreadPoolExecutor(4) as several:
+        list(several.map(lambda lot: os.path.exists(lot[2] + '.json') or ask(VOICES[voice], lot[1], take, lot[2]), lots))
+    for lot, text, name in lots:
+        with open(name + '.json') as f: told = json.load(f)
+        lines = [half for t in lot for half in halves(asked_for(t))]
+        yield from zip([half for t in lot for half in halves(t)], cut(np.fromfile(name + '.pcm', '<i2') / 32768, text, lines, told))
+
+
+def ask(voice, text, seed, name):
+    from elevenlabs import ElevenLabs, VoiceSettings  # it reads ELEVENLABS_API_KEY
+    got = ElevenLabs().text_to_speech.convert_with_timestamps(voice_id=voice, text=text, model_id=MODEL, output_format='pcm_24000', seed=seed,
+        voice_settings=VoiceSettings(stability=.5, similarity_boost=.8))
+    letters = got.alignment
+    if ''.join(letters.characters) != text: raise SystemExit('the letters told are not the ones asked for: ' + text)
+    with open(name + '.pcm', 'wb') as f: f.write(base64.b64decode(got.audio_base_64))
+    with open(name + '.json', 'w') as f:
+        json.dump({'text': text, 'from': letters.character_start_times_seconds, 'to': letters.character_end_times_seconds}, f)
+    print('recorded', len(text), 'characters', flush=True)
+
+
+# --- Cutting.
 
 def steps(x, ms=5):
     """How loud x is, in dB, in steps of ms; and how many samples a step has."""
@@ -159,90 +135,313 @@ def steps(x, ms=5):
     return 10 * np.log10((x[:m * n].reshape(m, n) ** 2).mean(1) + 1e-10), n
 
 
-def phrase(x, last=False, first=False):
-    """What is said in x without the quiet around it: all of it, or only what comes after its longest pause, or before that."""
+def quiets(x, under, least):
+    """Where it is quiet for at least so long, in samples."""
     db, n = steps(x)
-    loud = np.where(db > max(-46, db.max() - 40))[0]
-    a, b = loud[0], loud[-1]
-    if last or first:
-        least = 150 if last else 100
-        pauses = [(after - before, before, after) for before, after in zip(loud, loud[1:]) if after - before > 6 and (before - a) * 5 > 100 and (b - after) * 5 > least]
-        if not pauses:
-            raise ValueError('there is no pause in it')
-        if last:
-            a = max(pauses)[2]
-        else:
-            b = max(pauses)[1]
-    return x[max(0, a * n - int(.012 * RATE)):(b + 1) * n + int(.025 * RATE)]
+    quiet = np.concatenate([[0], db < db.max() - under, [0]]).astype(int)
+    turns = np.nonzero(np.diff(quiet))[0].reshape(-1, 2) * n
+    return [(int(a), int(b)) for a, b in turns if b - a >= least * RATE]
 
 
-def lifted(x, db, treble, ms):
-    """x with its first ms, from where it is under way, louder by db and with that much more treble. None: what comes after its vowel."""
-    loud, n = steps(x)
-    slide = int(.03 * RATE)
+def cut(x, text, lines, told):
+    """Each line of a recording. The times of the letters say about where it is; the quiet around it says exactly."""
+    at, places = 0, []
+    for line in lines:
+        at = text.index(line, at)
+        places.append((int(told['from'][at] * RATE), int(told['to'][at + len(line) - 1] * RATE)))
+        at += len(line)
+    between = quiets(x, 50, .05)  # the end of an "F" is 40 dB under the vowel before it
+    for i, (a, b) in enumerate(places):
+        before, after = places[i - 1][1] if i else 0, places[i + 1][0] if i + 1 < len(places) else len(x)
+        here = [q for q in between if q[1] > before - .15 * RATE and q[0] < a + .12 * RATE]
+        a = max(here, key=lambda q: min(q[1], a + .2 * RATE) - max(q[0], before - .15 * RATE))[1] if here else (before + a) // 2
+        here = [q for q in between if q[1] > b - .12 * RATE and q[0] < after + .12 * RATE]
+        b = max(here, key=lambda q: min(q[1], after + .2 * RATE) - max(q[0], b - .15 * RATE))[0] if here else (b + after) // 2
+        yield tight(x[max(0, a - int(.02 * RATE)):b + int(.04 * RATE)], lines[i].count('. ') + lines[i].count(': '))
+
+
+def tight(x, stops, comma=.05, stop=.22):
+    """With the rests in it as short as those the app leaves between two recordings. So many of them, the longest, are full stops."""
+    rests = [q for q in quiets(x, 44, .05) if q[0] > 0 and q[1] < len(x) - .02 * RATE]
+    long = sorted(rests, key=lambda q: q[0] - q[1])[:stops]
+    out, at, fade = [], 0, int(.008 * RATE)
+    for a, b in rests:
+        keep = int((stop if (a, b) in long else comma) * RATE)
+        if b - a <= keep + fade: continue
+        left, right = a + (keep + fade) // 2, b - (keep + fade) // 2
+        y = x[at:left].copy()
+        y[-fade:] = y[-fade:] * np.linspace(1, 0, fade) + x[right:right + fade] * np.linspace(0, 1, fade)
+        out.append(y)
+        at = right + fade
+    return np.concatenate(out + [x[at:]])
+
+
+# --- Hearing. A sound is known by any of the signs the recogniser may write it with, the longest of them first. The "t" of a
+# hand has to be a clear one: run into the next word as a "d", it makes "right E" a "right D".
+
+SIGNS = {
+    'A': 'eɪ ei ɛɪ æi ee eə', 'Y': 'aɪ ai ɑɪ ɔɪ', 'O': 'oʊ əʊ ou ɔʊ o ɔ', 'J': 'dʒ tʃ tɕ dʑ dZ tS ts. ʒ ʑ ʐ ɟ', 'X': 'ɔːɹ oːɹ ʊɹ ɔː oː ɔ o', 'Q': 'ɑːɹ ɑː ɑ aː a ɒ ä ɔː ɔ ɐ ʌ ə',
+    'I': 'i ɪ ᵻ ɨ ĩ y ɯ ʉ', 'E': 'ɛ æ e a ɐ ə ɜ ʌ', 'Æ': 'æ a ɛ ɐ ʌ e', 'V': 'ʌ ɐ ə ɔ ɑ a ɒ ɜ', 'U': 'u ʊ ʉ ə ɨ ɯ ɪ ᵻ y', 'W': 'aʊ au æ a ɑ', 'R': 'ɹ r ɾ w ʁ ɻ ɚ ɜ',
+    'S': 's ʃ ɕ θ ʂ z ç', '2': 'ʃ ʂ ɕ ʒ ʐ s', 'Z': 'z s ʒ', 'F': 'f v ɸ θ', 'v': 'v f ð β w b', 'Θ': 'θ f s t ð v d', 'D': 'd t ð ɾ ɖ ʈ l n θ', 'T': 't d ʔ ɾ θ ʈ', 't': 't ʔ',
+    'B': 'b p β v ʋ w m', 'P': 'p b t k', 'K': 'k ɡ t q c', 'L': 'l ɫ ɭ ʎ w ɹ', 'N': 'n ŋ m ɲ ɳ', 'M': 'm n ŋ', 'w': 'w ʋ v b o', 'H': 'h ʔ j ɣ x ɦ',
+}
+NAMES = {'c': ['SI'], 'd': ['DI'], 'e': ['I', 'HI'], 'f': ['EF', 'HEF'], 'g': ['JI'], 'a': ['A', 'AI', 'HA'], 'b': ['BI']}
+NAMES.update({black: [w + rest for w in NAMES[black[0]] for rest in (('2QP', '2Q') if 'sharp' in black else ('FLET', 'FLE', 'BLET'))] for black in BLACK})
+WORDS = {k: v.split() for k, v in {
+    'right': 'RYt RY', 'left': 'LEFt LEF', 'both': 'BOΘ BO', '1': 'wVN', '2': 'TU U', '3': 'ΘRI', '4': 'FX FXR', '5': 'FYv FY', 'back': 'BÆK', 'to': 'TU U', 'and': 'EN END VN N', 'hold': 'HOLD HOL OL OLD',
+    'with': 'wIΘ wI', 'then': 'DEN EN', 'wrong': 'RQN', 'hand': 'HÆND HÆN', 'hands': 'HÆNDZ HÆNZ', 'finger': 'FINKR FINR FINKE FINKV', 'round': 'RWND RWN', 'complete': 'KVMPLIT KVMPLI KMPLIT', 'step': 'STEP STE',
+    'done': 'DVN', 'next': 'NEKST NEKS NES', 'that': 'DÆT DÆ', 'is': 'IZ', 'every': 'EvRI', 'so': 'SO', 'far': 'FQR FQ', 'letters': 'LETRZ LETEZ', 'only': 'ONLI', '+': 'EN END VN N', 'key': 'KI', 'runs': 'RVNZ', 'staff': 'STÆF',
+    'notes': 'NOTS NOS', 'pairs': 'PERZ PEZ', 'rhythm': 'RIDEM RIDM', 'bass': 'BAS', 'scale': 'SKAL SKAEL', 'the': 'DV DI V', 'lowest': 'LOIST LOEST LOES', 'c': 'SI', 'now': 'NW', 'a': 'V A', 'higher': 'HYR HYER HYE',
+    'black': 'BLÆK LÆK', "wasn't": 'wVZENT wVZEN wVZNT wVZN', 'too': 'TU', 'apart': 'VPQRT VPQT VPQR', 'spacing': 'SPASIN', 'looks': 'LUKS LUK', 'off': 'QF', 'depth': 'DEPΘ DEΘ', 'lined': 'LYND LYN', 'up': 'VP',
+    'keyboard': 'KIBXRD KIBXD KIBXR', 'found': 'FWND FWN', "didn't": 'DIDENT DIDEN DIDNT DIDN DINT', 'catch': 'KÆJ'}.items()}
+ROOM = .2  # s of quiet before and after
+
+
+def around(text):
+    """The words before the name of a key, the name, or '' where there is none that matters, and the words after it."""
+    words = [w.strip(',.:') for w in text.split(' ')]
+    at = [i for i, w in enumerate(words) if w in WHITE] if text not in CALM else []
+    if not at: return words, '', []
+    end = at[0] + (2 if at[0] + 1 < len(words) and words[at[0] + 1] in ('sharp', 'flat') else 1)
+    return words[:at[0]], ' '.join(words[at[0]:end]), words[end:]
+
+
+def sounds(words):
+    """Every way to say these words."""
+    return [''.join(w) for w in itertools.product(*(WORDS[w] for w in words))]
+
+
+class Ears:
+    def __init__(self, folder):
+        with open(os.path.join(folder, 'vocab.json')) as f: vocabulary = json.load(f)
+        alone = onnxruntime.SessionOptions()
+        alone.intra_op_num_threads = 1  # there is one of these for each processor
+        self.model = onnxruntime.InferenceSession(os.path.join(folder, 'model_quantized.onnx'), alone, providers=['CPUExecutionProvider'])
+        self.nothing = vocabulary['<pad>']
+        # Signs of two letters are not those of one: "eɪ" is no "e".
+        long = [s for signs in SIGNS.values() for s in signs.split() if len(s) > 1 and s[1] not in ':ː']
+        def is_a(sign, one): return sign.startswith(one) and (len(one) > 1 or not any(sign.startswith(s) for s in long if s[0] == one[0]))
+        self.known = {k: i + 1 for i, k in enumerate(SIGNS)}
+        self.members = [[n for sign, n in vocabulary.items() if any(is_a(sign, one) for one in signs.split())] for signs in SIGNS.values()]
+
+    def hears(self, x, noise=None):
+        """How likely each sound is, or none, in every 20 ms: as it is, or from a small speaker beside the ear with a noise so many dB under it."""
+        y = np.pad(x, int(ROOM * RATE))
+        if noise:
+            small = signal.butter(2, [380, 7200], 'band', fs=RATE, output='sos')
+            under, seed = noise
+            hiss = np.fft.rfft(np.random.default_rng(seed).standard_normal(len(y)))
+            hiss = signal.sosfilt(small, np.fft.irfft(hiss / np.sqrt(np.maximum(np.arange(len(hiss)), 1)), len(y)))
+            y = signal.sosfilt(small, y)
+            y = y + hiss * np.sqrt((signal.sosfilt(small, x) ** 2).mean() / (hiss ** 2).mean()) * 10 ** (-under / 20)
+        y = signal.resample_poly(y, 2, 3)
+        out = self.model.run(None, {self.model.get_inputs()[0].name: ((y - y.mean()) / np.sqrt(y.var() + 1e-7))[None].astype(np.float32)})[0][0]
+        p = np.exp(out - out.max(1, keepdims=True))
+        p /= p.sum(1, keepdims=True)
+        return np.log(np.stack([p[:, self.nothing]] + [p[:, m].sum(1) for m in self.members], 1) + 1e-12)
+
+    def ways(self, c, said, best=False):
+        """The log likelihood of each of the ways to say it: all there are through it, or the best one, and then which that is as well."""
+        size = np.array([2 * len(s) + 1 for s in said])
+        at = np.zeros((len(said), size.max()), int)
+        for row, s in zip(at, said): row[1:2 * len(s):2] = [self.known[x] for x in s]
+        a, came = np.full(at.shape, -np.inf), []
+        a[:, 0], a[:, 1] = c[0, 0], c[0, at[:, 1]]
+        skips = np.zeros(at.shape, bool)
+        skips[:, 2:] = (at[:, 2:] != 0) & (at[:, 2:] != at[:, :-2])
+        for heard in c[1:]:
+            one, two = np.full(at.shape, -np.inf), np.full(at.shape, -np.inf)
+            one[:, 1:], two[:, 2:] = a[:, :-1], a[:, :-2]
+            two[~skips] = -np.inf
+            from_ = np.stack([a, one, two])
+            if best: came.append(from_.argmax(0))
+            a = (from_.max(0) if best else np.logaddexp.reduce(from_)) + heard[at]
+        rows = np.arange(len(said))
+        ends = np.stack([a[rows, size - 1], a[rows, size - 2]])
+        if not best: return np.logaddexp(*ends)
+        i = int(ends.max(0).argmax())
+        s = size[i] - 1 - int(ends[:, i].argmax())
+        way = [s]
+        for step in reversed(came):
+            s -= step[i, s]
+            way.append(s)
+        return ends.max(0)[i], i, np.array(way[::-1])
+
+    def place(self, x, text):
+        """By how much what is meant is less likely than what is heard, for every 20 ms; and where the name of the key begins and ends, in s."""
+        before, name, after = around(text)
+        c = self.hears(x)
+        said = list(itertools.product(sounds(before), NAMES[name] if name else [''], sounds(after)))
+        like, i, way = self.ways(c, [''.join(s) for s in said], best=True)
+        # A sound is heard in the middle of it. Two words meet half way between the last sound of the one and the first of the other.
+        heard = [(np.nonzero(way == 2 * j + 1)[0].mean() + .5) * .02 + .0025 - ROOM for j in range(sum(map(len, said[i])))]
+        first, last = len(said[i][0]), len(said[i][0]) + len(said[i][1])
+        return ((c.max(1).sum() - like) / len(c), max(0., (heard[first - 1] + heard[first]) / 2) if name and before else 0.,
+                (heard[last - 1] + heard[last]) / 2 if name and after else len(x) / RATE)
+
+    def sure(self, x, text, noises):
+        """By how much the name of the key in it is likelier than the likeliest other, in each of the noises."""
+        before, name, after = around(text)
+        said, whose = zip(*((''.join(s), n) for n in NAMES if (' ' in n) == (' ' in name) for s in itertools.product(sounds(before), NAMES[n], sounds(after))))
+        found = []
+        for noise in noises:
+            best = {}
+            for like, n in zip(self.ways(self.hears(x, noise), said), whose): best[n] = max(like, best.get(n, -np.inf))
+            found.append(best.pop(name) - max(best.values()))
+        return np.array(found)
+
+
+# --- Judging and finishing.
+
+def creak(x):
+    """The per cent of it that creaks, and how high it is, in Hz: as SpeechTest measures them."""
+    low = np.convolve(np.convolve(x, np.ones(8) / 8, 'same'), np.ones(8) / 8, 'same')[::3]
+    low = low - np.convolve(low, np.ones(134) / 134, 'same')
+    y, moved = np.pad(low, 200), np.diff(x, prepend=0)
+    n = len(low) // 40
+    db, alike, period, breath = np.zeros((4, n))
+    for i in range(n):
+        t = 200 + 40 * i
+        db[i] = 10 * np.log10((y[t - 40:t + 40] ** 2).mean() + 1e-12)
+        like = np.zeros(161)
+        for p in range(19, 161):
+            a, b = y[t - p:t], y[t:t + p]
+            both = (a @ a) * (b @ b)
+            like[p] = a @ b / both ** .5 if both > 1e-18 else 0
+        alike[i], period[i] = like.max(), np.argmax(like >= .97 * like.max())
+        here = slice(max(0, i * 120 - 120), i * 120 + 120)
+        breath[i] = (moved[here] ** 2).sum() / max(1e-12, (x[here] ** 2).sum())
+    db -= db.max()
+    clearly = period[(alike > .9) & (db > -12)]
+    usual = np.median(clearly) if len(clearly) else np.nan
+    bad = ((alike < .86) | (period > 1.5 * usual) | (period < usual / 1.6)) & (alike > .55) & (breath < .5) & (db > -26)
+    bad[:np.argmax(db > -6)] = False
+    return 5 * (10 ** (db / 20) * bad).sum() / (len(x) / RATE * 1000) * 100, 8000 / usual
+
+
+def loud(x):
+    db, _ = steps(x, 20)
+    return 10 * np.log10((10 ** (db[db > db.max() - 15] / 10)).mean())
+
+
+# By how many dB the consonant of a name is lifted, and its treble on top of that, and for how many ms into the vowel. None: what comes after the vowel is.
+LIFTS = {'c': (5, 5, 45), 'd': (5.5, 8, 45), 'e': (3.5, 3.5, 50), 'f': (7, 7, None), 'g': (5, 5, 45), 'a': (0, 0, 0), 'b': (5.5, 8, 45)}
+
+
+def over(x, a, b):
+    """1 from a to b, and sliding there and back within 20 ms."""
+    slide = int(.02 * RATE)
     how = np.zeros(len(x))
+    how[a:b] = 1
+    before = min(a, slide)
+    how[a - before:a] = np.linspace(0, 1, before)
+    how[b:b + slide] = np.linspace(1, 0, slide)[:len(x) - b]
+    return how
+
+
+def clear(x, name, begins, ends):
+    """The name of the key as loud as what goes before it, and its consonant louder and brighter."""
+    begins, ends = int(begins * RATE), min(len(x), int(ends * RATE))
+    y = x
+    if begins > .1 * RATE:
+        more = np.clip(loud(x[:begins]) - loud(x[begins:ends]) + 1, -3, 8)
+        y = y * (1 + over(x, begins, ends) * (10 ** (more / 20) - 1))
+    db, treble, ms = LIFTS[name[0]]
+    if not db: return y
+    # Where a second word follows, the vowel is looked for in the first.
+    level, n = steps(y[begins:min(ends, begins + int(.3 * RATE))] if ' ' in name else y[begins:ends])
+    vowel = np.nonzero(level > level.max() - 6)[0]
     if ms is None:
-        over = (int(np.nonzero(loud > loud.max() - 6)[0][-1]) + 1) * n
-        how[over:] = 1
-        how[over - slide:over] = np.linspace(0, 1, slide)
+        a = begins + (int(vowel[-1]) + 1) * n
+        how = over(x, a, min(ends, a + int(.09 * RATE)) if ' ' in name else ends)
     else:
-        begun = int(np.argmax(loud > loud.max() - 6)) * n
-        end = min(len(x), begun + int(ms / 1000 * RATE))
-        how[:end] = 1
-        how[end:end + slide] = np.linspace(1, 0, len(how[end:end + slide]))
-    y = x * (1 + how * (10 ** (db / 20) - 1))
-    high = signal.sosfilt(signal.butter(1, 2500, 'high', fs=RATE, output='sos'), y)
-    return y + high * how * (10 ** (treble / 20) - 1)
+        how = over(x, begins, min(ends, begins + int(vowel[0]) * n + int(ms / 1000 * RATE)))
+    y = y * (1 + how * (10 ** (db / 20) - 1))
+    return y + signal.sosfilt(signal.butter(1, 2500, 'high', fs=RATE, output='sos'), y) * how * (10 ** (treble / 20) - 1)
 
 
-def limited(x, slide):
-    """x with nothing in it louder than PEAK: it is turned down for as long as something is, and in the slide seconds before it and after."""
-    reach = int(slide * RATE)
-    down = np.minimum(1, PEAK / np.maximum(np.abs(x), 1e-9))
-    down = np.pad(ndimage.minimum_filter1d(down, 2 * reach + 1), reach, 'edge')
-    weights = np.hanning(2 * reach + 3)[1:-1]
-    return x * np.convolve(down, weights / weights.sum(), 'valid')
-
-
-def finished(x, slide):
+def finished(x):
     """At the loudness everything has, nowhere too loud, and without a click at either end."""
+    reach = int(.02 * RATE)
+    weights = np.hanning(2 * reach + 3)[1:-1]
     for _ in range(3):
-        db, _n = steps(x, 20)
-        loud = db[db > db.max() - 15]
-        x = limited(x * 10 ** ((LOUDNESS - 10 * np.log10((10 ** (loud / 10)).mean())) / 20), slide)
+        x = x * 10 ** ((LOUDNESS - loud(x)) / 20)
+        down = np.pad(ndimage.minimum_filter1d(np.minimum(1, PEAK / np.maximum(np.abs(x), 1e-9)), 2 * reach + 1), reach, 'edge')
+        x = x * np.convolve(down, weights / weights.sum(), 'valid')
     a, b = int(.003 * RATE), int(.012 * RATE)
     x[:a] *= np.linspace(0, 1, a)
     x[-b:] *= np.linspace(1, 0, b)
     return x
 
 
-def words(voice):
-    # What is too loud is turned down slowly, which leaves the voice as smooth as it was. In a name it is done quickly: slowly, the
-    # consonant would be turned down with the loud beginning of the vowel after it.
-    for name, (said, speed, style, ends, db, treble, ms) in NAMES.items():
-        yield name, finished(lifted(voice.piece(said, speed, style, ends, .07), db, treble, ms), .008)
-    for name, (said, speed, style, ends) in QUICK.items():
-        yield name, finished(voice.piece(said, speed, style, ends, .04), .04)
-    for name, (said, speed, style, ends) in CALM.items():
-        yield name, finished(voice.piece(said, speed, style, ends, .07), .04)
+def ended(x):
+    """Without what still rings after the last sound: a player's time runs from the end of a prompt."""
+    level, n = steps(x)
+    y = x[:(int(np.nonzero(level > level.max() - 38)[0][-1]) + 1) * n + int(.02 * RATE)].copy()
+    slide = int(.02 * RATE)
+    y[-slide:] *= np.linspace(1, 0, slide)
+    return y
+
+
+NOISES = [(15, 1), (10, 2), (6, 3)]  # so many dB under the voice, and which noise
+
+
+CREAKS = {'female': 2.5, 'male': 6.}  # per cent: the deeper voice has more of it by nature
+
+
+class Take:
+    def __init__(self, text, x):
+        name = around(text)[1]
+        self.missed, begins, ends = ears.place(x, text)
+        self.x = finished(clear(x, name, begins, ends) if name else x)
+        self.ms = len(x) / RATE * 1000
+        self.sure = ears.sure(self.x, text, NOISES) if name else np.full(1, 9.)
+        self.creaks, self.pitch = creak(self.x)
+
+    def worth(self, usual):
+        """How good it is, where the voice is usually so high."""
+        off = np.nan_to_num(abs(12 * np.log2(self.pitch / usual)), nan=12.)
+        return self.sure.mean() + .5 * self.sure.min() - .4 * self.creaks - .004 * self.ms - max(0, off - 2) - 20 * max(0, self.missed - .05)
+
+    def good(self, voice):
+        return self.missed < .1 and self.sure.mean() > .8 and self.sure.min() > -.8 and self.creaks < CREAKS[voice]
+
+
+def listen(folder):
+    global ears
+    ears = Ears(folder)
 
 
 def main():
     asked = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    asked.add_argument('model')
+    asked.add_argument('voice', choices=VOICES)
+    asked.add_argument('takes_dir')
+    asked.add_argument('ears_dir')
+    asked.add_argument('--takes', type=int, default=2, help='of everything')
+    asked.add_argument('--more', type=int, default=4, help='of what has no good take yet, at most')
     asked.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'app', 'src', 'main', 'assets', 'voice'))
     asked = asked.parse_args()
+    os.makedirs(asked.takes_dir, exist_ok=True)
+    texts, takes, best = [*quick(), *held(), *CALM], {}, {}
+    with Pool(initializer=listen, initargs=(asked.ears_dir,)) as judges:
+        for number in range(1, asked.takes + asked.more + 1):
+            again = texts if number <= asked.takes else [t for t in texts if not all(best[half].good(asked.voice) for half in halves(t))]
+            new = list(recorded(asked.voice, asked.takes_dir, number, again))
+            for (text, _), take in zip(new, judges.starmap(Take, new, 4)): takes.setdefault(text, []).append(take)
+            usual = np.nanmedian([t.pitch for some in takes.values() for t in some])
+            best = {text: max(some, key=lambda t: t.worth(usual)) for text, some in takes.items()}
+            print('take %d of %d: %d of %d are good' % (number, len(again), sum(t.good(asked.voice) for t in best.values()), len(best)), flush=True)
+    listed, packed = [str(RATE)], b''
+    for text, take in best.items():
+        x = ended(take.x)
+        listed.append('%s\t%d\t%d' % (text, len(packed), len(x)))
+        packed += make_sounds.pack(x, QUIETER)
+        print('%-40s %4.0f ms, name told by %4.1f, at worst %4.1f, %3.1f%% creaks, %3.0f Hz%s' % (
+            text, len(x) / RATE * 1000, take.sure.mean(), take.sure.min(), take.creaks, take.pitch, '' if take.good(asked.voice) else '  <- not good'))
     os.makedirs(asked.out, exist_ok=True)
-    at, listed, sound = 0, [str(RATE)], []
-    for name, x in words(Kokoro(asked.model, VOICE)):
-        x = np.round(x * 32767).astype('<i2')
-        listed.append('%s\t%d\t%d' % (name, at, len(x)))
-        sound.append(x)
-        at += len(x)
-    np.concatenate(sound).tofile(os.path.join(asked.out, 'words.pcm'))
-    with open(os.path.join(asked.out, 'words.txt'), 'w') as f:
-        f.write('\n'.join(listed) + '\n')
-    print('%d pieces, %.0f s, %.1f MB' % (len(sound), at / RATE, at * 2 / 1e6))
+    with open(os.path.join(asked.out, asked.voice + '.bin'), 'wb') as f: f.write(packed)
+    with open(os.path.join(asked.out, asked.voice + '.txt'), 'w') as f: f.write('\n'.join(listed) + '\n')
+    print('%d phrases, %.0f s, %.1f MB' % (len(best), sum(int(l.split('\t')[2]) for l in listed[1:]) / RATE, len(packed) / 1e6))
 
 
 if __name__ == '__main__':
