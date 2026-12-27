@@ -1,30 +1,20 @@
 {
-  "release": "3.2.0",
+  "release": "3.3.0",
   "questions": [
     {
-      "pr": 267,
+      "pr": 294,
       "important": false,
-      "question": "In Echo, can you tell which key each note is on?"
+      "question": "When you tap Close, does the app go away and leave you at the glasses' own home?"
     },
     {
-      "pr": 268,
+      "pr": 295,
       "important": false,
-      "question": "After a wrong key in a run, is it clear which key to go back to?"
+      "question": "After a break with the app still open, are the lights back on your keys a few seconds after you put the glasses on?"
     },
     {
-      "pr": 269,
+      "pr": 296,
       "important": false,
-      "question": "Does the piano sound full enough now?"
-    },
-    {
-      "pr": 272,
-      "important": false,
-      "question": "Does the voice sound smooth now?"
-    },
-    {
-      "pr": 273,
-      "important": false,
-      "question": "Does the light along the fingers show a pace you can follow?"
+      "question": "With the new voice, can you tell every key's name right away?"
     }
   ]
 }
