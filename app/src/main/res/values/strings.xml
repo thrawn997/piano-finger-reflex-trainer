@@ -480,6 +480,12 @@
     <item>If slow</item>
     <item>Off</item>
   </string-array>
+  <string name="pref_speaker">Voice</string>
+  <string name="pref_speaker_summary">Who reads the prompts to you.</string>
+  <string-array name="speaker_options">
+    <item>Female</item>
+    <item>Male</item>
+  </string-array>
   <string name="dock_voice">Voice: %1$s</string>
   <string name="voice_both">Both</string>
   <string name="voice_back">Back to %1$s</string>

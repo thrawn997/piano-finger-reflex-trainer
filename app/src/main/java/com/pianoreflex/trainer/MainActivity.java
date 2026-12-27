@@ -306,6 +306,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     timingOffsetMs = TimingCalibration.clamp(prefs.getInt(TimingCalibration.PREF_KEY, 0));
     voiceOn = prefs.getBoolean("voiceOn", false);
     voiceLate = prefs.getBoolean("voiceLate", false);
+    voice.setSpeaker(prefs.getBoolean("voiceMale", false) ? RecordedWords.MALE : RecordedWords.FEMALE);
     weakSpots = prefs.getBoolean("weakSpots", true);
     showLabels = prefs.getBoolean("showLabels", false);
     hapticsOn = prefs.getBoolean("hapticsOn", true);
@@ -3312,6 +3313,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     }
     voiceChoices = addChoice(inf, feedback, R.string.pref_voice, R.string.pref_voice_summary,
         getResources().getStringArray(R.array.voice_options), voiceWhen(), this::setVoiceWhen);
+    addChoice(inf, feedback, R.string.pref_speaker, R.string.pref_speaker_summary, getResources().getStringArray(R.array.speaker_options),
+        voice.getSpeaker().equals(RecordedWords.MALE) ? 1 : 0, this::setSpeaker);
     addSwitch(inf, feedback, R.string.pref_haptics, R.string.pref_haptics_summary, hapticsOn, on -> {
       hapticsOn = on; save("hapticsOn", on);
       if (on) buzz(true);
@@ -3578,10 +3581,21 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     prefs.edit().putBoolean("voiceOn", voiceOn).putBoolean("voiceLate", voiceLate).apply();
     log("voice: " + new String[]{"reads each prompt out at once", "waits to see whether it is needed", "off"}[when]);
     openSound();
-    voice.quiet();
-    // What it sounds like is heard at once, whatever it will wait for.
-    if (voiceOn) voice.again(spokenPrompt(), false);
+    hearVoice();
     showPath();
+  }
+
+  private void setSpeaker(int which) {
+    prefs.edit().putBoolean("voiceMale", which == 1).apply();
+    voice.setSpeaker(which == 1 ? RecordedWords.MALE : RecordedWords.FEMALE);
+    log("voice: the " + voice.getSpeaker() + " one from here on");
+    hearVoice();
+  }
+
+  /** What the voice sounds like is heard at once, whatever it will wait for. */
+  private void hearVoice() {
+    voice.quiet();
+    if (voiceOn) voice.again(spokenPrompt(), false);
   }
 
   /** The sound of the app runs as long as there is anything to hear of it. */

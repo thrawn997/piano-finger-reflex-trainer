@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import java.time.Duration
@@ -21,6 +22,8 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
+
+private val VOICES = listOf(RecordedWords.FEMALE, RecordedWords.MALE)
 
 /** What the app says aloud, when, and from which side. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,34 +63,65 @@ class SpokenPromptsTest {
     fun done() { controller.pause().stop().destroy() }
   }
 
-  @Test fun everythingThereIsToSayWasRecorded() {
-    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-    val words = RecordedWords.load(activity.assets)
-    val res = activity.resources
-    val texts = LinkedHashSet<String>()
-    val notes = (StatsStore.WHITE_NOTES + StatsStore.BLACK_NOTES).map(StatsStore::noteSpoken)
-    for (side in listOf(-1, 0, 1)) for (finger in 0..5) {
-      // A note on the staff is never told: it is what is being read.
-      texts += SpokenPrompt(side, finger).words(res)
-      for (note in notes) texts += SpokenPrompt(side, finger, note).words(res)
-      for (note in notes) texts += SpokenPrompt(side, finger, note, back = true).words(res)
-      if (finger > 0 && side != 0) for (held in PracticeRound.WHITE) for (heldFinger in 1..5) {
-        texts += SpokenPrompt(side, finger, "E", holdNote = held, holdFinger = heldFinger).words(res)
+  /** Everything the drills ask for in a long while, as it is said. */
+  private fun Listening.everyPrompt(): Set<String> {
+    val asked = sortedSetOf<String>()
+    fun draw(times: Int, vararg on: String) {
+      for (flag in listOf("lettersOnly", "bothHands", "runs", "blackKeys", "holdPlay", "staffNotes", "staffFingers", "staffPairs", "staffBass", "mixedReview")) {
+        setField(activity, flag, flag in on)
+      }
+      repeat(times) {
+        practice.nextPrompt(callInstanceMethod(activity, "practiceSettings"), emptyList(), 0)
+        asked += callInstanceMethod<SpokenPrompt>(activity, "spokenPrompt").words(activity.resources)
       }
     }
-    for (pair in StaffPairs.notePairs.flatMap { (low, high) -> (1..4).flatMap { l -> (l + 1..5).map { h -> StaffPair(low, high, l, h) } } }) {
-      texts += SpokenPrompt(1, pair.lowFinger, "", pair.highFinger).words(res)
+    draw(1500)
+    draw(300, "lettersOnly")
+    draw(1500, "bothHands")
+    draw(300, "runs")
+    draw(1000, "blackKeys")
+    draw(4000, "holdPlay")
+    draw(100, "staffNotes")
+    draw(200, "staffNotes", "staffFingers")
+    draw(200, "staffNotes", "staffBass", "staffFingers")
+    draw(500, "staffNotes", "staffPairs")
+    draw(300, "mixedReview")
+    // A run that went wrong is begun again from the white key it began with.
+    for (note in PracticeRound.WHITE) asked += SpokenPrompt(1, 0, note, back = true).words(activity.resources)
+    return asked
+  }
+
+  @Test fun everyPromptWasRecordedAsOnePhraseInEitherVoice() = with(Listening()) {
+    val asked = everyPrompt()
+    assertTrue("${asked.size} prompts, as ${asked.filterIndexed { i, _ -> i % 40 == 0 }}", asked.size in 300..500)
+    for (voice in VOICES) {
+      val words = RecordedWords.load(activity.assets, voice)
+      // Only a key to hold and the one to play with it come in two halves, which meet at the comma between them.
+      assertEquals(voice, emptyList<String>(), asked.filter { words.pieces(it)?.size != if ("hold" in it) 2 else 1 })
     }
+    done()
+  }
+
+  @Test fun everythingElseThereIsToSayWasRecordedInEitherVoice() {
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val res = activity.resources
+    val texts = LinkedHashSet<String>()
     for (id in listOf(R.string.voice_wrong_hand, R.string.voice_wrong_finger, R.string.voice_round_done, R.string.path_voice_all,
       R.string.guide_card_first, R.string.guide_card_second, R.string.guide_card_third, R.string.guide_card_not_c, R.string.guide_card_not_higher,
       R.string.guide_card_not_black, R.string.guide_card_too_wide, R.string.guide_card_spacing, R.string.guide_card_black_spacing,
       R.string.guide_card_ready, R.string.guide_card_remembered, R.string.guide_card_retry)) texts += res.getString(id)
-    for (step in 0 until LessonPath.STEPS) {
-      val next = res.getString(R.string.path_voice_next, activity.stepLabel(step))
-      texts += res.getString(R.string.voice_round_and_path, res.getString(R.string.voice_round_done), next)
+    val steps = (0 until LessonPath.STEPS).map { res.getString(R.string.path_voice_next, activity.stepLabel(it)) }
+    texts += steps
+    for (voice in VOICES) {
+      val words = RecordedWords.load(activity.assets, voice)
+      assertEquals(voice, emptyList<String>(), texts.filter { words.pieces(it)?.size != 1 })
+      // The end of a round and what comes of it are two sentences.
+      assertEquals(voice, listOf(2), steps.map { words.pieces(res.getString(R.string.voice_round_and_path, res.getString(R.string.voice_round_done), it))?.size }.distinct())
+      // What no drill asks for so far can be put together, should one do so some day.
+      val notes = (StatsStore.WHITE_NOTES + StatsStore.BLACK_NOTES).map(StatsStore::noteSpoken)
+      val others = listOf(-1, 0, 1).flatMap { side -> (0..5).flatMap { finger -> notes.map { SpokenPrompt(side, finger, it).words(res) } } }
+      assertEquals(voice, emptyList<String>(), others.filter { words.pieces(it) == null })
     }
-    assertEquals(emptyList<String>(), texts.filter { words.pieces(it) == null })
-    assertTrue("${texts.size} things to say", texts.size > 500)
   }
 
   @Test fun aPromptIsShortAndComesFromTheSideOfItsHand() = with(Listening()) {
@@ -352,6 +386,35 @@ class SpokenPromptsTest {
     assertEquals(2, voice.lines.size)
     assertEquals(3, choices.childCount)
     controller.pause().stop().destroy()
+  }
+
+  @Test fun whoSpeaksIsChosenInSettingsAndHeardAtOnce() {
+    prefs().edit().putBoolean("voiceOn", true).commit()
+    fun MainActivity.recording(by: String, text: String) = RecordedWords.load(assets, by).line(text, 0f)!!.samples
+    fun MainActivity.choose(name: String) {
+      val found = ArrayList<View>()
+      findViewById<View>(R.id.groupFeedback).findViewsWithText(found, name, View.FIND_VIEWS_WITH_TEXT)
+      found.single { it is Button && it.text == name }.performClick()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val heard = SaidAloud(activity)
+    activity.voice.tell("Wrong hand")
+    assertArrayEquals("nobody has chosen", activity.recording(RecordedWords.FEMALE, "Wrong hand"), heard.lines.last().samples)
+    activity.choose("Male")
+    assertEquals(2, heard.lines.size)
+    assertArrayEquals(activity.recording(RecordedWords.MALE, heard.last!!), heard.lines.last().samples)
+    controller.pause().stop().destroy()
+
+    // The next time it is still the one that was chosen, until the other is.
+    val next = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val later = SaidAloud(next.get())
+    next.get().voice.tell("Wrong hand")
+    assertArrayEquals(next.get().recording(RecordedWords.MALE, "Wrong hand"), later.lines.last().samples)
+    next.get().choose("Female")
+    assertArrayEquals(next.get().recording(RecordedWords.FEMALE, later.last!!), later.lines.last().samples)
+    next.pause().stop().destroy()
   }
 
   @Test fun theAppIsQuietOnceItIsLeft() = with(Listening(late = true)) {

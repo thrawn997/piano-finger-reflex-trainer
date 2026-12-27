@@ -56,12 +56,12 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
   }
 
   private val clock = Handler(Looper.getMainLooper())
-  private val recorded by lazy {
-    val began = SystemClock.elapsedRealtime()
-    runCatching { RecordedWords.load(context.assets) }
-      .onSuccess { DiagLog.log("voice", "${it.known.size} recorded pieces, read in ${SystemClock.elapsedRealtime() - began} ms") }
-      .onFailure { DiagLog.log("voice", "no recorded words: $it") }.getOrNull()
-  }
+  /** Who speaks: one of the voices there are recordings of. */
+  var speaker = RecordedWords.FEMALE
+  private var recorded: RecordedWords? = null
+  private var recordedBy = ""
+  /** The longest that it took to unpack what was to be said, in ms. */
+  private var slowest = 9L
   private var asked: SpokenPrompt? = null
   /** Until when something other than a prompt is being said. A prompt waits for the end of it. */
   private var tellingUntil = -1L
@@ -84,7 +84,18 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
   }
 
   /** Reads the recordings now, so that the first word is not kept waiting for them. */
-  fun prepare() { recorded }
+  fun prepare() { recordings() }
+
+  /** What the one who speaks has recorded, or null where it cannot be read. It is read once. */
+  private fun recordings(): RecordedWords? {
+    if (recordedBy == speaker) return recorded
+    recordedBy = speaker
+    val began = SystemClock.elapsedRealtime()
+    recorded = runCatching { RecordedWords.load(context.assets, speaker) }
+      .onSuccess { DiagLog.log("voice", "${it.known.size} recordings of the $speaker voice, read in ${SystemClock.elapsedRealtime() - began} ms") }
+      .onFailure { DiagLog.log("voice", "no recordings of the $speaker voice: $it") }.getOrNull()
+    return recorded
+  }
 
   /** A new prompt: it is said at once or, where the voice [waits], if no key has been played after [SLOW_MS]. */
   fun ask(prompt: SpokenPrompt, waits: Boolean) {
@@ -159,7 +170,14 @@ internal class PromptVoice(private val context: Context, private val mouth: Mout
 
   /** Returns how long it takes to say, in ms, as well as that is known. */
   private fun say(text: String, pan: Float, follows: Boolean, told: Synth.Told?): Long {
-    val line = if (mouth.canSpeak()) recorded?.line(text, pan, told) else null
+    val words = if (mouth.canSpeak()) recordings() else null
+    val began = SystemClock.elapsedRealtime()
+    val line = words?.line(text, pan, told)
+    val took = SystemClock.elapsedRealtime() - began
+    if (took > slowest) {
+      slowest = took
+      DiagLog.log("voice", "unpacking \"$text\" took $took ms")
+    }
     if (line == null) {
       leaveToDevice(text, follows, told)
       return DEVICE_MS
