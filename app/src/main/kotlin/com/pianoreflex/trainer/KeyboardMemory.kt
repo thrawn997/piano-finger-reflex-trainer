@@ -63,7 +63,13 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   private var pending: KeyboardSpan? = null
   private var inHand: KeyboardSpan? = null
   private var noted: Pair<Vector3, Vector3>? = null
-  private var found: ((GuidePoint, GuidePoint, Float) -> Boolean)? = null
+  private var keys: () -> KeyboardSpan? = { null }
+  private var found: ((GuidePoint, GuidePoint, Float, KeyboardSpan?) -> Boolean)? = null
+  /** Where the place was when the guide's keys were measured, in the space they were measured in. */
+  private var was: Pose? = null
+  /** The app is back in view: whether that space is still the one the device goes by is looked at, and yet to be seen. */
+  private var looking: Job? = null
+  private var unsure = false
   /** The guide brought back from the device's memory this session, and the last correction seen for it. */
   private var recalledSpan: KeyboardSpan? = null
   private var lastCorrectedSpan: KeyboardSpan? = null
@@ -177,9 +183,12 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
    * The player is at their own piano in the studio. Asks, the first time, to be let know the room again;
    * and where keys were kept before, looks for them.
    *
-   * @param found the two Cs and optional plane tilt, where they are now. Returns whether the guide took them.
+   * @param keys the keys as the guide has them.
+   * @param found the two Cs and optional plane tilt, where they are now, and the keys of the guide they are
+   * to take the place of, if any. Returns whether the guide took them.
    */
-  fun open(found: (GuidePoint, GuidePoint, Float) -> Boolean) {
+  fun open(keys: () -> KeyboardSpan?, found: (GuidePoint, GuidePoint, Float, KeyboardSpan?) -> Boolean) {
+    this.keys = keys
     this.found = found
     if (stopped) {
       stopped = false
@@ -188,7 +197,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     dropLeft()
     if (paused) {
       paused = false
-      pending?.let { keep(it) }
+      if (pending != null) again(SAVE_AFTER_MS)
+      lookAgain()
     }
     if (opened || !wanted) return
     if (granted) {
@@ -308,11 +318,10 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
           recordSession("bad_pose")
           return@launch
         }
-        val taken = found?.invoke(first, second, pitchDeg) == true
+        was = pose
+        val taken = found?.invoke(first, second, pitchDeg, null) == true
         if (taken) {
-          recalledSpan = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg)
-          lastCorrectedSpan = null
-          activeSessionAt = recordSession("recalled")
+          recalled(first, second, pitchDeg)
         } else {
           recalledSpan = null
           lastCorrectedSpan = null
@@ -333,7 +342,76 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     }
   }
 
+  /** The guide is drawn where the device says the keys are: how far out that was is told by where they turn out to be. */
+  private fun recalled(first: GuidePoint, second: GuidePoint, pitchDeg: Float) {
+    recalledSpan = KeyboardSpan.measure(first, second, pitchDeg = pitchDeg)
+    lastCorrectedSpan = null
+    activeSessionAt = recordSession("recalled")
+  }
+
   private fun sound(at: Vector3) = at.x.isFinite() && at.y.isFinite() && at.z.isFinite()
+
+  /** Where a place is, while the device is following it. */
+  private fun seen(kept: Anchor): Pose? = try {
+    kept.state.value.takeIf { it.trackingState == TrackingState.TRACKING }?.pose?.takeIf { sound(it.translation) }
+  } catch (t: Throwable) {
+    null
+  }
+
+  /**
+   * The app is back in view. If the glasses have been off meanwhile, the space the hands are followed in may have begun
+   * afresh, and the keys are somewhere else in it than where the guide has them. The place kept for them says so, as it
+   * is somewhere else as well: what became of it became of the keys. The device may take a while to see the place again,
+   * and may tell of it as it was before until then, or have it wrong at first. So this goes on until the place has been
+   * the same for a good while, or the keys are lined up anew.
+   */
+  private fun lookAgain() {
+    val place = anchor ?: return
+    if (was == null) return
+    unsure = true
+    looking?.cancel()
+    looking = activity.lifecycleScope.launch {
+      val back = SystemClock.uptimeMillis()
+      var last: Pair<Vector3, Vector3>? = null
+      var same = 0L
+      var off = 0f
+      while (same < SAME_MS) {
+        delay(LOOK_MS)
+        val from = was?.inverse ?: return@launch
+        val now = seen(place)
+        val old = keys()
+        if (now == null || old == null) {
+          last = null
+          continue
+        }
+        val (low, high) = old.ends
+        val (first, second) = levelled(GuidePoint(low.midi, now.transformPoint(from.transformPoint(low.tip))),
+          GuidePoint(high.midi, now.transformPoint(from.transformPoint(high.tip))), high.tip.y - low.tip.y)
+        if (!sound(first.tip) || !sound(second.tip)) continue
+        val still = last?.let { maxOf((it.first - first.tip).length, (it.second - second.tip).length) < STILL_M } == true
+        last = first.tip to second.tip
+        if (!still) continue
+        off = maxOf((first.tip - low.tip).length, (second.tip - high.tip).length)
+        if (off < AFRESH_M) {
+          same += LOOK_MS
+          continue
+        }
+        same = 0L
+        // Not taken now: the player is at something else at the keys, or lining them up.
+        if (found?.invoke(first, second, old.pitchDeg, old) != true) continue
+        was = now
+        unsure = false
+        recalled(first, second, old.pitchDeg)
+        // What was yet to be written down is the same keys, where they are now.
+        if (pending != null) pending = recalledSpan
+        log(String.format(Locale.US, "back in view, and the space the keys were measured in has begun afresh: by the place kept for them, seen after %d ms, they are %.0f cm from where they were in it, turned %+.0f degrees",
+          SystemClock.uptimeMillis() - back, off * 100, turn(low.tip, high.tip, first.tip, second.tip)))
+      }
+      log(String.format(Locale.US, if (unsure) "back in view, and the space the keys were measured in is still the same: the place kept for them is within %.0f mm"
+        else "the place kept for the keys has stayed where it was seen, within %.0f mm", off * 1000))
+      unsure = false
+    }
+  }
 
   /** Where the place is, once the device is following it. It may take a look round the room first. */
   private suspend fun tracked(kept: Anchor, within: Long): Pose? {
@@ -351,10 +429,24 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
    * later, by which time a guide that is still settling has settled.
    */
   fun keep(span: KeyboardSpan) {
+    if (unsure) {
+      // Where they were remembered may have been in a space that is gone. How far out that was cannot be told.
+      recalledSpan = null
+      lastCorrectedSpan = null
+      activeSessionAt = null
+    }
+    measured(anchor?.let { seen(it) })
     if (!wanted || !granted) return
     noteCorrection(span)
     pending = span
     again(SAVE_AFTER_MS)
+  }
+
+  /** The guide's keys are where they are now, whatever they were before, or there are none. */
+  private fun measured(place: Pose?) {
+    looking?.cancel()
+    unsure = false
+    was = place
   }
 
   private fun noteCorrection(span: KeyboardSpan) {
@@ -400,7 +492,8 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     }
     // One at a time: a place is asked for once, however often the keys settle while the device makes up its mind.
     // And a new place is not asked of the device in the middle of a round or a song, where a moment's wait would be felt.
-    if (saving?.isActive == true || (place(span) == null && busy())) {
+    // Nor are keys written down from a place that may be in another space than they are.
+    if (saving?.isActive == true || unsure || (place(span) == null && busy())) {
       again(BUSY_MS)
       return@Runnable
     }
@@ -422,14 +515,10 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   /** Where the place kept is, if the device is following it and it is one these keys can be written down from. */
   private fun place(span: KeyboardSpan): Pose? {
     if (anchorId == null) return null
-    val pose = try {
-      anchor?.state?.value?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose
-    } catch (t: Throwable) {
-      null
-    } ?: return null
+    val pose = anchor?.let { seen(it) } ?: return null
     val (low, high) = span.ends
     // A place is good for what is near it. A keyboard across the room from where it was has a place of its own.
-    return pose.takeIf { sound(it.translation) && (it.translation - (low.tip + high.tip) * .5f).length <= NEAR_M }
+    return pose.takeIf { (it.translation - (low.tip + high.tip) * .5f).length <= NEAR_M }
   }
 
   private suspend fun store(span: KeyboardSpan) {
@@ -502,6 +591,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     val a = from.transformPoint(low.tip)
     val b = from.transformPoint(high.tip)
     if (!sound(a) || !sound(b)) return
+    was = pose
     val values = mutableListOf(low.midi.toFloat(), a.x, a.y, a.z, high.midi.toFloat(), b.x, b.y, b.z)
     // How the keys rise from one C to the other is known whichever way the device later turns the place.
     values.add(span.pitchDeg)
@@ -525,12 +615,13 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
    */
   fun pause() {
     clock.removeCallbacks(save)
+    looking?.cancel()
     val unsaved = pending ?: inHand.takeIf { saving?.isActive == true }
     saving?.cancel()
     pending = null
     if (unsaved != null) {
       // Keys that only want writing down, from a place already kept, are written down now. Others wait.
-      val pose = if (wanted && granted) place(unsaved) else null
+      val pose = if (wanted && granted && !unsure) place(unsaved) else null
       if (pose != null) write(unsaved, pose) else pending = unsaved
     }
     if (finding?.isActive == true) {
@@ -548,6 +639,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   fun forget(why: String) {
     clock.removeCallbacks(save)
     pending = null
+    measured(null)
     finding?.cancel()
     saving?.cancel()
     settled()
@@ -590,6 +682,7 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
   fun close() {
     clock.removeCallbacks(save)
     pending = null
+    measured(null)
     finding?.cancel()
     saving?.cancel()
     settled()
@@ -655,6 +748,16 @@ internal class KeyboardMemory(private val activity: MainActivity, private val se
     const val MADE_M = .10f
     /** A place is used for keys within this far of it. */
     const val NEAR_M = 1.5f
+    /** Back in view, how often the place is looked at, and for how long it has to be where it was for the space to be the same. */
+    const val LOOK_MS = 250L
+    const val SAME_MS = 20_000L
+    /** The place has settled once it puts the keys within this of where it did the time before. */
+    const val STILL_M = .01f
+    /**
+     * Keys this far from where they were are in a space that has begun afresh. In the same one the device has a place
+     * within two centimetres of where it had it before, which is no reason to move keys that were lined up by hand.
+     */
+    const val AFRESH_M = .04f
     /** An answer to the question about the room that comes sooner than this was not the player's. */
     const val NO_QUESTION_MS = 400L
     /** How long what came of the question, or of the app closing in the middle of it, is said for. */

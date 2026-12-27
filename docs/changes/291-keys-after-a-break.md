@@ -1,0 +1,1 @@
+**The guide finds the keys again after a break.** If the glasses were off for a while with the app still open, the lights and the card move back to your keys by themselves, a few seconds after you put them on again.
