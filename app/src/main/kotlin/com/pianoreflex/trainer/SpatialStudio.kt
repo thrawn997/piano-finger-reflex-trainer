@@ -1097,6 +1097,14 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     refresh()
   }
 
+  /** The studio synthesizes its own strikes. Hardware monitoring stays on the MIDI path. */
+  fun virtualPress(midi: Int, at: Long): Boolean {
+    songs?.takeIf { it.active }?.let { return it.press(midi, at, virtual = true) }
+    if (!songPress(midi, at)) return false
+    host.songTone(midi)
+    return true
+  }
+
   /** A key played while a song, a game or a drill of its own has the keys. Returns whether it was taken. */
   @JvmOverloads fun songPress(midi: Int, at: Long, velocity: Int = 0): Boolean {
     if (games?.press(midi) == true || drills?.press(midi, velocity, at) == true) return true

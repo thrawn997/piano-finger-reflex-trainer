@@ -6,7 +6,8 @@ import kotlin.math.abs
 internal enum class NoteHand { NONE, LEFT, RIGHT }
 
 /** One note of an arrangement. Position and duration are in eighth notes, independent of tempo. */
-internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int, val hand: NoteHand = NoteHand.NONE)
+internal data class SongNote(val semitone: Int, val eighth: Int, val length: Int, val hand: NoteHand = NoteHand.NONE,
+  val innerVoice: Boolean = false)
 
 internal enum class SongMeter(val beats: Int, val eighthsPerBeat: Int) {
   COMMON(4, 2), WALTZ(3, 2), JIG(2, 3);
@@ -98,9 +99,10 @@ internal class SongChart private constructor(val id: String, val title: String, 
 
   val accompaniment by lazy { arrangement?.notes?.filter { it.hand != player }.orEmpty() }
 
-  /** Which hand plays a lane: [NoteHand.NONE] in a single-line song, or [NoteHand.LEFT]/[NoteHand.RIGHT] in a two-hand song. */
+  /** Default lane side. When hands share a pitch, the individual note determines the playing hand. */
   fun laneHand(semitone: Int): NoteHand = when {
     !twoHands -> NoteHand.NONE
+    player != NoteHand.NONE -> player
     semitone < handSplit -> NoteHand.LEFT
     else -> NoteHand.RIGHT
   }
@@ -128,7 +130,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
       val from = inside[index].first().eighth
       val to = cut.last + 1
       SongChart(id, title, composer, bpm, meter, (pickup - from).mod(barUnits), opening.takeIf { index == 0 },
-        { inside[index].map { SongNote(it.semitone, it.eighth - from, minOf(it.length, to - it.eighth), it.hand) } to (to - from) }, this, index,
+        { inside[index].map { it.copy(eighth = it.eighth - from, length = minOf(it.length, to - it.eighth)) } to (to - from) }, this, index,
         index * PHRASE_BARS + 1..if (index == count - 1) bars.last else (index + 1) * PHRASE_BARS,
         twoHands = twoHands, subdivision = subdivision, swing = swing, twoOctaves = twoOctaves, level = level, originalBase = originalBase)
     }
@@ -197,7 +199,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
   fun force(note: SongNote): Int {
     val inBar = (note.eighth - pickup).mod(barUnits)
     val force = if (inBar == 0) 102 else if (inBar % beatUnits == 0) 94 else 86
-    return if (note.hand == NoteHand.LEFT) force - 22 else force
+    return if (note.hand == NoteHand.LEFT || note.innerVoice) force - 22 else force
   }
 
   /** Whether each playing hand stays on C–G throughout without moving: thumb or little finger on C, a finger to each key up to G. */
@@ -248,7 +250,7 @@ internal class SongChart private constructor(val id: String, val title: String, 
   }
 
   init {
-    require(subdivision in 1..4) { "Invalid subdivision: $subdivision" }
+    require(subdivision in 1..4 || subdivision == 6) { "Invalid subdivision: $subdivision" }
     require(swing in 0f..0.5f) { "Invalid swing: $swing" }
     require(bpm > 0 && pickup in 0 until barUnits)
     require(ID.matches(id)) { "Invalid arrangement ID: $id" }
@@ -259,6 +261,19 @@ internal class SongChart private constructor(val id: String, val title: String, 
     const val PHRASE_BARS = 4
     /** How long the last of a song goes on sounding after its end. */
     const val DIES_AWAY_MS = 1600
+
+    /** Separately timed voices can share a hand and use the same keys at different times. */
+    fun voiced(id: String, title: String, composer: String, bpm: Int, meter: SongMeter,
+      pickup: Int, subdivision: Int, originalBase: Int?, opening: Pair<Int, Int>,
+      voices: () -> List<Pair<List<SongNote>, Int>>): SongChart =
+      SongChart(id, title, composer, bpm, meter, pickup, opening, {
+        val lines = voices()
+        val end = lines.map { it.second }.distinct().single()
+        val notes = lines.flatMap { it.first }.sortedWith(compareBy({ it.eighth }, { it.semitone }))
+        val range = if (originalBase == null) 0..23 else 0..(127 - originalBase)
+        require(notes.all { it.semitone in range }) { "$title exceeds its keyboard range" }
+        notes to end
+      }, null, 0, null, twoHands = true, subdivision = subdivision, originalBase = originalBase)
 
     /** A MIDI import retaining the distances between pitches on the source keyboard. */
     fun original(chart: MidiImporter.ImportedChart, base: Int): SongChart {
@@ -469,6 +484,9 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   val due = LongArray(chart.notes.size) { firstBeat + timeFor(chart.notes[it].eighth) }
   private val pressedAt = LongArray(due.size) { Long.MIN_VALUE }
   private val inTime = BooleanArray(due.size)
+  /** Exact note selected by the scoring window, including an out-of-order chord member. */
+  var lastStrike: SongNote? = null
+    private set
   var matched = 0
     private set
   var perfect = 0
@@ -528,7 +546,8 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     val release = (if (waits) ribbonStart(i) else due[i]) + lengthMs
     val hand = note.hand
     var next = i + 1
-    while (next < due.size && (chart.notes[next].hand != hand || chart.notes[next].eighth == note.eighth)) next++
+    // Another voice may enter on the same hand under a sustained melody.
+    while (next < due.size && (chart.notes[next].hand != hand || chart.notes[next].eighth < note.eighth + note.length)) next++
     return if (next == due.size) release else minOf(release, ribbonStart(next))
   }
 
@@ -549,25 +568,23 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
   private var partnerIndex = 0
 
   /**
-   * Consume each partner onset once, on the same moving clock as the beat lines, returning all
-   * simultaneous notes in the latest due chord (empty if none is due or already expired).
-   * A slow frame skips obsolete attacks. In Step a shared onset belongs to the player until they strike.
+   * Consume each partner onset once, on the same moving clock as the beat lines. A late frame
+   * skips expired notes while keeping any sustained voice above the current chord. In Step
+   * a shared onset belongs to the player until they strike.
    */
   fun partnerNotes(now: Long): List<SongNote> {
     val line = chart.accompaniment
     if (partnerIndex >= line.size || now >= end) return emptyList()
-    val elapsed = now - (end - straightTimeFor(chart.eighths))
+    val elapsed = elapsedAt(now)
     val through = if (waits && passed < due.size)
       minOf(elapsed, timeFor(chart.notes[passed].eighth) - 1) else elapsed
     val before = partnerIndex
     while (partnerIndex < line.size && timeFor(line[partnerIndex].eighth) <= through) partnerIndex++
     if (partnerIndex == before) return emptyList()
-    val onset = line[partnerIndex - 1].eighth
-    var first = partnerIndex - 1
-    while (first > before && line[first - 1].eighth == onset) first--
-    return line.subList(first, partnerIndex).filter { elapsed < timeFor(it.eighth + it.length) }
+    return line.subList(before, partnerIndex).filter { elapsed < timeFor(it.eighth + it.length) }
   }
 
+  fun elapsedAt(now: Long) = now - (end - straightTimeFor(chart.eighths))
   fun straightTimeFor(units: Int) = chart.straightTimeFor(units, bpm)
   fun timeFor(eighths: Int) = chart.timeFor(eighths, bpm)
   /** The beat of the count-in, down to 1, and 0 once the song is under way: at its first beat, or at the first note played in a song that waits. */
@@ -575,6 +592,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
     ((firstBeat - now) * bpm + 59_999).div(60_000).toInt().coerceIn(1, chart.meter.beats)
 
   fun press(midi: Int, at: Long): Mark? {
+    lastStrike = null
     cleanPhrase = false
     val effectiveAt = if (waits) at else at - timingOffsetMs
     if (chart.arrangement != null && effectiveAt < due.first() - ahead) return null
@@ -600,9 +618,10 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       if (best >= 0) {
         // The note has been moved back by as long as it has waited; its own time was that much sooner.
         offset = at - due[best] + held
-        if (offset < -WINDOW) {
-          // Played well before it arrived. The rest comes forward, so the next note is its own
-          // length away from this one and not that plus the time saved.
+        // An early key may bring a shared downbeat forward, but never jump over the
+        // partner's intervening notes. Keep the written pulse until that passage has sounded.
+        val partner = chart.accompaniment.getOrNull(partnerIndex)
+        if (offset < -WINDOW && (partner == null || partner.eighth >= groupEighth)) {
           val saved = due[best] - at
           for (i in passed until due.size) if (i != best && !hit(i)) due[i] -= saved
           end -= saved
@@ -631,6 +650,7 @@ internal class SongRun(val chart: SongChart, val baseMidi: Int, val bpm: Int, va
       streak = 0
       return Mark.WRONG
     }
+    lastStrike = chart.notes[best]
     pressedAt[best] = effectiveAt
     matched++
     errorsAtHit[best] = extra

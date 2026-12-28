@@ -78,6 +78,10 @@ Choose a two-hand arrangement and tap **You play** to the right of its card, whi
 
 Try the right hand in *Ode to Joy* first. In **Step by step**, the partner waits with you on shared beats. In *Frère Jacques*, listen for two bars before the left hand comes in. To switch back, tap **You play** again.
 
+On the virtual piano, *Für Elise (Two Hands)* and *Moonlight Sonata, 1st mvt (Two Hands)* are 24-key studies in C minor. *Für Elise* leaves space between the bass notes and the reply. In *Moonlight*, share the opening triplets between the hands. From bar 5, the left hand continues the triplets while the right plays the melody.
+
+With enough keys, search for **Für Elise · A minor** or **Moonlight Sonata · C♯ minor**. These excerpts preserve the original pitch intervals. In the wider *Moonlight*, the left hand plays the bass octaves and the right plays the triplets and melody. In bars 8, 16 and 18, use the pedal and take the indicated low triplet note with the left hand to avoid stretching past an octave.
+
 ## Find a comfortable pace
 
 Under the card in front are the three ways to play it, each with the stars you have for it. The bright one is the best to play next. It moves on to the next faster way once you have two stars.
@@ -97,7 +101,7 @@ Notes are blue for the right hand and pink for the left, and a shade more violet
 
 On the two wings beside the console, you can shape the view to suit you. The dots show how many choices there are and which one is on.
 
-- **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number on each note in place of its letter. In a tune that moves beyond that position, you’ll get a suggested starting finger. With two octaves aligned, the left hand uses the lower octave and the right hand uses the upper.
+- **Finger numbers** lets you choose a hand. In a five-finger tune you’ll see a number on each note in place of its letter. In a tune that moves beyond that position, you’ll get a suggested starting finger. Most compact duets give each hand an octave. Where hands share keys, follow the color of each approaching note.
 - **Note path** goes round three ways for the notes to come. **Straight** runs straight down to the keys. **Fan** spreads the notes wide on the far side of the lake and brings them in along straight lines. **Swoop** starts the left hand’s notes far out on the left and the right hand’s on the right, and curves them in to the keys.
 - **Practice speed** offers 50%, 60%, 75% and 90% for **Step by step**, **Practice** and **Listen**.
 

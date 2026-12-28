@@ -98,17 +98,31 @@ class KeyLightsTest {
     check(at.eye(null) + Vector3(-.16f, -.05f, -.08f))
   }
 
-  @Test fun inEchoTheKeyThatSoundsIsLitAndSoIsTheOneThatIsPlayed() {
+  @Test fun inEchoTheKeyThatSoundsIsLitAndSoIsTheOneThatIsPlayed() = checkEchoLights(high = false)
+
+  @Test fun inEchoAnOpeningAboveTheAlignedKeysLightsTheLowerOctave() = checkEchoLights(high = true)
+
+  private fun checkEchoLights(high: Boolean) {
     ready(1)
     assertFalse(shown)
     piano.press(60)
     val game = getField<EchoGame>(getField<EchoPlay>(games, "game"), "game")
+    val range = stage.placement.midiRange
+    // Exercise both placements deterministically. The game chooses a white-key opening first.
+    val tune = EchoGame.tunes(SongChart.library).first { song ->
+      val opening = EchoGame.opening(song, 1)
+      opening.isNotEmpty() && opening.none { KeyShape.isBlack(it.semitone) } &&
+        opening.any { 60 + it.semitone > range.last } == high
+    }
+    setField(game, "songs", listOf(tune))
     until { game.sounded == 1 }
+    val keys = game.notes.map { it.midi - if (high) 12 else 0 }
+    assertTrue(keys.all { it in range })
     assertTrue(shown)
-    assertEquals(listOf(game.notes[0].midi), lights.lit)
+    assertEquals(listOf(keys[0]), lights.lit)
     // It is out, or fading, before the next begins.
     until { game.sounded == 2 }
-    assertEquals(game.notes[1].midi, lights.lit.last())
+    assertEquals(keys[1], lights.lit.last())
     until { game.turn }
     piano.pass(1500)
     assertEquals(emptyList<Int>(), lights.lit)
@@ -117,22 +131,23 @@ class KeyLightsTest {
     // A player who does not find it has it shown.
     until { game.helped(SystemClock.elapsedRealtime()) != null }
     piano.pass(32)
-    assertEquals(game.notes[0].midi, lights.asked)
-    piano.press(game.notes[0].midi)
+    assertEquals(keys[0], lights.asked)
+    piano.press(keys[0])
     piano.pass(32)
     assertEquals(-1, lights.asked)
-    assertEquals(listOf(game.notes[0].midi), lights.lit)
+    assertEquals(listOf(keys[0]), lights.lit)
 
     // The wrong key, and beside it the one that was wanted.
     piano.pass(600)
-    val wanted = game.notes[1].midi
-    piano.press(wanted + 1)
+    val wanted = keys[1]
+    val wrong = if (wanted == range.last) wanted - 1 else wanted + 1
+    piano.press(wrong)
     piano.pass(32)
-    assertEquals(listOf(wanted, wanted + 1), lights.lit)
+    assertEquals(listOf(wanted, wrong), lights.lit)
     piano.pass(900)
     repeat(2) {
       until { game.turn }
-      piano.press(game.notes[0].midi + 1)
+      piano.press(if (keys[0] == range.last) keys[0] - 1 else keys[0] + 1)
       piano.pass(50)
     }
     until { getField<Any>(games, "phase").toString() == "OVER" }
