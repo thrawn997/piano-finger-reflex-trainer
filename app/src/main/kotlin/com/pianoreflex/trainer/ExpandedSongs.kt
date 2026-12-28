@@ -23,19 +23,19 @@ internal fun expandedSongs() = listOf(
     "D4 F | Bb6 | A F4",
     SongMeter.WALTZ, opening = 3 to 3),
 
-  // Erik Satie — Gymnopédie No. 3 (Public Domain, Mutopia). Complete melody in original A minor.
+  // Erik Satie — Gymnopédie No. 3 (Public Domain, Mutopia). Complete melody transposed +3 st to C minor (C–C+).
   SongChart("gymnopedie-no-3", "Gymnopédie No. 3", "Erik Satie", 72,
-    "A6 | G F E | D E F | E D C | " +
-    "E6 | G4 G | D6 | D6 | " +
-    "R C F | G4 A | D E F | B A G | " +
-    "A6 | D6 | E6 | F G F | " +
-    "E D E | E6 | R D C | B C B | " +
-    "A6 | R6 | A6 | G F E | " +
-    "D E F | E D C | E6 | G4 G | " +
-    "C B A | B4 C | D6 | E6 | " +
-    "G4 A | D E F | B A G | A6 | " +
-    "D6 | E6 | F G F | E D E | " +
-    "E6 | R D C | B C B | A6",
+    "C+6 | Bb Ab G | F G Ab | G F Eb | " +
+    "G6 | Bb4 Bb | F6 | F6 | " +
+    "R Eb Ab | Bb4 C+ | F G Ab | D C Bb | " +
+    "C+6 | F6 | G6 | Ab Bb Ab | " +
+    "G F G | G6 | R F Eb | D Eb D | " +
+    "C6 | R6 | C+6 | Bb Ab G | " +
+    "F G Ab | G F Eb | G6 | Bb4 Bb | " +
+    "Eb D C | D4 Eb | F6 | G6 | " +
+    "Bb4 C+ | F G Ab | D C Bb | C+6 | " +
+    "F6 | G6 | Ab Bb Ab | G F G | " +
+    "G6 | R F Eb | D Eb D | C6",
     SongMeter.WALTZ, opening = 5 to 1),
 
   // Frédéric Chopin — Prelude in E minor, Op. 28 No. 4 (Public Domain, Mutopia). Complete 25-bar melody, in C minor.
@@ -72,13 +72,13 @@ internal fun expandedSongs() = listOf(
     "G4 C3 Eb1 | F4 B4 | Eb4 D1 C1 Bb1 A1 | C4 Bb4",
     opening = 2 to 4),
 
-  // Ludwig van Beethoven — Moonlight Sonata, Op. 27 No. 2, 1st mvt (Public Domain, Mutopia). Singing theme in C minor (C–B).
-  SongChart("moonlight-sonata-adagio", "Moonlight Sonata, 1st mvt", "Beethoven", 60,
-    "G1 G1 | G6 G1 G1 | G4 Ab4 | G4 F Bb | Eb8 | " +
-    "R6 Gb1 Gb1 | Gb6 Gb1 Gb1 | Gb Gb Gb F | F4 Gb Eb | " +
-    "F4 F4 | Bb6 Bb | B6 A | Bb6 Bb | " +
-    "B6 A | Bb4 Bb4 | Bb4 Ab4 | Gb4 F4 | C4 C",
-    pickup = 2, opening = 3 to 3),
+  // Ludwig van Beethoven — Moonlight Sonata, Op. 27 No. 2, 1st mvt (Public Domain). Singing theme (m.5–23) in C minor with authentic dotted rhythm.
+  SongChart("moonlight-sonata-adagio", "Moonlight Sonata, 1st mvt", "Beethoven", 54,
+    "G3 G1 | G12 G3 G1 | G8 Ab8 | G8 F4 Bb4 | Eb16 | " +
+    "R12 Gb3 Gb1 | Gb12 Gb3 Gb1 | Gb12 F4 | F8 Gb4 Eb4 | F8 F8 | " +
+    "Bb12 Bb4 | B12 A4 | Bb12 Bb4 | B12 A4 | Bb8 Bb8 | " +
+    "Bb8 Ab8 | Gb8 F8 | C8 C4 C4 | F12",
+    pickup = 4, opening = 3 to 3, subdivision = 2),
 
   // Robert Schumann — Träumerei, Op. 15 No. 7 (Public Domain, Mutopia). Complete 24-bar melody, transposed to C major.
   SongChart("traumerei", "Träumerei, Op. 15 No. 7", "Robert Schumann", 64,
@@ -231,12 +231,12 @@ internal fun expandedSongs() = listOf(
     "F8",
     opening = 4 to 2),
 
-  // Claude Debussy — Clair de Lune, Suite bergamasque III (Public Domain). Serene opening theme in Ab major (C–C+).
+  // Claude Debussy — Clair de Lune, Suite bergamasque III (Public Domain, Mutopia). Serene opening top melody in F major (C–C+).
   SongChart("clair-de-lune", "Clair de Lune", "Claude Debussy", 52,
-    "C+3 Ab3 | G1 Ab1 G1 F3 | Eb1 F1 Eb1 Db3 | C1 Db1 C1 Eb3 | " +
-    "F1 G1 F1 Eb3 | Db1 Eb1 Db1 C3 | Db3 Eb3 | F3 Eb3 | " +
-    "C+3 Ab3 | G1 Ab1 G1 F3 | Ab1 Bb1 Ab1 G3 | F1 G1 F1 Eb3 | " +
-    "G1 Ab1 G1 F3 | Eb1 F1 Eb1 Db3 | C1 Db1 Eb1 F1 G1 Bb1 | Ab6",
+    "C+3 A3 | A1 G1 A1 G3 | G1 F1 G1 A1 F2 | F1 E1 F1 E3 | " +
+    "E1 D1 E1 G1 D1 C1 | D1 E1 D1 C3 | D3 E3 | G3 F3 | " +
+    "C+3 A3 | A1 G1 A1 G3 | G1 F1 G1 C+2 A1 | A1 G1 A1 G2 F1 | " +
+    "F1 G1 A1 G2 F1 | E1 F1 G1 F2 E1 | D1 E1 F1 G1 A1 G1 | F6",
     SongMeter.JIG, opening = 5 to 1),
 
   // Frédéric Chopin — Nocturne in E-flat major, Op. 9 No. 2 (Public Domain). Singing opening theme in F major (C–C+).
@@ -263,13 +263,13 @@ internal fun expandedSongs() = listOf(
     "B4 E1 F#1 G1 A1 | B3 G1 B3 G1 | B3 E1 G E | C G E4",
     opening = 4 to 2),
 
-  // Gabriel Fauré — Pavane, Op. 50 (Public Domain). Flowing flute melody in D minor (C#–C+).
-  SongChart("pavane-op-50", "Pavane, Op. 50", "Gabriel Fauré", 78,
-    "F G A | Bb3 A1 G F | E3 F1 G A | F3 E1 D4 | R F G A | " +
-    "Bb3 A1 G C+ | A3 G1 F E | G3 F1 E D | E6 R | " +
-    "A3 G1 F G | A3 Bb1 C+ A | G3 F1 E F | E F G A | " +
-    "Bb3 A1 G F | E3 F1 G A | F3 E1 D C# | D",
-    pickup = 6, opening = 2 to 4),
+  // Gabriel Fauré — Pavane, Op. 50 (Public Domain). Flowing flute melody transposed to F minor (C–C+).
+  SongChart("pavane-op-50", "Pavane, Op. 50", "Gabriel Fauré", 64,
+    "F3 G1 Ab3 Bb1 | Ab1 G1 Ab1 F1 G3 Ab1 | G1 F1 G1 Eb1 F3 E1 | C8 | " +
+    "C3 Db1 Eb3 F1 | Eb1 Db1 Eb1 C1 Db3 Eb1 | Db1 C1 Db1 Bb1 C3 Bb1 | C6 R2 | " +
+    "F3 G1 Ab3 Bb1 | Ab1 G1 Ab1 F1 G3 Ab1 | G1 F1 G1 Eb1 F3 E1 | C8 | " +
+    "Ab3 Bb1 C+3 Bb1 | Ab1 G1 Ab1 F1 G3 F1 | Eb1 F1 G1 F1 E3 F1 | F8",
+    opening = 2 to 4),
 
   // Johannes Brahms — Hungarian Dance No. 5 (Public Domain). Dramatic minor theme and Vivace in F minor (C–C+).
   SongChart("hungarian-dance-no-5", "Hungarian Dance No. 5", "Johannes Brahms", 112,
@@ -287,13 +287,13 @@ internal fun expandedSongs() = listOf(
     "E3 G1 C+3 B1 | A3 G1 F E | D1 E1 F1 G1 A1 B1 C+1 B1 | C+4 C4",
     opening = 5 to 1),
 
-  // Traditional — Tarantella Napoletana (Public Domain). Fast 6/8 Neapolitan dance study in D minor (C–C+).
+  // Traditional — Tarantella Napoletana (Public Domain). Authentic fast 6/8 Neapolitan dance tune in D minor (C#–Bb).
   SongChart("tarantella-napoletana", "Tarantella Napoletana", "Traditional · Italian", 120,
-    "D1 D1 F1 E1 E1 G1 | F1 F1 A1 G1 F1 E1 | D1 D1 F1 E1 E1 G1 | F1 E1 D1 C#3 | " +
-    "D1 D1 F1 E1 E1 G1 | F1 F1 A1 G1 F1 E1 | F1 G1 A1 G1 F1 E1 | D3 D3 | " +
-    "A1 Bb1 A1 G1 F1 G1 | A1 Bb1 A1 G1 F1 E1 | F1 G1 A1 C+1 Bb1 A1 | G1 A1 G1 F1 E1 C1 | " +
-    "A1 Bb1 A1 G1 F1 G1 | A1 Bb1 A1 G1 F1 E1 | F1 G1 A1 G1 F1 E1 | D1 E1 F1 D3",
-    SongMeter.JIG, opening = 1 to 5),
+    "A1 A1 A1 A1 G1 F1 | E1 F1 G1 F1 E1 D1 | A1 A1 A1 A1 G1 F1 | E1 F1 G1 A3 | " +
+    "A1 A1 A1 A1 G1 F1 | E1 F1 G1 F1 E1 D1 | E1 F1 G1 F1 E1 C#1 | D3 D3 | " +
+    "F1 G1 A1 Bb1 A1 G1 | F1 G1 A1 G1 F1 E1 | F1 G1 A1 Bb1 A1 G1 | A3 A3 | " +
+    "A1 A1 A1 A1 G1 F1 | E1 F1 G1 F1 E1 D1 | E1 F1 G1 F1 E1 C#1 | D3 D3",
+    SongMeter.JIG, opening = 4 to 2),
 
   // Traditional (Irish) — Danny Boy / Londonderry Air (Public Domain). Lyrical ballad in Eb major (C–C+).
   SongChart("danny-boy", "Danny Boy (Londonderry Air)", "Traditional · Irish", 64,
@@ -344,6 +344,90 @@ internal fun expandedSongs() = listOf(
     "C+4 C+ A | G3 F1 G A | F4 D4 | F4 G A | " +
     "C+4 C+ A | G3 F1 E D | F3 E1 D C | D8",
     opening = 2 to 4),
+
+  // Erik Satie — Gnossienne No. 1 (Public Domain). Hypnotic melody in C minor (C–C+).
+  SongChart("gnossienne-no-1", "Gnossienne No. 1", "Erik Satie", 80,
+    "G1 Bb1 A2 G2 | F#4 F#4 | R2 G1 Bb1 A2 G2 | C+4 C+4 | " +
+    "R2 G1 Bb1 A2 G2 | F#4 D4 | D2 D6 | D2 C6 | " +
+    "F4 D4 | F4 D4 | D2 C6 | C8 | " +
+    "R2 G1 Bb1 A2 G2 | F#4 D4 | D2 D6 | D2 C6 | C2",
+    pickup = 6, opening = 3 to 3),
+
+  // J. S. Bach — Little Prelude in C major, BWV 939 (Public Domain). Crisp Baroque broken-chord study (C–C+).
+  SongChart("little-prelude-bwv-939", "Little Prelude, BWV 939", "J. S. Bach", 96,
+    "C1 E1 G1 E1 C1 Bb1 G1 A1 | C1 F1 A1 F1 C1 C+1 A1 B1 | G1 B1 D1 B1 G1 F1 D1 E1 | E4 R2 E2 | " +
+    "D4 R2 D2 | D1 G1 B1 D1 B2 E2 | C4 R2 C2 | C1 D1 F#1 A1 F#1 D1 C+1 A1 | " +
+    "B1 G1 B1 D1 B1 G1 F1 D1 | E1 G1 C1 E1 C1 G1 G1 E1 | F#1 A1 C1 F#1 C1 A1 A1 F#1 | G4 R2 B2 | " +
+    "C1 E1 G1 C+1 G1 E1 Bb1 G1 | A1 F1 D1 B1 G1 B1 D1 F1 | G2 C4 B2 | C8",
+    opening = 1 to 5),
+
+  // Robert Schumann — The Happy Farmer, Op. 68 No. 10 (Public Domain). Cheerful melody in original F major (C–C+).
+  SongChart("happy-farmer", "The Happy Farmer", "Robert Schumann", 96,
+    "C1 | F3 A1 C+3 F1 | Bb1 D1 F1 D1 C+3 A1 | Bb1 G1 E1 Bb1 A1 F1 C1 A1 | E2 D2 C2 R1 C1 | " +
+    "F3 A1 C+3 F1 | Bb1 D1 F1 D1 C+3 A1 | Bb1 G1 E1 Bb1 A1 F1 C1 A1 | E2 D2 C2 R1 C1 | " +
+    "G3 F1 E3 C1 | G1 F1 E1 D1 E3 C1 | F3 A1 C+3 F1 | Bb1 D1 F1 D1 C+3 A1 | " +
+    "Bb1 G1 E1 Bb1 A1 F1 C1 A1 | G2 E2 F2 R1 C1 | G3 F1 E3 C1 | G1 F1 E1 D1 E3 C1 | " +
+    "F3 A1 C+3 F1 | Bb1 D1 F1 D1 C+3 A1 | Bb1 G1 E1 Bb1 A1 F1 C1 A1 | G2 E2 F3",
+    pickup = 1, opening = 1 to 5),
+
+  // Johann Strauss II — The Blue Danube, Op. 314 (Public Domain). Classic Viennese waltz theme in original D major.
+  SongChart("blue-danube", "The Blue Danube", "Johann Strauss II", 136,
+    "D2 | D2 F#2 A2 | A4 A2 | A4 F#2 | F#4 D2 | " +
+    "D2 F#2 A2 | A4 A2 | A4 G2 | G4 C#2 | " +
+    "C#2 E2 B2 | B4 B2 | B4 G2 | G4 C#2 | " +
+    "C#2 E2 B2 | B4 B2 | B4 F#2 | D4",
+    SongMeter.WALTZ, pickup = 2, opening = 1 to 5),
+
+  // W. A. Mozart — Piano Sonata No. 16 in C major, K. 545, 1st mvt (Public Domain). Sparkling opening across two octaves.
+  SongChart("sonata-k545-two-octaves", "Sonata in C, K. 545 (Two Octaves)", "Mozart", 116,
+    "C+8 E+4 G+4 | B6 C+1 D+1 C+4 R4 | A+8 G+4 C+4 | G+4 F+2 E+1 F+1 E+4 R4 | " +
+    "A2 B1 C+1 D+1 E+1 F+1 G+1 A+1 G+1 F+1 E+1 D+1 C+1 B1 A1 | " +
+    "G2 A1 B1 C+1 D+1 E+1 F+1 G+1 F+1 E+1 D+1 C+1 B1 A1 G1 | " +
+    "F2 G1 A1 B1 C+1 D+1 E+1 F+1 E+1 D+1 C+1 B1 A1 G1 F1 | " +
+    "E2 F1 G1 A1 B1 C+1 D+1 E+1 D+1 C+1 B1 A1 G1 F1 E1 | " +
+    "D2 E1 F1 G1 A1 B1 C#+1 D+1 A1 B1 C#+1 D+1 E+1 F+1 G+1 | " +
+    "A+1 B+1 A+1 G+1 F+1 E+1 F+1 G+1 A+1 G+1 F+1 E+1 D+1 C+1 B1 A1 | " +
+    "B2 G+2 E+2 C+2 D+2 G+2 E+2 C+2 | D+4 G+4 G4 R4",
+    opening = 1 to 5, subdivision = 2, twoOctaves = true),
+
+  // Modest Mussorgsky — Promenade from Pictures at an Exhibition (Public Domain, Mutopia promenade-1). Opening theme in C–C+.
+  SongChart("promenade-pictures", "Promenade (Pictures at an Exhibition)", "Modest Mussorgsky", 96,
+    "D2 C2 F2 G1 C+1 | A2 G1 C+1 A2 F2 | G2 D2 C4 | " +
+    "D2 C2 F2 G1 C+1 | A2 G1 C+1 A2 F2 | G2 D2 C4 | " +
+    "C2 D2 A2 C1 D1 | G4 D1 E1 C2 | C+2 A2 G1 F1 C2 | " +
+    "D2 C2 F2 G1 C+1 | A2 G1 C+1 A2 F2 | G2 D2 C4",
+    opening = 2 to 4),
+
+  // Traditional (Scottish) — Auld Lang Syne (Public Domain). Complete verse and chorus in Eb major (C–C+).
+  SongChart("auld-lang-syne", "Auld Lang Syne", "Traditional · Scottish", 84,
+    "Bb2 | Eb3 Eb1 Eb2 G2 | F3 Eb1 F2 G1 F1 | Eb3 Eb1 G2 Bb2 | C+2 R4 C+2 | " +
+    "Bb3 G1 G2 Eb2 | F3 Eb1 F2 G1 F1 | Eb3 C1 C2 Bb2 | Eb4 R2 Bb2 | " +
+    "Bb3 G1 G2 Eb2 | F3 Eb1 F2 Bb2 | Bb3 G1 G2 Bb2 | C+2 R4 C+2 | " +
+    "Bb3 G1 G2 Eb2 | F3 Eb1 F2 G1 F1 | Eb3 C1 C2 Bb2 | Eb6",
+    pickup = 2, opening = 4 to 2),
+
+  // Traditional (American) — Shenandoah (Public Domain). Lyrical river ballad in F major (C–C+).
+  SongChart("shenandoah", "Shenandoah", "Traditional · American", 72,
+    "C2 | F3 F1 F2 G1 A1 | Bb2 A2 G2 R1 A1 | G2 F2 A3 G1 | F4 R2 A2 | " +
+    "C+3 C+1 C+2 A1 F1 | G2 A2 G2 R1 F1 | G3 A1 G2 F2 | D4 R2 C2 | " +
+    "F3 F1 F2 G1 A1 | Bb2 A2 G2 R1 A1 | G2 F2 A3 G1 | F6",
+    pickup = 2, opening = 1 to 5),
+
+  // Traditional (Spiritual) — Swing Low, Sweet Chariot (Public Domain). Complete refrain and verse in F major (C–C+).
+  SongChart("swing-low-sweet-chariot", "Swing Low, Sweet Chariot", "Traditional · Spiritual", 80,
+    "A2 | F4 A2 F2 | F2 D2 C2 C1 C1 | F2 F2 F2 F2 | A4 C+4 | " +
+    "C+4 A2 F2 | F2 D2 C2 C1 C1 | F2 F2 G2 G2 | F6 A2 | " +
+    "A2 F2 A2 F2 | F2 D2 C2 C1 C1 | F2 F2 F2 F2 | A4 C+4 | " +
+    "C+2 A2 A2 F2 | F2 D2 C2 C1 C1 | F2 F2 G2 G2 | F6",
+    pickup = 2, opening = 3 to 3),
+
+  // Traditional (Sea Shanty) — Wellerman (Public Domain). Driving verse and chorus in C minor (C–C+).
+  SongChart("wellerman", "Wellerman", "Traditional · Sea Shanty", 108,
+    "C2 | C2 C1 C1 C2 Eb2 | G2 G2 G2 G2 | Ab2 F2 F2 Ab2 | G4 R2 C2 | " +
+    "C2 C1 C1 C2 Eb2 | G2 G2 G2 F2 | Eb2 D2 C2 D2 | C4 R2 C+2 | " +
+    "C+3 Ab1 Ab2 Ab2 | G2 Eb2 Eb2 G2 | Ab2 F2 F2 Ab2 | G4 R2 C+2 | " +
+    "C+3 Ab1 Ab2 Ab2 | G2 Eb2 Eb2 G2 | Ab2 G2 F2 D2 | C6",
+    pickup = 2, opening = 1 to 5),
 
   // Nine Inch Nails — Ghosts I–IV (CC BY-NC-SA 3.0), transcribed from the official isolated piano stems.
   // Ordered at the end of the library so 1 Ghosts I and 2 Ghosts I appear immediately on the left arc of the initial carousel.
