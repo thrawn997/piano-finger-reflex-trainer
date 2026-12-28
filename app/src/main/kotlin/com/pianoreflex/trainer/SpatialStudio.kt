@@ -861,7 +861,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
           statsPanel = PanelEntity.create(current, statsHost, FloatSize2d(.25f, .31f), "Practice statistics", sidePose, stand)
           statsPanel?.addComponent(MovableComponent.createSystemMovable(current, scaleInZ = false))
         }
-        if (marker != null) guide = RealPianoGuide(activity, current, marker, strikes, lights, { say(it) }, { headLean.eyes }) { menuOpen }
+        if (marker != null) guide = RealPianoGuide(
+          activity, current, marker, strikes, lights, { say(it) }, { headLean.eyes },
+          suppressIdleCard = { menuOpen || dock?.guideOpen == true },
+          guideAnchors = { dock?.guideAnchorCue() },
+        )
         val initialMastery = buildMap {
           lights[KeyLight.WHITE_HAND]?.let { put(Progress.LEARNING, it) }
           quick?.let { put(Progress.QUICK, it) }
@@ -1301,9 +1305,12 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
   }
 
-  /** Any key of the real piano, whatever is going on: it lights the water before anyone has judged it. */
+  /** Any key of the real piano, whatever is going on: it lights the water and mirrors onto an open interactive guide. */
   fun played(midi: Int, velocity: Int) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stage?.play(midi, velocity)
+    if (dock?.guideNotePlayed(midi) == true) {
+      guide?.strike(midi, Strike.STEP)
+    }
   }
 
   private fun lit(midi: Int, kind: Strike) {
@@ -1358,6 +1365,11 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   fun guideCaution(text: String) {
     guide?.caution(text)
     dock?.notAsAsked(text, false)
+  }
+
+  /** Reveals the active prompt's key hint on the aligned keyboard (e.g. after 2 misses in Staff notes). */
+  fun revealHint() {
+    guide?.revealHint()
   }
 
   /** The right key was played with the hand that was not asked for. */

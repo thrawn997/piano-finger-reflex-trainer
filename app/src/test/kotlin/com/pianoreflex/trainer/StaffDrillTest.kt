@@ -64,6 +64,7 @@ class StaffDrillTest {
     assertEquals(KeyboardPrompt.RIGHT, card.side)
     assertEquals(0, card.finger)
     assertEquals("no key is lit: that would read the staff for the player", GuideCue.Clear, activity.studioHost().guideCue())
+    assertEquals("hint cue points to the exact target key when asked", GuideCue.Anchors(listOf(asked)), activity.studioHost().hintCue())
     assertEquals(asked, getField<Int>(activity.findViewById<View>(R.id.badge), "staffMidi"))
     val described = activity.findViewById<View>(R.id.badge).contentDescription.toString()
     assertFalse("the description does not name the note: $described", Regex("\\b${practice.curNote}\\b").containsMatchIn(described.removePrefix("Right hand")))
@@ -197,12 +198,12 @@ class StaffDrillTest {
     val activity = controller.get()
     clock.idle()
 
-    // Defaults off.
-    assertFalse(activity.staffLandmarks)
+    // Defaults on so beginners immediately get gold Treble G, Bass F, and Middle C anchors.
+    assertTrue(activity.staffLandmarks)
     val badge = activity.findViewById<PromptBadgeView>(R.id.badge)
-    assertFalse(getField<Boolean>(badge, "staffLandmarks"))
+    assertTrue(getField<Boolean>(badge, "staffLandmarks"))
 
-    // Enable in Settings -> Practice.
+    // Toggle off and back on in Settings -> Practice.
     activity.findViewById<NavigationBarView>(R.id.nav).selectedItemId = R.id.nav_settings
     clock.idle()
     val group = activity.findViewById<LinearLayout>(R.id.groupPractice)
@@ -210,7 +211,14 @@ class StaffDrillTest {
     val row = (0 until group.childCount).map { group.getChildAt(it) }
       .first { it.findViewById<TextView>(R.id.rowTitle)?.text?.toString() == label }
     val sw = row.findViewById<MaterialSwitch>(R.id.rowSwitch)
+    assertTrue(sw.isChecked)
+
+    row.performClick()
+    clock.idle()
     assertFalse(sw.isChecked)
+    assertFalse(activity.staffLandmarks)
+    assertFalse(getField<Boolean>(badge, "staffLandmarks"))
+    assertFalse(activity.findViewById<MelodyView>(R.id.melodyView).hasStaffLandmarks)
 
     row.performClick()
     clock.idle()
@@ -287,5 +295,50 @@ class StaffDrillTest {
     assertTrue(second.get().staffLandmarks)
     assertTrue(getField<Boolean>(second.get().findViewById<PromptBadgeView>(R.id.badge), "staffLandmarks"))
     second.pause().stop().destroy()
+  }
+
+  @Test
+  fun staffHintAndTwoMissAutoRescueRevealMemoryHookAndMarkPromptAssisted() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    setField(activity, "roundLength", 5)
+    activity.findViewById<View>(R.id.modeStaff).performClick()
+    clock.idle()
+    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.staffToolsRow).visibility)
+    assertFalse(activity.findViewById<View>(R.id.btnStaffHint).isEnabled)
+
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    assertTrue(activity.findViewById<View>(R.id.btnStaffHint).isEnabled)
+    val practice = getField<PracticeRound>(activity, "practice")
+    val asked = practice.curMidi
+    assertTrue("Stage 1 begins inside C4..G4 (got $asked)", asked in Staff.TREBLE_LOW..StaffCoach.TREBLE_STAGE1_HIGH)
+
+    // 1. Tapping Hint reveals the Bill Hilton line/space hook and records one assisted miss.
+    activity.findViewById<View>(R.id.btnStaffHint).performClick()
+    clock.idle()
+    val hintText = activity.findViewById<TextView>(R.id.tvFeedback).text.toString()
+    assertTrue("shows Bill Hilton hook ($hintText)", hintText.contains(Staff.name(asked)))
+    assertTrue(practice.promptMissed)
+
+    // Answer correctly -> advances to next prompt.
+    val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+    ShadowSystemClock.advanceBy(Duration.ofMillis(900))
+    midi.onNoteOn(asked, 90, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    ShadowSystemClock.advanceBy(Duration.ofMillis(900))
+    clock.idle()
+
+    // 2. Two wrong keys on the next prompt auto-rescue with the exact memory hook!
+    val nextAsked = practice.curMidi
+    val wrong = if (nextAsked == 60) 64 else 60
+    midi.onNoteOn(wrong, 90, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    ShadowSystemClock.advanceBy(Duration.ofMillis(500))
+    midi.onNoteOn(wrong, 90, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    val rescue = activity.findViewById<TextView>(R.id.tvFeedback).text.toString()
+    assertTrue("2nd miss rescues with memory hook ($rescue)", rescue.contains(Staff.name(nextAsked)))
   }
 }

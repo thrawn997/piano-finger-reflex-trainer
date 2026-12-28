@@ -86,7 +86,7 @@ internal data class PathStep(
 }
 
 /** What the card has open. */
-internal enum class Page { HOME, LESSONS }
+internal enum class Page { HOME, LESSONS, GUIDE }
 
 /** Where the drill on the card is, seen from the step the player is on: that one, one further on, one done before, or on no path at all. */
 internal enum class Place { OWN, AHEAD, DONE, EXTRA }
@@ -114,6 +114,14 @@ internal data class DockFace(
   val path: List<PathStep> = emptyList(),
   /** Compact pass-criteria pills for the step on the card, shown so every target is visible at once. */
   val checks: List<StepCheck> = emptyList(),
+  /** Active progressive stage tag for staff steps (e.g. "Stage 1/3 · C4–G4"), or empty. */
+  val stageLabel: String = "",
+  /** True when the step on the card has an interactive tutorial the player hasn't stepped through yet. */
+  val guideUnseen: Boolean = false,
+  /** Interactive multi-slide Lesson Guide state when [page] is [Page.GUIDE]. */
+  val guideState: GuideState = GuideState(),
+  /** Lesson numbers (1..4) that have at least one step whose guide hasn't been viewed yet. */
+  val unseenLessons: Set<Int> = emptySet(),
   /** What still needs work to pass the step on the card, kept visible right after a round finishes. */
   val nextGoal: String = "",
   val play: DockButton = DockButton("Start", ""),
@@ -167,7 +175,13 @@ internal class ConsoleActions(
   val cycleLength: () -> Unit,
   val cycleHands: () -> Unit,
   val cycleVoice: () -> Unit,
-  val dockHome: () -> Unit
+  val dockHome: () -> Unit,
+  val openGuide: () -> Unit = {},
+  val openLessonGuide: (Int) -> Unit = {},
+  val guidePrev: () -> Unit = {},
+  val guideNext: () -> Unit = {},
+  val guideReplay: () -> Unit = {},
+  val guideStart: () -> Unit = {}
 )
 
 /** The words for a round that has just been played: over the title, the title, and the line under it. */
@@ -210,6 +224,7 @@ internal fun HomeCard(face: DockFace, act: ConsoleActions) {
         when (page) {
           Page.HOME -> Home(face, act)
           Page.LESSONS -> Lessons(face, act)
+          Page.GUIDE -> GuidePage(face, act)
         }
       }
     }
@@ -227,7 +242,7 @@ private fun edgeOf(face: DockFace): Color {
 private fun Home(face: DockFace, act: ConsoleActions) {
   // Before a round of something else, that is what is best to do next: it was asked for. After it, going back is.
   val backFirst = face.away && face.news
-  Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 16.dp)) {
+  Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp)) {
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
       val done = face.place == Place.DONE
       val near by animateFloatAsState(if (done) 1f else face.near, tween(1100), label = "near")
@@ -249,7 +264,22 @@ private fun Home(face: DockFace, act: ConsoleActions) {
             StepDots(face.path, face.step, face.on, Modifier.semantics { contentDescription = journeySaid })
           }
         }
-        Words(face.title, 32.sp, weight = FontWeight.SemiBold, line = 36.sp, modifier = Modifier.testTag("home_title"), least = 22.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Words(face.title, 32.sp, weight = FontWeight.SemiBold, line = 36.sp, modifier = Modifier.weight(1f, fill = false).testTag("home_title"), least = 20.sp)
+          if (face.stageLabel.isNotEmpty() && !face.news) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+              Modifier.height(24.dp)
+                .background(Color(0xFF152046), RoundedCornerShape(12.dp))
+                .border(1.5.dp, Hue.Sky, RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp)
+                .testTag("home_stage_pill"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Words(face.stageLabel, 12.sp, color = Hue.Sky, weight = FontWeight.SemiBold, figures = true, least = 10.sp)
+            }
+          }
+        }
         if (urgent) {
           Words(face.notice, 18.sp, color = Hue.Gold, lines = 2, line = 22.sp, modifier = Modifier.testTag("home_line"), least = 14.sp)
         } else if (face.news && face.nextGoal.isNotEmpty() && !face.away) {
@@ -279,18 +309,25 @@ private fun Home(face: DockFace, act: ConsoleActions) {
     }
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      val first = Modifier.weight(1.5f).fillMaxHeight()
-      if (backFirst) GoButton(stringResource(R.string.home_back_to_step, face.step), act.backToPath, first.testTag("dock_path"), icon = Icons.Filled.Star, iconSize = 25.dp)
+      val first = Modifier.weight(1.75f).fillMaxHeight()
+      if (backFirst) GoButton(stringResource(R.string.home_back_to_step, face.step), act.backToPath, first.testTag("dock_path"), icon = Icons.Filled.Star, iconSize = 24.dp)
       else GoButton(face.play.text, { act.tap(face.play.name) }, first.testTag("dock_start"), face.play.usable,
         if (face.again) Icons.Filled.Refresh else Icons.Filled.PlayArrow)
+      if (face.on > 0) {
+        DoorButton(stringResource(R.string.home_guide), act.openGuide, Modifier.weight(1f).fillMaxHeight().testTag("dock_tutorial"),
+          chosen = face.guideUnseen, size = 17.sp, gap = 5.dp) {
+          GuideBookMark(Modifier.size(20.dp), if (face.guideUnseen) Hue.Gold else Hue.Sky)
+        }
+      }
       if (face.songs.shown) DoorButton(face.songs.text, { act.tap(face.songs.name) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_songs"),
-        face.songs.usable, size = 19.sp) {
-        Icon(painterResource(R.drawable.ic_melody), null, Modifier.size(27.dp), tint = Hue.Aqua)
+        face.songs.usable, size = 17.sp, gap = 5.dp) {
+        Icon(painterResource(R.drawable.ic_melody), null, Modifier.size(21.dp), tint = Hue.Aqua)
       }
       if (face.games.shown) DoorButton(face.games.text, { act.tap(face.games.name) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_games"),
-        face.games.usable, size = 19.sp) { FallingStarMark(Modifier.size(28.dp)) }
-      DoorButton(stringResource(R.string.home_lessons), { act.open(Page.LESSONS) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_lessons"), size = 19.sp) {
-        PathMark(Modifier.size(28.dp))
+        face.games.usable, size = 17.sp, gap = 5.dp) { FallingStarMark(Modifier.size(22.dp)) }
+      DoorButton(stringResource(R.string.home_lessons), { act.open(Page.LESSONS) }, Modifier.weight(1f).fillMaxHeight().testTag("dock_lessons"),
+        size = 17.sp, gap = 5.dp) {
+        PathMark(Modifier.size(22.dp))
       }
     }
   }
@@ -434,27 +471,33 @@ private fun StepsOf(face: DockFace, lesson: Int, act: ConsoleActions) {
     steps.all { it.done } -> Hue.Gold
     else -> Hue.Edge
   }
+  val placeWidth = if (steps.size >= PLACES) PLACE_WIDTH_TIGHT else PLACE_WIDTH
+  val guideHighlight = lesson in face.unseenLessons
   Column(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxWidth().weight(1f)) {
-      Canvas(Modifier.matchParentSize()) {
-        val wide = PLACE_WIDTH.toPx()
-        val full = steps.size == PLACES
-        val gap = (size.width - steps.size * wide) / (if (full) PLACES - 1 else steps.size + 1)
-        val y = RING_TOP.toPx() + RING_OWN.toPx() / 2
-        fun middle(i: Int) = (if (full) 0f else gap) + i * (wide + gap) + wide / 2
-        fun rim(i: Int) = steps[i].let { if (it.number == face.step) RING_OWN else if (it.number == face.on) RING_LOOKED else RING }.toPx() / 2 + 8.dp.toPx()
-        for (i in -1 until steps.size) {
-          // Step number [i] of this lesson is the one the way leaves; -1 is the last of the lesson before.
-          val number = steps[0].number + i
-          if (number == 0 || number == LessonPath.STEPS) continue
-          val from = if (i < 0) 0f else middle(i) + rim(i)
-          val to = if (i == steps.size - 1) size.width else middle(i + 1) - rim(i + 1)
-          if (face.path[number - 1].done) drawLine(Hue.Gold, Offset(from, y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round)
-          else drawLine(Hue.Edge, Offset(from + 2.dp.toPx(), y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 9.dp.toPx())))
+    Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+      LessonGuideTile(lesson, guideHighlight, { act.openLessonGuide(lesson) })
+      Spacer(Modifier.width(GUIDE_TILE_GAP))
+      Box(Modifier.weight(1f).fillMaxHeight()) {
+        Canvas(Modifier.matchParentSize()) {
+          val wide = placeWidth.toPx()
+          val full = steps.size == PLACES
+          val gap = (size.width - steps.size * wide) / (if (full) PLACES - 1 else steps.size + 1)
+          val y = RING_TOP.toPx() + RING_OWN.toPx() / 2
+          fun middle(i: Int) = (if (full) 0f else gap) + i * (wide + gap) + wide / 2
+          fun rim(i: Int) = steps[i].let { if (it.number == face.step) RING_OWN else if (it.number == face.on) RING_LOOKED else RING }.toPx() / 2 + 8.dp.toPx()
+          for (i in 0 until steps.size) {
+            val number = steps[0].number + i
+            if (number == LessonPath.STEPS) continue
+            val from = middle(i) + rim(i)
+            val to = if (i == steps.size - 1) size.width else middle(i + 1) - rim(i + 1)
+            if (to <= from) continue
+            if (face.path[number - 1].done) drawLine(Hue.Gold, Offset(from, y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round)
+            else drawLine(Hue.Edge, Offset(from + 2.dp.toPx(), y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 9.dp.toPx())))
+          }
         }
-      }
-      Row(Modifier.fillMaxSize(), horizontalArrangement = if (steps.size == PLACES) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
-        for (step in steps) StepPlace(step, step.number == face.step, step.number == face.on && face.place != Place.OWN, act)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = if (steps.size == PLACES) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
+          for (step in steps) StepPlace(step, step.number == face.step, step.number == face.on && face.place != Place.OWN, placeWidth, act)
+        }
       }
     }
     if (banner.isNotEmpty()) {
@@ -470,9 +513,37 @@ private fun StepsOf(face: DockFace, lesson: Int, act: ConsoleActions) {
   }
 }
 
+/** Dedicated Guide tile at the start of every Lesson tab so tutorials are always one tap away. */
+@Composable
+private fun LessonGuideTile(lesson: Int, highlight: Boolean, onClick: () -> Unit) {
+  Pressable(
+    onClick,
+    Modifier.width(GUIDE_TILE_WIDTH).fillMaxHeight().testTag("dock_lesson_guide"),
+    shape = RoundedCornerShape(22.dp),
+    fill = SolidColor(if (highlight) Hue.Chosen else Hue.Raised),
+    edge = if (highlight) Hue.Gold else Hue.Sky,
+  ) {
+    Column(Modifier.fillMaxSize().padding(vertical = 6.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+      Box(
+        Modifier.size(44.dp).background(if (highlight) Hue.Gold.copy(alpha = .18f) else Hue.Field, CircleShape)
+          .border(2.dp, if (highlight) Hue.Gold else Hue.Sky, CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        GuideBookMark(Modifier.size(24.dp), if (highlight) Hue.Gold else Hue.Sky)
+      }
+      Spacer(Modifier.height(4.dp))
+      Words(stringResource(R.string.home_guide), 17.sp, color = Color.White, weight = FontWeight.SemiBold, line = 19.sp, least = 13.5.sp)
+      Words(stringResource(R.string.home_guide_lesson, lesson), 13.sp, color = if (highlight) Hue.Gold else Hue.Sky, weight = FontWeight.Medium, line = 15.sp, least = 11.sp)
+    }
+  }
+}
+
 /** A row has room for this many steps, each this wide, with the least gap between two things to press. */
 private const val PLACES = 4
-private val PLACE_WIDTH = 152.dp
+private val GUIDE_TILE_WIDTH = 110.dp
+private val GUIDE_TILE_GAP = 12.dp
+private val PLACE_WIDTH = 142.dp
+private val PLACE_WIDTH_TIGHT = 116.dp
 private val RING_TOP = 1.dp
 private val RING = 48.dp
 /** Round the player's own step goes a ring in its colour, and round the one on the card, if that is another, a ring in the other colour. */
@@ -481,8 +552,8 @@ private val RING_OWN = 68.dp
 
 /** One step on the path. All of its place can be pressed. */
 @Composable
-private fun StepPlace(step: PathStep, own: Boolean, looked: Boolean, act: ConsoleActions) {
-  Pressable({ act.pickStep(step.number) }, Modifier.width(PLACE_WIDTH).fillMaxHeight().testTag("dock_step_${step.number}"), shape = RoundedCornerShape(22.dp),
+private fun StepPlace(step: PathStep, own: Boolean, looked: Boolean, width: Dp, act: ConsoleActions) {
+  Pressable({ act.pickStep(step.number) }, Modifier.width(width).fillMaxHeight().testTag("dock_step_${step.number}"), shape = RoundedCornerShape(22.dp),
     fill = SolidColor(Color.Transparent), edge = null) {
     Column(Modifier.fillMaxSize().padding(top = RING_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
       Box(Modifier.size(RING_OWN), contentAlignment = Alignment.Center) {

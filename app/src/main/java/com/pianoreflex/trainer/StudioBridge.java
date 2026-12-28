@@ -3,6 +3,7 @@ package com.pianoreflex.trainer;
 import android.os.SystemClock;
 import android.view.View;
 import com.pianoreflex.trainer.TrainerAudioStore.Rep;
+import java.util.Collections;
 import java.util.List;
 
 /** Bridges {@link StudioHost} calls from the spatial studio back onto {@link MainActivity}. */
@@ -93,6 +94,22 @@ final class StudioBridge implements StudioHost {
     return new GuideCue.Note(degree, 0, played);
   }
 
+  @Override public GuideCue hintCue() {
+    if (!a.practice.running || a.practice.awaiting) return GuideCue.Clear.INSTANCE;
+    if (a.promptStaffNotes()) {
+      if (!a.mixedReview && a.staffNotes && a.staffPairs && a.practice.curPair != null) {
+        return new GuideCue.PairMidi(a.practice.curPair.lowMidi, a.practice.curPair.highMidi);
+      }
+      if (a.practice.curMidi >= 0) {
+        return new GuideCue.Anchors(Collections.singletonList(a.practice.curMidi));
+      }
+      return GuideCue.Clear.INSTANCE;
+    }
+    return guideCue();
+  }
+
+  @Override public void onHintShown() { a.onStaffHintShown(); }
+
   /** How far a run goes from its first key, up being positive. */
   private int reach(RunJudge run) { return a.practice.curRight ? run.getWay().getReach() : -run.getWay().getReach(); }
 
@@ -134,17 +151,18 @@ final class StudioBridge implements StudioHost {
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, null, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, false, 0);
+          0, null, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, false, false, 0);
     }
     RunJudge.Way way = curRuns ? a.practice.run.getWay() : null;
     int finger = curRuns ? way.finger[step] : a.practice.curFinger;
     String fingerName = fingerNames[finger - 1];
     String detail = curNoFinger ? (a.mixedReview ? a.mixedDrillLabel(a.practice.activeMode) : "")
         : a.getString(R.string.guide_finger, finger, fingerName);
+    boolean staffAnchors = curStaff && a.staffLandmarks && a.staffStage(a.practice.curBass) < StaffCoach.STAGE_FULL;
     return new KeyboardPrompt(note, hand, detail, curBoth ? KeyboardPrompt.BOTH : a.practice.curRight ? KeyboardPrompt.RIGHT : KeyboardPrompt.LEFT,
         curNoFinger ? 0 : finger, curNoFinger ? "" : fingerName, step, way,
         curHold ? StatsStore.noteDisplay(a.practice.holdNote) : "", curHold ? a.practice.holdFinger : 0, curHold && a.practice.holdDown,
-        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass, a.staffLandmarks, back,
+        curStaff ? a.practice.curMidi : -1, -1, 0, curStaff && a.practice.curBass, a.staffLandmarks, staffAnchors, back,
         curRuns ? a.practice.runPaceMs / (RunJudge.Way.WHOLE.getKeys() - 1) : 0);
   }
 
@@ -368,6 +386,22 @@ final class StudioBridge implements StudioHost {
   @Override public String stepStripNeed(int step) { return a.stepStripNeed(step - 1); }
 
   @Override public List<StepCheck> stepChecks(int step) { return a.stepChecks(step - 1); }
+
+  @Override public String staffStageLabel(int step) {
+    if (step == 5) {
+      int stage = a.staffStage(false);
+      return stage < StaffCoach.STAGE_FULL ? StaffCoach.stageBadge(a.getResources(), false, stage, false) : "";
+    }
+    if (step == 8) {
+      int stage = a.staffStage(true);
+      return stage < StaffCoach.STAGE_FULL ? StaffCoach.stageBadge(a.getResources(), true, stage, a.staffLow) : "";
+    }
+    return "";
+  }
+
+  @Override public boolean guideSeen(int step) { return a.guideSeen(step); }
+
+  @Override public void markGuideSeen(int step) { a.markGuideSeen(step); }
 
   @Override public float stepNear(int step) { return a.stepNear(step - 1); }
 

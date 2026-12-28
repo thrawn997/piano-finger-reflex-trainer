@@ -14,6 +14,8 @@
   <string name="home_hand_right">right hand</string>
   <string name="home_hand_left">left hand</string>
   <string name="home_play">Play</string>
+  <string name="home_guide">Guide</string>
+  <string name="home_guide_lesson">Lesson %1$d</string>
   <string name="home_again">Again</string>
   <string name="home_next_step">Next step</string>
   <string name="home_lessons">Lessons</string>
@@ -30,8 +32,92 @@
   <string name="home_extra_drills">Drills</string>
   <string name="home_each_round">Each round</string>
   <string name="home_back">Back</string>
+  <string name="home_home">Home</string>
+  <string name="tutorial_next">Next</string>
+  <string name="home_replay">Replay</string>
+  <string name="home_start_practice">Start practice</string>
   <string name="home_back_to_step">Back to step %1$d</string>
   <string name="home_today">%1$d/%2$d today</string>
+
+  <!-- Step-by-step interactive Lesson Guide slides (Bill Hilton curriculum). -->
+  <string name="tutorial_kicker">Lesson %1$d guide · %2$d of %3$d</string>
+  <string name="tutorial_live_prompt">Press any white key on your piano to see it on the staff</string>
+  <string name="tutorial_live_played">Played: %1$s</string>
+
+  <string name="tutorial_s1_1_title">Find the white keys</string>
+  <string name="tutorial_s1_1_body">Look at the black-key groups: C sits right to the left of every pair of 2 black keys, and F sits right to the left of every group of 3.</string>
+  <string name="tutorial_s1_1_tip">Blue card = right hand · Pink card = left hand · Any octave counts</string>
+  <string name="tutorial_s1_2_title">Build instant recognition</string>
+  <string name="tutorial_s1_2_body">Play the letter shown with the named hand. If you get stuck, tap the ? card above your keys to light up the matching keys.</string>
+  <string name="tutorial_s1_2_tip" formatted="false">Goal: 40 notes per hand, 95% first try, under 2.0 s</string>
+
+  <string name="tutorial_s2_1_title">Number your fingers 1 to 5</string>
+  <string name="tutorial_s2_1_body">Both hands are mirror images: 1 is thumb, 2 index, 3 middle, 4 ring, and 5 pinky. Play the named key with the exact finger shown.</string>
+  <string name="tutorial_s2_1_tip">Keep your hand relaxed and curved over five neighbouring keys</string>
+  <string name="tutorial_s2_2_title">Smooth out slow fingers</string>
+  <string name="tutorial_s2_2_body">The trainer brings back whichever key or finger takes longest. Focus on accuracy first — speed follows naturally.</string>
+  <string name="tutorial_s2_2_tip" formatted="false">Goal: 90 notes, 90% first try, typical under 2.5 s</string>
+
+  <string name="tutorial_s3_1_title">Play the same letter with both hands</string>
+  <string name="tutorial_s3_1_body">Find the named letter in two different octaves and land both hands at the exact same moment using the finger number shown.</string>
+  <string name="tutorial_s3_1_tip">Set both fingers lightly on their keys before pressing together</string>
+  <string name="tutorial_s3_2_title">Close the landing gap</string>
+  <string name="tutorial_s3_2_body">The trainer measures milliseconds between left and right strikes. Aim to hear one clean chime instead of two staggered notes.</string>
+  <string name="tutorial_s3_2_tip" formatted="false">Goal: 35 prompts, 90% first try, hands within 100 ms</string>
+
+  <string name="tutorial_s4_1_title">Five keys out and back</string>
+  <string name="tutorial_s4_1_body">Put your thumb (1) on the named key, then walk 1-2-3-4-5-4-3-2-1 across five neighbouring white keys. Right goes up, left goes down.</string>
+  <string name="tutorial_s4_1_tip">After a slip, return to the starting key to begin the run cleanly</string>
+  <string name="tutorial_s4_2_title">What “even” means: steady beat, not speed</string>
+  <string name="tutorial_s4_2_body">“Even” means equal time between every single note — like a metronome. Follow the white ring’s calm pace and don’t pause at finger 5→4.</string>
+  <string name="tutorial_s4_2_tip" formatted="false">Slowing down (~1.8–2.2 s/run) raises evenness — goal: 80% even</string>
+
+  <string name="tutorial_s5_1_title">Meet the treble staff</string>
+  <string name="tutorial_s5_1_body">Every step up (line → space → line) is one white key right. Gold line 2 is G (inside the clef swirl); Middle C sits on a short line below.</string>
+  <string name="tutorial_s5_2_title">Lines and spaces cheat sheet</string>
+  <string name="tutorial_s5_2_body">Lines (bottom → top): E · G · B · D · F (Every Green Bus Drives Fast).\nSpaces (bottom → top): F · A · C · E (spells FACE).\nLedger lines: count lines AND spaces out from E or F.</string>
+  <string name="tutorial_s5_3_title">Find the 3 anchors on your piano</string>
+  <string name="tutorial_s5_3_body">Press each marked anchor key with your right hand and watch it land on the staff. The exact octave matters — Middle C (C4) is marked right on your keys.</string>
+  <string name="tutorial_s5_4_title">3 stages + instant hints</string>
+  <string name="tutorial_s5_4_body" formatted="false">Practice starts with just 5 keys (C4–G4), unlocks C4–C5, then full C4–A5 at 85%+ accuracy. Wrong keys show higher ↑ / lower ↓; tap ? (or miss twice) to light the key.</string>
+  <string name="tutorial_s5_4_tip">Gold C &amp; G tags guide Stages 1–2 and fade out once you reach Stage 3</string>
+
+  <string name="tutorial_s6_1_title">Stacked notes = play together</string>
+  <string name="tutorial_s6_1_body">Two notes stacked vertically are pressed at the same time with your right hand. Bottom finger plays the lower note; top finger plays the higher note.</string>
+  <string name="tutorial_s6_2_title">Spot the bottom note first</string>
+  <string name="tutorial_s6_2_body">Anchor on the lower note using Middle C or G (line 2), then read how many steps up the upper note sits. Tap ? anytime to light both keys.</string>
+  <string name="tutorial_s6_2_tip" formatted="false">Goal: 30 pairs, 85% first try, both keys within 120 ms</string>
+
+  <string name="tutorial_s7_1_title">Read note lengths with the click</string>
+  <string name="tutorial_s7_1_body">A filled note lasts 1 beat; a hollow open note lasts 2 beats (keep holding it down!). Press any key to start the 1-bar count-in, then play on each beat.</string>
+  <string name="tutorial_s7_1_tip">Any key works here — focus on steady timing and holding 2-beat notes</string>
+  <string name="tutorial_s7_2_title">4/4 and 3/4 time</string>
+  <string name="tutorial_s7_2_body">Count 1-2-3-4 in 4/4 time or 1-2-3 in 3/4 time. Notes turn gold when in time and red with early/late feedback when off the beat.</string>
+  <string name="tutorial_s7_2_tip" formatted="false">Goal: 90% in time across 24 notes in both 3/4 and 4/4</string>
+
+  <string name="tutorial_s8_1_title">Meet the bass staff (left hand)</string>
+  <string name="tutorial_s8_1_body">Same 5 lines, lower octave for your left hand. Middle C now sits on a short line ABOVE the staff; gold line 4 between the two dots is F3.</string>
+  <string name="tutorial_s8_2_title">Bass lines and spaces cheat sheet</string>
+  <string name="tutorial_s8_2_body">Lines (bottom → top): G · B · D · F · A (Good Boys Deserve Fine Apples).\nSpaces (bottom → top): A · C · E · G (All Cows Eat Grass).\nWork down from Middle C (line above) or F3 (between the dots).</string>
+  <string name="tutorial_s8_3_title">Find the 3 bass anchors</string>
+  <string name="tutorial_s8_3_body">Press each anchor key with your left hand and watch where it lands. Middle C is above the staff, F3 sits between the dots, C3 is space 2.</string>
+  <string name="tutorial_s8_4_title">3 stages + instant hints</string>
+  <string name="tutorial_s8_4_body" formatted="false">Starts with 5 keys (F3–C4), unlocks C3–C4, then full bass (G2–C4) at 85%+ accuracy. Wrong keys show higher ↑ / lower ↓; tap ? (or miss twice) to light the key.</string>
+  <string name="tutorial_s8_4_tip">Gold C &amp; F tags guide Stages 1–2 and fade out once you reach Stage 3</string>
+
+  <string name="tutorial_s9_1_title">Right hand C major scale</string>
+  <string name="tutorial_s9_1_body">Start on Middle C with finger 1: play 1-2-3, pass your thumb UNDER to F (1-2-3-4-5), then come back 4-3-2-1 and pass finger 3 OVER to E (3-2-1).</string>
+  <string name="tutorial_s9_1_tip">Press C4 anytime to begin — don’t repeat the top C</string>
+  <string name="tutorial_s9_2_title">Smooth crossings, even tone</string>
+  <string name="tutorial_s9_2_body">Avoid thumping your thumb when it passes under to F. Keep every note connected (legato) and evenly spaced from start to finish.</string>
+  <string name="tutorial_s9_2_tip">Goal: 3 clean runs in a row with smooth timing and crossings</string>
+
+  <string name="tutorial_s10_1_title">Left hand C major scale</string>
+  <string name="tutorial_s10_1_body">Start one octave below Middle C with pinky (5): play 5-4-3-2-1, pass finger 3 OVER to A (3-2-1), then come back 2-3 and thumb UNDER to G (1-2-3-4-5).</string>
+  <string name="tutorial_s10_1_tip">Mirror image of the right hand — crossing happens between G and A</string>
+  <string name="tutorial_s10_2_title">Keep the crossing smooth</string>
+  <string name="tutorial_s10_2_body">Prepare finger 3 gently over your thumb before A, and keep every strike equal in timing and loudness all the way back down to C3.</string>
+  <string name="tutorial_s10_2_tip">Goal: 3 clean runs in a row with smooth timing and crossings</string>
 
   <string name="home_round_done">Round done</string>
   <string name="home_best">New best!</string>

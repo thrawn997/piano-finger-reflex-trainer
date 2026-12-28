@@ -1086,14 +1086,16 @@ class SpatialDockTest {
       return found
     }
 
-    val home = card("the card", face, "dock_start", "dock_songs", "dock_games", "dock_lessons")
+    val home = card("the card", face, "dock_start", "dock_tutorial", "dock_songs", "dock_games", "dock_lessons")
     val start = home.single { it.tag == "dock_start" }
     for (other in home) assertTrue("Play is the largest thing on it", start.width >= other.width)
     val ahead = face.copy(step = 8, on = 10, place = Place.AHEAD, title = s.activity.stepLabel(9))
-    val before = card("the card with a step that is not the player's own", ahead, "dock_start", "dock_songs", "dock_games", "dock_lessons", "dock_path")
+    val before = card("the card with a step that is not the player's own", ahead, "dock_start", "dock_tutorial", "dock_songs", "dock_games", "dock_lessons", "dock_path")
     assertEquals("Play stays where it is", start.left to start.width, before.single { it.tag == "dock_start" }.let { it.left to it.width })
-    val after = card("the same after a round", ahead.copy(news = true), "dock_start", "dock_songs", "dock_games", "dock_lessons", "dock_path")
+    val after = card("the same after a round", ahead.copy(news = true), "dock_start", "dock_tutorial", "dock_songs", "dock_games", "dock_lessons", "dock_path")
     assertEquals("the way back has the place of Play now", start.left to start.width, after.single { it.tag == "dock_path" }.let { it.left to it.width })
+    card("guide slide 1", face.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 0)), "guide_prev", "guide_lessons", "guide_play", "guide_next")
+    card("guide last slide", face.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 3)), "guide_prev", "guide_replay", "guide_close", "guide_play")
 
     // The card of a game stands where this one did, and its Stop behind the right end of the keys.
     val offers = listOf(GameOffer(GameMark.STAR, "Falling stars", "", "99,990"), GameOffer(GameMark.CONSTELLATION, "Echo", "", "43 of 43"),
@@ -1108,7 +1110,7 @@ class SpatialDockTest {
       5.9f, SpatialGames.STOP_WIDTH)
     val tabs = listOf("dock_back") + (0..4).map { "dock_lesson_$it" }
     for (lesson in 1..4) card("lesson $lesson", ahead.copy(page = Page.LESSONS, lesson = lesson),
-      *(tabs + face.path.filter { it.lesson == lesson }.map { "dock_step_${it.number}" }).toTypedArray())
+      *(tabs + listOf("dock_lesson_guide") + face.path.filter { it.lesson == lesson }.map { "dock_step_${it.number}" }).toTypedArray())
     val drills = face.extras.map { it.button.name } + s.text(R.string.mode_mixed_short)
     assertEquals(3, drills.distinct().size)
     card("the extras", face.copy(page = Page.LESSONS, lesson = 0, extras = drills.map { DrillTile(DockButton(it, it), Mark.LETTER) }),

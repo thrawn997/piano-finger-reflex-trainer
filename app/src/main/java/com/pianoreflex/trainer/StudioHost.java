@@ -22,6 +22,10 @@ interface StudioHost {
   void returnToPractice();
   boolean midiConnected();
   GuideCue guideCue();
+  /** Exact key(s) to light ONLY when the player explicitly taps for a hint or triggers 2-miss rescue. */
+  default GuideCue hintCue() { return guideCue(); }
+  /** Notifies the host when a hint is shown on the card at the keys (e.g. to mark Staff notes as assisted). */
+  default void onHintShown() {}
   /** The key a run goes back to after a slip, as a MIDI note, or -1. */
   int wantedKey();
   KeyboardPrompt keyboardPrompt();
@@ -89,6 +93,12 @@ interface StudioHost {
   default String stepStripNeed(int step) { return stepLacks(step); }
   /** Compact requirement pills showing every check needed to pass this step. */
   default List<StepCheck> stepChecks(int step) { return Collections.emptyList(); }
+  /** Active progressive range badge for a staff step (e.g. "Stage 1/3 · C4–G4"), or empty. */
+  default String staffStageLabel(int step) { return ""; }
+  /** Whether the player has walked through the interactive guide for 1-based [step]. */
+  default boolean guideSeen(int step) { return true; }
+  /** Marks the interactive guide for 1-based [step] as completed/viewed. */
+  default void markGuideSeen(int step) {}
   /** How near it is to its mark, from 0 to 1. */
   float stepNear(int step);
   /** Begins the drill of a step, whichever it is: nothing on the path is locked. */

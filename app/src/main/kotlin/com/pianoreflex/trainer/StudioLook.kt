@@ -178,8 +178,8 @@ internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
     Spacer(Modifier.width(10.dp))
     Icon(icon, null, Modifier.size(iconSize), tint = Hue.Ink)
     Spacer(Modifier.width(6.dp))
-    Words(text, 25.sp, Modifier.weight(1f, fill = false), color = Hue.Ink, weight = FontWeight.Bold, least = 17.sp)
-    Spacer(Modifier.width(18.dp))
+    Words(text, 25.sp, Modifier.weight(1f, fill = false), color = Hue.Ink, weight = FontWeight.Bold, least = 15.5.sp)
+    Spacer(Modifier.width(14.dp))
   }
 }
 
@@ -192,7 +192,7 @@ internal fun DoorButton(text: String, onClick: () -> Unit, modifier: Modifier = 
       icon()
       Spacer(Modifier.width(gap))
     }
-    Words(text, size, weight = FontWeight.SemiBold)
+    Words(text, size, weight = FontWeight.SemiBold, least = 13.sp)
   }
 }
 

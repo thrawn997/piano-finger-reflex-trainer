@@ -50,6 +50,8 @@ internal data class KeyboardPrompt(
   val staffBass: Boolean = false,
   /** Staff notes: whether Treble G, Bass F, and Middle C landmark anchor lines are emphasized. */
   val staffLandmarks: Boolean = false,
+  /** Staff notes (Stages 1–2): show tiny gold C/G (or C/F) anchor tags beside the clef until Stage 3. */
+  val staffAnchorLabels: Boolean = false,
   /** In a run: whether it goes back to its first key after a slip. */
   val back: Boolean = false,
   /** In a run: how long to take from one key to the next, in ms, or 0 to show nothing of it. */
@@ -463,7 +465,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     // A bass note under the staff needs room for its ledger lines: the staff moves up to give it.
     val lift = if (cue.staffBass && cue.staff < Staff.BASS_LOW) STAFF_GAP * .9f else 0f
     Staff.draw(c, if (cue.staffBass) Staff.Clef.BASS else Staff.Clef.TREBLE, notes, STAFF_X, COIN_Y - lift, STAFF_GAP, STAFF_WIDTH,
-      Color.WHITE, accent, cue.staffLandmarks, Staff.LANDMARK_COLOR_XR, landed)
+      Color.WHITE, accent, cue.staffLandmarks, Staff.LANDMARK_COLOR_XR, landed, cue.staffAnchorLabels)
   }
 
   private fun letter(c: Canvas, note: String) {

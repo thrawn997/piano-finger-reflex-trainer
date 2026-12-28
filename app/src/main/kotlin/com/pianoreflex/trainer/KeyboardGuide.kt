@@ -390,13 +390,17 @@ internal sealed class GuideCue {
   object Clear : GuideCue()
   data class Single(val white: Int) : GuideCue()
   data class SingleMidi(val midi: Int) : GuideCue()
+  /** Two exact MIDI keys to light together on a hint (e.g. stacked Staff pairs). */
+  data class PairMidi(val lowMidi: Int, val highMidi: Int) : GuideCue()
+  /** Physical reference keys to gently point out during an interactive Lesson Guide slide. */
+  data class Anchors(val keysMidi: List<Int>) : GuideCue()
   data class Note(val degree: Int, val roomForRun: Int, val alreadyPlayed: Int) : GuideCue()
   /** A black-key pitch class (semitone 1, 3, 6, 8 or 10 within an octave) to point out on a hint. */
   data class Black(val semitone: Int) : GuideCue()
 
   fun keys(span: KeyboardSpan): List<Int> = when (this) {
     Endpoints -> listOf(span.first, span.last)
-    Clear, is SingleMidi, is Black -> emptyList()
+    Clear, is SingleMidi, is PairMidi, is Anchors, is Black -> emptyList()
     is Single -> listOf(white).filter { it in span.first..span.last }
     is Note -> (span.first..span.last).filter {
       it % 7 == degree && it != alreadyPlayed && it + roomForRun in span.first..span.last
@@ -409,6 +413,8 @@ internal sealed class GuideCue {
       KeyShape.isBlack(it) && Math.floorMod(it, 12) == semitone
     }
     is SingleMidi -> listOf(midi).filter { it in span.ends.first.midi..span.ends.second.midi }
+    is PairMidi -> listOf(lowMidi, highMidi).filter { span.reaches(it) }
+    is Anchors -> keysMidi.filter { span.reaches(it) }.distinct()
     else -> keys(span).map { StudioKeys.semitoneOfWhite(it) }
   }
 }
