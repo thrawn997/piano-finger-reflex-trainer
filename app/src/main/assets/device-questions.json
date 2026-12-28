@@ -1,10 +1,4 @@
 {
-  "release": "3.7.0",
-  "questions": [
-    {
-      "pr": 301,
-      "important": false,
-      "question": "Do the outer notes of Dance of the Sugar Plum Fairy · Advanced land on the right keys?"
-    }
-  ]
+  "release": "3.7.1",
+  "questions": []
 }
