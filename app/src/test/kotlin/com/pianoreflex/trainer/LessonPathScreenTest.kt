@@ -38,7 +38,7 @@ class LessonPathScreenTest {
   private fun MainActivity.pathText() = findViewById<TextView>(R.id.tvPath).text.toString()
 
   @Test
-  fun theConsoleIsGivenAFewWordsAndHowNearTheMarkIsNotASentence() {
+  fun theConsoleIsGivenPlainCoachingChecklistAndMonotonicProgress() {
     val activity = open()
     // Every letter right, but slower than the mark: what is short is the speed.
     val history = getField<MutableList<Rep>>(activity, "history")
@@ -50,8 +50,31 @@ class LessonPathScreenTest {
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
     val host = activity.studioHost()
     assertEquals(1, host.pathStepNumber())
-    assertTrue(host.stepLacks(1), Regex("Speed 2\\.50? s → 2(\\.00?)? s, (right|left) hand").matches(host.stepLacks(1)))
+    val coaching = host.stepLacks(1)
+    assertTrue(coaching, coaching.contains("Get faster") && coaching.contains("2.50 s") && coaching.contains("2.00 s"))
     assertEquals("four fifths of the way: the mark over the time now", .8f, host.stepNear(1), .001f)
+    val checks = host.stepChecks(1)
+    assertEquals(4, checks.size)
+    assertTrue("prompts and accuracy checks are already met", checks[0].met && checks[1].met)
+    assertTrue("speed check is highlighted as focus", !checks[2].met && checks[2].focus)
+
+    // Hurried uneven runs with a recurring pause on fingers 5->4 explain to slow down and name the pause.
+    for (i in 0 until 14) {
+      at += 9000
+      history.add(Rep(at, StatsStore.RUNS, true, 1, StatsStore.WHITE_NOTES[i % 7], 1200, true, -1, 1700, 61, true, "", 1))
+      at += 9000
+      val l = Rep(at, StatsStore.RUNS, false, 1, StatsStore.WHITE_NOTES[i % 7], 1200, true, -1, 1300, 50, true, "", 1)
+      l.slowGap = 4
+      history.add(l)
+    }
+    callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+    val runCoaching = host.stepLacks(4)
+    assertTrue(runCoaching, runCoaching.contains("Left hand") && runCoaching.contains("Slow down") && runCoaching.contains("even timing") && runCoaching.contains("5→4"))
+    val runChecks = host.stepChecks(4)
+    assertEquals(3, runChecks.size)
+    assertTrue(runChecks[0].met && runChecks[0].text.contains("14/14"))
+    assertFalse(runChecks[1].met)
+    assertTrue(!runChecks[2].met && runChecks[2].focus && runChecks[2].text.contains("50/80%"))
   }
 
   @Test
@@ -92,12 +115,12 @@ class LessonPathScreenTest {
     val clock = shadowOf(Looper.getMainLooper())
     var activity = open()
     val go = activity.findViewById<View>(R.id.btnPath)
-    assertEquals("Lesson 1, step 1 of 10 · Letters only — 0 of 40 prompts, right hand", activity.pathText())
+    assertEquals("Lesson 1, step 1 of 10 · Letters only — play 40 prompts (0 done), right hand", activity.pathText())
     assertEquals(View.VISIBLE, go.visibility)
     val host = activity.studioHost()
     assertEquals(1, host.pathStepNumber())
     assertEquals("Letters only", host.stepName(1))
-    assertEquals("0 of 40 prompts, right hand", host.stepLacks(1))
+    assertEquals("Right hand · Play 40 prompts (0 done)", host.stepLacks(1))
     assertEquals(0f, host.stepNear(1), 0f)
     assertFalse(host.stepDone(1))
 
@@ -149,8 +172,9 @@ class LessonPathScreenTest {
       history.add(Rep(at, StatsStore.RHYTHM, true, 0, "C", 30, true, -1, -1, -1, false, "C", 1, -1, 60, 70, "", 76, 30, 1f, 1f, Rep.NO_TIMING).apply { metre = 3 })
     }
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
-    assertEquals("Lesson 3, step 7 of 10 · Rhythm — in 4/4, 0 of 24 notes with the click at 72 to 80", activity.pathText())
+    assertEquals("Lesson 3, step 7 of 10 · Rhythm — 4/4: play 24 notes with click at 72–80 bpm (0 done)", activity.pathText())
     assertEquals("Rhythm", activity.studioHost().stepName(7))
+    assertEquals("4/4: 0 of 24 notes", activity.studioHost().stepStripNeed(7))
 
     val drill = getField<RhythmDrill>(activity, "rhythm")
     callInstanceMethod<Unit>(activity, "setRhythm", ClassParameter.from(Int::class.javaPrimitiveType, 3), ClassParameter.from(Int::class.javaPrimitiveType, 60))
@@ -178,8 +202,9 @@ class LessonPathScreenTest {
     val activity = open()
     getField<android.content.SharedPreferences>(activity, "prefs").edit().putInt("pathReached", 0b11111111).apply()
     callInstanceMethod<Unit>(activity, "refreshPath", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
-    assertEquals("Lesson 4, step 9 of 10 · Scale, right hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertEquals("Lesson 4, step 9 of 10 · Scale, right hand — play 3 clean runs in a row (0 done) — even timing, volume & connected keys", activity.pathText())
     assertEquals("Scale, right hand", activity.studioHost().stepName(9))
+    assertEquals("0 of 3 clean runs in a row", activity.studioHost().stepStripNeed(9))
 
     val drill = getField<ScaleDrill>(activity, "scale")
     activity.findViewById<View>(R.id.btnPath).performClick()
@@ -202,7 +227,7 @@ class LessonPathScreenTest {
       // The rows are stamped from the clock, which a test must move on between runs.
       clock.idleFor(Duration.ofSeconds(10))
     }
-    assertEquals("Lesson 4, step 10 of 10 · Scale, left hand — 0 of 3 runs in a row at the mark", activity.pathText())
+    assertEquals("Lesson 4, step 10 of 10 · Scale, left hand — play 3 clean runs in a row (0 done) — even timing, volume & connected keys", activity.pathText())
     assertTrue(DiagLog.shared().text().contains("path: step reached, lesson 4 scale"))
     val result = activity.findViewById<TextView>(R.id.tvScaleResult).text.toString()
     assertTrue(result, result.endsWith("Step done — next: Scale, left hand"))

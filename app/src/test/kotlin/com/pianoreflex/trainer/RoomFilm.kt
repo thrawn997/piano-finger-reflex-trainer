@@ -54,7 +54,7 @@ internal class RoomFilm(private val activity: MainActivity, private val session:
   private fun asset(e: GltfModelEntity): String {
     val feature = getField<Any>(callInstanceMethod<Any>(e, "getRtGltfEntity\$scenecore"), "feature")
     val loaded = callInstanceMethod<Any>(getField<Any>(feature, "fakeInternal"), "getLoadedGltf\$scenecore_testing")
-    return callInstanceMethod<String>(loaded, "getAssetName").removePrefix("studio/")
+    return callInstanceMethod<String>(loaded, "getAssetName").replace('\\', '/').removePrefix("studio/")
   }
 
   /** Panels are drawn as the glasses would draw them, but finer, with [PIXELS] to the metre. Compose needs a window to draw in, so each is lent the activity's. */
