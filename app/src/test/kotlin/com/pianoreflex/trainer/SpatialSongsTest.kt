@@ -247,14 +247,27 @@ class SpatialSongsTest {
   private fun near(expected: Vector3, actual: Vector3, within: Float = .0005f) =
     assertTrue("expected $expected but was $actual", (expected - actual).length <= within)
 
+  /** Keep the real audio requests in the queue so the tests can inspect them before mixing. */
+  private fun Studio.captureAudio(): java.util.Queue<*> {
+    getField<SynthEngine>(activity, "audio").stop()
+    val audio = SynthEngine()
+    setField(activity, "audio", audio)
+    return getField(audio, "queue")
+  }
+
+  private data class PianoStrike(val midi: Int, val velocity: Int, val ms: Int)
+
+  private fun java.util.Queue<*>.pianoStrikes() = filter { getField<Synth.Kind?>(it, "kind") == Synth.Kind.PIANO }
+    .map { PianoStrike(getField(it, "midi"), getField(it, "velocity"), getField(it, "ms")) }
+
+  private fun SongRun.strike(note: SongNote, lateMs: Int = 0) =
+    PianoStrike(baseMidi + note.semitone, chart.force(note), chart.rings(note, bpm) - lateMs)
+
   @Test fun metronomeChoicePersistsAndSilencesTheCountInWhenOff() {
     val s = Studio()
     val choices = s.activity.findViewById<android.view.ViewGroup>(R.id.groupFeedback)
       .findViewById<android.view.ViewGroup>(R.id.rowChoices)
-    val audio = SynthEngine()
-    getField<SynthEngine>(s.activity, "audio").stop()
-    setField(s.activity, "audio", audio)
-    val requests = getField<java.util.Queue<*>>(audio, "queue")
+    val requests = s.captureAudio()
     assertFalse(s.activity.studioHost().keepBeat())
     s.activity.studioHost().countTick(true)
     assertEquals(1, requests.size)
@@ -1848,6 +1861,32 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun aLateListenFrameSoundsOnlyTheCurrentChordForItsRemainingTime() {
+    val s = Studio()
+    s.choose("Ode to Joy (Two Hands)", SongHand.NONE)
+    s.deck.listen.performClick()
+    s.clock.idle()
+    val game = s.run
+    val requests = s.captureAudio()
+    s.activity.playStudioKey(1, -1)
+    assertTrue("Listen already supplies both hands", requests.pianoStrikes().isEmpty())
+
+    // The first frame after the count-in lands 75 ms into beat three. Both
+    // opening voices have ended, and two new notes are due together.
+    val tick = 2 * game.chart.beatUnits
+    val chord = game.chart.notes.filter { it.eighth == tick }
+    assertEquals(2, chord.size)
+    val now = game.firstBeat + game.timeFor(tick) + 75
+    s.advanceTo(now)
+    assertEquals(game.chart.notes.count { it.eighth <= tick }, game.matched)
+    assertEquals(chord.map { game.strike(it, 75) }, requests.pianoStrikes())
+    assertEquals(chord.map { it.semitone }, s.answers.map { it.semitone })
+    requests.clear()
+    s.advanceTo(now + 32)
+    assertTrue(requests.pianoStrikes().isEmpty())
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun listeningPlaysTheSongByItselfAndLeavesItAtTheFrontOfTheWheel() {
     val s = Studio()
     s.choose("Mary Had a Little Lamb", SongHand.NONE)
@@ -2355,6 +2394,57 @@ class SpatialSongsTest {
     s.controller.pause().stop().destroy()
   }
 
+  @Test fun virtualEliseUsesTheWrittenDynamicsAndLengthsThroughTheFirstPartnerEntry() {
+    val s = Studio()
+    s.choose("Für Elise (Two Hands)", SongHand.RIGHT)
+    s.playWing.player.performClick()
+    s.play(SongPace.STEP)
+    val game = s.run
+    assertEquals(NoteHand.RIGHT, game.chart.player)
+    val requests = s.captureAudio()
+    val entry = game.chart.accompaniment.first()
+    val opening = game.chart.notes.takeWhile { it.eighth <= entry.eighth }
+    assertTrue(opening.any { KeyShape.isBlack(it.semitone) })
+    assertEquals(entry.eighth, opening.last().eighth)
+    for ((index, note) in opening.withIndex()) {
+      s.advanceTo(game.due[index])
+      assertTrue("the partner waits for the shared onset", requests.pianoStrikes().isEmpty())
+      s.activity.playStudioKey(note.semitone, StudioKeys.whiteIndex(note.semitone))
+      val group = if (note.eighth == entry.eighth) listOf(note, entry) else listOf(note)
+      assertEquals(group.map { game.strike(it) }.sortedBy { it.midi }, requests.pianoStrikes().sortedBy { it.midi })
+      requests.clear()
+    }
+    assertEquals(opening.size, game.matched)
+    // A wrong key must not reuse the last successful strike or its score duration.
+    val wrong = (0..23).first { it !in game.chart.lanes }
+    s.activity.playStudioKey(wrong, StudioKeys.whiteIndex(wrong))
+    assertEquals(listOf(PianoStrike(60 + wrong, Synth.DEFAULT_VELOCITY, Synth.ALONE)), requests.pianoStrikes())
+    assertEquals(1, game.extra)
+    s.controller.pause().stop().destroy()
+  }
+
+  @Test fun timedPartnerStartsAfterTheSilentReadyTapAndUsesOnlyTheRemainingDuration() {
+    val s = Studio()
+    s.choose("Ode to Joy (Two Hands)", SongHand.RIGHT)
+    s.playWing.player.performClick()
+    s.play(SongPace.FULL, ready = false)
+    val requests = s.captureAudio()
+    assertTrue(s.armed)
+    s.activity.playStudioKey(0, 0)
+    assertFalse(s.armed)
+    assertTrue(requests.pianoStrikes().isEmpty())
+    val game = s.run
+    val partner = game.chart.accompaniment.first()
+    val now = game.firstBeat + 80
+    s.advanceTo(now)
+    val own = game.baseMidi + game.chart.notes.first().semitone
+    s.midi.onNoteOn(own, 111, "Speaker Piano", now)
+    assertEquals(1, game.matched)
+    assertEquals("MIDI monitoring is off, so only the partner sounds",
+      listOf(game.strike(partner, 80)), requests.pianoStrikes())
+    s.controller.pause().stop().destroy()
+  }
+
   @Test fun accompanimentScoresOnlyMyHandAndListenStillUsesBoth() {
     val s = Studio()
     val title = "Ode to Joy (Two Hands)"
@@ -2658,13 +2748,8 @@ class SpatialSongsTest {
 
   @Test fun hoveringOrSelectingARowInTheStudioListPreviewsWithoutChoosingAndStopsOnCloseScrollOrPick() {
     val s = Studio()
-    val audio = SynthEngine()
-    getField<SynthEngine>(s.activity, "audio").stop()
-    setField(s.activity, "audio", audio)
-    val requests = getField<java.util.Queue<*>>(audio, "queue")
-    fun pianoMidis(): List<Int> = requests
-      .filter { getField<Synth.Kind>(it, "kind") == Synth.Kind.PIANO }
-      .map { getField<Int>(it, "midi") }
+    val requests = s.captureAudio()
+    fun pianoMidis() = requests.pianoStrikes().map { it.midi }
 
     s.click(R.id.studioSongs)
     s.own()
@@ -2789,13 +2874,8 @@ class SpatialSongsTest {
 
   @Test fun fallbackSongDialogPreviewPlaysOnHearAndStopsOnDismiss() {
     val s = Studio()
-    val audio = SynthEngine()
-    getField<SynthEngine>(s.activity, "audio").stop()
-    setField(s.activity, "audio", audio)
-    val requests = getField<java.util.Queue<*>>(audio, "queue")
-    fun pianoMidis(): List<Int> = requests
-      .filter { getField<Synth.Kind>(it, "kind") == Synth.Kind.PIANO }
-      .map { getField<Int>(it, "midi") }
+    val requests = s.captureAudio()
+    fun pianoMidis() = requests.pianoStrikes().map { it.midi }
 
     setField(s.songs, "noWheel", true)
     s.click(R.id.studioSongs)
@@ -2820,10 +2900,7 @@ class SpatialSongsTest {
   @Test fun midiMonitorSoundsHardwareMidiPressesDuringSongsOnlyWhenEnabled() {
     val s = Studio()
     s.start("Ode to Joy", SongHand.RIGHT, SongPace.STEP)
-    val audio = SynthEngine()
-    getField<SynthEngine>(s.activity, "audio").stop()
-    setField(s.activity, "audio", audio)
-    val requests = getField<java.util.Queue<*>>(audio, "queue")
+    val requests = s.captureAudio()
 
     val firstNote = s.run.baseMidi + s.run.chart.notes[0].semitone
     val secondNote = s.run.baseMidi + s.run.chart.notes[1].semitone
@@ -2846,13 +2923,8 @@ class SpatialSongsTest {
     requests.clear()
     s.midi.onNoteOn(secondNote, 112, "KeyStep", s.run.due[1])
     s.midi.onNoteOff(secondNote, "KeyStep", s.run.due[1] + 100)
-    val onReq = requests.firstOrNull {
-      getField<SynthEngine.Action>(it, "action") == SynthEngine.Action.NOTE_ON &&
-        getField<Synth.Kind?>(it, "kind") == Synth.Kind.PIANO
-    }
-    assertNotNull("hardware MIDI press in Songs sounds app piano when enabled", onReq)
-    assertEquals(secondNote, getField<Int>(onReq, "midi"))
-    assertEquals(112, getField<Int>(onReq, "velocity"))
+    assertEquals("one hardware attack with its own velocity and physical release",
+      listOf(PianoStrike(secondNote, 112, Synth.HELD)), requests.pianoStrikes())
     assertTrue(
       "hardware MIDI release in Songs damps note",
       requests.any {

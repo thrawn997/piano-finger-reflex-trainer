@@ -11,7 +11,9 @@ class SongRunTest {
     assertEquals(30 to 64, song("Ode to Joy").let { it.notes.size to it.eighths })
     assertEquals(42 to 96, song("Ah, vous dirai-je, maman").let { it.notes.size to it.eighths })
     for (song in SongChart.library) {
-      if (song.level != null && song.twoHands) {
+      if (song.originalBase != null) {
+        assertTrue(song.title, song.lanes.all { it + song.originalBase in 0..127 })
+      } else if (song.level != null && song.twoHands) {
         assertTrue(song.title, song.lanes.all { it in 0 until song.handSplit + 24 })
       } else if (song.spanTwoOctaves) {
         assertTrue(song.title, song.lanes.all { it in 0..23 })

@@ -348,10 +348,7 @@ final class StudioBridge implements StudioHost {
 
   void dispatchKey(int semitone, int whiteIndex) {
     if (a.currentPage != R.id.nav_practice || !a.studioActive) return;
-    if (a.studio != null && a.studio.songPress(60 + semitone, SystemClock.elapsedRealtime())) {
-      songTone(60 + semitone);
-      return;
-    }
+    if (a.studio != null && a.studio.virtualPress(60 + semitone, SystemClock.elapsedRealtime())) return;
     if (whiteIndex < 0) {
       if (a.promptBlackKeys()) {
         a.onInput(a.practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, SystemClock.elapsedRealtime());

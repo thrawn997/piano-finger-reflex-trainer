@@ -163,49 +163,10 @@ internal fun twoHandSongs() = listOf(
     rightOpening = 4,
   ),
 
-  // Ludwig van Beethoven — Für Elise, WoO 59 (Public Domain, Mutopia).
-  // Transposed to C minor with authentic LH arpeggios and the Eb-major B section.
-  SongChart(
-    id = "fur-elise-two-hands",
-    title = "Für Elise (Two Hands)",
-    composer = "Beethoven",
-    bpm = 108,
-    leftBars = "R2 | R6 | C1 G1 C1 Eb1 G1 R1 | G1 G1 B1 G1 B1 R1 | C1 G1 C1 G1 R2 | " +
-      "R6 | C1 G1 C1 Eb1 G1 R1 | G1 G1 B1 G1 R2 | C1 G1 C1 R3 | " +
-      "Eb1 Bb1 Eb1 Bb1 R2 | Bb1 Bb1 D1 Ab1 R2 | C1 G1 C1 G1 R2 | G1 G1 B1 R3 | " +
-      "R6 | C1 G1 C1 Eb1 G1 R1 | G1 G1 B1 G1 R2 | C4",
-    rightBars = "G1 F#1 | G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R3 D1 | Eb2 R2 G1 F#1 | " +
-      "G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R2 Eb1 D1 | C2 R1 D1 Eb1 F1 | " +
-      "G3 R1 Ab1 G1 | F3 R1 G1 F1 | Eb3 R1 F1 Eb1 | D2 R2 G1 F#1 | " +
-      "G1 F#1 G1 D1 F1 Eb1 | C2 R3 C1 | D2 R2 Eb1 D1 | C4",
-    meter = SongMeter.WALTZ,
-    pickup = 2,
-    leftOpening = 5,
-    rightOpening = 4,
-  ),
-
-  // Ludwig van Beethoven — Moonlight Sonata, Op. 27 No. 2, 1st mvt (Public Domain, Mutopia moonlight1-a4.ly).
-  // Authentic 4/4 (alla breve) with rolling triplet eighths (subdivision = 3, 24 ticks/bar), transposed -1 st from C# minor to C minor.
-  // Opens on m.1's iconic C-minor triplets and flows continuously through m.5–23 (all 19 bars of the exposition).
-  SongChart(
-    id = "moonlight-sonata-two-hands",
-    title = "Moonlight Sonata, 1st mvt (Two Hands)",
-    composer = "Beethoven",
-    bpm = 54,
-    leftBars = "G2 C2 Eb2 G2 C2 Eb2 G2 C2 Eb2 G2 C2 Eb2 | Eb2 G2 C2 G2 C2 Eb2 G2 C2 Eb2 G2 C2 Eb2 | G2 D2 F2 G2 D2 F2 G2 D2 F2 G2 D2 F2 | G2 C2 Eb2 G2 C2 Eb2 Ab2 C2 F2 Ab2 C2 F2 | " +
-      "G2 Bb2 Eb2 G2 Bb2 Eb2 Ab2 Bb2 D2 Ab2 Bb2 D2 | G2 Bb2 Eb2 G2 Bb2 Eb2 G2 Bb2 Eb2 G2 Bb2 Eb2 | Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 | Gb2 Bb2 E2 Gb2 Bb2 E2 Gb2 Bb2 E2 Gb2 Bb2 E2 | " +
-      "Gb2 B2 Eb2 Gb2 Bb2 Eb2 Gb2 C2 Eb2 F2 C2 Eb2 | F2 Bb2 Db2 F2 Bb2 Db2 Gb2 Bb2 C2 Eb2 Bb2 C2 | F2 Bb2 Db2 F2 Bb2 Db2 F2 A2 C2 F2 A2 C2 | Bb2 Db2 F2 Bb2 Db2 F2 Bb2 D2 F2 Bb2 D2 F2 | " +
-      "Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 | Bb2 D2 F2 Bb2 D2 F2 Bb2 D2 F2 Bb2 D2 F2 | Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 Bb2 Eb2 Gb2 | Bb2 D2 F2 Bb2 D2 F2 Bb2 Db2 E2 Bb2 Db2 E2 | " +
-      "Bb2 C2 G2 Bb2 C2 G2 Ab2 C2 F2 Ab2 C2 F2 | Gb2 Bb2 Db2 Gb2 Bb2 Db2 F2 Ab2 D2 F2 Ab2 D2 | C2 F2 Ab2 C2 F2 Ab2 C2 F2 G2 C2 E2 G2 | F2 Ab2 C2 F2 Ab2 C2 F12",
-    rightBars = "R24 | R18 G4 G2 | G18 G4 G2 | G12 Ab12 | " +
-      "G12 F6 Bb6 | Eb24 | R18 Gb4 Gb2 | Gb18 Gb4 Gb2 | " +
-      "Gb18 F6 | F12 Gb6 Eb6 | F12 F12 | Bb18 Bb6 | " +
-      "B18 A6 | Bb18 Bb6 | B18 A6 | Bb12 Bb12 | " +
-      "Bb12 Ab12 | Gb12 F12 | C12 C6 C6 | F24",
-    subdivision = 3,
-    leftOpening = 3,
-    rightOpening = 3,
-  ),
+  eliseDuet(wide = false),
+  moonlightDuet(wide = false),
+  eliseDuet(wide = true),
+  moonlightDuet(wide = true),
 
   // Frédéric Chopin — Prelude in E minor, Op. 28 No. 4 (Public Domain, Mutopia Chop-28-4.mid).
   // Transposed -2 st to D minor with Chopin's authentic repeating left-hand chords and sighing melody.

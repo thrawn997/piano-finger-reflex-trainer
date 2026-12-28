@@ -18,60 +18,28 @@ class SongLibraryTest {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
       assertTrue(chart.title, chart.notes.isNotEmpty())
       assertEquals(chart.title, 0, chart.eighths % chart.barUnits)
-      if (chart.twoHands) {
-        var leftFree = 0
-        var leftOnset = -1
-        var rightFree = 0
-        var rightOnset = -1
-        var hasLeft = false
-        var hasRight = false
-        for (note in chart.notes) {
-          assertTrue("${chart.title}: a note of no length at tick ${note.eighth}", note.length >= 1)
-          when (note.hand) {
-            NoteHand.LEFT -> {
-              hasLeft = true
-              assertTrue("${chart.title}: left-hand key ${note.semitone}", note.semitone in 0 until chart.handSplit)
-              if (note.eighth != leftOnset) {
-                assertTrue("${chart.title}: overlapping left-hand notes at tick ${note.eighth}", note.eighth >= leftFree)
-                leftOnset = note.eighth
-                leftFree = note.eighth + note.length
-              } else {
-                leftFree = maxOf(leftFree, note.eighth + note.length)
-              }
-            }
-            NoteHand.RIGHT -> {
-              hasRight = true
-              assertTrue("${chart.title}: right-hand key ${note.semitone}", note.semitone in chart.handSplit until chart.handSplit + if (chart.level == null) 12 else 24)
-              if (note.eighth != rightOnset) {
-                assertTrue("${chart.title}: overlapping right-hand notes at tick ${note.eighth}", note.eighth >= rightFree)
-                rightOnset = note.eighth
-                rightFree = note.eighth + note.length
-              } else {
-                rightFree = maxOf(rightFree, note.eighth + note.length)
-              }
-            }
-            NoteHand.NONE -> fail("${chart.title}: two-hand note missing hand at tick ${note.eighth}")
-          }
+      val hands = if (chart.twoHands) setOf(NoteHand.LEFT, NoteHand.RIGHT) else setOf(NoteHand.NONE)
+      assertEquals(chart.title, hands, chart.notes.map { it.hand }.toSet())
+      val voices = chart.notes.any { it.innerVoice }
+      for (note in chart.notes) {
+        assertTrue(chart.title, note.length > 0 && note.eighth >= 0 && note.eighth + note.length <= chart.eighths)
+        val range = when {
+          chart.originalBase != null -> 0..(127 - chart.originalBase)
+          voices || chart.twoOctaves -> 0..23
+          note.hand == NoteHand.LEFT -> 0 until chart.handSplit
+          note.hand == NoteHand.RIGHT -> chart.handSplit until chart.handSplit + if (chart.level == null) 12 else 24
+          else -> 0..12
         }
-        assertTrue("${chart.title}: needs both hands", hasLeft && hasRight)
-        assertTrue(chart.title, leftFree <= chart.eighths && rightFree <= chart.eighths)
-      } else {
-        var free = 0
-        var onset = -1
-        val maxPitch = if (chart.twoOctaves) 23 else 12
-        for (note in chart.notes) {
-          assertEquals(chart.title, NoteHand.NONE, note.hand)
-          assertTrue("${chart.title}: key ${note.semitone}", note.semitone in 0..maxPitch)
-          assertTrue("${chart.title}: a note of no length at tick ${note.eighth}", note.length >= 1)
-          if (note.eighth != onset) {
-            assertTrue("${chart.title}: overlapping notes at tick ${note.eighth}", note.eighth >= free)
-            onset = note.eighth
-            free = note.eighth + note.length
-          } else {
-            free = maxOf(free, note.eighth + note.length)
-          }
+        assertTrue("${chart.title}: key ${note.semitone}", note.semitone in range)
+      }
+      // Voices can overlap, but one physical key can only be held once.
+      for (line in chart.notes.groupBy { it.semitone }.values) {
+        line.zipWithNext { a, b -> assertTrue("${chart.title}: $a overlaps $b", a.eighth + a.length <= b.eighth) }
+      }
+      for (line in chart.notes.groupBy { it.hand to it.innerVoice }.values) {
+        line.groupBy { it.eighth }.values.zipWithNext { a, b ->
+          assertTrue(chart.title, a.maxOf { it.eighth + it.length } <= b.first().eighth)
         }
-        assertTrue(chart.title, free <= chart.eighths)
       }
       // Every part is a song of its own: it has notes, and they are the whole song's.
       assertEquals(chart.title, if (chart.parts.isEmpty()) 0 else chart.notes.size, chart.parts.sumOf { it.notes.size })
@@ -172,19 +140,45 @@ class SongLibraryTest {
     assertEquals(2, condor.notes.last().semitone)
   }
 
+  @Test fun eliseLeavesRoomForTheAnswerAndWideScoresKeepTheOriginalRegisters() {
+    val compact = song("fur-elise-two-hands")
+    val bass = compact.forPlayer(NoteHand.RIGHT).accompaniment.take(8)
+    assertEquals(listOf(8, 9, 11, 12, 14, 15, 17, 18), bass.map { it.eighth })
+    assertEquals(listOf(0, 7, 3, 7, 7, 11, 7, 11), bass.map { it.semitone })
+    val elise = song("fur-elise-original-key")
+    val moon = song("moonlight-sonata-original-key")
+    for (chart in listOf(elise, moon)) {
+      assertFalse(SongKeyboard.fits(chart, SongKeyboard.virtual))
+      assertTrue(SongKeyboard.fits(chart, 36..84))
+      assertTrue(SongKeyboard.fits(chart, 21..108))
+      for (chord in chart.notes.groupBy { it.hand to it.eighth }.values) {
+        assertTrue("$chord requires a stretch beyond an octave", chord.maxOf { it.semitone } - chord.minOf { it.semitone } <= 12)
+      }
+    }
+    fun SongChart.pitches(hand: NoteHand, count: Int) =
+      notes.filter { it.hand == hand }.take(count).map { it.semitone + requireNotNull(originalBase) }
+    assertEquals(listOf(45, 52, 57, 40, 52, 56), elise.pitches(NoteHand.LEFT, 6))
+    assertEquals(listOf(76, 75, 76, 75, 76, 71, 74, 72, 69), elise.pitches(NoteHand.RIGHT, 9))
+    assertEquals(listOf(37, 49, 35, 47), moon.pitches(NoteHand.LEFT, 4))
+    assertEquals(listOf(56, 61, 64), moon.pitches(NoteHand.RIGHT, 3))
+    assertEquals(listOf(60, 60), moon.notes.filter { it.eighth == 14 * 48 && it.hand == NoteHand.LEFT }.map { it.length })
+    val top = moon.notes.indexOfFirst { !it.innerVoice && it.hand == NoteHand.RIGHT && it.length == 36 }
+    val run = SongRun(moon, 24, moon.bpm, 0)
+    assertEquals(run.firstBeat + run.timeFor(moon.notes[top].eighth + 36), run.ribbonEnd(top))
+    assertTrue(moon.force(moon.notes[top]) > moon.force(moon.notes.first { it.innerVoice && it.eighth == moon.notes[top].eighth }))
+  }
+
   @Test fun auditedMoonlightAndExpandedCatalogMeetMusicalAndPlayAlongInvariants() {
     val moonlight2h = song("moonlight-sonata-two-hands")
     assertEquals(SongMeter.COMMON, moonlight2h.meter)
-    assertEquals(3, moonlight2h.subdivision)
-    assertEquals(1..20, moonlight2h.bars)
-    assertEquals(
-      listOf(7, 0, 3),
-      moonlight2h.notes.filter { it.hand == NoteHand.LEFT }.take(3).map { it.semitone },
-    )
-    val firstRh = moonlight2h.notes.filter { it.hand == NoteHand.RIGHT }.take(2)
-    assertEquals(listOf(19, 19), firstRh.map { it.semitone })
-    assertEquals(42, firstRh.first().eighth)
-    assertEquals(5, moonlight2h.parts.size)
+    assertEquals(6, moonlight2h.subdivision)
+    assertEquals(1..23, moonlight2h.bars)
+    assertEquals(listOf(7, 12, 15), moonlight2h.notes.take(3).map { it.semitone })
+    val melody = moonlight2h.notes.filterNot { it.innerVoice }.take(2)
+    assertEquals(listOf(19, 19), melody.map { it.semitone })
+    assertEquals(listOf(228, 237), melody.map { it.eighth })
+    assertEquals(listOf(9, 3), melody.map { it.length })
+    assertEquals(6, moonlight2h.parts.size)
     for (part in moonlight2h.parts) {
       assertTrue("${part.title} must contain left-hand notes", part.notes.any { it.hand == NoteHand.LEFT })
       assertTrue("${part.title} must contain right-hand notes", part.notes.any { it.hand == NoteHand.RIGHT })

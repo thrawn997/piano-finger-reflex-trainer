@@ -845,12 +845,16 @@ internal class SpatialSongs(
     DiagLog.log("song", "adjusted by hand: hit line $gate mm up the keys, moved ${this.slide} mm along them")
   }
 
-  fun press(midi: Int, eventAt: Long, velocity: Int = 0): Boolean {
+  fun press(midi: Int, eventAt: Long, velocity: Int = 0, virtual: Boolean = false): Boolean {
     if (!active) return false
-    val playing = run ?: return true
+    val playing = run
     val now = SystemClock.elapsedRealtime()
-    lastKey = now
-    if (finished) return true
+    // A hand leaving a key can still brush the result panel after the song ends.
+    if (playing != null) lastKey = now
+    if (playing == null || finished) {
+      if (virtual) host.songTone(midi)
+      return true
+    }
     lastPress = now
     if (!button.keepScreenOn) button.keepScreenOn = true
     if (armed) {
@@ -870,7 +874,12 @@ internal class SpatialSongs(
     }
     // A song that plays itself is only to be heard: playing along with it is neither right nor wrong.
     if (listening) return true
-    val mark = playing.press(midi, eventAt) ?: return true
+    val mark = playing.press(midi, eventAt)
+    if (virtual) {
+      val struck = playing.lastStrike
+      if (struck != null) sound(playing, struck) else host.songTone(midi)
+    }
+    if (mark == null) return true
     if (mark == SongRun.Mark.WRONG) strayed(playing, midi)
     try {
       if (playing.waits && mark.rightKey) accompany(playing, now)
@@ -1048,17 +1057,26 @@ internal class SpatialSongs(
       val note = playing.chart.notes[i]
       val midi = playing.baseMidi + note.semitone
       playing.press(midi, playing.due[i])
-      sound(playing, note)
-      board.feedback(midi, true, now)
+      // A late frame can cross several attacks. Expired notes must not pile up into a chord.
+      if (soundOnTime(playing, note, now)) board.feedback(midi, true, now)
     }
   }
 
-  private fun sound(playing: SongRun, note: SongNote) =
-    host.songTone(playing.baseMidi + note.semitone, playing.chart.force(note), playing.chart.rings(note, playing.bpm))
+  private fun sound(playing: SongRun, note: SongNote, lateMs: Int = 0) {
+    val duration = (playing.chart.rings(note, playing.bpm) - lateMs).coerceAtLeast(1)
+    host.songTone(playing.baseMidi + note.semitone, playing.chart.force(note), duration)
+  }
+
+  private fun soundOnTime(playing: SongRun, note: SongNote, now: Long): Boolean {
+    val elapsed = playing.elapsedAt(now)
+    if (elapsed >= playing.timeFor(note.eighth + note.length)) return false
+    sound(playing, note, (elapsed - playing.timeFor(note.eighth)).coerceAtLeast(0).toInt())
+    return true
+  }
 
   /** What the other hand has at this moment, which the app plays. */
   private fun accompany(playing: SongRun, now: Long) {
-    for (note in playing.partnerNotes(now)) sound(playing, note)
+    for (note in playing.partnerNotes(now)) soundOnTime(playing, note, now)
   }
 
   private fun step(playing: SongRun, board: SongRunway, now: Long, animate: Boolean) {

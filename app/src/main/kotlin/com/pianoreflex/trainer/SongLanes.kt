@@ -219,6 +219,7 @@ internal class SongTraffic {
   enum class State { COMING, NEXT, HELD, MISSED }
 
   class Note {
+    var hand = NoteHand.NONE
     var index = 0
     var semitone = 0
     /** Out from where it lands; a little under nothing once its time has gone by. */
@@ -255,6 +256,7 @@ internal class SongTraffic {
       if (missed && gone > run.reach + FADE_MS) continue
       all[count++].apply {
         index = i
+        hand = note.hand
         semitone = note.semitone
         to = when {
           hit -> 0f

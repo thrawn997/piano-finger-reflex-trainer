@@ -112,6 +112,7 @@ internal class RoadView(context: Context) : View(context) {
   private val halos = Array(2) { Path() }
   private val near = FloatArray(KEYS)
   private val held = BooleanArray(KEYS)
+  private val keyHands = arrayOfNulls<NoteHand>(KEYS)
 
   init {
     isClickable = false
@@ -131,6 +132,7 @@ internal class RoadView(context: Context) : View(context) {
   /** @param half how far out the edges are where the notes land. */
   fun lay(lanes: List<SongLane>, half: Float) {
     this.lanes = lanes
+    keyHands.fill(null)
     this.half = half
     byKey.fill(null)
     for (lane in lanes) byKey[lane.semitone] = lane
@@ -140,12 +142,20 @@ internal class RoadView(context: Context) : View(context) {
 
   fun lane(semitone: Int): SongLane? = byKey.getOrNull(semitone)
 
+  // A lane can carry either hand at different times. Match the key to the note landing on it.
+  fun keyHue(lane: SongLane, struck: Boolean = false): Int {
+    val hit = if (struck) run?.lastStrike?.takeIf { it.semitone == lane.semitone } else null
+    val hand = hit?.hand ?: keyHands[lane.semitone] ?: return hue(lane)
+    return hue(hand == NoteHand.LEFT, lane.black)
+  }
+
   /** Where everything is at [now]. The run stands still at [at] while it waits to be started. */
   fun tell(run: SongRun?, now: Long, animate: Boolean, at: Long = now) {
     this.run = run
     this.now = now
     this.at = at
     this.animate = animate
+    keyHands.fill(null)
     if (run == null) {
       traffic.clear()
       count = 0
@@ -156,7 +166,15 @@ internal class RoadView(context: Context) : View(context) {
       count = if (waitingFor != null) 0 else run.countdown(at)
       val beat = run.straightTimeFor(run.chart.beatUnits)
       countLeft = if (count > 0) (run.firstBeat - at).mod(beat).toFloat() / beat else 0f
-      next = group.map { run.chart.notes[it].semitone }
+      for (i in traffic.count - 1 downTo 0) {
+        val note = traffic[i]
+        if (note.state != SongTraffic.State.MISSED) keyHands[note.semitone] = note.hand
+      }
+      next = group.map {
+        val note = run.chart.notes[it]
+        keyHands[note.semitone] = note.hand
+        note.semitone
+      }
     }
     invalidate()
   }
@@ -389,7 +407,7 @@ internal class RoadView(context: Context) : View(context) {
       for (key in range) if (KeyShape.isBlack(key) && outline(key)) c.drawPath(path, line)
     }
     for (key in next) {
-      val hue = lane(key)?.let(::hue) ?: continue
+      val hue = keyHue(lane(key) ?: continue)
       if (!outline(key)) continue
       val soon = near[key]
       ink.color = ColorUtils.setAlphaComponent(hue, 62 + (70 * soon).toInt())
@@ -425,7 +443,7 @@ internal class RoadView(context: Context) : View(context) {
     val breath = if (animate) .5f + .5f * sin(seconds() * 5f) else 1f
     val r = .0040f * per
     for (lane in lanes) {
-      val hue = hue(lane)
+      val hue = keyHue(lane)
       val soon = near[lane.semitone]
       val on = held[lane.semitone]
       val x = px(lane.x)
@@ -512,7 +530,7 @@ internal class RoadView(context: Context) : View(context) {
     val y = lane.up + note.to
     // It ends short of where the next note may lie, on the same key, with a gap to be seen between them.
     val end = (lane.up + note.end).let { it - (STONE + SIDE) * longer(it) - TAIL_GAP }.coerceAtMost(reach)
-    val hue = if (state == SongTraffic.State.MISSED) DULL else hue(lane)
+    val hue = if (state == SongTraffic.State.MISSED) DULL else hue(note.hand == NoteHand.LEFT, lane.black)
     val strength = note.strength * if (state == SongTraffic.State.MISSED) .55f else 1f
     if (state == SongTraffic.State.HELD) {
       val from = lane.up + PLACE_LONG
@@ -905,7 +923,7 @@ internal class SongRoad(context: Context, private val session: Session, stage: E
     val key = midi - placement.base
     val lane = view.lane(key)
     val (x, y) = lane?.let { it.x to it.up } ?: plane.seen(placement.top(midi), eye)
-    val hue = if (!good) Look.CORAL else lane?.let { RoadView.hue(it) } ?: Look.SKY
+    val hue = if (!good) Look.CORAL else lane?.let { view.keyHue(it, struck = true) } ?: Look.SKY
     val word = when (mark) {
       SongRun.Mark.EARLY, SongRun.Mark.AHEAD -> R.string.song_word_early
       SongRun.Mark.LATE, SongRun.Mark.BEHIND -> R.string.song_word_late

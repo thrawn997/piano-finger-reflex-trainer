@@ -104,6 +104,28 @@ class SongRoadTest {
     assertTrue("$what: ${Integer.toHexString(actual)} for ${Integer.toHexString(expected)}", off < 10f && bright(actual) >= least)
   }
 
+  @Test fun moonlightChangesTheKeyColourWhenTheTripletsChangeHands() {
+    val chart = song("Moonlight Sonata, 1st mvt (Two Hands)")
+    val road = DrawnRoad(context, chart)
+    val run = road.run
+    val lane = road.lane(15)
+    val hands = mutableSetOf<NoteHand>()
+    for ((i, note) in chart.notes.withIndex()) {
+      val time = run.due[i]
+      road.view.tell(run, time, animate = false)
+      val expected = RoadView.hue(note.hand == NoteHand.LEFT, lane.black)
+      if (note.semitone == lane.semitone) assertEquals(expected, road.view.keyHue(lane))
+      run.press(run.baseMidi + note.semitone, time)
+      if (note.semitone == lane.semitone) {
+        assertEquals(expected, road.view.keyHue(lane, struck = true))
+        hands += note.hand
+        if (hands.size == 2) break
+      }
+      run.expire(time)
+    }
+    assertEquals(setOf(NoteHand.LEFT, NoteHand.RIGHT), hands)
+  }
+
   @Test fun eachNoteIsABrightStoneInItsHandsColourOnTheWayToItsKey() {
     for (way in SongWay.entries) {
       val road = DrawnRoad(context, song("Greensleeves (Two Hands)"), way)
