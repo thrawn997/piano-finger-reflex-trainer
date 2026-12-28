@@ -52,6 +52,22 @@ internal data class SongPlacement(val parent: Entity, val origin: Pose, val scal
     return if (from.y in .15f..1.2f && from.z in -.05f..1.2f && abs(from.x) < 1.2f) from else seated
   }
 
+  /** Shift the reference C, leaving the wheel and every physical key fixed in the room. */
+  fun fitted(song: SongChart, keys: IntRange?): SongPlacement? {
+    val range = keys ?: midiRange
+    val extent = song.extent
+    val preferred = song.originalBase ?: if (extent.last < 24) base else {
+      val middle = (extent.first + extent.last) / 2f
+      base + Math.round(wheelWhite * 12 / 7 - middle)
+    }
+    val target = SongKeyboard.base(extent, range, preferred) ?: return null
+    if (target == base && range == midiRange) return this
+    val whites = (target - base) / 12 * 7
+    val offset = Vector3(whites * KeyboardSpan.FULL_SIZE_PITCH, whites * risePerKey, 0f) * scale
+    return copy(base = target, midiRange = range, wheelWhite = wheelWhite - whites,
+      origin = Pose(origin.translation + origin.rotation * offset, origin.rotation))
+  }
+
   /** The same keys with the hit line somewhere else along them, and everything moved [slide] to the right. */
   fun nudged(gate: Float, slide: Float) = if (!adjustable) this else
     copy(gate = gate, origin = Pose(origin.translation + origin.rotation * Vector3(slide * scale, 0f, 0f), origin.rotation))

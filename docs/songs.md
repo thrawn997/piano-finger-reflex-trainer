@@ -1,6 +1,6 @@
 # Songs on Android XR
 
-Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys, and the notes come down it. In **Step by step**, each one waits for you at its key. You can look down, find the key and press it in your own time. Some arrangements use a single octave and others use two.
+Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys, and the notes come down it. In **Step by step**, each one waits for you at its key. You can look down, find the key and press it in your own time. Start with a melody, then try the same piece with both hands.
 
 ## Play your first tune
 
@@ -9,6 +9,39 @@ Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys,
 3. Choose **Step by step**. The key to play next is lit, and its note comes down the road with the same letter on it. Play the key when the note reaches it, and light runs up the road from where you played. If you press a neighbour, that key turns red with a cross on it, and the note waits so you can try again.
 
 ![The front of the E key is lit. The note E has reached it, and the next notes, each with its letter, are on the road behind it. A sign beside the road says 1 of 30 and has a Stop button.](xr-song-step.webp)
+
+## Match songs to your keyboard
+
+Open **Settings → Keyboard**. Choose **Set keyboard range** for a 25-, 32-, 37-, 49-, 61-, 76- or 88-key preset. The notes beside each size matter, especially if your controller has an octave switch. **Enter MIDI note numbers** sets exact endpoints for other layouts with at least 16 keys. Middle C is MIDI 60.
+
+For a connected instrument, choose **Detect end keys**. Play the lowest key, then the highest, check the result and tap **OK**. Tap **Retry** if you missed either end. Most MIDI devices only report the keys you play. The app remembers your choice by the connected instrument’s name, so repeat detection if you change its octave setting. Two instruments with the same reported name share that setting. Connect just one instrument to detect its range. With no single instrument selected, a manual choice sets the default. **Restore default range** clears the current override.
+
+Alignment places the guide in the room. Range tells Songs which notes you can play. Without a saved range, Songs uses the span between aligned Cs when it covers two or more octaves, and assumes two octaves for a shorter alignment. The virtual piano has 24 keys. **All songs** shows the active key count. Search, the wheel, favorites, recent songs and **Next song** all use the same filter. An arrangement can move by whole octaves to fit. Parts and play-along keep the same position as the whole piece. A change of keyboard keeps your favorites and stars.
+
+## Learn a piece in three stages
+
+Thirty pieces have three practice arrangements each. These are teaching excerpts from historical scores, sometimes transposed or rhythmically simplified. Search for a title or choose a level on the wheel or in **All songs**. Each version has its own stars and best scores.
+
+| Level | What to play |
+| --- | --- |
+| **Beginner** | One slower melody, with a single note from each chord. All 30 fit the virtual keys. |
+| **Intermediate** | The melody with a single bass note per measure where the left hand plays. |
+| **Advanced** | Both written parts of the study at its full tempo, including moving bass lines and chords. |
+
+Here’s how many of the new arrangements fit each preset. An instrument with a different starting note can give a different result.
+
+| Keyboard | MIDI range | Beginner | Intermediate | Advanced |
+| --- | --- | ---: | ---: | ---: |
+| Virtual | 60–83 | 30 | 2 | 0 |
+| 25 keys | 48–72 | 30 | 5 | 0 |
+| 32 keys | 41–72 | 30 | 5 | 2 |
+| 37 keys | 48–84 | 30 | 30 | 5 |
+| 49 keys | 36–84 | 30 | 30 | 30 |
+| 61 keys | 36–96 | 30 | 30 | 30 |
+| 76 keys | 28–103 | 30 | 30 | 30 |
+| 88 keys | 21–108 | 30 | 30 | 30 |
+
+All three levels are available on the 49-key C-to-C preset and larger presets. For a first pass, try **Step by step** with one hand while the app plays the other. See the [source editions and credits](../app/src/main/assets/song-credits.txt).
 
 ## Pick something you enjoy
 
@@ -105,5 +138,7 @@ During a song, playing two Cs and moving straight on keeps your place. If the so
 ## Bring your own MIDI files
 
 Open **Settings → Songs → Import MIDI song** to bring standard `.mid` files from your device into the library. Choose a title, pick **Two hands** or **Single melody** (selecting a melody track when a file has several), and tap **Preview** to hear the opening notes before importing. Imported arrangements stay private on this device, appear in XR **Songs** and under the **My MIDI** filter in **All songs**, and support Step by step, Practice, Full tempo, Play-along, and stars. You can preview or delete imported songs from Settings anytime without affecting built-in songs or your stars.
+
+Choose **Keep original pitch range** to preserve the distance between notes across the keyboard. The app keeps the original register where it fits and can shift the entire arrangement by octaves. Two-hand imports in this mode require separate left and right pitch ranges. Leave the box clear to make a compact version. Both versions can be saved together. Imported music stays available in Settings even when it does not fit your current keyboard.
 
 You can import the same file as **Two hands** and **Single melody** with the same title, or keep several melody tracks. Each arrangement keeps its own scores. Importing the same arrangement again updates its existing entry.

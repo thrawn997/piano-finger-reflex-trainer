@@ -127,7 +127,7 @@ internal class UserSongsUi @JvmOverloads constructor(
     }
     val groups = groupPreviewNotes(chart.notes, PREVIEW_STEPS)
     if (groups.isEmpty()) return
-    val baseMidi = if (chart.twoHands) 48 else 60
+    val baseMidi = chart.originalBase ?: if (chart.twoHands) 48 else 60
     val firstEighth = groups[0][0].eighth
     fun play(group: List<SongNote>) {
       for (note in group) host.songTone(baseMidi + note.semitone, chart.force(note), chart.rings(note))
@@ -165,6 +165,8 @@ internal class UserSongsUi @JvmOverloads constructor(
     val etTitle = content.findViewById<EditText>(R.id.etMidiImportTitle)
     val rgMode = content.findViewById<RadioGroup>(R.id.rgMidiImportMode)
     val rbTwoHands = content.findViewById<RadioButton>(R.id.rbMidiTwoHands)
+    val keepRange = content.findViewById<android.widget.CheckBox>(R.id.keepMidiRange)
+    keepRange.setOnCheckedChangeListener { _, _ -> stopPreview() }
     val trackSection = content.findViewById<LinearLayout>(R.id.midiTrackSection)
     val rgTracks = content.findViewById<RadioGroup>(R.id.rgMidiImportTracks)
 
@@ -241,11 +243,11 @@ internal class UserSongsUi @JvmOverloads constructor(
       val previewTitle = etTitle.text.toString().trim().ifEmpty { defaultTitle }
       val trackIdx = if (twoHands) null else selectedTrackIndex()
       try {
-        val preview = buildArrangement(bytes, PREVIEW_ID, previewTitle, twoHands, trackIdx)
+        val preview = buildArrangement(bytes, PREVIEW_ID, previewTitle, twoHands, trackIdx, keepRange.isChecked)
         previewChart(preview.toSongChart())
       } catch (e: IllegalArgumentException) {
         DiagLog.log("midi", "MIDI preview failed: ${e.message}")
-        activity.snack(activity.getString(R.string.midi_song_import_failed))
+        activity.snack(activity.getString(if (keepRange.isChecked) R.string.midi_range_failed else R.string.midi_song_import_failed))
       }
     }
 
@@ -259,10 +261,10 @@ internal class UserSongsUi @JvmOverloads constructor(
       val trackIdx = if (twoHands) null else selectedTrackIndex()
       val imported = try {
         val id = MidiImporter.makeId(chosenTitle, bytes)
-        buildArrangement(bytes, id, chosenTitle, twoHands, trackIdx)
+        buildArrangement(bytes, id, chosenTitle, twoHands, trackIdx, keepRange.isChecked)
       } catch (e: IllegalArgumentException) {
         DiagLog.log("midi", "MIDI import failed: ${e.message}")
-        activity.snack(activity.getString(R.string.midi_song_import_failed))
+        activity.snack(activity.getString(if (keepRange.isChecked) R.string.midi_range_failed else R.string.midi_song_import_failed))
         return@setOnClickListener
       }
       stopPreview()
@@ -364,8 +366,11 @@ internal class UserSongsUi @JvmOverloads constructor(
       chart.bpm,
       meterLabel(chart.meter),
     )
-    val track = chart.melodyTrack ?: return details
-    return activity.getString(R.string.midi_import_track_unnamed, track + 1) + " · " + details
+    val label = chart.melodyTrack?.let { activity.getString(R.string.midi_import_track_unnamed, it + 1) + " · " + details }
+      ?: details
+    val base = chart.originalBase ?: return label
+    val span = chart.toSongChart().extent
+    return activity.getString(R.string.midi_range_details, label, base + span.first, base + span.last)
   }
 
   private fun meterLabel(meter: SongMeter): String = when (meter) {
@@ -421,10 +426,11 @@ internal class UserSongsUi @JvmOverloads constructor(
       title: String,
       twoHands: Boolean,
       trackIndex: Int?,
+      keepRange: Boolean = false,
     ): MidiImporter.ImportedChart = if (twoHands) {
-      MidiImporter.importTwoHands(bytes, id = id, title = title)
+      MidiImporter.importTwoHands(bytes, id = id, title = title, keepRange = keepRange)
     } else {
-      MidiImporter.importSingleLine(bytes, id = id, title = title, trackIndex = trackIndex)
+      MidiImporter.importSingleLine(bytes, id = id, title = title, trackIndex = trackIndex, keepRange = keepRange)
     }
 
     internal fun groupPreviewNotes(notes: List<SongNote>, maxSteps: Int): List<List<SongNote>> {

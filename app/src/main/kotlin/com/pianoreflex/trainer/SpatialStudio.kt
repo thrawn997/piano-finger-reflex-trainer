@@ -878,7 +878,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
         guide?.onRemoved = { songs?.resetAdjustment(); memory.forget("the player took the note guide away") }
         songs = SpatialSongs(activity, current, { headLean.eyes }, { hand, song, twoHands ->
           keysFor(current, board, SongWaiting(song, SystemClock.uptimeMillis() + SONG_WAITS_MS), hand, twoHands)
-        }, ::changeover, { say(it) })
+        }, ::changeover, { say(it) }, ::songKeys)
         games = SpatialGames(activity, current, { headLean.eyes }, {
           keysFor(current, board, SongWaiting(null, SystemClock.uptimeMillis() + SONG_WAITS_MS, game = true))
         }, ::changeover, gameWorld())
@@ -1048,6 +1048,21 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   }
 
   fun hasStatsPanel() = statsPanel != null
+
+  /** Two alignment points measure key spacing. A saved keyboard profile supplies the physical limits. */
+  private fun songKeys(): IntRange? {
+    if (!realPiano) return SongKeyboard.virtual
+    activity.keyboardRange?.keys?.let { return it }
+    val (low, high) = guide?.songSpan()?.ends ?: return null
+    return (low.midi..high.midi).takeIf { high.midi - low.midi >= 24 }
+  }
+
+  fun songKeyboardChanged() {
+    if (realPiano) {
+      songWaiting = null
+      songs?.stop()
+    }
+  }
 
   fun midiConnectionChanged(connected: Boolean) {
     if (!connected) guide?.triadDisconnected()

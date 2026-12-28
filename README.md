@@ -22,7 +22,7 @@ Plug in a USB MIDI keyboard, or use **Settings → Connect Bluetooth** for a Blu
 
 In **Practice → Enter spatial studio**, the next note can sit just above your keys, where you’re already looking. Choose **Songs**, then **All songs** to find a piece. Try *Ode to Joy* in **Step by step** and the melody will wait at each key for you. Or choose **Listen** to hear the phrase first.
 
-The catalog includes one- and two-octave arrangements, from Chopin preludes and *Maple Leaf Rag* to three pieces from *Ghosts I–IV* by Nine Inch Nails. You can also [import your own MIDI files](docs/songs.md#bring-your-own-midi-files). You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
+The catalog includes **30 pieces with three difficulty levels each**, from *London Bridge* to *Dance of the Sugar Plum Fairy*. Set your MIDI keyboard size or play its two end keys under **Settings → Keyboard**. [Songs filters the library to your keys](docs/songs.md#match-songs-to-your-keyboard). You can also [import your own MIDI files](docs/songs.md#bring-your-own-midi-files). You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
 
 ![A lit road runs from the far side of a dark lake down to the piano. Pink and blue notes with their letters are on their way down it, and the two keys to play next are lit.](docs/xr-song-road.webp)
 

@@ -444,7 +444,7 @@ class CustomMidiSongsTest {
     clock.idleFor(Duration.ofMillis(32))
     songs.open()
     clock.idleFor(Duration.ofMillis(32))
-    assertEquals(SongChart.library.size, getField<List<SongChart>>(songs, "library").size)
+    assertEquals(SongChart.library.count { it.extent.last < StudioKeys.KEY_COUNT }, getField<List<SongChart>>(songs, "library").size)
     assertTrue(wheel.open)
 
     // Hot reload: importing a new song after the wheel already exists makes it appear immediately on next open.
@@ -459,7 +459,7 @@ class CustomMidiSongsTest {
     clock.idleFor(Duration.ofMillis(32))
     songs.open()
     clock.idleFor(Duration.ofMillis(32))
-    assertEquals(SongChart.library.size + 1, getField<List<SongChart>>(songs, "library").size)
+    assertEquals(SongChart.library.count { it.extent.last < StudioKeys.KEY_COUNT } + 1, getField<List<SongChart>>(songs, "library").size)
     ShadowSystemClock.advanceBy(Duration.ofMillis(PanelTaps.GAP_MS + SongDeck.PAGE_GUARD_MS))
     clock.idle()
     wheel.deck.all.performClick()

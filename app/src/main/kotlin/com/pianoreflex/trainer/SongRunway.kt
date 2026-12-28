@@ -67,7 +67,13 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
       sign.setPose(Pose(beside, leaned(road.eye, beside)))
     }
     // How it went stands where the eyes are when the last note has landed: over the keys, just beyond the line.
-    val middle = at.top(at.base, if (shown?.spanTwoOctaves == true) SongPlacement.TWO_OCTAVE_MIDDLE else SongPlacement.MIDDLE)
+    val extent = shown?.extent
+    val center = when {
+      extent != null && extent.last >= 24 -> (at.shape.tail(extent.first) + at.shape.tail(extent.last)) / 2
+      shown?.spanTwoOctaves == true -> SongPlacement.TWO_OCTAVE_MIDDLE
+      else -> SongPlacement.MIDDLE
+    }
+    val middle = at.top(at.base, center)
     card.setPose(Pose(middle + Vector3(0f, at.blackUp * at.scale + RESULT_UP, -RESULT_BACK), facing(at.adjustable)))
   }
 
@@ -77,7 +83,10 @@ internal class SongRunway(activity: MainActivity, private val session: Session, 
     shown = chart
     road.lay(chart, way)
     // Round the black keys, on measured keys only: they show whether what is drawn lies on the keys.
-    road.view.outlined = if (placement.adjustable && !playing) 0 until if (chart.spanTwoOctaves) 24 else 12 else null
+    road.view.outlined = if (placement.adjustable && !playing) {
+      val end = if (chart.spanTwoOctaves) maxOf(23, chart.extent.last) else 11
+      maxOf(0, placement.midiRange.first - placement.base)..minOf(end, placement.midiRange.last - placement.base)
+    } else null
     stand()
   }
 

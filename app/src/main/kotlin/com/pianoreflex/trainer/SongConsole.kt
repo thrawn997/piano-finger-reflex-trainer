@@ -616,6 +616,7 @@ internal class SongDeck(context: Context, private val listener: Listener) : Song
     const val PAGE_GUARD_MS = 350L
     /** The kinds of song in the order of their places: the five most asked for are up when the ring is opened. */
     val KIND_ORDER = listOf(SongCategory.ALL, SongCategory.FAVORITES, SongCategory.TWO_HANDS, SongCategory.STARTER, SongCategory.MY_MIDI,
-      SongCategory.CALM, SongCategory.GROOVE_FOLK, SongCategory.CLASSICAL, SongCategory.ORIGINALS)
+      SongCategory.CALM, SongCategory.GROOVE_FOLK, SongCategory.CLASSICAL, SongCategory.ORIGINALS,
+      SongCategory.BEGINNER, SongCategory.INTERMEDIATE, SongCategory.ADVANCED)
   }
 }

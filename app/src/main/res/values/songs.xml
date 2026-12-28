@@ -9,6 +9,10 @@
     <string name="song_letter">%1$s · A–Z</string>
     <string name="song_alphabet">A–Z</string>
     <string name="song_category_all">All</string>
+    <string name="song_category_fitting">All · %1$d keys</string>
+    <string name="song_beginner">Beginner</string>
+    <string name="song_intermediate">Intermediate</string>
+    <string name="song_advanced">Advanced</string>
     <string name="song_category_favorites">Favorites</string>
     <string name="song_category_favorites_count">★ Favorites (%1$d)</string>
     <string name="song_category_my_midi">My MIDI</string>

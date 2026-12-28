@@ -685,7 +685,7 @@ internal class RoadView(context: Context) : View(context) {
 
   companion object {
     /** Keys are counted from the C a song starts on: more than two octaves of them. */
-    private const val KEYS = 36
+    private const val KEYS = 128
     /** Half the length of a stone, and of the place on the key where it comes to rest. */
     const val STONE = .0092f
     const val PLACE_LONG = .0102f
