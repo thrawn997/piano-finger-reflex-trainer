@@ -106,4 +106,33 @@ public class RoundTallyTest {
     String[] recap = round.recap(res, 1000, false, false, false, StatsStore.BLACK_DISPLAY);
     assertTrue(recap[1], recap[1].contains("Watch B\u266D"));
   }
+
+  @Test public void runsRecapLeadsWithEvenTimingAndNamesRecurringFingerPause() {
+    RoundTally uneven = new RoundTally();
+    for (int i = 0; i < 5; i++) {
+      uneven.answered(i % 7, 1400, -1, 1350, 50);
+      uneven.recordRunGap(4); // fingers 5 -> 4
+    }
+    String[] pauseRecap = uneven.recap(res, 1600, true, false, false);
+    assertEquals("50% even timing", pauseRecap[0]);
+    assertTrue(pauseRecap[1], pauseRecap[1].contains("100% right") && pauseRecap[1].contains("Pause on 5\u21924"));
+
+    RoundTally scattered = new RoundTally();
+    for (int i = 0; i < 6; i++) {
+      scattered.answered(i % 7, 1400, -1, 1350, 62);
+      scattered.recordRunGap(i);
+    }
+    String[] slowerRecap = scattered.recap(res, 1600, true, false, false);
+    assertEquals("62% even timing", slowerRecap[0]);
+    assertTrue(slowerRecap[1], slowerRecap[1].contains("Try slower & steadier"));
+
+    RoundTally steady = new RoundTally();
+    for (int i = 0; i < 5; i++) {
+      steady.answered(i % 7, 1400, -1, 1900, 86);
+      steady.recordRunGap(4);
+    }
+    String[] smoothRecap = steady.recap(res, 1600, true, false, false);
+    assertEquals("86% even timing", smoothRecap[0]);
+    assertTrue(smoothRecap[1], smoothRecap[1].contains("Smooth, even pace!"));
+  }
 }

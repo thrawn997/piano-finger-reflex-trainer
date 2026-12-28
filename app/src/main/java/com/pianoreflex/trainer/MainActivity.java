@@ -352,6 +352,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     progressPage = new ProgressPage(this, new ProgressPage.Host() {
       @Override public List<Rep> history() { return history; }
       @Override public boolean staffFingers() { return staffFingers; }
+      @Override public int pathReached() { return prefs.getInt("pathReached", 0); }
+      @Override public LessonPath.Standing[] pathStanding() { return pathStanding; }
       @Override public void renderPath() { MainActivity.this.renderPath(); }
       @Override public void styleModeButtons(MaterialButtonToggleGroup group, int[] ids) {
         MainActivity.this.styleModeButtons(group, ids);
@@ -2620,7 +2622,12 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     }
     if (out.flash) flashKeys(out.note, out.keyIndex, out.keyId, out.midiNote, out.flashOk, out.flashStep, out.guideStrike, out.eventAt);
     if (out.answerGuide && studio != null) {
-      studio.guideAnswered(out.answerOk, out.answerOk ? Ui.seconds(out.answerMs) : null, out.answerFast);
+      if (out.answerOk && out.scored != null && out.scored.press.runMs >= 0 && out.scored.press.even >= 0) {
+        int even = out.scored.press.even;
+        studio.guideAnswered(true, getString(R.string.card_run_even_badge, even), even >= Progress.EVEN_GOOD);
+      } else {
+        studio.guideAnswered(out.answerOk, out.answerOk ? Ui.seconds(out.answerMs) : null, out.answerFast);
+      }
     }
     if (out.buzz) buzz(out.buzzOk);
     if (out.logLine != null) log(out.logLine);
@@ -2756,12 +2763,20 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       round.levelUps.add(getString(R.string.summary_key_time, shownCur, levels[scored.newLevel]));
     }
     String cheer = cheerMessage(scored, shownCur, levels);
+    if (cheer == null && scored.feedback == PracticeRound.FeedbackKind.RUN_EVEN && scored.press.even >= 0) {
+      cheer = getString(R.string.card_run_steady, scored.press.even);
+    }
     String awardLog = scored.awardLogLine(soundOn);
     if (awardLog != null) {
       // Written down so what an award does to the answer after it can be measured against the practice file.
       log(awardLog);
     }
-    if (studio != null) studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, cheer);
+    if (studio != null) {
+      studio.guideCoach(round.momentum, Progress.MOMENTUM_MAX, cheer);
+      if (scored.feedback == PracticeRound.FeedbackKind.RUN_UNEVEN) {
+        studio.guideCaution(runUnevenCue(scored.press));
+      }
+    }
     pop(scored.celebrate ? 1.3f : 1.14f);
     if (scored.celebrate) celebrate();
     if (scored.award >= 0 && soundOn) {
@@ -2840,6 +2855,22 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       default:
         return getString(R.string.feedback_usual, shownCur);
     }
+  }
+
+  /** Short live coaching cue shown on the card at the keys right after an uneven run. */
+  private String runUnevenCue(PracticeRound.Press p) {
+    int[] fingers = practice.run.getWay().finger;
+    boolean hasGap = p.slowGap >= 0 && p.slowGap + 1 < fingers.length;
+    int expectedRunMs = practice.run.getWay() == RunJudge.Way.TURN
+        ? practice.runPaceMs * (RunJudge.Way.TURN.getKeys() - 1) / (RunJudge.Way.WHOLE.getKeys() - 1)
+        : practice.runPaceMs;
+    boolean hurried = expectedRunMs > 0 && p.runMs > 0 && p.runMs < expectedRunMs * 85 / 100;
+    if (hurried) {
+      return hasGap ? getString(R.string.card_run_uneven_slower_at, fingers[p.slowGap], fingers[p.slowGap + 1])
+          : getString(R.string.card_run_uneven_slower);
+    }
+    return hasGap ? getString(R.string.card_run_uneven_at, fingers[p.slowGap], fingers[p.slowGap + 1])
+        : getString(R.string.card_run_uneven);
   }
 
   /** Short cheer for the card at the keys, where the line above the prompt is out of sight. */
@@ -2924,6 +2955,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (typicalEven >= 0) {
       summaryRow(rows, 80, R.string.summary_even, getString(R.string.percent, typicalEven));
       summaryRow(rows, 60, R.string.summary_run_time, Ui.seconds(Progress.median(round.runMs)));
+      int pause = round.dominantRunGap();
+      String tip = typicalEven >= Progress.EVEN_GOOD ? getString(R.string.summary_runs_tip_steady)
+          : pause >= 0 ? getString(R.string.summary_runs_tip_pause, RunJudge.Way.WHOLE.finger[pause], RunJudge.Way.WHOLE.finger[pause + 1])
+          : getString(R.string.summary_runs_tip_uneven);
+      summaryRow(rows, 78, R.string.summary_runs_tip, tip);
     }
     // Modes with rows of their own drop the fastest key (and Runs the slowest too) to keep the card the same height.
     boolean spread = fastest >= 0 && fastest != slowest && typicalEven < 0;

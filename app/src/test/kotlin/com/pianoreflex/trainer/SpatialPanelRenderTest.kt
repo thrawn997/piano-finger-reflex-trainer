@@ -196,9 +196,15 @@ class SpatialPanelRenderTest {
     val maxCellW = pairs.maxOf { it.second.width }
     val totalW = outer * 2 + maxCellW * 2 + colGap
     val totalH = outer * 2 + 44 + pairs.sumOf { titleH + it.second.height + rowGap }
-    val sheet = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
+    // Keep the contact sheet well under Skia's 2 GiB bitmap allocation ceiling as panel count grows.
+    val maxBytes = 128_000_000.0
+    val bytes = totalW.toDouble() * totalH.toDouble() * 4.0
+    val fit = if (bytes > maxBytes) kotlin.math.sqrt(maxBytes / bytes).toFloat() else 1f
+    val sheet = Bitmap.createBitmap((totalW * fit).toInt().coerceAtLeast(1), (totalH * fit).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val c = Canvas(sheet)
+    c.scale(fit, fit)
     c.drawColor(Color.rgb(24, 28, 34))
+    val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -214,8 +220,8 @@ class SpatialPanelRenderTest {
     for ((name, blackBmp, greyBmp) in pairs) {
       c.drawText(name, outer.toFloat(), (y + 22).toFloat(), paint)
       val top = y + titleH
-      c.drawBitmap(blackBmp, outer.toFloat(), top.toFloat(), null)
-      c.drawBitmap(greyBmp, (outer + maxCellW + colGap).toFloat(), top.toFloat(), null)
+      c.drawBitmap(blackBmp, outer.toFloat(), top.toFloat(), bmpPaint)
+      c.drawBitmap(greyBmp, (outer + maxCellW + colGap).toFloat(), top.toFloat(), bmpPaint)
       y = top + blackBmp.height + rowGap
     }
     return sheet
@@ -318,6 +324,20 @@ class SpatialPanelRenderTest {
       }
       ReflectionHelpers.setField(runAsked.apply { display(KeyboardPrompt("D", "Right hand \u00B7 up", "1 \u00B7 Thumb", KeyboardPrompt.RIGHT, 1, "Thumb", run = RunJudge.Way.WHOLE)) }, "ahead", 3f)
       captures += Capture("prompt-runs-pace", renderView(runAsked, promptW, promptH))
+      val runUneven = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("E", "Left hand \u00B7 down", "1 \u00B7 Thumb", KeyboardPrompt.LEFT, 1, "Thumb", run = RunJudge.Way.WHOLE))
+        progress(12, 30)
+        result(activity.getString(R.string.card_run_even_badge, 50), quick = false)
+        wrongHand(activity.getString(R.string.card_run_uneven_slower_at, 5, 4), again = false)
+      }
+      captures += Capture("prompt-runs-uneven", renderView(runUneven, promptW, promptH))
+      val runSteady = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("G", "Left hand \u00B7 down", "1 \u00B7 Thumb", KeyboardPrompt.LEFT, 1, "Thumb", run = RunJudge.Way.WHOLE))
+        progress(13, 30)
+        result(activity.getString(R.string.card_run_even_badge, 84), quick = true)
+        cheer(activity.getString(R.string.card_run_steady, 84))
+      }
+      captures += Capture("prompt-runs-steady", renderView(runSteady, promptW, promptH))
 
       val holdPrompt = KeyboardPromptView(activity).apply {
         display(KeyboardPrompt("G", "Right hand", "5 · Pinky", KeyboardPrompt.RIGHT, 5, "Pinky", holdNote = "E", holdFinger = 3, holding = true))
@@ -381,6 +401,17 @@ class SpatialPanelRenderTest {
         offerStart(true)
       }
       captures += Capture("prompt-notice-ready", renderView(readyNotice, promptW, promptH))
+      val runsRecapNotice = KeyboardPromptView(activity).apply {
+        display(KeyboardNotice(
+          KeyboardNotice.Badge.PLAY,
+          activity.getString(R.string.card_recap_run_headline, 50),
+          activity.getString(R.string.card_recap_right, 97) + " \u00B7 " + activity.getString(R.string.card_recap_run_pause, 5, 4) + "\n" +
+            activity.getString(R.string.card_recap_again),
+          KeyboardNotice.Tone.GOOD,
+        ))
+        offerStart(true)
+      }
+      captures += Capture("prompt-notice-runs-recap", renderView(runsRecapNotice, promptW, promptH))
 
       // The most there can be to say after a round, with the longest name of a step.
       val otherNotice = KeyboardPromptView(activity).apply {
