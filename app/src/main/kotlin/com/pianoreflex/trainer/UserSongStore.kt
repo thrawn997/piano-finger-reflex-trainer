@@ -29,9 +29,10 @@ internal class UserSongStore(private val dir: File) {
       chart.melodyTrack != null -> "track-${chart.melodyTrack}"
       else -> return null
     }
+    val suffix = if (chart.originalBase != null) "$variant-range" else variant
     val old = load(chart.id)
     val same = old != null && old.copy(melodyTrack = old.melodyTrack ?: chart.melodyTrack) == chart
-    val stored = if (same) chart else chart.copy(id = "${chart.id}-$variant")
+    val stored = if (same) chart else chart.copy(id = "${chart.id}-$suffix")
     return stored.takeIf { save(it) }
   }
 
@@ -88,9 +89,10 @@ internal class UserSongStore(private val dir: File) {
   }
 
   /** Loads all valid arrangements and converts them to [SongChart] instances. */
-  fun loadSongCharts(trackLabel: ((Int) -> String)? = null): List<SongChart> = loadAll().map { chart ->
-    if (chart.melodyTrack != null && trackLabel != null) chart.copy(composer = trackLabel(chart.melodyTrack)).toSongChart()
-    else chart.toSongChart()
+  fun loadSongCharts(rangeLabel: String? = null, trackLabel: ((Int) -> String)? = null): List<SongChart> = loadAll().map { chart ->
+    val title = if (chart.originalBase != null && rangeLabel != null) "${chart.title} · $rangeLabel" else chart.title
+    val composer = if (chart.melodyTrack != null && trackLabel != null) trackLabel(chart.melodyTrack) else chart.composer
+    chart.copy(title = title, composer = composer).toSongChart()
   }
 
   /** Updates the display title of the stored arrangement with [id], keeping its ID and notes intact. */
@@ -163,6 +165,7 @@ internal class UserSongStore(private val dir: File) {
       append("bpm=").append(chart.bpm).append('\n')
       append("meter=").append(chart.meter.name).append('\n')
       append("pickup=").append(chart.pickup).append('\n')
+      chart.originalBase?.let { append("originalBase=").append(it).append('\n') }
       if (chart.subdivision != 1) {
         append("subdivision=").append(chart.subdivision).append('\n')
       }
@@ -203,6 +206,7 @@ internal class UserSongStore(private val dir: File) {
       val subdivision = fields["subdivision"]?.let { raw ->
         raw.toIntOrNull()?.takeIf { it in 1..4 } ?: return null
       } ?: 1
+      val base = fields["originalBase"]?.let { it.toIntOrNull()?.takeIf { n -> n in 0..120 && n % 12 == 0 } ?: return null }
       val twoHands = when (fields["twoHands"]) {
         "true" -> true
         "false" -> false
@@ -222,6 +226,7 @@ internal class UserSongStore(private val dir: File) {
           leftBars = leftBars,
           rightBars = rightBars,
           subdivision = subdivision,
+          originalBase = base,
         )
       } else {
         val bars = fields["bars"] ?: return null
@@ -236,6 +241,7 @@ internal class UserSongStore(private val dir: File) {
           twoHands = false,
           bars = bars,
           subdivision = subdivision,
+          originalBase = base,
           melodyTrack = track,
         )
       }

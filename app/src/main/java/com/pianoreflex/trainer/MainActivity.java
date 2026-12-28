@@ -142,6 +142,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   private LogBackup logBackup;
   private StatsBackup statsBackup;
   private UserSongsUi userSongsUi;
+  KeyboardRangeUi keyboardRange;
+
+  void songKeyboardChanged() {
+    if (studio != null) studio.songKeyboardChanged();
+  }
   // Keep provider writes ordered across activity recreation, away from the executor that saves practice history.
   private static final ExecutorService logCopies = Executors.newSingleThreadExecutor();
   private static final ExecutorService statsCopies = Executors.newSingleThreadExecutor();
@@ -386,6 +391,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         boolean none = names.isEmpty();
         boolean hadKeyboard = studioMidiConnected;
         studioMidiConnected = !none;
+        kotlin.ranges.IntRange before = keyboardRange.getKeys();
+        keyboardRange.connected(names);
+        if (!java.util.Objects.equals(before, keyboardRange.getKeys())) songKeyboardChanged();
         if (none) {
           midiSustainDown = false;
           if (midiSoundOn) audio.sustain(false);
@@ -411,6 +419,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         if (midiSoundOn) audio.sustain(down);
       }
       @Override public void onNoteOff(int note, String dev, long at) {
+        if (keyboardRange.noteOff(dev, note)) return;
         if (midiSoundOn) audio.noteOff(note);
         if (studio != null) studio.songRelease(note);
         if (rhythm != null && rhythm.noteOff(note, at)) return;
@@ -420,6 +429,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         onMidiNoteOff(note, at);
       }
       @Override public void onNoteOn(int note, int vel, String dev, long at) {
+        if (keyboardRange.noteOn(dev, note)) return;
         if (calibSession != null) {
           onCalibrationTap(at);
           return;
@@ -3612,6 +3622,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     LinearLayout keyboard = findViewById(R.id.groupKeyboard);
     View midiRow = inf.inflate(R.layout.row_midi, keyboard, false);
     keyboard.addView(midiRow);
+    keyboardRange = new KeyboardRangeUi(this, midiRow);
     tvMidi = midiRow.findViewById(R.id.tvMidi);
     tvMidiLog = midiRow.findViewById(R.id.tvMidiLog);
     midiRow.findViewById(R.id.btnRescan).setOnClickListener(v -> {
@@ -3947,6 +3958,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       statsBackup.onStop();
     }
     if (userSongsUi != null) userSongsUi.stopPreview();
+    if (keyboardRange != null) keyboardRange.dismiss();
     voice.quiet();
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
     if (melody != null && melody.getRunning()) stopMelody();

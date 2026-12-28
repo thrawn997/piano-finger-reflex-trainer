@@ -66,6 +66,13 @@
           android:text="@string/midi_import_single_line" />
     </RadioGroup>
 
+    <CheckBox
+        android:id="@+id/keepMidiRange"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/midi_keep_range" />
+
     <LinearLayout
         android:id="@+id/midiTrackSection"
         android:layout_width="match_parent"

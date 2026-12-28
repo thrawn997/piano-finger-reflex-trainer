@@ -759,4 +759,26 @@
   <string name="focus_warm_up">Warm-up · 1 of 3</string>
   <string name="focus_middle">Finger focus · 2 of 3</string>
   <string name="focus_review">Review · 3 of 3</string>
+  <string name="song_range_set">Set keyboard range</string>
+  <string name="song_range_detect">Detect end keys</string>
+  <string name="song_range_default">Default for MIDI keyboards · %1$s
+Connect one keyboard to detect and remember its range. Songs shows arrangements that fit.</string>
+  <string name="song_range_current">Keyboard range · %1$s
+Songs shows only arrangements that fit this keyboard.</string>
+  <string name="song_range_auto">Use aligned keys, with two octaves assumed for short alignments</string>
+  <string name="song_range_custom">Enter MIDI note numbers</string>
+  <string name="song_range_help">Enter the lowest and highest MIDI notes (0–127). Middle C is 60.</string>
+  <string name="song_range_low">Lowest note</string>
+  <string name="song_range_high">Highest note</string>
+  <string name="song_range_invalid">Use a low and a high note from 0 to 127 spanning at least 16 keys. Try again.</string>
+  <string name="song_range_label">%1$d keys · %2$s–%3$s · MIDI %4$d–%5$d</string>
+  <string name="song_range_reset">Restore default range</string>
+  <string name="song_range_retry">Retry</string>
+  <string name="song_range_first">Play the lowest key on your keyboard.</string>
+  <string name="song_range_last">Lowest key is MIDI %1$d. Now play the highest key.</string>
+  <string name="song_range_mismatch">This arrangement needs more keys. Check your keyboard range in Settings.</string>
+  <string name="midi_range_short">Original range</string>
+  <string name="midi_keep_range">Keep original pitch range (only shown on keyboards that fit)</string>
+  <string name="midi_range_details">%1$s · MIDI %2$d–%3$d</string>
+  <string name="midi_range_failed">Could not keep this range. Two hands need separate registers. Try the compact version.</string>
 </resources>

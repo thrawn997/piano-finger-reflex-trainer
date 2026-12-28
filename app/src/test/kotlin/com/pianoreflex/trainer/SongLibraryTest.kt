@@ -11,7 +11,7 @@ class SongLibraryTest {
     chart.notes.filter { it.eighth in from until from + chart.meter.eighths }.map { it.semitone }
   }
 
-  @Test fun everyArrangementParsesStaysInItsOctaveAndHasNoNoteWithoutLength() {
+  @Test fun everyArrangementParsesStaysInItsRegisterAndHasNoNoteWithoutLength() {
     assertEquals(49, expandedSongs().size)
     assertTrue("at least thirty two-hand songs must ship", twoHandSongs().size >= 30)
     for (chart in SongChart.library) {
@@ -30,7 +30,7 @@ class SongLibraryTest {
           when (note.hand) {
             NoteHand.LEFT -> {
               hasLeft = true
-              assertTrue("${chart.title}: left-hand key ${note.semitone}", note.semitone in 0..11)
+              assertTrue("${chart.title}: left-hand key ${note.semitone}", note.semitone in 0 until chart.handSplit)
               if (note.eighth != leftOnset) {
                 assertTrue("${chart.title}: overlapping left-hand notes at tick ${note.eighth}", note.eighth >= leftFree)
                 leftOnset = note.eighth
@@ -41,7 +41,7 @@ class SongLibraryTest {
             }
             NoteHand.RIGHT -> {
               hasRight = true
-              assertTrue("${chart.title}: right-hand key ${note.semitone}", note.semitone in 12..23)
+              assertTrue("${chart.title}: right-hand key ${note.semitone}", note.semitone in chart.handSplit until chart.handSplit + if (chart.level == null) 12 else 24)
               if (note.eighth != rightOnset) {
                 assertTrue("${chart.title}: overlapping right-hand notes at tick ${note.eighth}", note.eighth >= rightFree)
                 rightOnset = note.eighth
@@ -80,6 +80,9 @@ class SongLibraryTest {
 
   @Test fun everyAddedArrangementIsCreditedByComposerOrTitle() {
     val credits = File("src/main/assets/song-credits.txt").readText()
+    for (study in studies) {
+      assertTrue(study.title, credits.contains(study.title) && credits.contains(study.source))
+    }
     for (chart in expandedSongs()) {
       val name = chart.composer.substringAfterLast(' ')
       assertTrue("${chart.title} has no credit", credits.contains(chart.title) || credits.contains(name))

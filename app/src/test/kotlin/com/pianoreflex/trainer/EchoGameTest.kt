@@ -180,20 +180,26 @@ class EchoGameTest {
   }
 
   @Test fun fewerKeysAreShownFromMelodyToMelodyAndAllOfThemWithTheSoundOff() {
-    fun shown(silent: Boolean): List<Float> {
+    // The fraction of black keys depends on which pieces happen to be in the catalog.
+    // Check each cue against the actual first occurrence of that pitch class instead.
+    for (silent in listOf(false, true)) {
       val play = Play(seed = 7, silent = silent)
-      return (1..7).map { number ->
+      for (number in 1..7) {
         play.until { play.melodies.size == number }
+        val notes = play.game.notes
         val from = play.sounds.size
         play.find()
-        play.sounds.drop(from).filter { it.first.index > 0 }.let { sounds -> sounds.count { it.first.shown } / sounds.size.toFloat() }
+        val cues = play.sounds.drop(from)
+        assertTrue(cues.isNotEmpty())
+        for ((sound, _) in cues) {
+          val pitch = sound.note.midi.mod(12)
+          val first = notes.indexOfFirst { it.midi.mod(12) == pitch } == sound.index
+          val expected = silent || sound.index == 0 || number <= 2 ||
+            first && (number <= 4 || KeyShape.isBlack(pitch))
+          assertEquals("melody $number, note ${sound.index}, silent=$silent", expected, sound.shown)
+        }
       }
     }
-    val heard = shown(false)
-    assertEquals(listOf(1f, 1f), heard.take(2))
-    assertTrue("$heard", heard.subList(2, 4).all { it in .05f..<1f })
-    assertTrue("only black keys: $heard", heard.drop(4).all { it < .35f })
-    assertTrue(shown(true).all { it == 1f })
   }
 
   @Test fun songsThatHaveNotBeenFoundComeFirstAndNoneTwice() {

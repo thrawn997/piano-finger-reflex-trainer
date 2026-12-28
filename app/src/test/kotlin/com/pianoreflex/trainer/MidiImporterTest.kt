@@ -160,6 +160,30 @@ class MidiImporterTest {
     }
   }
 
+  @Test fun originalRangePreservesTheKeyboardExtremesAndTheHandSplitThroughStorage() {
+    val midi = buildMidi(1, 480, {
+      notes(listOf(NoteSpec(0, 480, 21), NoteSpec(480, 480, 52)))
+      endOfTrack()
+    }, {
+      notes(listOf(NoteSpec(0, 480, 108), NoteSpec(480, 480, 64)))
+      endOfTrack()
+    })
+    val saved = MidiImporter.importTwoHands(midi, "user-wide", "Wide", keepRange = true)
+    val restored = UserSongStore.deserialize(UserSongStore.serialize(saved))!!
+    assertEquals(saved, restored)
+    val chart = restored.toSongChart()
+    val base = chart.originalBase!!
+    assertEquals(listOf(21, 108, 52, 64), chart.notes.map { base + it.semitone })
+    assertTrue(chart.notes.all { it.hand == chart.laneHand(it.semitone) })
+    assertPerfectRun(chart, base)
+    assertTrue(SongKeyboard.fits(chart, 21..108))
+    assertFalse(SongKeyboard.fits(chart, 22..109))
+    assertFalse(SongKeyboard.fits(chart, 28..103))
+    val single = MidiImporter.importSingleLine(midi, "user-high", "High", trackIndex = 1, keepRange = true).toSongChart()
+    assertEquals(listOf(108, 64), single.notes.map { single.originalBase!! + it.semitone })
+    assertFalse(SongKeyboard.fits(single, SongKeyboard.virtual))
+  }
+
   @Test fun inspectReadsTempoTimeSignaturesTrackNamesAndRanges() {
     val ppq = 480
     val common = buildMidi(

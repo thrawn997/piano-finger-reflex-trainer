@@ -59,8 +59,11 @@ internal object MidiImporter {
     val subdivision: Int = 1,
     /** Original, zero-based MIDI track. Unknown for melodies saved before track selection was recorded. */
     val melodyTrack: Int? = null,
+    val originalBase: Int? = null,
   ) {
-    fun toSongChart(): SongChart = if (twoHands) {
+    fun toSongChart(): SongChart = if (originalBase != null) {
+      SongChart.original(this, originalBase)
+    } else if (twoHands) {
       SongChart(id, title, composer, bpm, leftBars, rightBars, meter, pickup, subdivision = subdivision)
     } else {
       SongChart(id, title, composer, bpm, bars, meter, pickup, subdivision = subdivision)
@@ -215,6 +218,7 @@ internal object MidiImporter {
     composer: String = "Imported MIDI",
     trackIndex: Int? = null,
     maxBars: Int = DEFAULT_MAX_BARS,
+    keepRange: Boolean = false,
   ): ImportedChart {
     require(VALID_ID.matches(id)) { "Invalid arrangement ID: $id" }
     val cleanTitle = title.trim()
@@ -252,8 +256,11 @@ internal object MidiImporter {
       .map { QuantizedNote(it.pos, minOf(it.dur, totalUnits - it.pos).coerceAtLeast(1), it.pitch) }
     require(clipped.isNotEmpty()) { "No notes fit within the first $maxBars bars" }
 
-    val shift = chooseSingleLineShift(clipped)
-    val transposed = clipped.map { QuantizedNote(it.pos, it.dur, foldToSingleLine(it.pitch + shift)) }
+    val base = if (keepRange) clipped.minOf { it.pitch } / 12 * 12 else null
+    val shift = if (base == null) chooseSingleLineShift(clipped) else 0
+    val transposed = clipped.map {
+      it.copy(pitch = if (base != null) it.pitch - base else foldToSingleLine(it.pitch + shift))
+    }
     val pitchNames = if (preferFlats(transposed.map { it.pitch })) FLAT_NAMES else SHARP_NAMES
     val bars = formatBars(transposed, barBounds, pitchNames, defaultLen = 2 * subdivision)
 
@@ -268,6 +275,7 @@ internal object MidiImporter {
       bars = bars,
       subdivision = subdivision,
       melodyTrack = track.index,
+      originalBase = base,
     )
     // Eagerly verify that SongChart accepts the generated bars without error.
     result.toSongChart().notes
@@ -291,6 +299,7 @@ internal object MidiImporter {
     rightTrackIndex: Int? = null,
     splitMidi: Int = DEFAULT_SPLIT_MIDI,
     maxBars: Int = DEFAULT_MAX_BARS,
+    keepRange: Boolean = false,
   ): ImportedChart {
     require(VALID_ID.matches(id)) { "Invalid arrangement ID: $id" }
     val cleanTitle = title.trim()
@@ -336,9 +345,14 @@ internal object MidiImporter {
     require(leftClipped.isNotEmpty()) { "Left hand has no notes within the first $maxBars bars" }
     require(rightClipped.isNotEmpty()) { "Right hand has no notes within the first $maxBars bars" }
 
-    val sharedShift = chooseTwoHandShift(leftClipped, rightClipped)
-    val leftTransposed = leftClipped.map { QuantizedNote(it.pos, it.dur, (it.pitch + sharedShift).mod(12)) }
-    val rightTransposed = rightClipped.map { QuantizedNote(it.pos, it.dur, (it.pitch + sharedShift).mod(12)) }
+    val base = if (keepRange) leftClipped.minOf { it.pitch } / 12 * 12 else null
+    val sharedShift = if (base == null) chooseTwoHandShift(leftClipped, rightClipped) else 0
+    if (keepRange) require(leftClipped.maxOf { it.pitch } < rightClipped.minOf { it.pitch }) {
+      "Overlapping hand ranges need a compact arrangement"
+    }
+    fun transpose(note: QuantizedNote) = note.copy(pitch = if (base != null) note.pitch - base else (note.pitch + sharedShift).mod(12))
+    val leftTransposed = leftClipped.map(::transpose)
+    val rightTransposed = rightClipped.map(::transpose)
 
     val allSemitones = leftTransposed.map { it.pitch } + rightTransposed.map { it.pitch }
     val pitchNames = if (preferFlats(allSemitones)) FLAT_NAMES else SHARP_NAMES
@@ -356,6 +370,7 @@ internal object MidiImporter {
       twoHands = true,
       leftBars = leftBars,
       rightBars = rightBars,
+      originalBase = base,
       subdivision = subdivision,
     )
     // Eagerly verify that SongChart accepts both staves without error.
@@ -1003,7 +1018,7 @@ internal object MidiImporter {
           dur = minOf(dur, events[evIdx + 1].pos - ev.pos)
         }
         val segDur = minOf(dur, bEnd - cursor).coerceAtLeast(1)
-        tokens += formatToken(pitchNames[ev.pitch], segDur, defaultLen)
+        tokens += formatToken(pitchNames[ev.pitch % 12] + "+".repeat(ev.pitch / 12), segDur, defaultLen)
         cursor += segDur
         evIdx++
       }

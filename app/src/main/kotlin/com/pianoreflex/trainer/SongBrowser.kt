@@ -43,10 +43,11 @@ internal enum class SongCategory(val label: Int) {
   GROOVE_FOLK(R.string.song_category_groove_folk),
   CLASSICAL(R.string.song_category_classical),
   ORIGINALS(R.string.song_category_originals),
+  BEGINNER(R.string.song_beginner), INTERMEDIATE(R.string.song_intermediate), ADVANCED(R.string.song_advanced),
 }
 
 /** One metadata index serves the spatial and Android pickers. Results carry the original catalog index. */
-internal class SongCatalog(val songs: List<SongChart>) {
+internal class SongCatalog(val songs: List<SongChart>, val keys: IntRange? = null) {
   private val whitespace = Regex("\\s+")
   private val accents = Regex("\\p{M}+")
   private val wordBoundary = Regex("[^a-z0-9]+")
@@ -57,7 +58,10 @@ internal class SongCatalog(val songs: List<SongChart>) {
   private val searchable = songs.indices.map {
     titles[it] + " " + composers[it] + if (songs[it].twoHands) " two hands" else ""
   }
-  private val alphabetical = songs.indices.sortedWith(compareBy({ titles[it] }, { searchable[it] }, { songs[it].id }))
+  // Show a piece's three versions in playing order when browsing alphabetically.
+  private val alphabetical = songs.indices.sortedWith(compareBy(
+    { if (songs[it].level == null) titles[it] else titles[it].substringBeforeLast(" · ") },
+    { songs[it].level?.ordinal }, { searchable[it] }, { songs[it].id }))
   private val byId = songs.indices.associateBy { songs[it].id }
   // Lazily populated only if the player filters by Starter so opening the catalog never parses scores.
   private val fiveFinger = arrayOfNulls<Boolean>(songs.size)
@@ -75,6 +79,9 @@ internal class SongCatalog(val songs: List<SongChart>) {
       SongCategory.FAVORITES -> song.id in favoriteIds
       SongCategory.MY_MIDI -> isUserMidi(song, composers[index])
       SongCategory.TWO_HANDS -> song.twoHands
+      SongCategory.BEGINNER -> song.level == StudyLevel.BEGINNER
+      SongCategory.INTERMEDIATE -> song.level == StudyLevel.INTERMEDIATE
+      SongCategory.ADVANCED -> song.level == StudyLevel.ADVANCED
       SongCategory.STARTER -> song.id in STARTER_IDS || isFiveFinger(index)
       SongCategory.CALM -> isCalm(song, titles[index], composers[index], song.id)
       SongCategory.GROOVE_FOLK -> isGrooveOrFolk(song, titles[index], composers[index], song.id)
@@ -429,7 +436,10 @@ internal class SongBrowser(
     for ((cat, button) in categories) {
       val active = !recentOnly && cat == category
       button.isSelected = active
-      if (cat == SongCategory.FAVORITES) {
+      if (cat == SongCategory.ALL) {
+        button.text = catalog.keys?.let { context.getString(R.string.song_category_fitting, it.last - it.first + 1) }
+          ?: context.getString(R.string.song_category_all)
+      } else if (cat == SongCategory.FAVORITES) {
         button.text = if (favCount > 0) context.getString(R.string.song_category_favorites_count, favCount)
         else context.getString(R.string.song_category_favorites)
       } else if (cat == SongCategory.MY_MIDI) {

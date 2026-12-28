@@ -41,6 +41,7 @@ internal class SpatialSongs(
   private val placement: (SongHand, SongTake?, Boolean) -> SongPlacement?,
   private val onActive: (Boolean) -> Unit,
   private val status: (Int) -> Unit,
+  private val keyboard: () -> IntRange?,
 ) : Choreographer.FrameCallback {
   private val host: StudioHost = activity.studioHost()
   private val button = activity.findViewById<Button>(R.id.studioSongs)
@@ -50,7 +51,7 @@ internal class SpatialSongs(
   private val userStore = UserSongStore(File(activity.filesDir, UserSongsUi.STORE_DIR))
   private var library: List<SongChart> = buildLibrary()
   private var catalogCache: SongCatalog? = null
-  private val catalog: SongCatalog get() = catalogCache ?: SongCatalog(library).also { catalogCache = it }
+  private val catalog: SongCatalog get() = catalogCache ?: SongCatalog(library, keyboard() ?: SongKeyboard.virtual).also { catalogCache = it }
   private var runway: SongRunway? = null
   private var wheel: SongCarousel? = null
   /** The wheel could not be made on this device: the plain list of songs stands in for it. */
@@ -58,7 +59,7 @@ internal class SpatialSongs(
   /** The keys as they were found, and as the player has since moved the hit line on them. */
   private var found: SongPlacement? = null
   private var where: SongPlacement? = null
-  private var placedTwoHands = false
+  private var placedId: String? = null
   private var preparing: Job? = null
   private var dialog: Dialog? = null
   private var run: SongRun? = null
@@ -137,17 +138,18 @@ internal class SpatialSongs(
     }
     // The plain list the wheel replaced, kept for a device on which the wheel will not show.
     button.setOnLongClickListener { if (active) false else { pickSong(); true } }
-    val userCount = library.size - SongChart.library.size
+    val userCount = library.count { it.id.startsWith("user-") }
     if (userCount > 0) DiagLog.log("song", "loaded $userCount imported MIDI song(s) from user store")
   }
 
   /** Reloads imported MIDI arrangements from app-private storage and refreshes the carousel if changed. */
   internal fun reloadUserSongs(): Boolean {
     val updated = buildLibrary()
-    if (sameLibrary(library, updated)) return false
+    val keys = keyboard() ?: SongKeyboard.virtual
+    if ((catalogCache == null || catalogCache?.keys == keys) && sameLibrary(library, updated)) return false
     val currentId = library.getOrNull(front)?.id
     library = updated
-    val rebuilt = SongCatalog(updated)
+    val rebuilt = SongCatalog(updated, keys)
     catalogCache = rebuilt
     most.clear()
     val keptIndex = currentId?.let { id -> updated.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
@@ -157,17 +159,17 @@ internal class SpatialSongs(
     if (keptIndex == null) part = -1
     wheel?.updateCatalog(rebuilt, front)
     if (browsing) chosen(false)
-    val userCount = updated.size - SongChart.library.size
-    DiagLog.log("song", "reloaded song library: ${SongChart.library.size} built-in, $userCount imported MIDI")
+    val userCount = updated.count { it.id.startsWith("user-") }
+    DiagLog.log("song", "reloaded song library: ${updated.size - userCount} built-in, $userCount imported MIDI")
     return true
   }
 
   private fun buildLibrary(): List<SongChart> {
-    val userSongs = userStore.loadSongCharts { activity.getString(R.string.midi_import_track_unnamed, it + 1) }
-    if (userSongs.isEmpty()) return SongChart.library
-    val builtInIds = SongChart.library.mapTo(HashSet()) { it.id }
+    val userSongs = userStore.loadSongCharts(activity.getString(R.string.midi_range_short)) { activity.getString(R.string.midi_import_track_unnamed, it + 1) }
+    val builtInIds = if (userSongs.isEmpty()) emptySet() else SongChart.library.mapTo(HashSet()) { it.id }
     val uniqueUser = userSongs.filter { it.id !in builtInIds }
-    return if (uniqueUser.isEmpty()) SongChart.library else SongChart.library + uniqueUser
+    val keys = keyboard() ?: SongKeyboard.virtual
+    return (SongChart.library + uniqueUser).filter { SongKeyboard.fits(it, keys) }
   }
 
   private fun sameLibrary(a: List<SongChart>, b: List<SongChart>): Boolean {
@@ -177,7 +179,7 @@ internal class SpatialSongs(
       val x = a[i]
       val y = b[i]
       if (x === y) continue
-      if (x.id != y.id || x.title != y.title || x.composer != y.composer ||
+      if (x.originalBase != y.originalBase || x.id != y.id || x.title != y.title || x.composer != y.composer ||
         x.bpm != y.bpm || x.meter != y.meter || x.pickup != y.pickup ||
         x.twoHands != y.twoHands || x.notes != y.notes) return false
     }
@@ -393,9 +395,8 @@ internal class SpatialSongs(
   private fun enter(song: SongTake?) {
     if (!available) return
     reloadUserSongs()
-    val wide = song?.chart?.spanTwoOctaves ?: library[front].spanTwoOctaves
-    found = placement(hand(), song, wide) ?: return
-    placedTwoHands = wide
+    val chart = song?.chart ?: library[front]
+    if (!placeChart(chart, song)) return
     clock.removeFrameCallback(this)
     preparing?.cancel()
     run = null
@@ -462,6 +463,20 @@ internal class SpatialSongs(
     }
   }
 
+  /** Always fit from the original alignment, even when two successive songs both use both hands. */
+  private fun placeChart(chart: SongChart, request: SongTake? = null): Boolean {
+    val original = placement(hand(), request, chart.spanTwoOctaves) ?: return false
+    val fitted = original.fitted(chart, keyboard())
+    if (fitted == null) {
+      stop()
+      status(R.string.song_range_mismatch)
+      return false
+    }
+    placedId = chart.id
+    found = fitted
+    return true
+  }
+
   /** Puts the runway and the wheel where the keys are, with the hit line where the player has it. */
   private fun lay() {
     val board = runway ?: return
@@ -505,12 +520,9 @@ internal class SpatialSongs(
     val chart = what.chart.forPlayer(if (listen) NoteHand.NONE else player)
     val board = runway ?: return
     val hand = hand()
-    if (placedTwoHands != chart.spanTwoOctaves) {
-      placement(hand, null, chart.spanTwoOctaves)?.let {
-        found = it
-        placedTwoHands = chart.spanTwoOctaves
-        lay()
-      }
+    if (placedId != chart.id) {
+      if (!placeChart(chart)) return
+      lay()
     }
     val at = where ?: return
     loop = cycle
@@ -619,12 +631,9 @@ internal class SpatialSongs(
     front = ring.chosen
     val song = library[front]
     val chart = chosenChart().forPlayer(player)
-    if (where?.adjustable == true && placedTwoHands != song.spanTwoOctaves) {
-      placement(hand(), null, song.spanTwoOctaves)?.let {
-        found = it
-        placedTwoHands = song.spanTwoOctaves
-        lay()
-      }
+    if (placedId != song.id) {
+      if (!placeChart(song)) return
+      lay()
     }
     board.lanes(chart)
     val paces = SongPace.values().map { pace ->
@@ -776,13 +785,8 @@ internal class SpatialSongs(
     if (!browsing) return
     val next = SongHand.values().let { it[(hand().ordinal + 1) % it.size] }
     settings.edit().putString("fingers", next.name).apply()
-    val wide = chosenChart().spanTwoOctaves
-    // With two octaves lined up each hand has its own: the runway goes where that hand plays.
-    placement(next, null, wide)?.let {
-      found = it
-      placedTwoHands = wide
-      lay()
-    }
+    if (!placeChart(chosenChart())) return
+    lay()
     chosen(false)
   }
 
@@ -805,10 +809,8 @@ internal class SpatialSongs(
   fun keysMoved() {
     val board = runway ?: return
     if (!active) return
-    val wide = run?.chart?.spanTwoOctaves ?: chosenChart().spanTwoOctaves
-    placement(hand(), null, wide)?.let {
-      found = it
-      placedTwoHands = wide
+    if (!placeChart(run?.chart ?: chosenChart())) return
+    found?.let {
       val at = it.nudged(gate / 1000f, slide / 1000f)
       where = at
       if (run != null) {
@@ -971,12 +973,18 @@ internal class SpatialSongs(
           browser.setPreviewing(chart.id)
           DiagLog.log("song", "previewing ${chart.title} from the list")
         }
-        val nextDelay = playPreviewStep(chart, if (chart.twoHands) 48 else 60)
+        val nextDelay = previewListStep(chart)
         if (nextDelay == 0L) stopListPreview(browser) else button.postDelayed(this, nextDelay)
       }
     }
     dialogPreview = task
     if (delay == 0L) task.run() else button.postDelayed(task, delay)
+  }
+
+  private fun previewListStep(chart: SongChart): Long {
+    val preferred = chart.originalBase ?: if (chart.twoHands) 48 else 60
+    val base = SongKeyboard.base(chart.extent, keyboard() ?: SongKeyboard.virtual, preferred) ?: return 0L
+    return playPreviewStep(chart, base)
   }
 
   /**
@@ -1014,8 +1022,7 @@ internal class SpatialSongs(
         ring.index.setPreviewing(queued.id)
         DiagLog.log("song", "previewing ${queued.title} from the list")
       }
-      val base = if (queued.twoHands) 48 else where?.base ?: 60
-      val delay = playPreviewStep(queued, base)
+      val delay = previewListStep(queued)
       if (delay == 0L) stopListPreview(ring.index) else tuneAt = now + delay
       return
     }
