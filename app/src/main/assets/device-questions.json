@@ -1,15 +1,10 @@
 {
-  "release": "3.4.0",
+  "release": "3.5.0",
   "questions": [
     {
-      "pr": 297,
+      "pr": 299,
       "important": false,
-      "question": "On the lesson card and Lessons screen, are the progress ring, plain-English goal, and requirement pills clear and easy to read without crowding?"
-    },
-    {
-      "pr": 298,
-      "important": false,
-      "question": "During Runs, are the pace cue and the evenness coaching line at the bottom of the card easy to read while you play?"
+      "question": "When you open the Lesson 2 Guide and press keys on your piano, do the notes appear cleanly on the labelled staff and do the Middle C / Treble G anchors point to the right keys?"
     }
   ]
 }
