@@ -99,17 +99,20 @@ internal class UserSongsUi @JvmOverloads constructor(
       group.removeViewAt(group.childCount - 1)
     }
     val inflater = LayoutInflater.from(activity)
+    val titleCounts = items.groupingBy { it.title }.eachCount()
     for (chart in items) {
+      val details = formatMeta(chart)
+      val label = if (titleCounts[chart.title] == 1) chart.title else "${chart.title} · $details"
       val row = inflater.inflate(R.layout.row_custom_song_item, group, false)
       row.tag = chart.id
       row.findViewById<TextView>(R.id.tvMidiSongTitle).text = chart.title
-      row.findViewById<TextView>(R.id.tvMidiSongMeta).text = formatMeta(chart)
+      row.findViewById<TextView>(R.id.tvMidiSongMeta).text = details
       val preview = row.findViewById<MaterialButton>(R.id.btnMidiSongPreview)
-      preview.contentDescription = activity.getString(R.string.midi_song_preview_desc, chart.title)
+      preview.contentDescription = activity.getString(R.string.midi_song_preview_desc, label)
       preview.setOnClickListener { previewChart(chart.toSongChart()) }
       val delete = row.findViewById<MaterialButton>(R.id.btnMidiSongDelete)
-      delete.contentDescription = activity.getString(R.string.midi_song_delete_desc, chart.title)
-      delete.setOnClickListener { confirmDelete(chart) }
+      delete.contentDescription = activity.getString(R.string.midi_song_delete_desc, label)
+      delete.setOnClickListener { confirmDelete(chart, label) }
       group.addView(row)
     }
     SettingsRows.shapeGroup(group)
@@ -271,19 +274,19 @@ internal class UserSongsUi @JvmOverloads constructor(
   private fun saveImported(chart: MidiImporter.ImportedChart) {
     if (io.isShutdown) return
     io.execute {
-      val ok = store.save(chart)
-      val noteCount = if (ok) chart.toSongChart().notes.size else 0
-      if (ok) {
+      val saved = store.saveImport(chart)
+      if (saved != null) {
+        val noteCount = saved.toSongChart().notes.size
         DiagLog.log(
           "midi",
-          "imported MIDI song '${chart.title}' (${chart.id}, ${if (chart.twoHands) "two hands" else "single line"}, ${chart.bpm} BPM, $noteCount notes)",
+          "imported MIDI song '${chart.title}' (${saved.id}, ${if (chart.twoHands) "two hands" else "single line"}, ${chart.bpm} BPM, $noteCount notes)",
         )
       } else {
         DiagLog.log("midi", "MIDI import failed: could not save ${chart.id}")
       }
       ui.post {
         if (activity.isFinishing || activity.isDestroyed) return@post
-        if (ok) {
+        if (saved != null) {
           refreshList()
           activity.snack(activity.getString(R.string.midi_song_imported, chart.title))
         } else {
@@ -293,13 +296,13 @@ internal class UserSongsUi @JvmOverloads constructor(
     }
   }
 
-  private fun confirmDelete(chart: MidiImporter.ImportedChart) {
+  private fun confirmDelete(chart: MidiImporter.ImportedChart, label: String) {
     stopPreview()
     activeDialog?.dismiss()
     host.panelNeeded("to confirm deleting an imported song")
     val dialog = MaterialAlertDialogBuilder(activity)
       .setTitle(R.string.midi_song_delete_title)
-      .setMessage(activity.getString(R.string.midi_song_delete_body, chart.title))
+      .setMessage(activity.getString(R.string.midi_song_delete_body, label))
       .setNegativeButton(R.string.cancel, null)
       .setPositiveButton(R.string.delete_confirm) { _, _ -> deleteChart(chart) }
       .create()
@@ -355,11 +358,15 @@ internal class UserSongsUi @JvmOverloads constructor(
     return titleFromFilename(raw, activity.getString(R.string.midi_song_default_title))
   }
 
-  private fun formatMeta(chart: MidiImporter.ImportedChart): String = activity.getString(
-    if (chart.twoHands) R.string.midi_song_meta_two_hands else R.string.midi_song_meta_single,
-    chart.bpm,
-    meterLabel(chart.meter),
-  )
+  private fun formatMeta(chart: MidiImporter.ImportedChart): String {
+    val details = activity.getString(
+      if (chart.twoHands) R.string.midi_song_meta_two_hands else R.string.midi_song_meta_single,
+      chart.bpm,
+      meterLabel(chart.meter),
+    )
+    val track = chart.melodyTrack ?: return details
+    return activity.getString(R.string.midi_import_track_unnamed, track + 1) + " · " + details
+  }
 
   private fun meterLabel(meter: SongMeter): String = when (meter) {
     SongMeter.COMMON -> "4/4"

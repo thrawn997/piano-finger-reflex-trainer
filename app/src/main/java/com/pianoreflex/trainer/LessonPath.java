@@ -412,8 +412,8 @@ final class LessonPath {
 
   /**
    * Keeping time with the click in both metres. Each metre is judged on its latest notes played at
-   * the mark's tempo; a note counts as in time when it was saved so. Rows from before the metre was
-   * recorded count for neither, and a note that was not played has no row, so it is not counted.
+   * the mark's tempo. Missed notes and extra presses reduce accuracy as they do in the phrase,
+   * without counting toward the number played. Older rows have only the timing of the press.
    */
   private static Standing rhythm(List<Rep> all) {
     List<Rep> rows = StatsStore.forMode(all, StatsStore.RHYTHM);
@@ -423,14 +423,15 @@ final class LessonPath {
     int firstHave = 0, firstWant = 0, firstMetre = 0;
     String firstPart = "";
     for (int metre : RHYTHM_METRES) {
-      int notes = 0, inTime = 0;
+      int notes = 0, inTime = 0, penalties = 0;
       for (int i = rows.size() - 1; i >= 0 && notes < RHYTHM_NOTES; i--) {
         Rep r = rows.get(i);
         if (r.metre != metre || r.bpm < Rhythm.MARK_LOW_BPM || r.bpm > Rhythm.MARK_HIGH_BPM) continue;
         notes++;
+        penalties += r.rhythmPenalties;
         if (r.correct) inTime++;
       }
-      int pct = notes == 0 ? 0 : inTime * 100 / notes;
+      int pct = Rhythm.share(inTime, notes + penalties);
       float pMetre = up(notes, RHYTHM_NOTES) * (notes == 0 ? 0f : up(pct, RHYTHM_IN_TIME));
       sumProgress += pMetre;
       String label = metre + "/4";

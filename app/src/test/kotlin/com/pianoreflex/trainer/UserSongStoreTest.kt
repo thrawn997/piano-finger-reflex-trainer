@@ -119,6 +119,40 @@ class UserSongStoreTest {
     assertEquals(listOf("${original.id}.chart"), files)
   }
 
+  @Test fun eachImportModeAndTrackKeepsItsOwnIdEvenWhenTwoMelodiesSoundTheSame() {
+    val store = UserSongStore(temp.root)
+    val first = singleLineChart().copy(melodyTrack = 1)
+    val second = first.copy(melodyTrack = 2)
+    val both = twoHandChart(id = first.id, title = first.title)
+    val imports = listOf(first, second, both)
+    val saved = imports.map { store.saveImport(it)!! }
+    assertEquals(3, saved.map { it.id }.distinct().size)
+    assertNull(store.load(first.id))
+    assertEquals(saved.toSet(), store.loadAll().toSet())
+    assertEquals(saved, imports.map { store.saveImport(it) })
+    assertTrue(store.delete(saved.first().id))
+    assertEquals(saved.drop(1).toSet(), store.loadAll().toSet())
+    assertEquals(saved.first(), store.saveImport(first))
+  }
+
+  @Test fun onlyTheMatchingArrangementCanKeepAnOldFileAndItsRecords() {
+    val store = UserSongStore(temp.root)
+    val legacy = singleLineChart()
+    assertTrue(store.save(legacy))
+    val otherHand = legacy.copy(melodyTrack = 1, bars = "G4 C4 | C8")
+    val duet = twoHandChart(id = legacy.id, title = legacy.title)
+    assertNotEquals(legacy.id, store.saveImport(otherHand)!!.id)
+    assertNotEquals(legacy.id, store.saveImport(duet)!!.id)
+    assertEquals(legacy, store.load(legacy.id))
+
+    val match = legacy.copy(melodyTrack = 2)
+    assertEquals(match, store.saveImport(match))
+    assertEquals(match, store.load(legacy.id))
+    assertNotEquals(legacy.id, store.saveImport(match.copy(melodyTrack = 3))!!.id)
+    assertEquals(4, store.loadAll().size)
+    assertEquals(match, store.load(legacy.id))
+  }
+
   @Test fun renamePreservesIdAndNotesAndDeleteRemovesCleanly() {
     val dir = File(temp.root, "user-songs")
     val store = UserSongStore(dir)

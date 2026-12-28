@@ -342,7 +342,7 @@ public class PianoView extends View {
         int pid = e.getPointerId(e.getActionIndex());
         int upKey = held.get(pid, -1);
         held.delete(pid);
-        if (upKey >= 0 && upKey < KEYS && listener != null) listener.onWhiteKeyUp(upKey);
+        if (upKey >= 0 && upKey < KEYS && !isHeld(upKey) && listener != null) listener.onWhiteKeyUp(upKey);
         invalidate();
         break;
       }
@@ -465,7 +465,11 @@ public class PianoView extends View {
         int whiteIdx = whiteIndexForSemitone(virtualViewId);
         if (whiteIdx >= 0) {
           lastTouched = whiteIdx;
-          if (listener != null) listener.onWhiteKey(WHITE[whiteIdx % 7]);
+          if (listener != null) {
+            listener.onWhiteKey(WHITE[whiteIdx % 7]);
+            // An accessibility click has no separate pointer-up event.
+            listener.onWhiteKeyUp(whiteIdx);
+          }
         }
       }
       sendEventForVirtualView(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED);

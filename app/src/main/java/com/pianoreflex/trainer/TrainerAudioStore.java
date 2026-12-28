@@ -50,6 +50,8 @@ public class TrainerAudioStore {
     public final int legatoGapMs;
     /** Beats in a bar for a row of the Rhythm drill, or 0 where it was not recorded. Set once, right after the row is made. */
     public int metre;
+    /** Missed notes and extra presses assigned to this played Rhythm note. Zero in older rows. */
+    public int rhythmPenalties;
     /**
      * From the voice finishing the prompt to the key going down, in ms: 0 where the key came before the
      * voice had finished, and -1 where the voice was not heard reading the prompt. Set once, right after

@@ -126,6 +126,23 @@ class RhythmTest {
     assertEquals(2, r.extras.size)
     assertEquals(0, r.judged[0].offsetMs)
     assertEquals(79, r.nearShare)
+    val penalties = r.penaltiesByNote()
+    assertEquals("one omission and two extras", 3, penalties.sum())
+    assertEquals("the duplicate goes with the first hit", 1, penalties.first())
+    assertEquals("the omitted note itself has no history row", 0, penalties[6])
+    assertEquals(r.nearShare, Rhythm.share(r.near, r.played + penalties.sum()))
+  }
+
+  @Test fun penaltiesStayWithTheirPartOfThePhrase() {
+    val p = four()
+    val presses = played(p, 76, 0L)
+    val sparse = listOf(presses[1], presses[10])
+    val r = Rhythm.judge(p, 76, 0L, sparse, 60_000L)
+    val penalties = r.penaltiesByNote()
+    assertEquals(10, penalties.sum())
+    assertTrue("the early omissions stay with the first hit", penalties[1] > 0)
+    assertTrue("the late omissions stay with the last hit", penalties[10] > 0)
+    assertEquals(0, Rhythm.judge(p, 76, 0L, emptyList(), 60_000L).penaltiesByNote().sum())
   }
 
   @Test fun aSteadyLagShowsAsTheTypicalOffset() {

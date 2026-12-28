@@ -748,4 +748,15 @@
     <item quantity="one">%1$d point, latest %2$s, %3$s. %4$s</item>
     <item quantity="other">%1$d points, latest %2$s, %3$s. %4$s</item>
   </plurals>
+  <string name="focus_title">Today’s finger practice</string>
+  <string name="focus_plan">Warm up for 4 prompts, focus on one finger for 8, then review all five for 8.</string>
+  <string name="focus_start">Start 20 prompts</string>
+  <string name="focus_explanation">First-try accuracy for the last 20 Finger + key prompts per finger. These are the fingers requested. Tap a cell to change your focus.</string>
+  <string name="focus_cell">%1$d\n%2$s</string>
+  <string name="focus_name">%1$s · %2$s (%3$d)</string>
+  <string name="focus_rate">%1$s · %2$d%% on %3$d prompts</string>
+  <string name="focus_new">%1$s · Try a few more prompts to measure accuracy.</string>
+  <string name="focus_warm_up">Warm-up · 1 of 3</string>
+  <string name="focus_middle">Finger focus · 2 of 3</string>
+  <string name="focus_review">Review · 3 of 3</string>
 </resources>

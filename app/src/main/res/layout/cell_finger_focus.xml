@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="?attr/materialButtonTonalStyle"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    android:minWidth="48dp"
+    android:minHeight="56dp"
+    android:paddingHorizontal="2dp"
+    android:paddingVertical="6dp"
+    android:textAppearance="?attr/textAppearanceLabelMedium"
+    android:textAllCaps="false"
+    android:checkable="true"
+    app:cornerRadius="12dp" />

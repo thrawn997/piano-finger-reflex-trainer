@@ -46,11 +46,12 @@ public class LessonPathTest {
   }
 
   /** One note of a rhythm round: in time or not, in a metre (0 for a row from before the metre was kept) at a tempo. */
-  private void rhythm(int metre, int bpm, boolean inTime) {
+  private Rep rhythm(int metre, int bpm, boolean inTime) {
     Rep r = new Rep(at += 800, StatsStore.RHYTHM, true, 0, "C", inTime ? 40 : 200, inTime, -1, -1, -1, false, "C", 1,
         -1, 60, 70, "", bpm, inTime ? 40 : 200, 1f, 1f, Rep.NO_TIMING);
     r.metre = metre;
     all.add(r);
+    return r;
   }
 
   /** A finished run of the scale as the drill saves it: one row a key, half a second apart, each key let go [gap] ms before the next. */
@@ -343,13 +344,13 @@ public class LessonPathTest {
 
     for (int i = 0; i < 24; i++) rhythm(4, 76, i % 8 != 0);
     assertEquals(Lack.RHYTHM_IN_TIME, step(6).lack);
-    assertEquals("21 of 24", 87, step(6).have);
+    assertEquals("21 of 24 rounds as on the phrase card", 88, step(6).have);
     assertEquals(90, step(6).want);
     assertEquals("4/4", step(6).part);
     assertFalse(step(6).met());
 
     for (int i = 0; i < 24; i++) rhythm(4, 76, i != 0 && i != 12);
-    assertTrue("22 of 24 is 91%", step(6).met());
+    assertTrue("22 of 24 is 92%", step(6).met());
     assertFalse("rhythm says nothing about the bass step", step(7).met());
 
     // The latest notes decide: a later ragged round in three opens the step's standing again.
@@ -358,18 +359,36 @@ public class LessonPathTest {
     assertEquals(3, step(6).metre);
   }
 
-  @Test public void theMetreOfARhythmRowIsKeptInTheFile() {
-    rhythm(3, 72, true);
+  @Test public void rhythmPenaltiesLowerAccuracyWithoutAddingPlayedNotesAndLeaveWithTheirNotes() {
+    for (int i = 0; i < 24; i++) rhythm(4, 76, true);
+    rhythm(3, 76, true).rhythmPenalties = 3;
+    for (int i = 0; i < 22; i++) rhythm(3, 76, true);
+    assertEquals(Lack.RHYTHM_NOTES, step(6).lack);
+    assertEquals(23, step(6).have);
+    rhythm(3, 76, true);
+    assertEquals(Lack.RHYTHM_IN_TIME, step(6).lack);
+    assertEquals("24 of 27", 89, step(6).have);
+    rhythm(3, 76, true);
+    assertTrue("the oldest note and its penalties are outside the window", step(6).met());
+  }
+
+  @Test public void rhythmMetreAndPenaltiesAreKeptInTheFile() {
+    rhythm(3, 72, true).rhythmPenalties = 2;
     java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
     String line = StatsStore.toLine(all.get(0), fmt);
-    assertTrue(line, line.endsWith(",3,,"));
+    assertTrue(line, line.endsWith(",3,,,2"));
     assertEquals(3, StatsStore.parseLine(line).metre);
-    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre,after_voice_ms,slow_gap"));
-    // Without the last three columns: the metre and the two that came after it.
-    String old = line.substring(0, line.lastIndexOf(",3,,"));
+    assertEquals(2, StatsStore.parseLine(line).rhythmPenalties);
+    assertTrue(StatsStore.HEADER.endsWith(",legato_gap_ms,metre,after_voice_ms,slow_gap,rhythm_penalties"));
+    String previous = line.substring(0, line.lastIndexOf(','));
+    assertEquals(3, StatsStore.parseLine(previous).metre);
+    assertEquals(0, StatsStore.parseLine(previous).rhythmPenalties);
+    assertEquals(0, StatsStore.parseLine(previous + ",-1").rhythmPenalties);
+    assertEquals(0, StatsStore.parseLine(previous + ",invalid").rhythmPenalties);
+    String old = line.substring(0, line.lastIndexOf(",3,,,2"));
     assertEquals("a row written before the column was there", 0, StatsStore.parseLine(old).metre);
     letter(true, 0, 900, true);
-    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(",,,"));
+    assertTrue("other drills leave it empty", StatsStore.toLine(all.get(1), fmt).endsWith(",,,,"));
   }
 
   @Test public void theScaleNeedsThreeRunsInARowAtTheMarkWithEachHand() {

@@ -511,6 +511,7 @@ class CustomMidiSongsTest {
     val saved = store.loadAll().single()
     assertEquals("bass line", saved.title)
     assertFalse(saved.twoHands)
+    assertEquals(bassRadio.tag, saved.melodyTrack)
     val chart = saved.toSongChart()
     assertEquals(4, chart.notes.size)
     // Plays cleanly through SongRun.
@@ -518,6 +519,27 @@ class CustomMidiSongsTest {
     for ((i, note) in chart.notes.withIndex()) {
       assertEquals(SongRun.Mark.PERFECT, run.press(60 + note.semitone, run.due[i]))
     }
+
+    // Same source and title, now as both hands, the other track, and that track again.
+    for (twoHands in listOf(true, false, false)) {
+      ui.onDocumentPicked(uriMulti)
+      drainIo(activity)
+      val next = ShadowDialog.getLatestDialog() as AlertDialog
+      if (!twoHands) {
+        next.findViewById<RadioGroup>(R.id.rgMidiImportMode)!!.check(R.id.rbMidiSingleLine)
+        val tracks = next.findViewById<RadioGroup>(R.id.rgMidiImportTracks)!!
+        tracks.check(tracks.getChildAt(0).id)
+      }
+      next.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+      drainIo(activity)
+    }
+    assertEquals(saved, store.load(saved.id))
+    assertEquals(3, store.loadAll().size)
+    assertEquals(1, store.loadAll().count { it.twoHands })
+    assertEquals(2, store.loadAll().mapNotNull { it.melodyTrack }.distinct().size)
+    val rows = activity.findViewById<LinearLayout>(R.id.groupSongs)
+    val labels = (1 until rows.childCount).map { rows.getChildAt(it).findViewById<View>(R.id.btnMidiSongDelete).contentDescription }
+    assertEquals(3, labels.distinct().size)
 
     // 2. Single-track melody wholly above middle C defaults to Single melody.
     val singleBytes = singleMelodyMidi()

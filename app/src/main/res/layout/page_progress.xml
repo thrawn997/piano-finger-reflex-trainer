@@ -30,6 +30,8 @@
         android:textAppearance="?attr/textAppearanceHeadlineLargeEmphasized"
         android:textColor="@android:color/white" />
 
+    <include layout="@layout/card_finger_focus" />
+
     <com.google.android.material.card.MaterialCardView
         style="@style/Widget.App.Card"
         android:layout_width="match_parent"

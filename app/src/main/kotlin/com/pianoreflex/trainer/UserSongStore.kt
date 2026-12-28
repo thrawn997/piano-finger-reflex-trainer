@@ -17,6 +17,24 @@ import java.util.Locale
  */
 internal class UserSongStore(private val dir: File) {
 
+  /**
+   * The importer supplies the old file-and-title ID. A previous copy can keep that ID and its
+   * records only if it is the same arrangement. Remember the selected track on that first match,
+   * even when two tracks happen to produce identical notes. Never recycle an absent legacy ID:
+   * there may still be stars for a deleted arrangement.
+   */
+  fun saveImport(chart: MidiImporter.ImportedChart): MidiImporter.ImportedChart? {
+    val variant = when {
+      chart.twoHands -> "both"
+      chart.melodyTrack != null -> "track-${chart.melodyTrack}"
+      else -> return null
+    }
+    val old = load(chart.id)
+    val same = old != null && old.copy(melodyTrack = old.melodyTrack ?: chart.melodyTrack) == chart
+    val stored = if (same) chart else chart.copy(id = "${chart.id}-$variant")
+    return stored.takeIf { save(it) }
+  }
+
   /** Saves or atomically overwrites [chart] on disk. Returns false if invalid or writing fails. */
   fun save(chart: MidiImporter.ImportedChart): Boolean {
     if (!VALID_ID.matches(chart.id) || chart.title.isBlank()) return false
@@ -70,7 +88,10 @@ internal class UserSongStore(private val dir: File) {
   }
 
   /** Loads all valid arrangements and converts them to [SongChart] instances. */
-  fun loadSongCharts(): List<SongChart> = loadAll().map { it.toSongChart() }
+  fun loadSongCharts(trackLabel: ((Int) -> String)? = null): List<SongChart> = loadAll().map { chart ->
+    if (chart.melodyTrack != null && trackLabel != null) chart.copy(composer = trackLabel(chart.melodyTrack)).toSongChart()
+    else chart.toSongChart()
+  }
 
   /** Updates the display title of the stored arrangement with [id], keeping its ID and notes intact. */
   fun rename(id: String, newTitle: String): Boolean {
@@ -150,6 +171,7 @@ internal class UserSongStore(private val dir: File) {
         append("leftBars=").append(escape(chart.leftBars)).append('\n')
         append("rightBars=").append(escape(chart.rightBars)).append('\n')
       } else {
+        chart.melodyTrack?.let { append("melodyTrack=").append(it).append('\n') }
         append("bars=").append(escape(chart.bars)).append('\n')
       }
     }
@@ -203,6 +225,7 @@ internal class UserSongStore(private val dir: File) {
         )
       } else {
         val bars = fields["bars"] ?: return null
+        val track = fields["melodyTrack"]?.let { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
         MidiImporter.ImportedChart(
           id = id,
           title = title,
@@ -213,6 +236,7 @@ internal class UserSongStore(private val dir: File) {
           twoHands = false,
           bars = bars,
           subdivision = subdivision,
+          melodyTrack = track,
         )
       }
     }

@@ -13,7 +13,7 @@ The first four drills follow the five levels in Bill Hilton’s *How To Play Pia
 | Both hands | Play the same letter in two octaves, once with each hand, using the finger shown. The trainer measures the time between the two presses. |
 | Runs | Start with your thumb on the named key. Play five neighbouring white keys out and back, moving right with your right hand or left with your left. After a slip, go back to the named key. |
 | Black keys | Use the named hand to play the sharp or flat shown, in any octave. |
-| Hold &amp; play | On a MIDI keyboard, hold the anchor key down with one finger while answering prompts with the other fingers of the same hand. Lifting the held key counts as a miss. |
+| Hold &amp; play | On a MIDI keyboard or the on-screen keys, hold the anchor key down with one finger while answering prompts with the other fingers of the same hand. Lifting the held key counts as a miss. |
 | Staff notes | Play the key the note on the treble staff stands for, with your right hand. The octave counts: middle C is the C on the short line below the staff. |
 
 A round normally lasts 20 prompts. At the end you can see your average time and how it compares with earlier rounds. **Settings → Round length** lets you choose a different length, including **Endless** or a **60s sprint**. To spend a session on one hand, use **Settings → Hands**.
@@ -32,6 +32,14 @@ When a run is asked for, a light goes along its fingers once, at the pace to pla
 
 The trainer brings less familiar notes back for another try. If you’d prefer each prompt to come up equally often, turn off **Settings → Practise what needs it**. In **Progress**, the rings show how familiar each key is becoming, and **Lesson levels** shows how you’re doing with each hand.
 
+## Focus on one finger
+
+In **Progress → Today’s finger practice**, each cell shows how often you answered a **Finger + key** prompt correctly on the first try. A dash means you have fewer than five tries for that hand and finger. Each cell uses up to 20 recent prompts. These figures describe the finger the trainer asked for. Only the optional XR finger check can estimate the finger you actually used.
+
+The trainer suggests the finger with the lowest first-try accuracy, using slower correct answers to break ties. If no finger has five tries yet, it picks one with the fewest tries. **Settings → Hands** limits this choice. Tap another cell to choose for yourself.
+
+Tap **Start 20 prompts** for four warm-up prompts, eight for that hand and finger, then eight with all fingers available. The prompts count towards your regular Finger + key progress. Your usual round length applies again after you finish or stop.
+
 ## Read notes from the staff
 
 **Staff notes** shows one note on the treble staff, from middle C up to the A on the short line above the staff, and no letter. Find the key it stands for and play it with your right hand. A key with the right letter in another octave counts as a miss, and the trainer tells you so; any other miss leaves the note there to be read again without giving the answer away.
@@ -48,7 +56,7 @@ At your own piano the note (or pair) is drawn on the card by the keys and no key
 
 A note turns green when it lands within 120 ms of its beat and amber when it does not. When the four bars are over, the card gives the share played in time, counting a note left out or a press where nothing is written against you, and how many two-beat notes were held for at least a beat and a half. If you were steadily early or late it says by about how much; a steady lag can be the sound or the Bluetooth link and not your hands. The mark to aim for is 90% in time at 72 to 80 beats a minute, in both metres. Held lengths need a MIDI keyboard to be worth reading.
 
-Each note played is kept in your history as a `rhythm` row with the tempo, how far it was from the beat, and the written and held lengths.
+Each note played is kept in your history as a `rhythm` row with the tempo, how far it was from the beat, and the written and held lengths. Skips and extra presses reduce lesson accuracy without adding to the number of notes played. A phrase with no matched notes adds no history.
 
 At your own piano in the spatial studio, **Play** on the Rhythm step stands the four bars over your keys, like music on a stand. Read them through, then press any key to begin the count. A light goes from note to note with the click. A note you play in time turns gold, and one that is off turns red and says whether it was early or late. When the four bars are over the sheet moves up with its result, the next one is there, and any key begins that. The strip below shows how many notes the step still needs and has **Stop**. The app chooses the metre you are short of and a tempo that counts; once the step is done the two metres take turns, at the tempo you last chose.
 
@@ -102,7 +110,7 @@ Times run from the prompt appearing. When the voice reads every prompt at once, 
 - **USB MIDI.** Connect your MIDI keyboard to the Android device with a USB cable that carries data. Look for the keyboard’s name on the Practice screen, then try a note.
 - **Bluetooth MIDI.** Put your keyboard in Bluetooth MIDI pairing mode. In the app, choose **Settings → Connect Bluetooth**, allow the requested scanning permission and select your keyboard. On later visits the app can reconnect to the last keyboard you used. If a note doesn’t register, the connection details in Settings show what the keyboard reported.
 
-Both hands and Runs use individual key presses to measure how you played. You can use either a MIDI keyboard or the on-screen keys for those drills; Hold &amp; play tracks held anchor releases from hardware MIDI note-off events, with no hand tracking required.
+Both hands and Runs use individual key presses to measure how you played. You can use either a MIDI keyboard or the on-screen keys for those drills; Hold &amp; play tracks releases on both keyboards. On screen, keep one finger on the anchor while another finger plays the prompts. You need no hand tracking for this drill.
 
 ## Find your keys in Android XR
 

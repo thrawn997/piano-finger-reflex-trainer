@@ -114,6 +114,7 @@ class RhythmDrillTest {
 
     val rows = history.subList(before, history.size)
     assertEquals(played, rows.size)
+    assertEquals("the skipped note lowers lesson accuracy", 1, rows.sumOf { it.rhythmPenalties })
     assertTrue(rows.all { it.mode() == StatsStore.RHYTHM && it.bpm == 72 })
     assertEquals(-40, rows[0].beatOffsetMs)
     assertEquals("C#", rows[0].note)
@@ -136,6 +137,37 @@ class RhythmDrillTest {
     assertEquals(View.GONE, card.visibility)
     assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.promptContent).visibility)
     assertTrue(getField<PracticeRound>(activity, "practice").running)
+  }
+
+  @Test
+  fun playingOnlyTheDownbeatsDoesNotCompleteTheLesson() {
+    val clock = shadowOf(Looper.getMainLooper())
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    clock.idle()
+    activity.findViewById<View>(R.id.btnRhythm).performClick()
+    val drill = getField<RhythmDrill>(activity, "rhythm")
+    val history = getField<MutableList<Rep>>(activity, "history")
+    val before = history.size
+    for (metre in listOf(R.id.rhythmThree, R.id.rhythmFour)) {
+      activity.findViewById<View>(metre).performClick()
+      repeat(6) {
+        activity.findViewById<View>(R.id.btnRhythmStart).performClick()
+        for (bar in 0 until Rhythm.BARS) {
+          val on = Rhythm.beatAt(drill.start, drill.bpm, bar * drill.metre)
+          drill.noteOn(60, 90, on)
+          drill.noteOff(60, on + 300)
+        }
+        clock.idleFor(Duration.ofSeconds(20))
+        assertFalse(drill.running)
+      }
+    }
+    val rows = history.drop(before)
+    assertEquals("only actual hits count as activity", 48, rows.size)
+    assertTrue(rows.all { it.correct })
+    val step = LessonPath.standing(rows)[6]
+    assertFalse(step.met())
+    assertTrue(step.checks.all { it.kind == LessonPath.Lack.RHYTHM_IN_TIME && it.have <= 50 })
+    assertFalse("no permanent credit either", activity.stepDone(6))
   }
 
   @Test
