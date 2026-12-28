@@ -46,6 +46,7 @@ internal class RealPianoGuide(
   private val say: (Int) -> Unit,
   private val eyes: () -> Vector3? = { null },
   private val suppressIdleCard: () -> Boolean = { false },
+  private val guideAnchors: () -> GuideCue? = { null },
 ) {
   private val host: StudioHost = activity.studioHost()
   private val button = activity.findViewById<Button>(R.id.studioGuide)
@@ -586,6 +587,7 @@ internal class RealPianoGuide(
           finishTwoPoint()
         } else if (host.keyboardPrompt() != null) {
           hint = true
+          host.onHintShown()
           updateCue()
         }
       }
@@ -1615,7 +1617,9 @@ internal class RealPianoGuide(
     }
     try {
       val between = roundCue == GuideCue.Endpoints
-      val hideIdleCard = between && suppressIdleCard()
+      val hintCue = host.hintCue()
+      val guideCueNow = guideAnchors()
+      val hideIdleCard = between && (suppressIdleCard() || guideCueNow != null)
       cardView?.apply {
         offerSkip(false)
         if (prompt != null) {
@@ -1633,7 +1637,7 @@ internal class RealPianoGuide(
           result(null, false)
           momentum(0, 0)
         }
-        offerHint(prompt != null && !hint && !prompt.back && roundCue != GuideCue.Clear)
+        offerHint(prompt != null && !hint && !prompt.back && hintCue != GuideCue.Clear)
         offerStart(between && !hideIdleCard)
       }
       // The pointers are only put down when they change. If the device has moved its space since, they are put down again.
@@ -1642,20 +1646,23 @@ internal class RealPianoGuide(
       drawnAt = now
       if (hideIdleCard) card?.setEnabled(false) else putCard(measured.promptPose)
       if (between && previousRoundCue != roundCue) effects.hideAll()
-      if (between && audition == null) updateMastery() else hideMastery()
+      if (between && audition == null && guideCueNow == null) updateMastery() else hideMastery()
       previousPrompt = prompt
       previousRoundCue = roundCue
       val cue = when {
-        between -> audition ?: roundCue
-        hint -> roundCue
+        between -> guideCueNow ?: audition ?: roundCue
+        hint -> hintCue
         else -> GuideCue.Clear
       }
-      if (wanted != null || prompt?.run != null) light(host.wantedKey(), measured)
+      val singleHintMidi = if (!between && hint && hintCue is GuideCue.Anchors && hintCue.keysMidi.size == 1) hintCue.keysMidi[0] else -1
+      val lightMidi = if (singleHintMidi >= 0) singleHintMidi else host.wantedKey()
+      if (wanted != null || prompt?.run != null || singleHintMidi >= 0) light(lightMidi, measured, singleHintMidi >= 0)
       val status = if (between) R.string.guide_ready else R.string.guide_active
       if (message != status) setMessage(status)
       if (cue == lastCue) return
       val scene = session.scene
       val targets = cue.midis(measured)
+      if (targets.isNotEmpty()) pointer(targets.size - 1)
       markers.forEachIndexed { index, marker ->
         val midi = targets.getOrNull(index)
         if (midi != null) {
@@ -1670,13 +1677,13 @@ internal class RealPianoGuide(
     }
   }
 
-  /** After a slip in a run the key it goes back to is lit without being asked for. */
-  private fun light(midi: Int, measured: KeyboardSpan) {
+  /** Lights a single physical key (after a slip in a run, or when showing a Staff hint). */
+  private fun light(midi: Int, measured: KeyboardSpan, isHint: Boolean = false) {
     try {
       val key = wanted ?: WantedKey(activity, session, eyes).also { wanted = it }
       if (midi < 0 || !measured.reaches(midi)) return key.hide()
       if (midi == key.midi && lastCue != null) return
-      if (midi != key.midi) DiagLog.log("studio", "key $midi is lit: the run goes back to it")
+      if (midi != key.midi) DiagLog.log("studio", if (isHint) "key $midi is lit: staff hint" else "key $midi is lit: the run goes back to it")
       key.show(midi, SongPlacement.physical(session, drawn(measured)))
     } catch (e: RuntimeException) {
       DiagLog.log("studio", "could not light the key to go back to: $e")
@@ -1709,6 +1716,13 @@ internal class RealPianoGuide(
   /** Shows a brief caution banner on the card above the keys (e.g. why a staff pair missed). */
   fun caution(text: String) {
     if (visible) cardView?.wrongHand(text, false)
+  }
+
+  /** Programmatically reveals the active prompt's key hint (e.g. auto-rescue after 2 staff misses). */
+  fun revealHint() {
+    if (!visible || span == null || hint) return
+    hint = true
+    updateCue()
   }
 
   /**

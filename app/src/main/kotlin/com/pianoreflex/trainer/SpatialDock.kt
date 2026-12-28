@@ -84,6 +84,8 @@ internal class SpatialDock(
   private var notice = ""
   private var journeySaid = ""
   private var page = Page.HOME
+  /** Interactive multi-slide Lesson Guide state when [page] is [Page.GUIDE]. */
+  private var guideState = GuideState()
   /** The lesson that is open among the lessons, or 0 for the extras. */
   private var lesson = 1
   /** What the player has put on the card: a step of the path, counted from 1, [EXTRA], or [OWN], which is the step they are on and goes on with them. */
@@ -116,7 +118,10 @@ internal class SpatialDock(
   private fun makePanel(height: Float, name: String, pose: Pose, parent: Entity, content: @Composable () -> Unit) =
     StudioPanel(activity, session, name, FloatSize2d(WIDTH, height), UNITS, pose, parent, content = content)
 
-  private val actions = ConsoleActions(::tap, ::open, ::openLesson, ::pickStep, ::pickDrill, ::backToPath, ::cycleLength, ::cycleHands, ::cycleVoice, ::dockHome)
+  private val actions = ConsoleActions(
+    ::tap, ::open, ::openLesson, ::pickStep, ::pickDrill, ::backToPath, ::cycleLength, ::cycleHands, ::cycleVoice, ::dockHome,
+    { openGuide(on, fromLessons = false) }, ::openLessonGuide, ::guidePrev, ::guideNext, ::guideReplay, ::guideStart,
+  )
 
   private val strip = makePanel(STRIP_HEIGHT, "Piano controls", Pose(), session.scene.activitySpace) { ConsoleStrip(face, actions) }
   private val panel = strip.entity
@@ -240,7 +245,104 @@ internal class SpatialDock(
     seen = host.roundResult()
     host.uiTick(if (to == Page.HOME) 0 else 3)
     sync()
+    onTurned()
   }
+
+  /** Opens the interactive step-by-step tutorial for 1-based [step] (defaulting to the step on the card). */
+  fun openGuide(step: Int = on, fromLessons: Boolean = false) {
+    if (!shown || !face.cardUp || !takeTap()) return
+    val target = step.takeIf { it in 1..LessonPath.STEPS } ?: host.pathStepNumber().coerceIn(1, LessonPath.STEPS)
+    val own = host.pathStepNumber()
+    picked = if (target == own) OWN else target
+    guideState = GuideState(step = target, slide = 0, liveMidi = -1, hitAnchors = emptySet(), fromLessons = fromLessons)
+    page = Page.GUIDE
+    seen = host.roundResult()
+    host.uiTick(3)
+    DiagLog.log("studio", "console: opened lesson guide for step $target (slide 1)")
+    sync()
+    onTurned()
+  }
+
+  /** Opens the Lesson Guide directly from a Lesson tab (Lessons 1–4). */
+  fun openLessonGuide(lessonNumber: Int) {
+    val target = LessonGuide.defaultStepForLesson(lessonNumber, host.pathStepNumber()) { host.stepDone(it) }
+    openGuide(target, fromLessons = true)
+  }
+
+  fun guidePrev() {
+    if (!shown || page != Page.GUIDE || !takeTap()) return
+    host.uiTick(1)
+    if (guideState.slide > 0) {
+      guideState = guideState.copy(slide = guideState.slide - 1, liveMidi = -1)
+    } else {
+      page = if (guideState.fromLessons) Page.LESSONS else Page.HOME
+    }
+    sync()
+    onTurned()
+  }
+
+  fun guideNext() {
+    if (!shown || page != Page.GUIDE || !takeTap()) return
+    val slides = LessonGuide.slidesFor(activity.resources, guideState.step)
+    host.uiTick(2)
+    if (guideState.slide + 1 < slides.size) {
+      val next = guideState.slide + 1
+      guideState = guideState.copy(slide = next, liveMidi = -1)
+      if (next == slides.lastIndex) host.markGuideSeen(guideState.step)
+    } else {
+      host.markGuideSeen(guideState.step)
+      page = Page.HOME
+    }
+    sync()
+    onTurned()
+  }
+
+  fun guideReplay() {
+    if (!shown || page != Page.GUIDE || !takeTap()) return
+    host.uiTick(1)
+    guideState = guideState.copy(slide = 0, liveMidi = -1, hitAnchors = emptySet())
+    sync()
+    onTurned()
+  }
+
+  fun guideStart() {
+    if (!shown || page != Page.GUIDE || !takeTap()) return
+    val target = guideState.step
+    host.markGuideSeen(target)
+    val own = host.pathStepNumber()
+    picked = if (target == own) OWN else target
+    page = Page.HOME
+    host.uiTick(4)
+    DiagLog.log("studio", "console: starting practice for step $target from lesson guide")
+    sync()
+    onTurned()
+    play()
+  }
+
+  /** Live piano-to-staff mirroring when an interactive staff guide slide is open. Returns true when handled. */
+  fun guideNotePlayed(midi: Int): Boolean {
+    if (!shown || !face.cardUp || page != Page.GUIDE) return false
+    val slides = LessonGuide.slidesFor(activity.resources, guideState.step)
+    val slide = slides.getOrNull(guideState.slide) ?: return false
+    if (!slide.interactiveStaff) return false
+    val wasHit = midi in guideState.hitAnchors
+    val isAnchor = slide.anchors.any { it.midi == midi }
+    val hits = if (isAnchor) guideState.hitAnchors + midi else guideState.hitAnchors
+    guideState = guideState.copy(liveMidi = midi, hitAnchors = hits)
+    if (isAnchor && !wasHit) host.chime(hits.size - 1)
+    sync()
+    return true
+  }
+
+  /** Physical anchor keys to gently point out on the aligned piano while viewing an interactive staff guide slide. */
+  fun guideAnchorCue(): GuideCue? {
+    if (!shown || !face.cardUp || page != Page.GUIDE) return null
+    val slides = LessonGuide.slidesFor(activity.resources, guideState.step)
+    val anchors = slides.getOrNull(guideState.slide)?.pianoAnchors().orEmpty()
+    return if (anchors.isEmpty()) null else GuideCue.Anchors(anchors)
+  }
+
+  val guideOpen get() = shown && face.cardUp && page == Page.GUIDE
 
   fun openLesson(number: Int) {
     if (!shown || page != Page.LESSONS || lesson == number || !takeTap()) return
@@ -440,6 +542,13 @@ internal class SpatialDock(
           if (stepDone) emptyList() else host.stepChecks(it))
       },
       checks = if (on > 0 && place != Place.DONE && !(result != null && result.reached > 0)) host.stepChecks(on) else emptyList(),
+      stageLabel = if (on > 0 && place != Place.DONE) host.staffStageLabel(on) else "",
+      guideUnseen = on > 0 && place != Place.DONE && !host.guideSeen(on),
+      guideState = guideState,
+      unseenLessons = (1..LessonPath.STEPS)
+        .filter { !host.stepDone(it) && !host.guideSeen(it) }
+        .map { LessonPath.LESSON[it - 1] }
+        .toSet(),
       nextGoal = if (result != null && result.reached == 0 && on > 0 && place != Place.DONE) host.stepLacks(on) else "",
       play = if (on > 0) DockButton(stepControl.name, text(when {
         result == null -> R.string.home_play

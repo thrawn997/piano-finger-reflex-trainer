@@ -47,6 +47,8 @@ final class PracticeRound {
     final boolean staffBass, staffLow;
     /** Interleaved Mixed review: each prompt delegates to one of the player's learned single-prompt drills. */
     final boolean mixed;
+    /** Staff notes progressive range stage (1 = 5 anchor notes, 2 = one octave, 3 = full staff). */
+    final int staffStage;
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked) {
       this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, false, false);
@@ -67,11 +69,17 @@ final class PracticeRound {
 
     Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers,
         boolean staffPairs, boolean staffBass, boolean staffLow, boolean mixed) {
+      this(mode, handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked, staffFingers, staffPairs, staffBass, staffLow, mixed, StaffCoach.STAGE_FULL);
+    }
+
+    Settings(int mode, int handFilter, int roundLength, int dailyGoal, boolean weakSpots, boolean repeatAsAsked, boolean staffFingers,
+        boolean staffPairs, boolean staffBass, boolean staffLow, boolean mixed, int staffStage) {
       this.staffFingers = staffFingers;
       this.staffPairs = staffPairs && !staffBass;
       this.staffBass = staffBass;
       this.staffLow = staffLow;
       this.mixed = mixed;
+      this.staffStage = Math.max(StaffCoach.STAGE_ANCHOR, Math.min(StaffCoach.STAGE_FULL, staffStage));
       this.mode = mode;
       this.handFilter = handFilter;
       this.roundLength = roundLength;
@@ -452,11 +460,11 @@ final class PracticeRound {
     int m = MixedReview.isEligibleMode(activeMode) ? activeMode : StatsStore.LETTERS;
     if (m == StatsStore.STAFF_BASS) {
       return new Settings(StatsStore.STAFF, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
-          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, true, cfg.staffLow, false);
+          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, true, cfg.staffLow, false, cfg.staffStage);
     }
     if (m == StatsStore.STAFF) {
       return new Settings(StatsStore.STAFF, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
-          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, false, cfg.staffLow, false);
+          cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, false, cfg.staffLow, false, cfg.staffStage);
     }
     return new Settings(m, cfg.handFilter, cfg.roundLength, cfg.dailyGoal,
         cfg.weakSpots, cfg.repeatAsAsked, cfg.staffFingers, false, false, cfg.staffLow, false);
@@ -698,37 +706,50 @@ final class PracticeRound {
       }
     }
     curBass = bass;
-    if (bass) {
-      // As on the treble staff: the letter first, then one of its places by lot, and never the same place twice running.
-      int low = eff.staffLow ? Staff.BASS_LOWEST : Staff.BASS_LOW;
-      int[] places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
-      int at = rng.nextInt(places.length);
-      if (places[at] == curMidi && places.length > 1) {
-        at = (at + 1 + rng.nextInt(places.length - 1)) % places.length;
-      } else if (places[at] == curMidi) {
-        // A letter with one place only: another letter takes its turn.
-        note = WHITE[(idxOf(note) + 1 + rng.nextInt(6)) % WHITE.length];
-        places = Staff.places(low, Staff.BASS_HIGH, StatsStore.noteSemitone(note));
-        at = rng.nextInt(places.length);
+    if (staff) {
+      // Progressive staff range (Stage 1: 5 anchor notes -> Stage 2: one octave -> Stage 3: full staff).
+      StaffCoach.Range range = StaffCoach.range(bass, eff.staffStage, eff.staffLow);
+      int[] candidates = range.whites();
+      int[] places = Staff.places(range.getLowMidi(), range.getHighMidi(), StatsStore.noteSemitone(note));
+      int chosenMidi;
+      if (places.length > 0 && !(places.length == 1 && places[0] == curMidi)) {
+        int at = rng.nextInt(places.length);
+        if (places[at] == curMidi) at = (at + 1 + rng.nextInt(places.length - 1)) % places.length;
+        chosenMidi = places[at];
+      } else {
+        // Selected letter is outside the current progressive stage (or only has curMidi): pick within the active stage.
+        List<Integer> pool = new ArrayList<>(candidates.length);
+        for (int m : candidates) {
+          if (m != curMidi) pool.add(m);
+        }
+        if (pool.isEmpty()) pool.add(candidates[0]);
+        if (eff.weakSpots) {
+          PromptPicker p = cfg.mixed ? mixedPicker(activeMode, history, nowWallMs) : picker(eff.historyMode(), history, nowWallMs);
+          double[] weights = new double[pool.size()];
+          double totalW = 0;
+          for (int i = 0; i < pool.size(); i++) {
+            int ni = idxOf(Staff.letter(pool.get(i)));
+            double w = Math.exp(p.need(right, noFinger ? 0 : finger, ni) / .55) + .16;
+            weights[i] = w;
+            totalW += w;
+          }
+          double r = rng.nextDouble() * totalW;
+          chosenMidi = pool.get(pool.size() - 1);
+          for (int i = 0; i < pool.size(); i++) {
+            r -= weights[i];
+            if (r <= 0) { chosenMidi = pool.get(i); break; }
+          }
+        } else {
+          chosenMidi = pool.get(rng.nextInt(pool.size()));
+        }
+        note = Staff.letter(chosenMidi);
         lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
       }
-      curMidi = places[at];
-      if (logLine != null) logLine += ", written as " + Staff.name(curMidi) + " on the bass staff";
-    } else if (staff) {
-      // The letter is chosen as in the other drills; which of its places on the staff is then drawn by lot, and never the same place twice running.
-      int low = Staff.TREBLE_LOW + StatsStore.noteSemitone(note), high = low + 12;
-      boolean two = high <= Staff.TREBLE_HIGH;
-      int midi = two && rng.nextBoolean() ? high : low;
-      if (midi == curMidi && two) {
-        midi = midi == low ? high : low;
-      } else if (midi == curMidi) {
-        // B has one place only: another letter takes its turn.
-        note = WHITE[rng.nextInt(6)];
-        midi = Staff.TREBLE_LOW + StatsStore.noteSemitone(note) + (rng.nextBoolean() ? 12 : 0);
-        lastPick = new PromptPicker.Pick(right, noFinger ? 0 : finger, keyIndex(eff.mode, note), "");
+      curMidi = chosenMidi;
+      if (logLine != null) {
+        logLine += ", written as " + Staff.name(curMidi) + (bass ? " on the bass staff" : "")
+            + (eff.staffStage < StaffCoach.STAGE_FULL ? " (stage " + eff.staffStage + "/3)" : "");
       }
-      curMidi = midi;
-      if (logLine != null) logLine += ", written as " + Staff.name(midi);
     } else {
       curMidi = -1;
     }
@@ -1079,6 +1100,28 @@ final class PracticeRound {
     held = null;
     Scored scored = score(cfg, history, press, f, nowElapsedMs, nowWallMs, curFinger);
     return new FingerResult(scored, f, f != AS_ASKED);
+  }
+
+  /**
+   * Marks the current prompt as assisted after a Staff hint is shown: ensures the prompt does not
+   * count as an unaided first-try pass and schedules it for review via {@link PromptPicker}.
+   * Returns a recorded miss {@link Rep} to persist if this prompt was not already missed, else null.
+   */
+  Rep markHintUsed(Settings cfg, List<Rep> history, long nowWallMs) {
+    if (!running || awaiting) return null;
+    Settings eff = activeSettings(cfg);
+    if (!eff.staff()) return null;
+    if (promptMissed) return null;
+    promptMissed = true;
+    promptTries++;
+    int recMode = eff.historyMode();
+    boolean noFinger = eff.noFinger();
+    String clef = curBass ? "bass" : "treble";
+    int target = eff.staffPairs() && curPair != null ? curPair.lowMidi : curMidi;
+    Rep recorded = new Rep(nowWallMs, recMode, curRight, noFinger ? 0 : curFinger, curNote, 0, false, -1, -1, -1,
+        true, "", promptTries, target, -1, 0, clef, 0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING);
+    history.add(recorded);
+    return recorded;
   }
 
   /** No word came from the finger check about a right key that was waiting for it: scored as played. */

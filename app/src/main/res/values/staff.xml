@@ -37,5 +37,45 @@
   <string name="pref_staff_low">Bass notes down to low C</string>
   <string name="pref_staff_low_summary">In the Bass round of Staff notes, reach below the staff to the C two short lines under it.</string>
   <string name="pref_staff_landmarks">Staff landmark lines</string>
-  <string name="pref_staff_landmarks_summary">Highlight the Treble G, Bass F, and Middle C lines on the staff as visual anchors without adding note letters.</string>
+  <string name="pref_staff_landmarks_summary">Highlight the Treble G, Bass F, and Middle C lines on the staff as visual anchors.</string>
+  <string name="pref_staff_all_notes">Full staff range from the start</string>
+  <string name="pref_staff_all_notes_summary">Skip the 3-stage ramp (5 anchor notes → octave → full staff) and drill all staff notes right away.</string>
+
+  <string name="staff_stage_part">Stage %1$d/%2$d · %3$s</string>
+  <string name="staff_stage_full">Full range · %1$s</string>
+  <string name="staff_stage_unlocked">Stage %1$d unlocked! %2$s</string>
+  <string name="staff_stage_unlocked_full">Full staff unlocked! %1$s</string>
+  <string name="staff_hook_format">%1$s · %2$s</string>
+  <string name="staff_hook_black">%1$s · black key (staff drills use white keys)</string>
+  <string name="staff_pair_hook">Play %1$s + %2$s together</string>
+  <string name="staff_pos_middle_c_below">Middle C (line below)</string>
+  <string name="staff_pos_middle_c_above">Middle C (line above)</string>
+  <string name="staff_pos_space_below">space below 1st line</string>
+  <string name="staff_pos_space_above">space above top line</string>
+  <string name="staff_pos_line_above">ledger line above staff</string>
+  <string name="staff_pos_line_below">1st ledger line below</string>
+  <string name="staff_pos_below_staff">below the staff</string>
+  <string name="staff_pos_above_staff">above the staff</string>
+  <string name="staff_pos_treble_g">2nd line (clef swirl)</string>
+  <string name="staff_pos_treble_line">line %1$d (E-G-B-D-F)</string>
+  <string name="staff_pos_treble_top_line">top line (E-G-B-D-F)</string>
+  <string name="staff_pos_treble_space">space %1$d (F-A-C-E)</string>
+  <string name="staff_pos_bass_f">4th line (between dots)</string>
+  <string name="staff_pos_bass_line">line %1$d (G-B-D-F-A)</string>
+  <string name="staff_pos_bass_top_line">top line (G-B-D-F-A)</string>
+  <string name="staff_pos_bass_space">space %1$d (A-C-E-G)</string>
+  <string name="staff_pos_bass_low_c">low C (2 lines below)</string>
+
+  <string name="staff_card_octave_higher">Right letter (%1$s) · try higher ↑</string>
+  <string name="staff_card_octave_lower">Right letter (%1$s) · try lower ↓</string>
+  <string name="staff_card_octave_other">Right letter (%1$s) · wrong octave</string>
+  <string name="staff_card_try_higher">That was %1$s · note is higher ↑</string>
+  <string name="staff_card_try_lower">That was %1$s · note is lower ↓</string>
+  <string name="staff_card_look_again">Look at the line or space again</string>
+  <string name="staff_phone_guide_button">Guide</string>
+  <string name="staff_phone_hint_button">Hint</string>
+  <string name="staff_phone_guide_title">How to read %1$s</string>
+  <string name="staff_phone_guide_treble" formatted="false">Every step up (line → space → line) is one white key to the right.\n\n• Middle C sits on a short ledger line just below the 5 lines.\n• 5 lines (bottom → top): E – G – B – D – F (Every Green Bus Drives Fast). The treble clef swirl wraps around G (line 2).\n• 4 spaces (bottom → top): F – A – C – E (spells FACE).\n• Ledger lines: count lines AND spaces outward (E → D → Middle C below; F → G → A above).\n\nPractice starts with 5 keys (C4–G4), expands to C4–C5, then unlocks all 13 notes (C4–A5) at 85%+ accuracy.</string>
+  <string name="staff_phone_guide_bass" formatted="false">Every step down (line → space → line) is one white key to the left.\n\n• Middle C sits on a short ledger line just above the 5 lines.\n• 5 lines (bottom → top): G – B – D – F – A (Good Boys Deserve Fine Apples). The bass clef’s two dots hug F (line 4).\n• 4 spaces (bottom → top): A – C – E – G (All Cows Eat Grass).\n\nPractice starts with 5 keys (F3–C4), expands to C3–C4, then unlocks the full bass staff (G2–C4) at 85%+ accuracy.</string>
+  <string name="staff_phone_guide_pairs">Two stacked notes mean play both keys together with your right hand (within 120 ms).\n\n• The lower finger number goes on the lower note.\n• The upper finger number goes on the upper note.\n• Start by spotting the lower note using Middle C or G (clef swirl), then see how many steps up the upper note sits.</string>
 </resources>

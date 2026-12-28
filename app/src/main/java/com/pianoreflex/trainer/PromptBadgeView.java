@@ -28,6 +28,7 @@ public class PromptBadgeView extends View {
   private int staffSecondMidi = -1;
   private boolean staffBass;
   private boolean staffLandmarks;
+  private boolean staffAnchorLabels;
   private final int landmarkColor;
   private final int[] staffSingle = new int[1];
   private final int[] staffPair = new int[2];
@@ -81,6 +82,13 @@ public class PromptBadgeView extends View {
   public void setStaffLandmarks(boolean on) {
     if (staffLandmarks == on) return;
     staffLandmarks = on;
+    if (staffMidi >= 0) invalidate();
+  }
+
+  /** Shows tiny gold C/G (or C/F) anchor letters beside the clef during Staff learning stages 1–2. */
+  public void setStaffAnchorLabels(boolean on) {
+    if (staffAnchorLabels == on) return;
+    staffAnchorLabels = on;
     if (staffMidi >= 0) invalidate();
   }
 
@@ -188,7 +196,7 @@ public class PromptBadgeView extends View {
         staffSingle[0] = staffMidi;
         notes = staffSingle;
       }
-      Staff.draw(c, staffBass ? Staff.Clef.BASS : Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor, staffLandmarks, landmarkColor);
+      Staff.draw(c, staffBass ? Staff.Clef.BASS : Staff.Clef.TREBLE, notes, getWidth() / 2f, getHeight() / 2f, gap, Math.min(getWidth(), gap * 11f), fillColor, fillColor, staffLandmarks, landmarkColor, 1f, staffAnchorLabels);
       return;
     }
     c.save();

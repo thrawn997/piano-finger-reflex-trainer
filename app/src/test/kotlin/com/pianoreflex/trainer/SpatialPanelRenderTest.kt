@@ -357,6 +357,20 @@ class SpatialPanelRenderTest {
         }
         captures += Capture(name, renderView(staffPrompt, promptW, promptH))
       }
+      val staffAnchorCard = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("", "Right hand", "", KeyboardPrompt.RIGHT, staff = 67, staffLandmarks = true, staffAnchorLabels = true))
+        offerHint(true)
+        progress(4, 20)
+        result(StaffCoach.answeredBadge(64, 1420), quick = true)
+        wrongHand(StaffCoach.missCue(activity.resources, 62, 67, octaveMiss = false), again = false)
+      }
+      captures += Capture("prompt-staff-stage1-anchors", renderView(staffAnchorCard, promptW, promptH))
+      val staffHintCard = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("", "Right hand", "", KeyboardPrompt.RIGHT, staff = 67, staffLandmarks = true, staffAnchorLabels = true))
+        progress(4, 20)
+        wrongHand(StaffCoach.hook(activity.resources, 67, bass = false), again = false)
+      }
+      captures += Capture("prompt-staff-hint", renderView(staffHintCard, promptW, promptH))
       for ((name, midi) in listOf("prompt-bass-low-c" to 36, "prompt-bass-d3" to 50, "prompt-bass-middle-c" to 60)) {
         val bassPrompt = KeyboardPromptView(activity).apply {
           display(KeyboardPrompt("", "Left hand", "", KeyboardPrompt.LEFT, staff = midi, staffBass = true))
@@ -466,7 +480,7 @@ class SpatialPanelRenderTest {
       )
       val ahead = face.copy(on = 5, place = Place.AHEAD, path = further, kicker = res.getString(R.string.home_ahead, 2), title = res.getString(R.string.mode_staff),
         line = res.getString(R.string.home_ahead_line, 5, res.getString(R.string.path_short_prompts, 12, 60)),
-        checks = staffChecks, nextGoal = "")
+        checks = staffChecks, stageLabel = StaffCoach.stageBadge(res, false, StaffCoach.STAGE_ANCHOR), guideUnseen = true, unseenLessons = setOf(2), nextGoal = "")
 
       capture("console-path", face)
       capture("console-find-keys", face.copy(notice = res.getString(R.string.say_find_keys), guide = face.guide.copy(text = res.getString(R.string.dock_align_short))))
@@ -477,7 +491,7 @@ class SpatialPanelRenderTest {
       capture("console-ahead-long", ahead.copy(on = 9, kicker = res.getString(R.string.home_ahead, 4), title = activity.stepLabel(8),
         line = res.getString(R.string.home_ahead_line, 9, res.getString(R.string.path_short_scale_runs, 0, 3)),
         checks = listOf(StepCheck(res.getString(R.string.path_check_scale_runs, 0, 3), met = false, focus = true)),
-        step = 7, path = face.path.map { it.copy(done = it.number < 7) }))
+        stageLabel = "", step = 7, path = face.path.map { it.copy(done = it.number < 7) }))
       capture("console-done-before", face.copy(on = 2, place = Place.DONE, kicker = res.getString(R.string.home_before, 1), title = activity.stepLabel(1),
         line = res.getString(R.string.home_before_line, 2), checks = emptyList()))
       capture("console-extra", face.copy(on = 0, place = Place.EXTRA, kicker = res.getString(R.string.home_extra), title = res.getString(R.string.mode_black),
@@ -493,6 +507,12 @@ class SpatialPanelRenderTest {
         path = face.path.map { it.copy(done = it.number < 6 || it.number == 8, near = if (it.number == 6) .4f else 0f) }))
       capture("console-lessons-one", face.copy(page = Page.LESSONS, lesson = 3))
       capture("console-lessons-last", face.copy(page = Page.LESSONS, lesson = 4))
+      capture("console-guide-treble-map", ahead.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 0, liveMidi = 64)))
+      capture("console-guide-treble-mnemonics", ahead.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 1)))
+      capture("console-guide-treble-check", ahead.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 2, liveMidi = 67, hitAnchors = setOf(60, 64))))
+      capture("console-guide-treble-stages", ahead.copy(page = Page.GUIDE, guideState = GuideState(step = 5, slide = 3)))
+      capture("console-guide-bass-map", face.copy(page = Page.GUIDE, guideState = GuideState(step = 8, slide = 0, liveMidi = 53)))
+      capture("console-guide-runs", face.copy(page = Page.GUIDE, guideState = GuideState(step = 4, slide = 1)))
       capture("console-extras", face.copy(page = Page.LESSONS, lesson = 0))
       capture("console-round-alone", after(RoundResult(20, 95, 1430, -1, 0, 0, false, 17)))
       capture("console-playing", face.copy(running = true, done = 12, length = 20))

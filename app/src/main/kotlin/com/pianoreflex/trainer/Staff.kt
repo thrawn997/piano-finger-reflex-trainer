@@ -140,6 +140,7 @@ object Staff {
     landmarks: Boolean = false,
     landmarkColor: Int = LANDMARK_COLOR_XR,
     headSize: Float = 1f,
+    anchorLabels: Boolean = false,
   ) {
     val left = cx - width / 2f
     val staves = if (clef == Clef.GRAND) listOf(Clef.TREBLE, Clef.BASS) else listOf(clef)
@@ -217,6 +218,28 @@ object Staff {
       ink.strokeWidth = landmarkStroke
       ink.color = landmarkColor
       c.drawLine(span[0], midCY, span[1], midCY, ink)
+    }
+    if (landmarks && anchorLabels && clef != Clef.GRAND) {
+      // Subtle solid-gold clef-side anchor tags (G/C on treble, F/C on bass) while learning Stages 1-2.
+      val bottom = bottomY(clef)
+      val anchorY = bottom - landmarkLine(clef) * gap
+      val midCY = bottom - middleCStep(clef) * gap / 2f
+      val tagX = left + width * 0.34f
+      val prevSize = ink.textSize
+      val prevAlign = ink.textAlign
+      val prevFace = ink.typeface
+      ink.style = Paint.Style.FILL
+      ink.color = landmarkColor
+      ink.textAlign = Paint.Align.CENTER
+      ink.typeface = android.graphics.Typeface.DEFAULT_BOLD
+      ink.textSize = gap * 0.92f
+      val dy = -(ink.ascent() + ink.descent()) / 2f
+      c.drawText(if (clef == Clef.BASS) "F" else "G", tagX, anchorY - gap * 0.55f + dy, ink)
+      val cTagX = middleCReferenceSpan(cx, width)[0] - gap * 0.55f
+      c.drawText("C", cTagX, midCY + dy, ink)
+      ink.textSize = prevSize
+      ink.textAlign = prevAlign
+      ink.typeface = prevFace
     }
     ink.style = Paint.Style.FILL
   }
