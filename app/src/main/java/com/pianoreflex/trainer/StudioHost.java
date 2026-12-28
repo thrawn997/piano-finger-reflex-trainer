@@ -1,5 +1,8 @@
 package com.pianoreflex.trainer;
 
+import java.util.Collections;
+import java.util.List;
+
 /** What the spatial studio and its panels read from and command on the host activity. */
 interface StudioHost {
   boolean roundRunning();
@@ -80,8 +83,12 @@ interface StudioHost {
   String stepName(int step);
   /** Whether it has been reached before, whatever has been played since. */
   boolean stepDone(int step);
-  /** What is still needed to reach it, in one line. */
+  /** What is still needed to reach it, in plain coaching English for the console card. */
   String stepLacks(int step);
+  /** Compact progress label for the narrow bottom strip while playing Rhythm or Scale drills. */
+  default String stepStripNeed(int step) { return stepLacks(step); }
+  /** Compact requirement pills showing every check needed to pass this step. */
+  default List<StepCheck> stepChecks(int step) { return Collections.emptyList(); }
   /** How near it is to its mark, from 0 to 1. */
   float stepNear(int step);
   /** Begins the drill of a step, whichever it is: nothing on the path is locked. */

@@ -142,6 +142,9 @@ internal class UserSongStore(private val dir: File) {
       append("bpm=").append(chart.bpm).append('\n')
       append("meter=").append(chart.meter.name).append('\n')
       append("pickup=").append(chart.pickup).append('\n')
+      if (chart.subdivision != 1) {
+        append("subdivision=").append(chart.subdivision).append('\n')
+      }
       append("twoHands=").append(chart.twoHands).append('\n')
       if (chart.twoHands) {
         append("leftBars=").append(escape(chart.leftBars)).append('\n')
@@ -175,6 +178,9 @@ internal class UserSongStore(private val dir: File) {
         return null
       }
       val pickup = fields["pickup"]?.toIntOrNull() ?: return null
+      val subdivision = fields["subdivision"]?.let { raw ->
+        raw.toIntOrNull()?.takeIf { it in 1..4 } ?: return null
+      } ?: 1
       val twoHands = when (fields["twoHands"]) {
         "true" -> true
         "false" -> false
@@ -193,6 +199,7 @@ internal class UserSongStore(private val dir: File) {
           twoHands = true,
           leftBars = leftBars,
           rightBars = rightBars,
+          subdivision = subdivision,
         )
       } else {
         val bars = fields["bars"] ?: return null
@@ -205,6 +212,7 @@ internal class UserSongStore(private val dir: File) {
           pickup = pickup,
           twoHands = false,
           bars = bars,
+          subdivision = subdivision,
         )
       }
     }

@@ -153,14 +153,32 @@ class SpatialPanelRenderTest {
     return count
   }
 
-  /** The console on step 4 of the path, with the longest words its line is asked to hold. */
+  /** The console on step 4 of the path, with realistic runs coaching and pass-criteria chips. */
   private fun sampleFace(activity: MainActivity): DockFace {
     fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
     val extras = listOf(R.string.mode_black to Mark.BLACK, R.string.mode_hold_short to Mark.HOLD, R.string.mode_mixed_short to Mark.MIXED)
+    val runLine = text(R.string.path_short_hand, text(R.string.hand_left), text(R.string.path_short_even_slower_at, "1.7 s", 5, 4))
+    val runChecks = listOf(
+      StepCheck(text(R.string.path_check_starts, 14, 14), met = true),
+      StepCheck(text(R.string.path_check_even_now, text(R.string.path_hand_short_right), 61, 80), met = false),
+      StepCheck(text(R.string.path_check_even_now, text(R.string.path_hand_short_left), 50, 80), met = false, focus = true),
+    )
     return DockFace(
       kicker = text(R.string.home_step, 1, 4, 10), title = text(R.string.mode_runs),
-      line = text(R.string.path_lack_hand, text(R.string.path_short_even_slower, "2.2 s", 67, 80), text(R.string.hand_right_word)),
-      step = 4, on = 4, path = (1..LessonPath.STEPS).map { PathStep(it, activity.stepLabel(it - 1), it < 4, if (it == 4) .84f else 0f) },
+      line = runLine,
+      step = 4, on = 4,
+      path = (1..LessonPath.STEPS).map {
+        PathStep(it, activity.stepLabel(it - 1), it < 4, if (it == 4) .69f else 0f,
+          lacks = when (it) {
+            4 -> runLine
+            5 -> text(R.string.path_short_prompts, 12, 60)
+            7 -> text(R.string.path_short_rhythm_notes, "3/4", 0, 24)
+            8 -> text(R.string.path_short_prompts, 0, 60)
+            else -> ""
+          },
+          checks = if (it == 4) runChecks else emptyList())
+      },
+      checks = runChecks,
       play = DockButton("Step", text(R.string.home_play)),
       songs = DockButton("Songs", text(R.string.song_open)), games = DockButton("Games", text(R.string.games_open)), guide = DockButton("Note guide", text(R.string.dock_remove_short)),
       close = DockButton("Close", text(R.string.dock_close)), mark = Mark.RUN,
@@ -395,6 +413,7 @@ class SpatialPanelRenderTest {
       val res = activity.resources
       val face = sampleFace(activity)
       fun capture(name: String, face: DockFace) {
+        if (face.cardUp) assertEquals("$name has room for all of its words", emptyList<String>(), cutOff(activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) })
         val strip = renderConsole(activity, SpatialDock.STRIP_HEIGHT) { ConsoleStrip(face, none) }
         val gap = (SpatialDock.GAP / SpatialDock.WIDTH * strip.width).toInt()
         val parts = if (face.cardUp) listOf(renderConsole(activity, SpatialDock.CARD_HEIGHT) { HomeCard(face, none) }, strip) else listOf(strip)
@@ -402,12 +421,21 @@ class SpatialPanelRenderTest {
       }
       fun after(round: RoundResult, next: String = "") = roundWords(res, round, next).let { (kicker, title, line) ->
         face.copy(kicker = kicker, title = title, line = line, won = round.reached > 0 || round.best, news = true, again = round.reached == 0,
+          checks = if (round.reached > 0) emptyList() else face.checks,
+          nextGoal = if (round.reached > 0) "" else face.line,
           play = face.play.copy(text = res.getString(if (round.reached > 0) R.string.home_next_step else R.string.home_again)))
       }
       // The player has played a little of the step after their own, and is on step 4 as before.
       val further = face.path.map { if (it.number == 5) it.copy(near = .2f) else it }
+      val staffChecks = listOf(
+        StepCheck(res.getString(R.string.path_check_prompts, 12, 60), met = false, focus = true),
+        StepCheck(res.getString(R.string.path_check_acc_met, 95), met = true),
+        StepCheck(res.getString(R.string.path_check_speed_now, "2.4 s", "2.2 s"), met = false),
+        StepCheck(res.getString(R.string.path_check_slowest_met, "3.5 s"), met = true),
+      )
       val ahead = face.copy(on = 5, place = Place.AHEAD, path = further, kicker = res.getString(R.string.home_ahead, 2), title = res.getString(R.string.mode_staff),
-        line = res.getString(R.string.home_ahead_line, 5, res.getQuantityString(R.plurals.path_lack_prompts, 60, 12, 60)))
+        line = res.getString(R.string.home_ahead_line, 5, res.getString(R.string.path_short_prompts, 12, 60)),
+        checks = staffChecks, nextGoal = "")
 
       capture("console-path", face)
       capture("console-find-keys", face.copy(notice = res.getString(R.string.say_find_keys), guide = face.guide.copy(text = res.getString(R.string.dock_align_short))))
@@ -416,12 +444,14 @@ class SpatialPanelRenderTest {
       capture("console-ahead-round-done", ahead.copy(kicker = res.getString(R.string.home_round_of, res.getString(R.string.home_round_done), res.getString(R.string.home_place, 5)), title = res.getString(R.string.home_nice), line = "1.92 s · 90% right",
         news = true, again = true, play = face.play.copy(text = res.getString(R.string.home_again))))
       capture("console-ahead-long", ahead.copy(on = 9, kicker = res.getString(R.string.home_ahead, 4), title = activity.stepLabel(8),
-        line = res.getString(R.string.home_ahead_line, 9, res.getString(R.string.path_lack_scale_runs, 0, 3)), step = 7, path = face.path.map { it.copy(done = it.number < 7) }))
+        line = res.getString(R.string.home_ahead_line, 9, res.getString(R.string.path_short_scale_runs, 0, 3)),
+        checks = listOf(StepCheck(res.getString(R.string.path_check_scale_runs, 0, 3), met = false, focus = true)),
+        step = 7, path = face.path.map { it.copy(done = it.number < 7) }))
       capture("console-done-before", face.copy(on = 2, place = Place.DONE, kicker = res.getString(R.string.home_before, 1), title = activity.stepLabel(1),
-        line = res.getString(R.string.home_before_line, 2)))
+        line = res.getString(R.string.home_before_line, 2), checks = emptyList()))
       capture("console-extra", face.copy(on = 0, place = Place.EXTRA, kicker = res.getString(R.string.home_extra), title = res.getString(R.string.mode_black),
-        line = res.getString(R.string.home_extra_line, "20 keys", res.getString(R.string.home_hands_both)), mark = Mark.BLACK))
-      capture("console-round-done", after(RoundResult(20, 95, 780, -1, 120, 0, false, -1)).copy(today = 54))
+        line = res.getString(R.string.home_extra_line, "20 keys", res.getString(R.string.home_hands_both)), checks = emptyList(), mark = Mark.BLACK))
+      capture("console-round-done", after(RoundResult(20, 95, 780, 50, 0, 0, false, -1)).copy(today = 54))
       capture("console-step-done", after(RoundResult(20, 95, 780, 84, 0, 4, false, -1), res.getString(R.string.mode_staff)).copy(step = 5, on = 5,
         path = face.path.map { it.copy(done = it.number < 5, near = if (it.number == 5) .1f else 0f) }))
       capture("console-lessons", face.copy(page = Page.LESSONS))
@@ -437,7 +467,7 @@ class SpatialPanelRenderTest {
       capture("console-playing", face.copy(running = true, done = 12, length = 20))
       capture("console-playing-ahead", ahead.copy(running = true, done = 12, length = 20))
       capture("console-playing-sprint", face.copy(running = true, done = 12, clock = 42))
-      capture("console-playing-drill", ahead.copy(running = true, need = res.getString(R.string.path_short_rhythm_notes, "3/4", 14, 24), nearer = .29f))
+      capture("console-playing-drill", ahead.copy(running = true, need = res.getString(R.string.path_strip_rhythm_notes, "3/4", 14, 24), nearer = .29f))
       capture("console-drill-done", after(RoundResult(24, 92, 0, res.getString(R.string.rhythm_told, 92) + " · " + res.getQuantityString(R.plurals.rhythm_phrases, 3, 3))))
       capture("console-window-open", face.copy(menuOpen = true, canDock = true))
     }

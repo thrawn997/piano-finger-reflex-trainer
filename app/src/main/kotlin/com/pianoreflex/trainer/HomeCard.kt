@@ -73,8 +73,15 @@ internal data class DockButton(val name: String, val text: String, val shown: Bo
 /** One drill to choose. */
 internal data class DrillTile(val button: DockButton, val mark: Mark)
 
-/** One step of the path, counted from 1: whether it has been reached before, and how near it is to its mark. */
-internal data class PathStep(val number: Int, val name: String, val done: Boolean, val near: Float) {
+/** One step of the path, counted from 1: whether it has been reached before, how near it is to passing, and what it still needs. */
+internal data class PathStep(
+  val number: Int,
+  val name: String,
+  val done: Boolean,
+  val near: Float,
+  val lacks: String = "",
+  val checks: List<StepCheck> = emptyList()
+) {
   val lesson get() = LessonPath.LESSON[number - 1]
 }
 
@@ -105,6 +112,10 @@ internal data class DockFace(
   val on: Int = 0,
   val place: Place = Place.OWN,
   val path: List<PathStep> = emptyList(),
+  /** Compact pass-criteria pills for the step on the card, shown so every target is visible at once. */
+  val checks: List<StepCheck> = emptyList(),
+  /** What still needs work to pass the step on the card, kept visible right after a round finishes. */
+  val nextGoal: String = "",
   val play: DockButton = DockButton("Start", ""),
   /** The card tells how a round went; [again] where it can be played again, and the step has not just been reached. */
   val news: Boolean = false,
@@ -216,26 +227,44 @@ private fun edgeOf(face: DockFace): Color {
 private fun Home(face: DockFace, act: ConsoleActions) {
   // Before a round of something else, that is what is best to do next: it was asked for. After it, going back is.
   val backFirst = face.away && face.news
-  Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
+  Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 16.dp)) {
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
       val done = face.place == Place.DONE
       val near by animateFloatAsState(if (done) 1f else face.near, tween(1100), label = "near")
-      NearRing(near, Modifier.size(110.dp), color = if (face.place == Place.AHEAD) Hue.Lilac else Hue.Gold) {
-        if (done) Icon(Icons.Filled.Star, null, Modifier.size(56.dp), tint = Hue.Gold)
-        else if (face.on > 0) Percent(near, 38.sp, 20.sp, 5.dp)
-        else DrillMark(face.mark, Hue.Gold, 58, Hue.Field)
+      NearRing(near, Modifier.size(108.dp), color = if (face.place == Place.AHEAD) Hue.Lilac else Hue.Gold) {
+        if (done) Icon(Icons.Filled.Star, null, Modifier.size(54.dp), tint = Hue.Gold)
+        else if (face.on > 0) Percent(near, 34.sp, 18.sp, 4.dp, stringResource(R.string.home_ring_done), 13.5.sp)
+        else DrillMark(face.mark, Hue.Gold, 56, Hue.Field)
       }
-      Spacer(Modifier.width(22.dp))
+      Spacer(Modifier.width(20.dp))
+      val urgent = face.notice.isNotEmpty()
+      val showChecks = !urgent && face.checks.isNotEmpty()
+      val journeySaid = if (face.step == 0) "" else stringResource(R.string.path_journey_description, face.step.toString(), face.path.size.toString(), face.line)
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-        Words(face.kicker.uppercase(), 15.sp, color = if (face.won) Hue.Gold else if (face.away) Hue.Lilac else Hue.Sky, weight = FontWeight.SemiBold,
-          spacing = .09.em)
-        Words(face.title, 37.sp, weight = FontWeight.SemiBold, line = 44.sp, modifier = Modifier.testTag("home_title"), least = 26.sp)
-        val urgent = face.notice.isNotEmpty()
-        if (urgent) Words(face.notice, 19.5.sp, color = Hue.Gold, lines = 2, line = 24.sp, modifier = Modifier.testTag("home_line"))
-        else Words(face.line, 19.5.sp, color = Hue.Soft, line = 24.sp, modifier = Modifier.testTag("home_line"), least = 15.sp)
-        if (!(urgent && face.notice.length > LONG / (if (face.away) 2 else 1))) {
-          val said = if (face.step == 0) "" else stringResource(R.string.path_journey_description, face.step.toString(), face.path.size.toString(), face.line)
-          StepDots(face.path, face.step, face.on, Modifier.padding(top = 10.dp).semantics { contentDescription = said })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Words(face.kicker.uppercase(), 14.sp, color = if (face.won) Hue.Gold else if (face.away) Hue.Lilac else Hue.Sky, weight = FontWeight.SemiBold,
+            spacing = .08.em)
+          if (!face.away && face.path.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
+            StepDots(face.path, face.step, face.on, Modifier.semantics { contentDescription = journeySaid })
+          }
+        }
+        Words(face.title, 32.sp, weight = FontWeight.SemiBold, line = 36.sp, modifier = Modifier.testTag("home_title"), least = 22.sp)
+        if (urgent) {
+          Words(face.notice, 18.sp, color = Hue.Gold, lines = 2, line = 22.sp, modifier = Modifier.testTag("home_line"), least = 14.sp)
+        } else if (face.news && face.nextGoal.isNotEmpty() && !face.away) {
+          Words(face.line, 16.5.sp, color = Hue.Sky, lines = 1, line = 20.sp, modifier = Modifier.testTag("home_line"), least = 13.sp)
+          Words(stringResource(R.string.home_next_goal, face.nextGoal), 15.5.sp, color = Color.White.copy(alpha = .94f), lines = 1, line = 19.sp,
+            modifier = Modifier.padding(top = 1.dp).testTag("home_next_goal"), least = 12.sp)
+        } else {
+          val lineColor = if (face.on > 0 && face.place != Place.DONE && !face.news) Color.White.copy(alpha = .94f) else Hue.Soft
+          Words(face.line, if (showChecks) 16.5.sp else 17.5.sp, color = lineColor, lines = 2, line = if (showChecks) 19.5.sp else 21.sp,
+            modifier = Modifier.testTag("home_line"), least = 12.sp)
+        }
+        if (showChecks) {
+          CheckChips(face.checks, compact = face.away, modifier = Modifier.padding(top = 5.dp).testTag("home_checks"))
+        } else if (face.away && !(urgent && face.notice.length > LONG / 2) && face.path.isNotEmpty()) {
+          StepDots(face.path, face.step, face.on, Modifier.padding(top = 8.dp).semantics { contentDescription = journeySaid })
         }
       }
       if (face.away) {
@@ -248,8 +277,8 @@ private fun Home(face: DockFace, act: ConsoleActions) {
         }
       }
     }
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().height(68.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       val first = Modifier.weight(1.5f).fillMaxHeight()
       if (backFirst) GoButton(stringResource(R.string.home_back_to_step, face.step), act.backToPath, first.testTag("dock_path"), icon = Icons.Filled.Star, iconSize = 25.dp)
       else GoButton(face.play.text, { act.tap(face.play.name) }, first.testTag("dock_start"), face.play.usable,
@@ -267,12 +296,62 @@ private fun Home(face: DockFace, act: ConsoleActions) {
   }
 }
 
-/** How near something is to its mark, in per cent. */
+/** Crisp solid-edge requirement chips for additive AR lenses: mint for passed, gold for current focus, soft for remaining. */
 @Composable
-private fun Percent(near: Float, size: TextUnit, sign: TextUnit, up: Dp) {
-  Row(verticalAlignment = Alignment.Bottom) {
-    Words("${(near * 100).roundToInt()}", size, weight = FontWeight.SemiBold, figures = true)
-    Words("%", sign, Modifier.padding(bottom = up), Hue.Soft)
+private fun CheckChips(checks: List<StepCheck>, compact: Boolean, modifier: Modifier = Modifier) {
+  val shown = if (!compact || checks.size <= 3) checks else {
+    val unmet = checks.filter { !it.met }
+    val met = checks.filter { it.met }
+    when {
+      met.size >= 2 -> unmet.take(2) + StepCheck(stringResource(R.string.path_check_more_met, met.size), met = true)
+      else -> checks.take(3)
+    }
+  }
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    for (check in shown) {
+      val fill = when {
+        check.met -> CHECK_MET_FILL
+        check.focus -> CHECK_FOCUS_FILL
+        else -> Hue.Raised
+      }
+      val edge = when {
+        check.met -> Hue.Mint
+        check.focus -> Hue.Gold
+        else -> Hue.Edge.copy(alpha = .75f)
+      }
+      val ink = when {
+        check.met -> Hue.Mint
+        check.focus -> Hue.Gold
+        else -> Hue.Soft
+      }
+      val label = if (check.met) "✓ ${check.text}" else check.text
+      Box(Modifier.height(25.dp)
+        .background(fill, RoundedCornerShape(13.dp))
+        .border(1.5.dp, edge, RoundedCornerShape(13.dp))
+        .padding(horizontal = if (compact) 7.dp else 9.dp),
+        contentAlignment = Alignment.Center) {
+        Words(label, if (compact) 12.5.sp else 13.5.sp, color = ink,
+          weight = if (check.met || check.focus) FontWeight.SemiBold else FontWeight.Medium,
+          figures = true, least = 10.5.sp)
+      }
+    }
+  }
+}
+
+private val CHECK_MET_FILL = Color(0xFF0C2A25)
+private val CHECK_FOCUS_FILL = Color(0xFF2B2110)
+
+/** How near a step is to passing, in per cent, with an optional caption so the ring number is never a mystery. */
+@Composable
+private fun Percent(near: Float, size: TextUnit, sign: TextUnit, up: Dp, caption: String = "", captionSize: TextUnit = 12.sp) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(verticalAlignment = Alignment.Bottom) {
+      Words("${(near * 100).roundToInt()}", size, weight = FontWeight.SemiBold, figures = true, line = size)
+      Words("%", sign, Modifier.padding(bottom = up), Hue.Soft)
+    }
+    if (caption.isNotEmpty()) {
+      Words(caption, captionSize, color = Hue.Soft, weight = FontWeight.Medium, line = captionSize)
+    }
   }
 }
 
@@ -300,7 +379,7 @@ private fun PathMark(modifier: Modifier) {
 @Composable
 private fun Lessons(face: DockFace, act: ConsoleActions) {
   val back = stringResource(R.string.home_back)
-  Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       DoorButton("", { act.open(Page.HOME) }, Modifier.size(60.dp).testTag("dock_back").semantics { contentDescription = back }, gap = 0.dp) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(28.dp), tint = Color.White)
@@ -338,30 +417,55 @@ private fun RowScope.Tab(text: String, open: Boolean, own: Boolean, onClick: () 
   }
 }
 
-/** The steps of one lesson along the way through it, which comes in from the lesson before and goes on into the one after. */
+/** The steps of one lesson along the way through it, with a clear bottom bar explaining what moves the player on. */
 @Composable
 private fun StepsOf(face: DockFace, lesson: Int, act: ConsoleActions) {
   val steps = face.path.filter { it.lesson == lesson }
-  Box(Modifier.fillMaxSize()) {
-    Canvas(Modifier.matchParentSize()) {
-      val wide = PLACE_WIDTH.toPx()
-      val full = steps.size == PLACES
-      val gap = (size.width - steps.size * wide) / (if (full) PLACES - 1 else steps.size + 1)
-      val y = RING_TOP.toPx() + RING_OWN.toPx() / 2
-      fun middle(i: Int) = (if (full) 0f else gap) + i * (wide + gap) + wide / 2
-      fun rim(i: Int) = steps[i].let { if (it.number == face.step) RING_OWN else if (it.number == face.on) RING_LOOKED else RING }.toPx() / 2 + 8.dp.toPx()
-      for (i in -1 until steps.size) {
-        // Step number [i] of this lesson is the one the way leaves; -1 is the last of the lesson before.
-        val number = steps[0].number + i
-        if (number == 0 || number == LessonPath.STEPS) continue
-        val from = if (i < 0) 0f else middle(i) + rim(i)
-        val to = if (i == steps.size - 1) size.width else middle(i + 1) - rim(i + 1)
-        if (face.path[number - 1].done) drawLine(Hue.Gold, Offset(from, y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round)
-        else drawLine(Hue.Edge, Offset(from + 2.dp.toPx(), y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 9.dp.toPx())))
+  val ownHere = steps.firstOrNull { it.number == face.step }
+  val firstOpen = steps.firstOrNull { !it.done }
+  val banner = when {
+    ownHere != null && ownHere.lacks.isNotEmpty() -> stringResource(R.string.home_lesson_to_move_on, ownHere.name, ownHere.lacks)
+    steps.all { it.done } -> stringResource(R.string.home_lesson_done, lesson)
+    firstOpen != null && firstOpen.lacks.isNotEmpty() -> stringResource(R.string.home_lesson_ahead, firstOpen.name, firstOpen.lacks)
+    else -> ""
+  }
+  val bannerEdge = when {
+    ownHere != null -> Hue.Mint
+    steps.all { it.done } -> Hue.Gold
+    else -> Hue.Edge
+  }
+  Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxWidth().weight(1f)) {
+      Canvas(Modifier.matchParentSize()) {
+        val wide = PLACE_WIDTH.toPx()
+        val full = steps.size == PLACES
+        val gap = (size.width - steps.size * wide) / (if (full) PLACES - 1 else steps.size + 1)
+        val y = RING_TOP.toPx() + RING_OWN.toPx() / 2
+        fun middle(i: Int) = (if (full) 0f else gap) + i * (wide + gap) + wide / 2
+        fun rim(i: Int) = steps[i].let { if (it.number == face.step) RING_OWN else if (it.number == face.on) RING_LOOKED else RING }.toPx() / 2 + 8.dp.toPx()
+        for (i in -1 until steps.size) {
+          // Step number [i] of this lesson is the one the way leaves; -1 is the last of the lesson before.
+          val number = steps[0].number + i
+          if (number == 0 || number == LessonPath.STEPS) continue
+          val from = if (i < 0) 0f else middle(i) + rim(i)
+          val to = if (i == steps.size - 1) size.width else middle(i + 1) - rim(i + 1)
+          if (face.path[number - 1].done) drawLine(Hue.Gold, Offset(from, y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round)
+          else drawLine(Hue.Edge, Offset(from + 2.dp.toPx(), y), Offset(to, y), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(.1f, 9.dp.toPx())))
+        }
+      }
+      Row(Modifier.fillMaxSize(), horizontalArrangement = if (steps.size == PLACES) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
+        for (step in steps) StepPlace(step, step.number == face.step, step.number == face.on && face.place != Place.OWN, act)
       }
     }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = if (steps.size == PLACES) Arrangement.SpaceBetween else Arrangement.SpaceEvenly) {
-      for (step in steps) StepPlace(step, step.number == face.step, step.number == face.on && face.place != Place.OWN, act)
+    if (banner.isNotEmpty()) {
+      Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(28.dp)
+        .background(Hue.Raised, RoundedCornerShape(14.dp))
+        .border(1.5.dp, bannerEdge, RoundedCornerShape(14.dp))
+        .padding(horizontal = 12.dp)
+        .testTag("lesson_goal_banner"),
+        contentAlignment = Alignment.Center) {
+        Words(banner, 14.5.sp, color = Color.White, weight = FontWeight.Medium, figures = true, least = 11.5.sp)
+      }
     }
   }
 }
@@ -369,33 +473,35 @@ private fun StepsOf(face: DockFace, lesson: Int, act: ConsoleActions) {
 /** A row has room for this many steps, each this wide, with the least gap between two things to press. */
 private const val PLACES = 4
 private val PLACE_WIDTH = 152.dp
-private val RING_TOP = 3.dp
-private val RING = 54.dp
+private val RING_TOP = 1.dp
+private val RING = 48.dp
 /** Round the player's own step goes a ring in its colour, and round the one on the card, if that is another, a ring in the other colour. */
-private val RING_LOOKED = 70.dp
-private val RING_OWN = 82.dp
+private val RING_LOOKED = 60.dp
+private val RING_OWN = 68.dp
 
 /** One step on the path. All of its place can be pressed. */
 @Composable
 private fun StepPlace(step: PathStep, own: Boolean, looked: Boolean, act: ConsoleActions) {
-  Pressable({ act.pickStep(step.number) }, Modifier.width(PLACE_WIDTH).fillMaxHeight().testTag("dock_step_${step.number}"), shape = RoundedCornerShape(26.dp),
+  Pressable({ act.pickStep(step.number) }, Modifier.width(PLACE_WIDTH).fillMaxHeight().testTag("dock_step_${step.number}"), shape = RoundedCornerShape(22.dp),
     fill = SolidColor(Color.Transparent), edge = null) {
     Column(Modifier.fillMaxSize().padding(top = RING_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
       Box(Modifier.size(RING_OWN), contentAlignment = Alignment.Center) {
         when {
-          own -> NearRing(step.near, Modifier.size(66.dp), 6.dp) { Percent(step.near, 23.sp, 13.sp, 3.dp) }
-          step.done -> Box(Modifier.size(RING).background(Hue.Gold, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Star, null, Modifier.size(33.dp), tint = Hue.Ink)
+          own -> NearRing(step.near, Modifier.size(56.dp), 5.dp) {
+            Percent(step.near, 18.sp, 10.sp, 2.dp, stringResource(R.string.home_ring_done), 9.5.sp)
           }
-          else -> NearRing(step.near, Modifier.size(RING), 5.dp, Hue.Lilac) { Words("${step.number}", 24.sp, color = Hue.Soft, weight = FontWeight.SemiBold, figures = true) }
+          step.done -> Box(Modifier.size(RING).background(Hue.Gold, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Star, null, Modifier.size(30.dp), tint = Hue.Ink)
+          }
+          else -> NearRing(step.near, Modifier.size(RING), 4.5.dp, Hue.Lilac) { Words("${step.number}", 21.sp, color = Hue.Soft, weight = FontWeight.SemiBold, figures = true) }
         }
         if (own) Box(Modifier.size(RING_OWN).border(3.dp, Hue.Mint, CircleShape))
         else if (looked) Box(Modifier.size(RING_LOOKED).border(3.dp, Hue.Lilac, CircleShape))
       }
-      Spacer(Modifier.height(4.dp))
-      Words(step.name, 19.sp, Modifier.padding(horizontal = 4.dp), if (own || step.done) Color.White else Hue.Soft, FontWeight.SemiBold, line = 23.sp, least = 15.sp)
-      Words(stringResource(if (own) R.string.home_here else if (step.done) R.string.home_place_done else R.string.home_place, step.number), 15.5.sp,
-        color = if (own) Hue.Mint else if (looked) Hue.Lilac else if (step.done) Hue.Gold else Hue.Soft, weight = if (own) FontWeight.SemiBold else FontWeight.Medium, line = 19.sp)
+      Spacer(Modifier.height(2.dp))
+      Words(step.name, 17.5.sp, Modifier.padding(horizontal = 4.dp), if (own || step.done) Color.White else Hue.Soft, FontWeight.SemiBold, line = 20.sp, least = 13.5.sp)
+      Words(stringResource(if (own) R.string.home_here else if (step.done) R.string.home_place_done else R.string.home_place, step.number), 14.sp,
+        color = if (own) Hue.Mint else if (looked) Hue.Lilac else if (step.done) Hue.Gold else Hue.Soft, weight = if (own) FontWeight.SemiBold else FontWeight.Medium, line = 17.sp)
     }
   }
 }

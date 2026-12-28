@@ -1,44 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
   <string name="path_title">Your path</string>
-  <string name="path_body">The drills in order, each with a mark to reach, judged on your most recent prompts. Nothing is locked: the path only points.</string>
+  <string name="path_body">Follow the drills in order. Each step shows every target to pass, judged on your most recent prompts. Nothing is locked.</string>
   <string name="path_step">Lesson %1$d · %2$s</string>
   <string name="path_line">Lesson %1$s, step %4$s of %5$s · %2$s — %3$s</string>
   <string name="path_go">Go</string>
   <string name="path_go_description">Start the step you are on: %1$s</string>
-  <string name="path_short_first_try">Accuracy %1$d%% → %2$d%%</string>
-  <string name="path_short_median">Speed %1$s → %2$s</string>
-  <string name="path_short_slowest">Slowest %1$s → %2$s</string>
-  <string name="path_short_part">%1$s: %2$s → %3$s</string>
-  <string name="path_short_finger">Finger %1$s: %2$s → %3$s</string>
-  <string name="path_short_gap">Hands apart %1$s → %2$s</string>
-  <string name="path_short_even">Evenness %1$d%% → %2$d%%</string>
-  <string name="path_short_even_slower">Slower, %1$s a run: %2$d%% → %3$d%%</string>
-  <string name="path_short_in_time">%1$s in time %2$d%% → %3$d%%</string>
+
+  <!-- Clear action-first coaching for the XR console card. -->
+  <string name="path_short_prompts" tools:ignore="PluralsCandidate">Play %2$d prompts (%1$d done)</string>
+  <string name="path_short_starts" tools:ignore="PluralsCandidate">Clean run from every key (%1$d of %2$d done)</string>
+  <string name="path_short_first_try">Be more accurate: %1$d%% right 1st try (goal %2$d%%)</string>
+  <string name="path_short_median">Get faster: typical %1$s (goal under %2$s)</string>
+  <string name="path_short_slowest">Be more consistent: slowest 10%% %1$s (goal %2$s)</string>
+  <string name="path_short_part">Speed up key %1$s: %2$s (goal under %3$s)</string>
+  <string name="path_short_finger">Speed up finger %1$s: %2$s (goal under %3$s)</string>
+  <string name="path_short_gap">Land hands together: %1$s apart (goal %2$s)</string>
+  <string name="path_short_even">Keep note timing even: %1$d%% even (goal %2$d%%)</string>
+  <string name="path_short_even_at">Keep note timing even (%1$d%% of %2$d%%) — pause on %3$d→%4$d</string>
+  <string name="path_short_even_slower">Slow down (~%1$s/run) for even timing (%2$d%% of %3$d%%)</string>
+  <string name="path_short_even_slower_at">Slow down (~%1$s/run) for even timing — pause on %2$d→%3$d</string>
+  <string name="path_short_in_time">%1$s: stay on the beat (%2$d%% of %3$d%%)</string>
+  <string name="path_short_hand">%1$s · %2$s</string>
+
+  <!-- Compact requirement pills shown under the coaching line so every goal is visible at once. -->
+  <string name="path_check_prompts" tools:ignore="PluralsCandidate">%1$d/%2$d</string>
+  <string name="path_check_hand_prompts" tools:ignore="PluralsCandidate">%1$s %2$d/%3$d</string>
+  <string name="path_check_hand_done">%1$s hand</string>
+  <string name="path_check_acc_now">Acc %1$d/%2$d%%</string>
+  <string name="path_check_acc_met">Acc %1$d%%</string>
+  <string name="path_check_acc_goal">Acc ≥%1$d%%</string>
+  <string name="path_check_speed_now">%1$s→%2$s</string>
+  <string name="path_check_speed_met">Speed %1$s</string>
+  <string name="path_check_speed_goal">≤%1$s</string>
+  <string name="path_check_slowest_now">Slow %1$s→%2$s</string>
+  <string name="path_check_slowest_met">Slow ≤%1$s</string>
+  <string name="path_check_slowest_goal">Slow ≤%1$s</string>
+  <string name="path_check_key_now">Key %1$s %2$s→%3$s</string>
+  <string name="path_check_finger_now">F%1$s %2$s→%3$s</string>
+  <string name="path_check_gap_now">Gap %1$d→%2$dms</string>
+  <string name="path_check_gap_met">Gap %1$dms</string>
+  <string name="path_check_gap_goal">Gap ≤%1$dms</string>
+  <string name="path_check_starts" tools:ignore="PluralsCandidate">%1$d/%2$d keys</string>
+  <string name="path_check_even_now">%1$s %2$d/%3$d%% even</string>
+  <string name="path_check_even_met">%1$s %2$d%% even</string>
+  <string name="path_check_even_goal">%1$s ≥%2$d%% even</string>
+  <string name="path_check_rhythm_notes" tools:ignore="PluralsCandidate">%1$s: %2$d/%3$d notes</string>
+  <string name="path_check_rhythm_time">%1$s: %2$d/%3$d%%</string>
+  <string name="path_check_rhythm_met">%1$s: %2$d%%</string>
+  <string name="path_check_scale_runs" tools:ignore="PluralsCandidate">%1$d/%2$d clean runs</string>
+  <string name="path_check_more_met" tools:ignore="PluralsCandidate">%1$d met</string>
+  <string name="path_hand_short_right">R</string>
+  <string name="path_hand_short_left">L</string>
+
   <string name="path_journey_description">Step %1$s of %2$s. %3$s</string>
   <string name="path_all_done">Every step so far is done.</string>
   <string name="path_state_done">Done</string>
+  <string name="path_row_progress">%1$d%% done · %2$s</string>
   <string name="path_done_next">Step done — next: %1$s</string>
   <string name="path_done_all">Step done — that is every step so far</string>
   <string name="path_voice_next">Step done. Next: %1$s.</string>
   <string name="path_voice_all">Step done. That is every step so far.</string>
+
+  <!-- Full plain-English coaching for the Practice banner, Progress list and logs. -->
   <plurals name="path_lack_prompts">
-    <item quantity="one">%1$d of %2$d prompt</item>
-    <item quantity="other">%1$d of %2$d prompts</item>
+    <item quantity="one">play %2$d prompt (%1$d done)</item>
+    <item quantity="other">play %2$d prompts (%1$d done)</item>
   </plurals>
-  <string name="path_lack_first_try">%1$d%% right first time, mark %2$d%%</string>
-  <string name="path_lack_median">typically %1$s, mark %2$s</string>
-  <string name="path_lack_slowest">slowest tenth %1$s, mark %2$s</string>
-  <string name="path_lack_note">%1$s typically %2$s, mark %3$s</string>
-  <string name="path_lack_finger">finger %1$s typically %2$s, mark %3$s</string>
-  <string name="path_lack_gap">hands %1$d ms apart, mark %2$d ms</string>
+  <string name="path_lack_first_try">be more accurate: %1$d%% right on 1st try (goal %2$d%%)</string>
+  <string name="path_lack_median">get faster: typical %1$s (goal under %2$s)</string>
+  <string name="path_lack_slowest">be more consistent: slowest 10%% is %1$s (goal under %2$s)</string>
+  <string name="path_lack_note">speed up key %1$s: typically %2$s (goal under %3$s)</string>
+  <string name="path_lack_finger">speed up finger %1$s: typically %2$s (goal under %3$s)</string>
+  <string name="path_lack_gap">land hands together: %1$d ms apart (goal under %2$d ms)</string>
   <plurals name="path_lack_starts">
-    <item quantity="one">%1$d of %2$d clean start</item>
-    <item quantity="other">%1$d of %2$d clean starts</item>
+    <item quantity="one">clean run from every key (%1$d of %2$d done)</item>
+    <item quantity="other">clean run from every key (%1$d of %2$d done)</item>
   </plurals>
-  <string name="path_lack_even">runs %1$d%% even, mark %2$d%%</string>
-  <string name="path_lack_even_at">%1$s, slowest from finger %2$d to %3$d in %4$d of %5$d</string>
-  <string name="path_lack_even_slower">%1$s, slower: %2$s a run</string>
+  <string name="path_lack_even">keep note timing even: %1$d%% even (goal %2$d%%)</string>
+  <string name="path_lack_even_at">%1$s, slowest on fingers %2$d→%3$d (%4$d of %5$d)</string>
+  <string name="path_lack_even_slower">%1$s — slow down (~%2$s/run)</string>
   <string name="path_lack_hand">%1$s, %2$s hand</string>
   <string name="path_clock_voice">%1$s (timed from the end of the voice)</string>
 </resources>

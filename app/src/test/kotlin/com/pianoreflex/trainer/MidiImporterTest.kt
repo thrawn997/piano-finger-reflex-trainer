@@ -727,4 +727,105 @@ class MidiImporterTest {
     assertEquals(1, chart.notes.first { it.hand == NoteHand.LEFT }.eighth)
     assertPerfectRun(chart)
   }
+
+  @Test fun jigBpmConvertsFromQuarterToDottedQuarterTempo() {
+    val jig = buildMidi(format = 0, ppq = 480, {
+      tempo(120)
+      timeSig(6, 3) // 6/8
+      notes(listOf(NoteSpec(0, 240, 60), NoteSpec(240, 240, 64), NoteSpec(480, 240, 67)))
+      endOfTrack()
+    })
+    val summary = MidiImporter.inspect(jig)
+    assertEquals(SongMeter.JIG, summary.meter)
+    assertEquals(80, summary.bpm)
+    val imported = MidiImporter.importSingleLine(jig, id = "user-jig-bpm-12345678", title = "Jig BPM")
+    assertEquals(80, imported.bpm)
+    assertPerfectRun(imported.toSongChart())
+  }
+
+  @Test fun autoDetectsTripletSixteenthAndThreeEightGrids() {
+    val ppq = 480
+    // 4/4 triplet eighths (Moonlight Sonata style: 3 notes per quarter beat at 0, 160, 320 ticks).
+    val triplet = buildMidi(format = 0, ppq = ppq, {
+      tempo(54)
+      timeSig(4, 2)
+      val specs = mutableListOf<NoteSpec>()
+      for (beat in 0 until 4) {
+        val base = beat * ppq
+        specs += NoteSpec(base, 160, 56)           // G#3
+        specs += NoteSpec(base + 160, 160, 61)     // C#4
+        specs += NoteSpec(base + 320, 160, 64)     // E4
+      }
+      notes(specs)
+      endOfTrack()
+    })
+    val tripletChart = MidiImporter.importSingleLine(triplet, id = "user-triplet-12345678", title = "Triplet Test")
+    assertEquals(3, tripletChart.subdivision)
+    val tripletSong = tripletChart.toSongChart()
+    assertEquals(3, tripletSong.subdivision)
+    assertEquals(12, tripletSong.notes.size)
+    assertPerfectRun(tripletSong)
+
+    // 4/4 sixteenth notes (step = ppq / 4 = 120 ticks).
+    val sixteenths = buildMidi(format = 0, ppq = ppq, {
+      tempo(92)
+      timeSig(4, 2)
+      val pitches = listOf(60, 62, 64, 65, 67, 65, 64, 62, 60, 64, 67, 72, 67, 64, 62, 60)
+      notes(pitches.mapIndexed { i, p -> NoteSpec(i * 120, 120, p) })
+      endOfTrack()
+    })
+    val sixteenthChart = MidiImporter.importSingleLine(sixteenths, id = "user-sixteenth-12345678", title = "Sixteenth Test")
+    assertEquals(2, sixteenthChart.subdivision)
+    val sixteenthSong = sixteenthChart.toSongChart()
+    assertEquals(2, sixteenthSong.subdivision)
+    assertEquals(16, sixteenthSong.notes.size)
+    assertPerfectRun(sixteenthSong)
+
+    // 3/8 (Für Elise style: 6 sixteenth notes per bar, tempo doubled to quarter-eighth WALTZ pulse).
+    val threeEight = buildMidi(format = 0, ppq = ppq, {
+      tempo(72)
+      timeSig(3, 3) // 3/8
+      val pitches = listOf(76, 75, 76, 75, 76, 71)
+      notes(pitches.mapIndexed { i, p -> NoteSpec(i * 120, 120, p) })
+      endOfTrack()
+    })
+    val threeEightChart = MidiImporter.importSingleLine(threeEight, id = "user-three-eight-12345678", title = "Three Eight Test")
+    assertEquals(SongMeter.WALTZ, threeEightChart.meter)
+    assertEquals(1, threeEightChart.subdivision)
+    assertEquals(144, threeEightChart.bpm)
+    val threeEightSong = threeEightChart.toSongChart()
+    assertEquals(6, threeEightSong.notes.size)
+    assertPerfectRun(threeEightSong)
+  }
+
+  @Test fun namedLeftAndRightTracksBeatDenserAccompanimentInAutoSelection() {
+    val ppq = 480
+    val bytes = buildMidi(
+      format = 1,
+      ppq = ppq,
+      {
+        trackName("Strings Pad")
+        // More notes than either piano track so naive top-two-by-count would pick this wrong track.
+        notes((0 until 16).map { i -> NoteSpec(i * (ppq / 2), ppq / 2, 65) })
+        endOfTrack()
+      },
+      {
+        trackName("Piano Right")
+        notes(listOf(NoteSpec(0, ppq, 64), NoteSpec(ppq, ppq, 67), NoteSpec(2 * ppq, 2 * ppq, 72)))
+        endOfTrack()
+      },
+      {
+        trackName("Piano Left")
+        notes(listOf(NoteSpec(0, 2 * ppq, 48), NoteSpec(2 * ppq, 2 * ppq, 55)))
+        endOfTrack()
+      },
+    )
+    val imported = MidiImporter.importTwoHands(bytes, id = "user-named-hands-12345678", title = "Named Hands")
+    val chart = imported.toSongChart()
+    assertEquals(2, chart.notes.count { it.hand == NoteHand.LEFT })
+    assertEquals(3, chart.notes.count { it.hand == NoteHand.RIGHT })
+    assertEquals(listOf(0, 7), chart.notes.filter { it.hand == NoteHand.LEFT }.map { it.semitone })
+    assertEquals(listOf(16, 19, 12), chart.notes.filter { it.hand == NoteHand.RIGHT }.map { it.semitone })
+    assertPerfectRun(chart)
+  }
 }

@@ -12,8 +12,8 @@ class SongLibraryTest {
   }
 
   @Test fun everyArrangementParsesStaysInItsOctaveAndHasNoNoteWithoutLength() {
-    assertEquals(39, expandedSongs().size)
-    assertTrue("at least twenty two-hand songs must ship", twoHandSongs().size >= 20)
+    assertEquals(49, expandedSongs().size)
+    assertTrue("at least thirty two-hand songs must ship", twoHandSongs().size >= 30)
     for (chart in SongChart.library) {
       // Reading the notes parses the chart, which refuses an unknown key, a bar of the wrong length and a duration of nothing.
       assertTrue(chart.title, chart.notes.isNotEmpty())
@@ -113,8 +113,9 @@ class SongLibraryTest {
     val clair = song("clair-de-lune")
     assertEquals(SongMeter.JIG, clair.meter)
     assertEquals(1..16, clair.bars)
-    assertEquals(listOf(12, 8), keys("clair-de-lune", 1))
-    assertEquals(8, clair.notes.last().semitone)
+    // Corrected to Debussy's true minor-third top voice (transposed to F major: C+ -> A, ending on tonic F).
+    assertEquals(listOf(12, 9), keys("clair-de-lune", 1))
+    assertEquals(5, clair.notes.last().semitone)
 
     val nocturne = song("nocturne-op-9-no-2")
     assertEquals(SongMeter.JIG, nocturne.meter)
@@ -166,5 +167,78 @@ class SongLibraryTest {
     assertEquals(SongMeter.COMMON, condor.meter)
     assertEquals(1..16, condor.bars)
     assertEquals(2, condor.notes.last().semitone)
+  }
+
+  @Test fun auditedMoonlightAndExpandedCatalogMeetMusicalAndPlayAlongInvariants() {
+    val moonlight2h = song("moonlight-sonata-two-hands")
+    assertEquals(SongMeter.COMMON, moonlight2h.meter)
+    assertEquals(3, moonlight2h.subdivision)
+    assertEquals(1..20, moonlight2h.bars)
+    assertEquals(
+      listOf(7, 0, 3),
+      moonlight2h.notes.filter { it.hand == NoteHand.LEFT }.take(3).map { it.semitone },
+    )
+    val firstRh = moonlight2h.notes.filter { it.hand == NoteHand.RIGHT }.take(2)
+    assertEquals(listOf(19, 19), firstRh.map { it.semitone })
+    assertEquals(42, firstRh.first().eighth)
+    assertEquals(5, moonlight2h.parts.size)
+    for (part in moonlight2h.parts) {
+      assertTrue("${part.title} must contain left-hand notes", part.notes.any { it.hand == NoteHand.LEFT })
+      assertTrue("${part.title} must contain right-hand notes", part.notes.any { it.hand == NoteHand.RIGHT })
+    }
+
+    val moonlight1o = song("moonlight-sonata-adagio")
+    assertEquals(SongMeter.COMMON, moonlight1o.meter)
+    assertEquals(2, moonlight1o.subdivision)
+    assertEquals(4, moonlight1o.pickup)
+    assertEquals(54, moonlight1o.bpm)
+
+    val oldFrench2h = song("old-french-song-two-hands")
+    assertEquals(2, oldFrench2h.pickup)
+    assertEquals(1..24, oldFrench2h.bars)
+    assertEquals(19, oldFrench2h.notes.first { it.hand == NoteHand.RIGHT }.semitone)
+
+    val blueDanube2h = song("blue-danube-two-hands")
+    assertEquals(SongMeter.WALTZ, blueDanube2h.meter)
+    assertEquals(2, blueDanube2h.pickup)
+    val firstLh = blueDanube2h.notes.first { it.hand == NoteHand.LEFT }
+    assertEquals(8, firstLh.eighth) // bar 2 beat 1 (pickup=2 + 6-tick rest bar)
+    assertEquals(2, firstLh.semitone) // D bass on beat 1
+
+    assertEquals(2, song("prelude-in-a-major-two-hands").subdivision)
+    assertEquals(2, song("prelude-in-c-minor-two-hands").subdivision)
+
+    val k545 = song("sonata-k545-two-octaves")
+    assertTrue(k545.twoOctaves)
+    assertEquals(2, k545.subdivision)
+    assertTrue(k545.notes.any { it.semitone in 0..11 })
+    assertTrue(k545.notes.any { it.semitone in 12..23 })
+
+    val expectedNewIds = listOf(
+      "gnossienne-no-1-two-hands",
+      "prelude-in-a-major-two-hands",
+      "prelude-in-c-minor-two-hands",
+      "blue-danube-two-hands",
+      "happy-farmer-two-hands",
+      "wiegenlied-two-hands",
+      "minuet-in-g-two-hands",
+      "minuet-in-g-minor-two-hands",
+      "little-prelude-bwv-939-two-hands",
+      "arabesque-op-100-two-hands",
+      "gnossienne-no-1",
+      "little-prelude-bwv-939",
+      "happy-farmer",
+      "blue-danube",
+      "sonata-k545-two-octaves",
+      "promenade-pictures",
+      "auld-lang-syne",
+      "shenandoah",
+      "swing-low-sweet-chariot",
+      "wellerman",
+    )
+    val allIds = SongChart.library.map { it.id }.toSet()
+    for (id in expectedNewIds) {
+      assertTrue("Expected song '$id' in SongChart.library", id in allIds)
+    }
   }
 }

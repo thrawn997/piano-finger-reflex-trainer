@@ -21,6 +21,11 @@
   <string name="home_place">Step %1$d</string>
   <string name="home_here">You are here</string>
   <string name="home_place_done">Done</string>
+  <string name="home_ring_done">done</string>
+  <string name="home_next_goal">To pass: %1$s</string>
+  <string name="home_lesson_to_move_on">To move on (%1$s): %2$s</string>
+  <string name="home_lesson_done">Lesson %1$d complete · Tap any step to warm up</string>
+  <string name="home_lesson_ahead">Next here — %1$s: %2$s</string>
   <string name="home_extras">Extras</string>
   <string name="home_extra_drills">Drills</string>
   <string name="home_each_round">Each round</string>

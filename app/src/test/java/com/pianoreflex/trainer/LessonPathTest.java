@@ -437,4 +437,39 @@ public class LessonPathTest {
     for (Rep r : all) r.afterVoiceMs = 0;
     assertEquals(Lack.NOTHING, LessonPath.standing(all)[2].lack);
   }
+
+  @Test public void stepProgressIsMonotonicAndNeverJumpsUpOnASlip() {
+    // Runs: 14/14 clean starts, right hand 61% even, left hand 50% even — mirrors a real glasses session.
+    for (int i = 0; i < 14; i++) run(true, NOTES[i % 7], true, 61);
+    for (int i = 0; i < 14; i++) run(false, NOTES[i % 7], true, 50);
+    Standing before = step(3);
+    assertEquals(Lack.EVENNESS, before.lack);
+    assertEquals(3, before.checks.size());
+    assertTrue("clean starts check is met", before.checks.get(0).met);
+    assertFalse("right evenness is not yet met", before.checks.get(1).met);
+    assertFalse("left evenness is not yet met", before.checks.get(2).met);
+    assertEquals("average of both hands toward 80%", (61 / 80f + 50 / 80f) / 2f, before.progress, .001f);
+
+    // Slipping on one key must lower overall progress — never jump up to 13/14 = 92%.
+    run(true, "D", false, 40);
+    Standing slipped = step(3);
+    assertEquals(Lack.CLEAN_STARTS, slipped.lack);
+    assertTrue("a slip lowers progress (" + slipped.progress + " vs " + before.progress + ")", slipped.progress < before.progress);
+    assertFalse("clean starts check drops to unmet", slipped.checks.get(0).met);
+
+    // Finishing the right hand on Letters puts progress smoothly at 50%, not 0%.
+    all.clear();
+    for (int i = 0; i < LessonPath.LETTERS_PROMPTS; i++) letter(true, i, 1500, true);
+    Standing halfLetters = step(0);
+    assertEquals(Lack.PROMPTS, halfLetters.lack);
+    assertEquals(2, halfLetters.hand);
+    assertEquals(.5f, halfLetters.progress, .001f);
+    assertTrue("right hand summary check is met", halfLetters.checks.get(0).met);
+
+    // Unfinished steps never report 100% progress.
+    for (int i = 0; i < LessonPath.LETTERS_PROMPTS; i++) letter(false, i, 2001, true);
+    Standing almost = step(0);
+    assertFalse(almost.met());
+    assertTrue("capped below 1.0 until met", almost.progress <= .99f);
+  }
 }

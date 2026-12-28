@@ -365,6 +365,10 @@ final class StudioBridge implements StudioHost {
 
   @Override public String stepLacks(int step) { return a.stepLacks(step - 1); }
 
+  @Override public String stepStripNeed(int step) { return a.stepStripNeed(step - 1); }
+
+  @Override public List<StepCheck> stepChecks(int step) { return a.stepChecks(step - 1); }
+
   @Override public float stepNear(int step) { return a.stepNear(step - 1); }
 
   @Override public void playStep(int step) { a.goToStep(step - 1); }

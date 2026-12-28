@@ -7,7 +7,7 @@ The concert and traditional tunes are single-note arrangements of public-domain 
 Historical scores consulted through the Mutopia Project
 • Beethoven, Für Elise, WoO 59 — fur_Elise_WoO59, public-domain edition.
 • Beethoven, Sonata No. 8 "Pathétique", Op. 13, 2nd movement (Adagio cantabile) — Berners 1908 / Peters 1910 edition, Chris Sawer’s public-domain transcription (pathetique-2).
-• Beethoven, Sonata No. 14 "Moonlight", Op. 27 No. 2, 1st movement (Adagio sostenuto) — Madrid: Ildefonso Alier plate 5754, Jeffrey Olson’s public-domain transcription (moonlight-guitar-duo).
+• Beethoven, Sonata No. 14 "Moonlight", Op. 27 No. 2, 1st movement (Adagio sostenuto) — public-domain composition (Breitkopf & Härtel historical edition).
 • Satie, Gymnopédie No. 1 — gymnopedie_1, public-domain edition.
 • Satie, Gymnopédie No. 2 — Dover edition, Evin Robertson’s public-domain transcription (gymnopedie_2).
 • Satie, Gymnopédie No. 3 — Dover edition, Evin Robertson’s public-domain transcription (gymnopedie_3).
@@ -36,6 +36,8 @@ Historical scores consulted through the Mutopia Project
 • Tchaikovsky, Morning Prayer, Op. 39 No. 1 — Schirmer 1904 edition, Rem Zolotykh’s public-domain transcription (01MorningPrayer).
 • Tchaikovsky, March of the Wooden Soldiers, Op. 39 No. 5 — Schirmer 1904 edition, public-domain transcription (05MarchOfTheWoodenSoldiers).
 • Friedrich Burgmüller, Arabesque, Op. 100 No. 2 — Collection Litolff (19th century), Bas Wassink’s public-domain transcription (25EF-02).
+• Modest Mussorgsky, Promenade from Pictures at an Exhibition — Pavel Lamm edition, Stelios Samelis’s public-domain transcription (promenade-1).
+• Claude Debussy, Clair de Lune — E. Fromont 1905 edition, Keith OHara’s public-domain transcription (debussy_Ste_Bergamesq_Clair).
 Score collection: https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp
 
 Pachelbel, Canon in D — first violin theme from Canon per 3 Violini e Basso, typeset © 2015 Michael Fischer v. Mollard, licensed under Creative Commons Attribution 4.0 International. This app transposes the opening theme, changes its note values and pairs it with a single-note arrangement of the ground bass.
@@ -57,25 +59,35 @@ Two-hand arrangements of public-domain compositions (left hand and right hand an
 • J. S. Bach, Musette in D (Two Hands) — BWV Anh. 126 from the Notebook for Anna Magdalena Bach, public-domain composition transposed to C major for two hands.
 • Johann Pachelbel, Canon in D (Two Hands) — public-domain melody and ground bass transposed to F major for two hands.
 • Beethoven, Für Elise (Two Hands) — Bagatelle in A minor, WoO 59 (1810), public-domain composition transposed to C minor for two hands.
-• Beethoven, Moonlight Sonata, 1st mvt (Two Hands) — Piano Sonata No. 14, Op. 27 No. 2 (1801), public-domain composition transposed to C minor in 6/8 pulse for two hands.
-• Frédéric Chopin, Prelude in E minor, Op. 28 No. 4 (Two Hands) — public-domain composition (1839) transposed to C minor for two hands.
-• Pyotr Ilyich Tchaikovsky, Old French Song (Two Hands) — Op. 39 No. 16 from Album for the Young (1878), public-domain composition transposed to D minor for two hands.
+• Beethoven, Moonlight Sonata, 1st mvt (Two Hands) — Piano Sonata No. 14, Op. 27 No. 2 (1801), public-domain composition transposed to C minor in 4/4 with rolling triplet eighths for two hands.
+• Frédéric Chopin, Prelude in E minor, Op. 28 No. 4 (Two Hands) — public-domain composition (1839) transposed to D minor with repeating left-hand chords for two hands.
+• Pyotr Ilyich Tchaikovsky, Old French Song (Two Hands) — Op. 39 No. 16 from Album for the Young (1878), public-domain composition transposed to C minor for two hands.
 • House of the Rising Sun (Two Hands) — traditional folk ballad, public-domain melody arranged in D minor for two hands.
 • Korobeiniki (Two Hands) — traditional Russian folk tune (1861), public-domain melody arranged in D minor for two hands.
 • Sakura Sakura (Two Hands) — traditional Japanese folk tune (Edo period), public-domain pentatonic melody arranged for two hands.
 • Scarborough Fair (Two Hands) — traditional English ballad, public-domain melody arranged in C Dorian for two hands.
 • Erik Satie, Gymnopédie No. 1 (Two Hands) — public-domain composition (1888) transposed to E major with left-hand waltz chords.
+• Erik Satie, Gnossienne No. 1 (Two Hands) — public-domain composition (1890) transposed to C minor with pulsing left-hand chords.
+• Frédéric Chopin, Prelude in A major, Op. 28 No. 7 (Two Hands) — public-domain composition (1839) in A major with dotted rhythm for two hands.
+• Frédéric Chopin, Prelude in C minor, Op. 28 No. 20 (Two Hands) — public-domain composition (1839) in C minor for two hands.
+• Johann Strauss II, The Blue Danube (Two Hands) — Op. 314 (1867), public-domain Viennese waltz in D major for two hands.
+• Robert Schumann, The Happy Farmer (Two Hands) — Op. 68 No. 10 (1848), public-domain composition in F major for two hands.
+• Johannes Brahms, Wiegenlied (Lullaby) (Two Hands) — Op. 49 No. 4 (1868), public-domain lullaby in Bb major for two hands.
+• Christian Petzold, Minuet in G (Two Hands) — BWV Anh. 114, public-domain composition transposed to D major for two hands.
+• Christian Petzold, Minuet in G minor (Two Hands) — BWV Anh. 115, public-domain composition transposed to C minor for two hands.
+• J. S. Bach, Little Prelude, BWV 939 (Two Hands) — public-domain keyboard prelude transposed to G major for two hands.
+• Friedrich Burgmüller, Arabesque, Op. 100 No. 2 (Two Hands) — public-domain composition (1851) transposed to C minor for two hands.
 • Mozart, Rondo alla turca (Two Octaves) — K. 331, third movement opening in E minor across two octaves with sixteenth-note turns, public-domain composition.
 
 Two-hand originals composed for Piano Finger Reflex Trainer:
 • Midnight Twelve-Bar (Two Hands), Blue Line Boogie (Two Hands), Velvet Bossa (Two Hands), Rain on Glass (Two Hands), Dusk Engine (Two Hands), and Swingtime Blues (Two Hands).
 
 Additional single-note arrangements of public-domain classical, world and folk compositions:
-• Claude Debussy, Clair de Lune — from Suite bergamasque (1905), public-domain composition arranged in Ab major for a single octave.
+• Claude Debussy, Clair de Lune — from Suite bergamasque (1905), public-domain composition arranged in F major for a single octave.
 • Frédéric Chopin, Nocturne, Op. 9 No. 2 — Nocturne in E-flat major (1832), public-domain composition arranged in F major.
 • Edvard Grieg, Morning Mood, Op. 46 No. 1 — from Peer Gynt Suite No. 1 (1875), public-domain composition arranged in C major.
 • Pyotr Ilyich Tchaikovsky, Swan Lake Theme — from Swan Lake, Op. 20 (1876), public-domain composition arranged in E minor.
-• Gabriel Fauré, Pavane, Op. 50 — Pavane in F-sharp minor (1887), public-domain composition arranged in D minor.
+• Gabriel Fauré, Pavane, Op. 50 — Pavane in F-sharp minor (1887), public-domain composition arranged in F minor.
 • Johannes Brahms, Hungarian Dance No. 5 — WoO 1 (1869), public-domain composition arranged in F minor.
 • Georges Bizet, Habanera (Carmen) — "L'amour est un oiseau rebelle" from Carmen (1875), public-domain composition arranged in C minor and C major.
 • Tarantella Napoletana — traditional Italian Neapolitan dance tune, public-domain melody arranged in D minor.
@@ -85,3 +97,13 @@ Additional single-note arrangements of public-domain classical, world and folk c
 • Quirino Mendoza y Cortés, Cielito Lindo — Mexican waltz (1882), public-domain composition arranged in C major.
 • La Folia — traditional Iberian and Baroque ground theme (17th century), public-domain melody arranged in D minor.
 • Daniel Alomía Robles, El Cóndor Pasa — Andean zarzuela theme (1913), public-domain composition arranged in D minor.
+• Erik Satie, Gnossienne No. 1 — public-domain composition (1890) arranged in C minor.
+• J. S. Bach, Little Prelude, BWV 939 — public-domain keyboard prelude arranged in C major.
+• Robert Schumann, The Happy Farmer — Op. 68 No. 10 (1848), public-domain composition in F major.
+• Johann Strauss II, The Blue Danube — Op. 314 (1867), public-domain waltz opening in D major.
+• Mozart, Sonata in C, K. 545 (Two Octaves) — first movement opening across two octaves, public-domain composition.
+• Modest Mussorgsky, Promenade (Pictures at an Exhibition) — public-domain composition (1874).
+• Auld Lang Syne — traditional Scottish melody, public-domain arrangement in Eb major.
+• Shenandoah — traditional American folk ballad, public-domain arrangement in F major.
+• Swing Low, Sweet Chariot — traditional spiritual, public-domain arrangement in F major.
+• Wellerman — traditional sea shanty, public-domain arrangement in C minor.

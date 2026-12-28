@@ -56,11 +56,12 @@ internal object MidiImporter {
     val bars: String = "",
     val leftBars: String = "",
     val rightBars: String = "",
+    val subdivision: Int = 1,
   ) {
     fun toSongChart(): SongChart = if (twoHands) {
-      SongChart(id, title, composer, bpm, leftBars, rightBars, meter, pickup)
+      SongChart(id, title, composer, bpm, leftBars, rightBars, meter, pickup, subdivision = subdivision)
     } else {
-      SongChart(id, title, composer, bpm, bars, meter, pickup)
+      SongChart(id, title, composer, bpm, bars, meter, pickup, subdivision = subdivision)
     }
   }
 
@@ -187,11 +188,13 @@ internal object MidiImporter {
         maxMidi = maxMidi,
       )
     }
+    val meter = detectMeter(parsed.timeSigs)
+    val threeEight = isThreeEight(parsed.timeSigs)
     return MidiSummary(
       format = parsed.format,
       ppq = parsed.ppq,
-      bpm = detectBpm(parsed.tempos),
-      meter = detectMeter(parsed.timeSigs),
+      bpm = detectBpm(parsed.tempos, meter, threeEight),
+      meter = meter,
       tracks = trackInfos,
     )
   }
@@ -227,27 +230,30 @@ internal object MidiImporter {
     require(rawNotes.isNotEmpty()) { "Track ${track.index} contains no playable melodic notes" }
 
     val meter = detectMeter(parsed.timeSigs)
-    val bpm = detectBpm(parsed.tempos)
-    val quantized = extractMonophonic(rawNotes, parsed.ppq, pickHighest = true)
+    val threeEight = isThreeEight(parsed.timeSigs)
+    val bpm = detectBpm(parsed.tempos, meter, threeEight)
+    val (subdivision, stepTicks) = detectGrid(rawNotes, parsed.ppq, meter, threeEight)
+    val barUnits = meter.eighths * subdivision
+    val quantized = extractMonophonic(rawNotes, stepTicks, pickHighest = true)
     require(quantized.isNotEmpty()) { "No playable notes extracted from track ${track.index}" }
 
     val firstPos = quantized.first().pos
-    val pickup = computePickup(firstPos, meter.eighths)
-    val maxEighths = maxBars.toLong() * meter.eighths
+    val pickup = computePickup(firstPos, barUnits)
+    val maxUnits = maxBars.toLong() * barUnits
     val shiftedPos = quantized.map { QuantizedNote(it.pos - firstPos, it.dur, it.pitch) }
-    val lastEnd = shiftedPos.maxOf { minOf(maxEighths, it.pos.toLong() + it.dur.toLong()) }.toInt()
-    val barBounds = buildBarBounds(lastEnd, meter.eighths, pickup, maxBars)
-    val totalEighths = barBounds.last().second
+    val lastEnd = shiftedPos.maxOf { minOf(maxUnits, it.pos.toLong() + it.dur.toLong()) }.toInt()
+    val barBounds = buildBarBounds(lastEnd, barUnits, pickup, maxBars)
+    val totalUnits = barBounds.last().second
 
     val clipped = shiftedPos
-      .filter { it.pos < totalEighths }
-      .map { QuantizedNote(it.pos, minOf(it.dur, totalEighths - it.pos).coerceAtLeast(1), it.pitch) }
+      .filter { it.pos < totalUnits }
+      .map { QuantizedNote(it.pos, minOf(it.dur, totalUnits - it.pos).coerceAtLeast(1), it.pitch) }
     require(clipped.isNotEmpty()) { "No notes fit within the first $maxBars bars" }
 
     val shift = chooseSingleLineShift(clipped)
     val transposed = clipped.map { QuantizedNote(it.pos, it.dur, foldToSingleLine(it.pitch + shift)) }
     val pitchNames = if (preferFlats(transposed.map { it.pitch })) FLAT_NAMES else SHARP_NAMES
-    val bars = formatBars(transposed, barBounds, pitchNames)
+    val bars = formatBars(transposed, barBounds, pitchNames, defaultLen = 2 * subdivision)
 
     val result = ImportedChart(
       id = id,
@@ -258,6 +264,7 @@ internal object MidiImporter {
       pickup = pickup,
       twoHands = false,
       bars = bars,
+      subdivision = subdivision,
     )
     // Eagerly verify that SongChart accepts the generated bars without error.
     result.toSongChart().notes
@@ -293,32 +300,35 @@ internal object MidiImporter {
     require(rawRight.isNotEmpty()) { "Right hand contains no playable melodic notes" }
 
     val meter = detectMeter(parsed.timeSigs)
-    val bpm = detectBpm(parsed.tempos)
-    val leftQuantized = extractMonophonic(rawLeft, parsed.ppq, pickHighest = false)
-    val rightQuantized = extractMonophonic(rawRight, parsed.ppq, pickHighest = true)
+    val threeEight = isThreeEight(parsed.timeSigs)
+    val bpm = detectBpm(parsed.tempos, meter, threeEight)
+    val (subdivision, stepTicks) = detectGrid(rawLeft + rawRight, parsed.ppq, meter, threeEight)
+    val barUnits = meter.eighths * subdivision
+    val leftQuantized = extractMonophonic(rawLeft, stepTicks, pickHighest = false)
+    val rightQuantized = extractMonophonic(rawRight, stepTicks, pickHighest = true)
     require(leftQuantized.isNotEmpty() && rightQuantized.isNotEmpty()) {
       "Both hands must contain playable notes"
     }
 
     val firstPos = minOf(leftQuantized.first().pos, rightQuantized.first().pos)
-    val pickup = computePickup(firstPos, meter.eighths)
-    val maxEighths = maxBars.toLong() * meter.eighths
+    val pickup = computePickup(firstPos, barUnits)
+    val maxUnits = maxBars.toLong() * barUnits
     val leftRel = leftQuantized.map { QuantizedNote(it.pos - firstPos, it.dur, it.pitch) }
     val rightRel = rightQuantized.map { QuantizedNote(it.pos - firstPos, it.dur, it.pitch) }
 
     val lastEnd = maxOf(
-      leftRel.maxOf { minOf(maxEighths, it.pos.toLong() + it.dur.toLong()) },
-      rightRel.maxOf { minOf(maxEighths, it.pos.toLong() + it.dur.toLong()) },
+      leftRel.maxOf { minOf(maxUnits, it.pos.toLong() + it.dur.toLong()) },
+      rightRel.maxOf { minOf(maxUnits, it.pos.toLong() + it.dur.toLong()) },
     ).toInt()
-    val barBounds = buildBarBounds(lastEnd, meter.eighths, pickup, maxBars)
-    val totalEighths = barBounds.last().second
+    val barBounds = buildBarBounds(lastEnd, barUnits, pickup, maxBars)
+    val totalUnits = barBounds.last().second
 
     val leftClipped = leftRel
-      .filter { it.pos < totalEighths }
-      .map { QuantizedNote(it.pos, minOf(it.dur, totalEighths - it.pos).coerceAtLeast(1), it.pitch) }
+      .filter { it.pos < totalUnits }
+      .map { QuantizedNote(it.pos, minOf(it.dur, totalUnits - it.pos).coerceAtLeast(1), it.pitch) }
     val rightClipped = rightRel
-      .filter { it.pos < totalEighths }
-      .map { QuantizedNote(it.pos, minOf(it.dur, totalEighths - it.pos).coerceAtLeast(1), it.pitch) }
+      .filter { it.pos < totalUnits }
+      .map { QuantizedNote(it.pos, minOf(it.dur, totalUnits - it.pos).coerceAtLeast(1), it.pitch) }
 
     require(leftClipped.isNotEmpty()) { "Left hand has no notes within the first $maxBars bars" }
     require(rightClipped.isNotEmpty()) { "Right hand has no notes within the first $maxBars bars" }
@@ -330,8 +340,8 @@ internal object MidiImporter {
     val allSemitones = leftTransposed.map { it.pitch } + rightTransposed.map { it.pitch }
     val pitchNames = if (preferFlats(allSemitones)) FLAT_NAMES else SHARP_NAMES
 
-    val leftBars = formatBars(leftTransposed, barBounds, pitchNames)
-    val rightBars = formatBars(rightTransposed, barBounds, pitchNames)
+    val leftBars = formatBars(leftTransposed, barBounds, pitchNames, defaultLen = 2 * subdivision)
+    val rightBars = formatBars(rightTransposed, barBounds, pitchNames, defaultLen = 2 * subdivision)
 
     val result = ImportedChart(
       id = id,
@@ -343,6 +353,7 @@ internal object MidiImporter {
       twoHands = true,
       leftBars = leftBars,
       rightBars = rightBars,
+      subdivision = subdivision,
     )
     // Eagerly verify that SongChart accepts both staves without error.
     result.toSongChart().notes
@@ -566,9 +577,67 @@ internal object MidiImporter {
       ((bytes[offset + 2].toLong() and 0xFFL) shl 8) or
       (bytes[offset + 3].toLong() and 0xFFL)
 
-  private fun detectBpm(tempos: List<TempoEvent>): Int {
+  private fun isThreeEight(timeSigs: List<TimeSigEvent>): Boolean =
+    timeSigs.firstOrNull()?.let { it.numerator == 3 && it.denominator == 8 } ?: false
+
+  private fun detectBpm(tempos: List<TempoEvent>, meter: SongMeter, threeEight: Boolean): Int {
     val first = tempos.firstOrNull() ?: return DEFAULT_BPM
-    return first.bpm.roundToInt().coerceIn(MIN_BPM, MAX_BPM)
+    val scaled = when {
+      meter == SongMeter.JIG -> first.bpm * 2.0 / 3.0
+      threeEight -> first.bpm * 2.0
+      else -> first.bpm
+    }
+    return scaled.roundToInt().coerceIn(MIN_BPM, MAX_BPM)
+  }
+
+  private fun detectGrid(
+    allNotes: List<RawNote>,
+    ppq: Int,
+    meter: SongMeter,
+    threeEight: Boolean,
+  ): Pair<Int, Double> {
+    if (threeEight) return 1 to (ppq / 4.0)
+    val mergeGap = ppq * 0.02
+    val sortedTicks = allNotes.asSequence()
+      .filter { it.channel != DRUM_CHANNEL }
+      .map { it.startTick }
+      .sorted()
+      .toList()
+    if (sortedTicks.isEmpty()) return 1 to (ppq / 2.0)
+
+    val onsets = ArrayList<Long>()
+    for (t in sortedTicks) {
+      if (onsets.isEmpty() || (t - onsets.last()) > mergeGap) {
+        onsets += t
+      }
+    }
+    val total = onsets.size
+    val eighth = ppq / 2.0
+    val sixteenth = ppq / 4.0
+    val triplet = ppq / 3.0
+    val offEighthThreshold = ppq * 0.075
+
+    val offEighth = onsets.count { t ->
+      val nearest = (t / eighth).roundToInt() * eighth
+      abs(t - nearest) > offEighthThreshold
+    }
+    if (offEighth * 10 < total) return 1 to eighth
+
+    val tol = ppq * 0.04
+    var fit2 = 0
+    var fit3 = 0
+    for (t in onsets) {
+      val near16 = abs(t - (t / sixteenth).roundToInt() * sixteenth) <= tol
+      val nearTriplet = abs(t - (t / triplet).roundToInt() * triplet) <= tol
+      val near8 = abs(t - (t / eighth).roundToInt() * eighth) <= tol
+      if (near16) fit2++
+      if (nearTriplet || near8) fit3++
+    }
+    return when {
+      meter != SongMeter.JIG && fit3 > fit2 && fit3 * 10 >= total * 8 -> 3 to (ppq / 6.0)
+      fit2 * 10 >= total * 7 -> 2 to sixteenth
+      else -> 1 to eighth
+    }
   }
 
   private fun detectMeter(timeSigs: List<TimeSigEvent>): SongMeter {
@@ -651,6 +720,22 @@ internal object MidiImporter {
       return splitSingleTrack(candidates.single().melodicNotes, splitMidi)
     }
 
+    val namedRight = candidates.filter { track ->
+      val words = nameTokens(track.name)
+      words.any { it in RIGHT_HAND_TOKENS } && words.none { it in LEFT_HAND_TOKENS }
+    }
+    val namedLeft = candidates.filter { track ->
+      val words = nameTokens(track.name)
+      words.any { it in LEFT_HAND_TOKENS } && words.none { it in RIGHT_HAND_TOKENS }
+    }
+    if (namedLeft.isNotEmpty() && namedRight.isNotEmpty()) {
+      val leftTrack = namedLeft.maxBy { it.melodicNotes.size }
+      val rightTrack = namedRight.maxBy { it.melodicNotes.size }
+      if (leftTrack.index != rightTrack.index) {
+        return leftTrack.melodicNotes to rightTrack.melodicNotes
+      }
+    }
+
     val topTwo = candidates
       .sortedWith(compareByDescending<ParsedTrack> { it.melodicNotes.size }.thenBy { it.index })
       .take(2)
@@ -688,16 +773,21 @@ internal object MidiImporter {
     }
   }
 
-  private fun extractMonophonic(notes: List<RawNote>, ppq: Int, pickHighest: Boolean): List<QuantizedNote> {
-    val eighthTicks = ppq / 2.0
-    val nearGrid = eighthTicks * SIMULTANEOUS_TOLERANCE
+  private fun nameTokens(name: String): Set<String> =
+    NON_SLUG.split(name.lowercase(Locale.ROOT)).filterTo(HashSet()) { it.isNotEmpty() }
+
+  private val RIGHT_HAND_TOKENS = setOf("right", "rh", "treble", "upper", "soprano", "melody")
+  private val LEFT_HAND_TOKENS = setOf("left", "lh", "bass", "lower", "accomp", "accompaniment")
+
+  private fun extractMonophonic(notes: List<RawNote>, stepTicks: Double, pickHighest: Boolean): List<QuantizedNote> {
+    val nearGrid = stepTicks * SIMULTANEOUS_TOLERANCE
     // Map each grid position to (pitch, dur, gridOffset)
     val byPos = HashMap<Int, Triple<Int, Int, Double>>()
     for (note in notes) {
       if (note.channel == DRUM_CHANNEL) continue
-      val pos = (note.startTick / eighthTicks).roundToInt().coerceAtLeast(0)
-      val dur = (note.durationTicks / eighthTicks).roundToInt().coerceAtLeast(1)
-      val off = abs(note.startTick - pos * eighthTicks)
+      val pos = (note.startTick / stepTicks).roundToInt().coerceAtLeast(0)
+      val dur = (note.durationTicks / stepTicks).roundToInt().coerceAtLeast(1)
+      val off = abs(note.startTick - pos * stepTicks)
       val existing = byPos[pos]
       val replace = if (existing == null) {
         true
@@ -884,13 +974,14 @@ internal object MidiImporter {
     return flats >= sharps
   }
 
-  private fun formatToken(symbol: String, length: Int): String =
-    if (length == 2) symbol else "$symbol$length"
+  private fun formatToken(symbol: String, length: Int, defaultLen: Int): String =
+    if (length == defaultLen) symbol else "$symbol$length"
 
   private fun formatBars(
     events: List<QuantizedNote>,
     barBounds: List<Pair<Int, Int>>,
     pitchNames: Array<String>,
+    defaultLen: Int = 2,
   ): String {
     val barStrings = ArrayList<String>(barBounds.size)
     var evIdx = 0
@@ -901,7 +992,7 @@ internal object MidiImporter {
       while (evIdx < events.size && events[evIdx].pos < bEnd) {
         val ev = events[evIdx]
         if (ev.pos > cursor) {
-          tokens += formatToken("R", ev.pos - cursor)
+          tokens += formatToken("R", ev.pos - cursor, defaultLen)
           cursor = ev.pos
         }
         var dur = ev.dur
@@ -909,12 +1000,12 @@ internal object MidiImporter {
           dur = minOf(dur, events[evIdx + 1].pos - ev.pos)
         }
         val segDur = minOf(dur, bEnd - cursor).coerceAtLeast(1)
-        tokens += formatToken(pitchNames[ev.pitch], segDur)
+        tokens += formatToken(pitchNames[ev.pitch], segDur, defaultLen)
         cursor += segDur
         evIdx++
       }
       if (cursor < bEnd) {
-        tokens += formatToken("R", bEnd - cursor)
+        tokens += formatToken("R", bEnd - cursor, defaultLen)
       }
       barStrings += tokens.joinToString(" ")
     }

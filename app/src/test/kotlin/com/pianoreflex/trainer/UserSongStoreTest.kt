@@ -222,4 +222,70 @@ class UserSongStoreTest {
     assertEquals("C Major Arpeggio", store.loadSongCharts().single().title)
     assertEquals(loadedChart.notes, store.loadSongCharts().single().notes)
   }
+
+  @Test fun subdivisionRoundTripsAndLegacyFilesDefaultToOne() {
+    val dir = File(temp.root, "subdivision-songs")
+    val store = UserSongStore(dir)
+
+    val triplet = MidiImporter.ImportedChart(
+      id = "user-triplet-roundtrip-12345678",
+      title = "Triplet Study",
+      composer = "Test",
+      bpm = 54,
+      meter = SongMeter.COMMON,
+      pickup = 0,
+      twoHands = false,
+      bars = "G2 C2 Eb2 G2 C2 Eb2 G2 C2 Eb2 G2 C2 Eb2",
+      subdivision = 3,
+    )
+    val sixteenth = MidiImporter.ImportedChart(
+      id = "user-sixteenth-duet-12345678",
+      title = "Sixteenth Duet",
+      composer = "Test",
+      bpm = 84,
+      meter = SongMeter.COMMON,
+      pickup = 0,
+      twoHands = true,
+      leftBars = "C4 F4 G4 C4",
+      rightBars = "G4 Ab4 G3 F1 Eb4",
+      subdivision = 2,
+    )
+
+    assertTrue(store.save(triplet))
+    assertTrue(store.save(sixteenth))
+
+    assertEquals(triplet, store.load(triplet.id))
+    assertEquals(sixteenth, store.load(sixteenth.id))
+    assertEquals(3, store.loadSongCharts().first { it.id == triplet.id }.subdivision)
+    assertEquals(2, store.loadSongCharts().first { it.id == sixteenth.id }.subdivision)
+
+    // Legacy v1 file omitting subdivision= loads cleanly with subdivision = 1.
+    val legacyText =
+      "version=1\n" +
+        "id=user-legacy-12345678\n" +
+        "title=Legacy\n" +
+        "composer=Test\n" +
+        "bpm=100\n" +
+        "meter=COMMON\n" +
+        "pickup=0\n" +
+        "twoHands=false\n" +
+        "bars=C D E F\n"
+    val legacy = UserSongStore.deserialize(legacyText)
+    assertNotNull(legacy)
+    assertEquals(1, legacy!!.subdivision)
+
+    // Out-of-range subdivision= is rejected.
+    val badSubText =
+      "version=1\n" +
+        "id=user-bad-sub-12345678\n" +
+        "title=Bad Sub\n" +
+        "composer=Test\n" +
+        "bpm=100\n" +
+        "meter=COMMON\n" +
+        "pickup=0\n" +
+        "subdivision=9\n" +
+        "twoHands=false\n" +
+        "bars=C D E F\n"
+    assertNull(UserSongStore.deserialize(badSubText))
+  }
 }

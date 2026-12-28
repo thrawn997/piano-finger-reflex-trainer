@@ -1229,46 +1229,121 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (studio != null) studio.showJourney();
   }
 
-  /** What a step is still short of in a few words, for the console at the piano. */
+  /** What a step is still short of in plain coaching English, for the console at the piano. */
   String stepLacks(int step) { return pathStanding == null ? "" : lackShort(pathStanding[step]); }
 
-  /** How near a step is to its mark, from 0 to 1, for its ring on the console. */
-  float stepNear(int step) {
-    if (pathStanding == null) return 0f;
+  /** Compact progress label for the narrow bottom strip while playing Rhythm or Scale drills. */
+  String stepStripNeed(int step) {
+    if (pathStanding == null) return "";
     LessonPath.Standing s = pathStanding[step];
-    if (s.have <= 0 || s.want <= 0) return 0f;
     switch (s.lack) {
-      // Times and the gap between the hands come down to their mark; everything else goes up to it.
-      case MEDIAN: case SLOWEST: case SLOW_NOTE: case SLOW_FINGER: case GAP: return Math.min(1f, s.want / (float) s.have);
-      // One metre after the other, and each is half of the way.
-      case RHYTHM_NOTES: case RHYTHM_IN_TIME:
-        return ((s.metre == LessonPath.RHYTHM_METRES[0] ? 0f : 1f) + Math.min(1f, s.have / (float) s.want)) / LessonPath.RHYTHM_METRES.length;
-      default: return Math.min(1f, s.have / (float) s.want);
+      case RHYTHM_NOTES: return getString(R.string.path_strip_rhythm_notes, s.part, s.have, s.want);
+      case RHYTHM_IN_TIME: return getString(R.string.path_strip_rhythm_time, s.part, s.have, s.want);
+      case SCALE_RUNS: return getString(R.string.path_strip_scale_runs, s.have, s.want);
+      default: return lackShort(s);
     }
   }
 
-  /** What a step is short of in a few words to be read at a glance: the number now and the number to reach. */
+  /** Compact requirement pills showing every check needed to pass a step. */
+  List<StepCheck> stepChecks(int step) {
+    if (pathStanding == null) return Collections.emptyList();
+    LessonPath.Standing s = pathStanding[step];
+    List<StepCheck> out = new ArrayList<>(s.checks.size());
+    for (LessonPath.Check c : s.checks) {
+      boolean focus = !c.met && c.kind == s.lack && (c.hand == 0 || s.hand == 0 || c.hand == s.hand)
+          && (c.part.isEmpty() || s.part.isEmpty() || c.part.equals(s.part));
+      out.add(new StepCheck(checkLabel(c), c.met, focus));
+    }
+    return out;
+  }
+
+  private String checkLabel(LessonPath.Check c) {
+    String handShort = c.hand == 1 ? getString(R.string.path_hand_short_right)
+        : c.hand == 2 ? getString(R.string.path_hand_short_left) : "";
+    String handWord = c.hand == 1 ? getString(R.string.hand_right_title)
+        : c.hand == 2 ? getString(R.string.hand_left_title) : "";
+    switch (c.kind) {
+      case NOTHING:
+        return getString(R.string.path_check_hand_done, handWord);
+      case PROMPTS:
+        return c.hand != 0 ? getString(R.string.path_check_hand_prompts, handShort, c.have, c.want)
+            : getString(R.string.path_check_prompts, c.have, c.want);
+      case FIRST_TRY:
+        return c.have < 0 ? getString(R.string.path_check_acc_goal, c.want)
+            : c.met ? getString(R.string.path_check_acc_met, c.have)
+            : getString(R.string.path_check_acc_now, c.have, c.want);
+      case MEDIAN:
+        return c.have < 0 ? getString(R.string.path_check_speed_goal, Ui.secondsShort(c.want))
+            : c.met ? getString(R.string.path_check_speed_met, Ui.secondsShort(c.have))
+            : getString(R.string.path_check_speed_now, Ui.secondsShort(c.have), Ui.secondsShort(c.want));
+      case SLOWEST:
+        return c.have < 0 ? getString(R.string.path_check_slowest_goal, Ui.secondsShort(c.want))
+            : c.met ? getString(R.string.path_check_slowest_met, Ui.secondsShort(c.want))
+            : getString(R.string.path_check_slowest_now, Ui.secondsShort(c.have), Ui.secondsShort(c.want));
+      case SLOW_NOTE:
+        return getString(R.string.path_check_key_now, c.part, Ui.secondsShort(c.have), Ui.secondsShort(c.want));
+      case SLOW_FINGER:
+        return getString(R.string.path_check_finger_now, c.part, Ui.secondsShort(c.have), Ui.secondsShort(c.want));
+      case GAP:
+        return c.have < 0 ? getString(R.string.path_check_gap_goal, c.want)
+            : c.met ? getString(R.string.path_check_gap_met, c.have)
+            : getString(R.string.path_check_gap_now, c.have, c.want);
+      case CLEAN_STARTS:
+        return getString(R.string.path_check_starts, c.have, c.want);
+      case EVENNESS:
+        return c.have < 0 ? getString(R.string.path_check_even_goal, handShort, c.want)
+            : c.met ? getString(R.string.path_check_even_met, handShort, c.have)
+            : getString(R.string.path_check_even_now, handShort, c.have, c.want);
+      case RHYTHM_NOTES:
+        return getString(R.string.path_check_rhythm_notes, c.part, c.have, c.want);
+      case RHYTHM_IN_TIME:
+        return c.met ? getString(R.string.path_check_rhythm_met, c.part, c.have)
+            : getString(R.string.path_check_rhythm_time, c.part, c.have, c.want);
+      case SCALE_RUNS:
+        return getString(R.string.path_check_scale_runs, c.have, c.want);
+      default:
+        return "";
+    }
+  }
+
+  /** Monotonic overall progress toward passing a step, from 0 to 1, for its ring on the console. */
+  float stepNear(int step) {
+    return pathStanding == null ? 0f : pathStanding[step].progress;
+  }
+
+  /** What a step needs in plain, action-first coaching English for the console card. */
   private String lackShort(LessonPath.Standing s) {
     String text;
     switch (s.lack) {
+      case PROMPTS: text = getString(R.string.path_short_prompts, s.have, s.want); break;
+      case CLEAN_STARTS: text = getString(R.string.path_short_starts, s.have, s.want); break;
       case FIRST_TRY: text = getString(R.string.path_short_first_try, s.have, s.want); break;
       case MEDIAN: text = getString(R.string.path_short_median, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case SLOWEST: text = getString(R.string.path_short_slowest, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case SLOW_NOTE: text = getString(R.string.path_short_part, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case SLOW_FINGER: text = getString(R.string.path_short_finger, s.part, Ui.seconds(s.have), Ui.seconds(s.want)); break;
       case GAP: text = getString(R.string.path_short_gap, s.have + " ms", s.want + " ms"); break;
-      case EVENNESS:
-        // It is the hurried runs that are uneven: slower first, until every key comes in time.
-        text = s.slowerMs > 0 ? getString(R.string.path_short_even_slower, Ui.secondsShort(s.slowerMs), s.have, s.want)
-            : getString(R.string.path_short_even, s.have, s.want);
+      case EVENNESS: {
+        // Hurried runs are uneven: guide the player to slow down, and point straight at any recurring pause.
+        int[] fingers = RunJudge.Way.WHOLE.finger;
+        if (s.slowerMs > 0) {
+          text = s.slowGap >= 0
+              ? getString(R.string.path_short_even_slower_at, Ui.secondsShort(s.slowerMs), fingers[s.slowGap], fingers[s.slowGap + 1])
+              : getString(R.string.path_short_even_slower, Ui.secondsShort(s.slowerMs), s.have, s.want);
+        } else {
+          text = s.slowGap >= 0
+              ? getString(R.string.path_short_even_at, s.have, s.want, fingers[s.slowGap], fingers[s.slowGap + 1])
+              : getString(R.string.path_short_even, s.have, s.want);
+        }
         break;
+      }
       case RHYTHM_NOTES: text = getString(R.string.path_short_rhythm_notes, s.part, s.have, s.want); break;
       case RHYTHM_IN_TIME: text = getString(R.string.path_short_in_time, s.part, s.have, s.want); break;
       case SCALE_RUNS: text = getString(R.string.path_short_scale_runs, s.have, s.want); break;
-      // Counts are short as they are, and say their own hand.
-      default: return lackText(s);
+      default: return getString(R.string.path_state_done);
     }
-    return s.hand == 0 ? text : getString(R.string.path_lack_hand, text, getString(s.hand == 1 ? R.string.hand_right_word : R.string.hand_left_word));
+    return s.hand == 0 ? text : getString(R.string.path_short_hand,
+        getString(s.hand == 1 ? R.string.hand_right : R.string.hand_left), text);
   }
 
   /** The name of a step: its drill, and the hand where the same drill is a step for each. */
@@ -1420,7 +1495,26 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       View row = getLayoutInflater().inflate(R.layout.row_summary, rows, false);
       ((TextView) row.findViewById(R.id.summaryLabel)).setText(getString(R.string.path_step, LessonPath.LESSON[i], stepLabel(i)));
       TextView v = row.findViewById(R.id.summaryValue);
-      v.setText(done ? getString(R.string.path_state_done) : lackText(pathStanding[i]));
+      if (done) {
+        v.setText(getString(R.string.path_state_done));
+      } else {
+        int pct = Math.round(pathStanding[i].progress * 100f);
+        String detail = pct > 0 ? getString(R.string.path_row_progress, pct, lackText(pathStanding[i])) : lackText(pathStanding[i]);
+        if (i == now) {
+          List<StepCheck> checks = stepChecks(i);
+          if (checks.size() > 1) {
+            StringBuilder summary = new StringBuilder(detail).append('\n');
+            for (int c = 0; c < checks.size(); c++) {
+              if (c > 0) summary.append(" · ");
+              StepCheck ch = checks.get(c);
+              if (ch.getMet()) summary.append("✓ ");
+              summary.append(ch.getText());
+            }
+            detail = summary.toString();
+          }
+        }
+        v.setText(detail);
+      }
       v.setTextColor(done ? ContextCompat.getColor(this, R.color.tier_fast)
           : i == now ? Ui.attr(this, com.google.android.material.R.attr.colorOnSurface) : colorOnSurfaceVariant);
       rows.addView(row);

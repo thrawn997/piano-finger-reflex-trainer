@@ -382,10 +382,14 @@ internal class SpatialDock(
       else -> Place.AHEAD
     }
     val journey = if (own > 0) host.stepLacks(own) else ""
+    val ownChecks = if (own > 0) host.stepChecks(own) else emptyList()
     if (journey != journeySaid && !running) {
       journeySaid = journey
-      if (journey.isNotEmpty()) DiagLog.log("studio", "the console shows the path: step $own of ${LessonPath.STEPS}, " +
-        "${(host.stepNear(own) * 100).toInt()}% of the way to its mark, \"$journey\"")
+      if (journey.isNotEmpty()) {
+        val checksLog = if (ownChecks.isEmpty()) "" else " [" + ownChecks.joinToString(" | ") { (if (it.met) "✓ " else "") + it.text } + "]"
+        DiagLog.log("studio", "the console shows the path: step $own of ${LessonPath.STEPS}, " +
+          "${(host.stepNear(own) * 100).toInt()}% done, \"$journey\"$checksLog")
+      }
     }
     val result = host.roundResult().takeIf { it !== seen }
     val said = result?.let { roundWords(activity.resources, it, if (own > 0) host.stepName(own) else "") }
@@ -429,7 +433,14 @@ internal class SpatialDock(
       step = own,
       on = on,
       place = place,
-      path = (1..LessonPath.STEPS).map { PathStep(it, host.stepName(it), host.stepDone(it), host.stepNear(it)) },
+      path = (1..LessonPath.STEPS).map {
+        val stepDone = host.stepDone(it)
+        PathStep(it, host.stepName(it), stepDone, host.stepNear(it),
+          if (stepDone) "" else host.stepLacks(it),
+          if (stepDone) emptyList() else host.stepChecks(it))
+      },
+      checks = if (on > 0 && place != Place.DONE && !(result != null && result.reached > 0)) host.stepChecks(on) else emptyList(),
+      nextGoal = if (result != null && result.reached == 0 && on > 0 && place != Place.DONE) host.stepLacks(on) else "",
       play = if (on > 0) DockButton(stepControl.name, text(when {
         result == null -> R.string.home_play
         result.reached > 0 && place == Place.OWN -> R.string.home_next_step
@@ -456,7 +467,7 @@ internal class SpatialDock(
       done = host.roundDone(),
       length = length.coerceAtLeast(0),
       clock = if (running && length < 0) host.sprintLeftSeconds() else -1,
-      need = if (drill > 0) host.stepLacks(drill) else "",
+      need = if (drill > 0) host.stepStripNeed(drill) else "",
       nearer = if (drill > 0) host.stepNear(drill) else 0f,
       today = today,
       goal = goal
