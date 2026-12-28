@@ -36,10 +36,10 @@ final class BleMidiLink {
   interface Events {
     void onReady(BleMidiLink link);
     /**
-     * No working connection. {@code reached} says whether the keyboard answered at all: if it did not,
-     * it is off, out of range or busy with another device, and no other way of connecting will do better.
+     * Try the system service if Android refused to open a GATT client or the keyboard answered but
+     * setup failed. Only wait for the keyboard to come into range if we actually started listening.
      */
-    void onFailed(BleMidiLink link, String why, boolean reached);
+    void onFailed(BleMidiLink link, String why, boolean trySystem);
     /** A working connection dropped. */
     void onLost(BleMidiLink link);
     /** @param at when the note reached this device, on the {@link SystemClock#elapsedRealtime} clock. */
@@ -193,7 +193,17 @@ final class BleMidiLink {
       log("connecting threw " + e);
       gatt = null;
     }
-    if (gatt == null) { fail("Bluetooth refused the connection"); return; }
+    if (gatt == null) {
+      // An immediate refusal also affects auto-connect. Keep retries on this link so close()
+      // cancels them and never start a fresh, unbounded wait-for-range cycle on this failure.
+      if (++connectTries < CONNECT_TRIES) {
+        events.onDetail(name + ": Bluetooth refused the connection, trying again");
+        main.postDelayed(() -> connect(whenInRange), 700L * connectTries);
+      } else {
+        fail("Bluetooth refused the connection", true);
+      }
+      return;
+    }
     watchBond(true);
     allow("connecting", LINK_MS);
   }
@@ -234,11 +244,15 @@ final class BleMidiLink {
   }
 
   private void fail(String why) {
+    fail(why, reached);
+  }
+
+  private void fail(String why, boolean trySystem) {
     if (closed) return;
     log("failed, " + why);
     boolean wasReady = ready;
     close();
-    if (wasReady) events.onLost(this); else events.onFailed(this, why, reached);
+    if (wasReady) events.onLost(this); else events.onFailed(this, why, trySystem);
   }
 
   private final BluetoothGattCallback callback = new BluetoothGattCallback() {

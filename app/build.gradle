@@ -33,6 +33,13 @@ android {
       }
     }
   }
+  buildTypes {
+    release {
+      debuggable false
+      // Keep the certificate used by installed versions. Local release builds stay unsigned.
+      if (System.getenv("TRAINER_KEYSTORE")) signingConfig signingConfigs.debug
+    }
+  }
   buildFeatures { compose true }
   // What is recorded is packed as small as it gets, and is read as the app opens.
   androidResources { noCompress += 'bin' }

@@ -12,6 +12,8 @@ For ARM-based Android phones and tablets running Android 8.0 or later, and compa
 2. Open **Practice**, choose **Letters only**, and tap **Start**. Use the on-screen piano for your first few notes. For example, if the prompt asks for a left-hand C, look for a pair of black keys. C is the white key immediately to their left.
 3. Take as long as you need. If you play a different note, the prompt stays there so you can try again. After the round, **Progress** shows which notes are becoming familiar and which ones you might like to revisit.
 
+For a short guided session, open **Progress → Today’s finger practice**. Choose a finger or use the trainer’s suggestion, then tap **Start 20 prompts**.
+
 ## At your own piano
 
 Plug in a USB MIDI keyboard, or use **Settings → Connect Bluetooth** for a Bluetooth MIDI keyboard. When you’re comfortable finding letters, try **Finger + key** to practise fingering, **Both hands** to land together, or **Runs** to play five neighbouring keys out and back. You can choose any drill from the start. [Practice and keyboard guide](docs/practice.md)
@@ -20,7 +22,7 @@ Plug in a USB MIDI keyboard, or use **Settings → Connect Bluetooth** for a Blu
 
 In **Practice → Enter spatial studio**, the next note can sit just above your keys, where you’re already looking. Choose **Songs**, then **All songs** to find a piece. Try *Ode to Joy* in **Step by step** and the melody will wait at each key for you. Or choose **Listen** to hear the phrase first.
 
-Every arrangement fits within one octave, from *Für Elise* to *Glasswater*, a piece written for the trainer. The catalog includes 50 pieces, from Chopin preludes and *Maple Leaf Rag* to three pieces from *Ghosts I–IV* by Nine Inch Nails. You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
+The catalog includes one- and two-octave arrangements, from Chopin preludes and *Maple Leaf Rag* to three pieces from *Ghosts I–IV* by Nine Inch Nails. You can also [import your own MIDI files](docs/songs.md#bring-your-own-midi-files). You can use an aligned MIDI piano or the studio’s virtual keys. [Explore the songs and hear the original pieces](docs/songs.md)
 
 ![A lit road runs from the far side of a dark lake down to the piano. Pink and blue notes with their letters are on their way down it, and the two keys to play next are lit.](docs/xr-song-road.webp)
 

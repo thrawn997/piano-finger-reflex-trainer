@@ -38,6 +38,9 @@ object Rhythm {
 
   fun beatMs(bpm: Int): Double = 60000.0 / bpm
 
+  /** The phrase and the lesson show the same percentage for the same notes. */
+  @JvmStatic fun share(n: Int, of: Int) = if (of <= 0) 0 else (n * 100f / of).roundToInt()
+
   /** When a beat of the phrase falls, given when its first beat does. Beats before the first are the count-in. */
   fun beatAt(start: Long, bpm: Int, beat: Int): Long = start + (beat * beatMs(bpm)).roundToLong()
 
@@ -102,7 +105,23 @@ object Rhythm {
       return share(judged.count { it.press != null && abs(it.offsetMs - b) <= NEAR_MS }, notes + extras.size)
     }
 
-    private fun share(n: Int, of: Int) = if (of <= 0) 0 else (n * 100f / of).roundToInt()
+    /**
+     * Only a played note has a history row. Keep each omission and extra press with the nearest
+     * played note so it leaves the lesson's rolling window along with that part of the phrase.
+     * A phrase with no matched presses leaves no history.
+     */
+    fun penaltiesByNote(): IntArray {
+      val penalties = IntArray(notes)
+      val hits = judged.indices.filter { judged[it].press != null }
+      if (hits.isEmpty()) return penalties
+      for (j in judged) {
+        if (j.press == null) penalties[hits.minBy { abs(judged[it].note.beat - j.note.beat) }]++
+      }
+      for (extra in extras) {
+        penalties[hits.minBy { abs(judged[it].press!!.on - extra.on) }]++
+      }
+      return penalties
+    }
   }
 
   /** The note a press at this time answers, or -1 when it is more than half a beat from every note's start. */

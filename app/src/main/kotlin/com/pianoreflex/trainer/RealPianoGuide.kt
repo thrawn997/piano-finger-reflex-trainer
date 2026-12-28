@@ -1149,7 +1149,6 @@ internal class RealPianoGuide(
     capture?.cancel()
     restoreEndpoints?.cancel()
     audition = null
-    val holds = arrayOf(IndexHold(now), IndexHold(now))
     say(R.string.guide_hold)
     cardView?.apply {
       offerHint(false)
@@ -1157,31 +1156,40 @@ internal class RealPianoGuide(
       display(notice(KeyboardNotice.Badge.TWO, R.string.guide_card_hold, 0))
       hold(HOLD_MS + TOGETHER_SAMPLES * SAMPLE_MS)
     }
-    together = activity.lifecycleScope.launch {
-      delay(HOLD_MS)
-      repeat(TOGETHER_SAMPLES) {
-        for (side in 0..1) holds[side].sample(index[side], indexAt[side])
-        delay(SAMPLE_MS)
-      }
-      cardView?.hold(0)
-      val left = holds[0].center()
-      val right = holds[1].center()
-      if (left == null || right == null) {
-        notTogether(R.string.guide_together_retry, true)
-        return@launch
-      }
-      val asHeld = GuidePoint(lower, left) to GuidePoint(higher, right)
-      val alone = KeyboardSpan.measure(asHeld.first, asHeld.second)
-      if (alone == null) {
-        notTogether(R.string.guide_together_spacing, true)
-        return@launch
-      }
-      val (low, high) = held.add(asHeld.first, asHeld.second, now)
-      val off = maxOf((low.tip - asHeld.first.tip).length, (high.tip - asHeld.second.tip).length)
-      aligned(low, high, KeyboardSpan.measure(low, high) ?: alone, ", both held at once" +
-        if (held.count > 1) ", by the middle of ${held.count} holds, this one %.0f mm from it".format(java.util.Locale.US, off * 1000) else "")
-    }
+    together = activity.lifecycleScope.launch { measureTogether(lower, higher) }
     return true
+  }
+
+  /**
+   * Songs keep playing while the two Cs are being measured. In that case [beforeAlign] only
+   * gives the guide the keys once the hold has succeeded and the same song is still open.
+   */
+  suspend fun measureTogether(lower: Int, higher: Int, beforeAlign: (() -> Boolean)? = null) {
+    val now = SystemClock.uptimeMillis()
+    val holds = arrayOf(IndexHold(now), IndexHold(now))
+    delay(HOLD_MS)
+    repeat(TOGETHER_SAMPLES) {
+      for (side in 0..1) holds[side].sample(index[side], indexAt[side])
+      delay(SAMPLE_MS)
+    }
+    if (beforeAlign == null) cardView?.hold(0)
+    val left = holds[0].center()
+    val right = holds[1].center()
+    if (left == null || right == null) {
+      if (beforeAlign == null) notTogether(R.string.guide_together_retry, true)
+      return
+    }
+    val asHeld = GuidePoint(lower, left) to GuidePoint(higher, right)
+    val alone = KeyboardSpan.measure(asHeld.first, asHeld.second)
+    if (alone == null) {
+      if (beforeAlign == null) notTogether(R.string.guide_together_spacing, true)
+      return
+    }
+    if (beforeAlign != null && !beforeAlign()) return
+    val (low, high) = held.add(asHeld.first, asHeld.second, now)
+    val off = maxOf((low.tip - asHeld.first.tip).length, (high.tip - asHeld.second.tip).length)
+    aligned(low, high, KeyboardSpan.measure(low, high) ?: alone, ", both held at once" +
+      if (held.count > 1) ", by the middle of ${held.count} holds, this one %.0f mm from it".format(java.util.Locale.US, off * 1000) else "")
   }
 
   /**
@@ -1191,7 +1199,6 @@ internal class RealPianoGuide(
    */
   private fun notTogether(why: Int, told: Boolean) {
     DiagLog.log("studio", "two Cs played together did not line the guide up: " + if (told) activity.getString(why) else "another note followed, so it was playing")
-    onNotAligned?.let { after -> button.post { after(told) } }
     if (told) {
       say(why)
       val card = cardView
@@ -1519,12 +1526,6 @@ internal class RealPianoGuide(
 
   /** The player took the guide away. */
   var onRemoved: (() -> Unit)? = null
-
-  /** Told each time two Cs held at once did not line the guide up, and whether the player has been told why. */
-  var onNotAligned: ((Boolean) -> Unit)? = null
-
-  /** Whether two Cs held at once are being measured at this moment. */
-  val measuringHold get() = together?.isActive == true
 
   /**
    * Whether two Cs just played can be the index fingers holding them: both fingertips in view, and

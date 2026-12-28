@@ -85,9 +85,9 @@ jobs:
         run: |
           mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
           if [ "${#jvm_args[@]}" -gt 0 ]; then
-            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleRelease --no-daemon --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleRelease --no-daemon --stacktrace
           fi
       - id: package
         uses: ./.github/actions/verify-apk
@@ -201,9 +201,9 @@ jobs:
         run: |
           mapfile -t jvm_args < <(python3 tools/test_shards.py --gradle-args jvm)
           if [ "${#jvm_args[@]}" -gt 0 ]; then
-            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:testDebugUnitTest "${jvm_args[@]}" :app:assembleRelease --no-daemon --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleRelease --no-daemon --stacktrace
           fi
       - id: package
         uses: ./.github/actions/verify-apk

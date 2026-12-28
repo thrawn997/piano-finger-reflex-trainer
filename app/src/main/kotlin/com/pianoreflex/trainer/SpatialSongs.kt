@@ -48,7 +48,7 @@ internal class SpatialSongs(
   private val settings = activity.getSharedPreferences("songs", Context.MODE_PRIVATE)
   private val history = SongHistory(settings)
   private val userStore = UserSongStore(File(activity.filesDir, UserSongsUi.STORE_DIR))
-  private var library: List<SongChart> = buildLibrary(userStore.loadSongCharts())
+  private var library: List<SongChart> = buildLibrary()
   private var catalogCache: SongCatalog? = null
   private val catalog: SongCatalog get() = catalogCache ?: SongCatalog(library).also { catalogCache = it }
   private var runway: SongRunway? = null
@@ -143,7 +143,7 @@ internal class SpatialSongs(
 
   /** Reloads imported MIDI arrangements from app-private storage and refreshes the carousel if changed. */
   internal fun reloadUserSongs(): Boolean {
-    val updated = buildLibrary(userStore.loadSongCharts())
+    val updated = buildLibrary()
     if (sameLibrary(library, updated)) return false
     val currentId = library.getOrNull(front)?.id
     library = updated
@@ -162,7 +162,8 @@ internal class SpatialSongs(
     return true
   }
 
-  private fun buildLibrary(userSongs: List<SongChart>): List<SongChart> {
+  private fun buildLibrary(): List<SongChart> {
+    val userSongs = userStore.loadSongCharts { activity.getString(R.string.midi_import_track_unnamed, it + 1) }
     if (userSongs.isEmpty()) return SongChart.library
     val builtInIds = SongChart.library.mapTo(HashSet()) { it.id }
     val uniqueUser = userSongs.filter { it.id !in builtInIds }
@@ -368,6 +369,13 @@ internal class SpatialSongs(
 
   /** The song being played or just finished, for starting it again where it has to stop for a moment. */
   fun playing(): SongTake? = take.takeIf { active && !listening && run != null }
+
+  /** Two Cs used by the score are always playable, even when held with both index fingers. */
+  fun canAlign(lower: Int, higher: Int): Boolean {
+    val playing = run ?: return browsing
+    if (!active || listening || finished) return false
+    return lower - playing.baseMidi !in playing.chart.lanes || higher - playing.baseMidi !in playing.chart.lanes
+  }
 
   /** Opens Songs at the wheel, or goes back to it from a song. */
   fun open() {

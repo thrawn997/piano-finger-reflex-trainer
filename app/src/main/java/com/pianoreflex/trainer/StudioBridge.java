@@ -168,7 +168,7 @@ final class StudioBridge implements StudioHost {
 
   @Override public int roundDone() { return a.round.done; }
 
-  @Override public int roundLength() { return a.roundLength; }
+  @Override public int roundLength() { return a.activeLength(); }
 
   @Override public int sprintLeftSeconds() {
     if (!a.isSprint() || !a.practice.running) return 0;
@@ -364,7 +364,7 @@ final class StudioBridge implements StudioHost {
 
   @Override public void releaseKey(int semitone, int whiteIndex) {
     if (a.currentPage != R.id.nav_practice || !a.studioActive || whiteIndex < 0) return;
-    a.onMidiNoteOff(60 + semitone, SystemClock.elapsedRealtime());
+    a.onKeyReleased(60 + semitone, SystemClock.elapsedRealtime(), true);
   }
 
   @Override public void setLayout(boolean active) {

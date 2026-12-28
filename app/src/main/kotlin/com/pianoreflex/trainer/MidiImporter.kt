@@ -57,6 +57,8 @@ internal object MidiImporter {
     val leftBars: String = "",
     val rightBars: String = "",
     val subdivision: Int = 1,
+    /** Original, zero-based MIDI track. Unknown for melodies saved before track selection was recorded. */
+    val melodyTrack: Int? = null,
   ) {
     fun toSongChart(): SongChart = if (twoHands) {
       SongChart(id, title, composer, bpm, leftBars, rightBars, meter, pickup, subdivision = subdivision)
@@ -265,6 +267,7 @@ internal object MidiImporter {
       twoHands = false,
       bars = bars,
       subdivision = subdivision,
+      melodyTrack = track.index,
     )
     // Eagerly verify that SongChart accepts the generated bars without error.
     result.toSongChart().notes

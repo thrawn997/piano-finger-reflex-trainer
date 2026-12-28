@@ -37,6 +37,7 @@ final class ProgressPage {
   }
 
   private final MainActivity activity;
+  private final FingerFocusCard focusCard;
   private final Host host;
   private final StatsBackup statsBackup;
   private final int colorOnSurfaceVariant;
@@ -55,6 +56,7 @@ final class ProgressPage {
       ActivityResultLauncher<String> statsSyncLauncher, ActivityResultLauncher<String> saveLauncher,
       int colorOnSurfaceVariant, int initialMode) {
     this.activity = activity;
+    focusCard = new FingerFocusCard(activity);
     this.host = host;
     this.statsBackup = statsBackup;
     this.colorOnSurfaceVariant = colorOnSurfaceVariant;
@@ -177,6 +179,7 @@ final class ProgressPage {
 
   void render() {
     List<Rep> history = host.history();
+    focusCard.render(history);
     renderLesson(history);
     host.renderPath();
     List<Rep> mine = StatsStore.forMode(history, statsMode);

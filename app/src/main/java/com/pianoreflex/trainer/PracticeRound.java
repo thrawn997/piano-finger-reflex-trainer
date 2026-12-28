@@ -355,6 +355,7 @@ final class PracticeRound {
   String holdNote = "E";
   int holdMidi = NO_KEY;
   boolean holdDown = false;
+  private boolean holdOnScreen;
   int holdDrops = 0;
   private boolean holdNeedAnchor = true;
 
@@ -438,6 +439,8 @@ final class PracticeRound {
     holdDrops = 0;
     holdNeedAnchor = true;
   }
+
+  boolean holdingMidiAnchor() { return holdDown && !holdOnScreen; }
 
   void clearHoldDown() {
     holdDown = false;
@@ -551,6 +554,10 @@ final class PracticeRound {
 
   /** Overload taking an explicit wall-clock timestamp for deterministic cross-session retention decay. */
   PromptChosen nextPrompt(Settings cfg, List<Rep> history, long nowElapsedMs, long nowWallMs) {
+    return nextPrompt(cfg, history, nowElapsedMs, nowWallMs, null);
+  }
+
+  PromptChosen nextPrompt(Settings cfg, List<Rep> history, long nowElapsedMs, long nowWallMs, FingerFocus.Target target) {
     awaiting = false;
     turnedDown = 0;
     firstKey = NO_KEY;
@@ -615,7 +622,7 @@ final class PracticeRound {
       }
       int chosen;
       if (eff.weakSpots) {
-        PromptPicker p = picker(eff.mode, history, nowWallMs);
+        PromptPicker p = picker(eff.historyMode(), history, nowWallMs);
         double[] weights = new double[candidates.size()];
         double totalWeight = 0;
         for (int i = 0; i < candidates.size(); i++) {
@@ -656,16 +663,23 @@ final class PracticeRound {
     boolean right = !bass && (bothHands || staff || eff.handFilter == 1 || (eff.handFilter == 0 && rng.nextBoolean()));
     // A run always starts on the thumb.
     int finger = runs ? 1 : 1 + rng.nextInt(5);
+    boolean focused = target != null && !cfg.mixed && eff.mode == StatsStore.FINGER && FingerFocus.focused(round.done);
+    if (focused) {
+      right = target.right;
+      finger = target.finger;
+    }
     String note;
     String logLine = null;
 
     if (eff.weakSpots) {
       // Where practice is needed: the hand, finger and key that are slow or missed lately, and whatever is due to come back.
-      PromptPicker p = cfg.mixed ? mixedPicker(activeMode, history, nowWallMs) : picker(eff.mode, history, nowWallMs);
+      PromptPicker p = cfg.mixed ? mixedPicker(activeMode, history, nowWallMs) : picker(eff.historyMode(), history, nowWallMs);
       int only = noFinger ? 0 : 1;
       PromptPicker.Pick prevPick = !cfg.mixed || prevMixedMode == activeMode ? lastPick : null;
-      PromptPicker.Pick pick = p.pick(!bass && (bothHands || staff || eff.handFilter != 2), bass || (!bothHands && !staff && eff.handFilter != 1),
-          only, noFinger || runs ? only : 5, prevPick, avoidNote, rng);
+      PromptPicker.Pick pick = focused
+          ? p.pick(right, !right, finger, finger, prevPick, rng)
+          : p.pick(!bass && (bothHands || staff || eff.handFilter != 2), bass || (!bothHands && !staff && eff.handFilter != 1),
+              only, noFinger || runs ? only : 5, prevPick, avoidNote, rng);
       right = pick.right;
       if (!noFinger) finger = pick.finger;
       note = blackKeys ? StatsStore.BLACK_NOTES[pick.note] : WHITE[pick.note];
@@ -862,21 +876,30 @@ final class PracticeRound {
           eventAt, synth, false, true, true, true, keyId >= 1000, false, false, false, false, false, 0,
           false, false, null, null, null);
     }
-    if (eff.hold() && midiNote >= 0) {
+    if (eff.hold()) {
+      // Both virtual keyboards send a white-key index on press and its pitch on release.
+      // The self-report button provides neither, so it cannot establish an anchor.
+      boolean screen = midiNote < 0;
+      if (screen && keyIndex < 0) {
+        return new InputOutcome(OutcomeKind.HOLD_NEED_ANCHOR, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
+            eventAt, false, false, false, false, false, false, false, false, false, false, false, 0,
+            false, false, null, null, null);
+      }
       if (!holdDown) {
         if (note.equals(holdNote)) {
           holdDown = true;
-          holdMidi = midiNote;
+          holdMidi = pitch;
+          holdOnScreen = screen;
           startMs = pressedAt;
           return new InputOutcome(OutcomeKind.HOLD_ENGAGED, note, keyIndex, keyId, midiNote, pitch, semi, synth, false,
               eventAt, synth, false, true, true, true, keyId >= 1000, false, false, false, false, false, 0,
-              true, true, "held anchor key " + holdNote + " (MIDI " + midiNote + ") with finger " + holdFinger, null, null);
+              true, true, "held anchor key " + holdNote + " (MIDI " + pitch + ") with finger " + holdFinger, null, null);
         }
         return new InputOutcome(OutcomeKind.HOLD_NEED_ANCHOR, note, keyIndex, keyId, midiNote, pitch, semi, synth, playedBlack,
             eventAt, false, true, true, false, false, keyId >= 1000, false, false, true, false, false, 0,
             true, false, from + " key " + note + " pressed while anchor key " + holdNote + " (finger " + holdFinger + ") was not held",
             null, null);
-      } else if (midiNote == holdMidi) {
+      } else if (pitch == holdMidi) {
         return new InputOutcome(OutcomeKind.IGNORED_AWAITING, note, keyIndex, keyId, midiNote, pitch, semi, synth, false,
             eventAt, synth, false, false, false, false, false, false, false, false, false, false, 0, false, false,
             from + " key " + note + ", not scored, anchor key already held", null, null);
@@ -990,6 +1013,11 @@ final class PracticeRound {
 
   /** Detects key release for Staff pairs (judged on release like Triads) and Hold & play anchor lifts. */
   InputOutcome onNoteOff(Settings cfg, List<Rep> history, int midiNote, long eventAt, long handledAt, long nowWallMs) {
+    return onNoteOff(cfg, history, midiNote, eventAt, handledAt, nowWallMs, false);
+  }
+
+  InputOutcome onNoteOff(Settings cfg, List<Rep> history, int midiNote, long eventAt, long handledAt, long nowWallMs,
+      boolean screen) {
     Settings eff = activeSettings(cfg);
     if (eff.staffPairs()) {
       if (!running || awaiting || curPair == null) return null;
@@ -1043,7 +1071,7 @@ final class PracticeRound {
           false, false, eventAt, false, !answer.getOk(), true, answer.getOk(), false, fromMidi, false, false,
           true, answer.getOk(), answerFast, el, true, answer.getOk(), logLine, press, scored);
     }
-    if (!running || !eff.hold() || !holdDown || midiNote != holdMidi) return null;
+    if (!running || !eff.hold() || !holdDown || screen != holdOnScreen || midiNote != holdMidi) return null;
     if (eff.roundLength > 0 && round.done >= eff.roundLength) {
       clearHoldDown();
       return null;

@@ -265,6 +265,23 @@ class GuideAtTheKeysTest {
     assertTrue("by the middle of 4 holds, this one 6 mm from it" in DiagLog.shared().text())
   }
 
+  @Test fun anOctaveInTheScoreIsPlayedEvenWhenBothIndexFingersHoldIt() {
+    atThePiano()
+    together(48, 72, 0f, .329f)
+    val measured = span()
+    val chart = SongChart("octaves", "Octaves", "Test", 80, leftBars = "C4 D4", rightBars = "C4 D4")
+    songs().start(chart, SongPace.STEP)
+    clock.idle()
+    val run = song()!!
+    pass(run.firstBeat - android.os.SystemClock.elapsedRealtime())
+    together(run.baseMidi, run.baseMidi + 12, 0f, .1645f)
+    assertSame(run, song())
+    assertSame(measured, span())
+    assertEquals(2, run.matched)
+    assertEquals(0, run.extra)
+    controller.pause().stop().destroy()
+  }
+
   @Test fun twoCsHeldDuringASongLineTheKeysUpAgainAndTheSongStartsOverOnThem() {
     atThePiano()
     together(48, 72, 0f, .329f)
@@ -320,58 +337,53 @@ class GuideAtTheKeysTest {
     assertSame(second, song())
     assertSame(measured, span())
 
-    // Both fingers on the two Cs, and the left hand is lost from view while they are held. The guide says
-    // why nothing was measured, and then the song starts again by itself, on the lanes as they were.
+    // Losing a hand during a possible hold leaves the same playing session on the same keys.
     see(false, .02f)
     see(true, .349f)
     midi.onNoteOn(48, 90, "Test piano")
     midi.onNoteOn(72, 90, "Test piano")
     see(false, null)
     pass(700)
-    assertFalse(songs().active)
-    assertEquals(text(R.string.guide_together_retry), status())
-    pass(RealPianoGuide.TOLD_MS)
-    clock.idle()
     assertTrue(songs().active)
-    val third = song()!!
-    assertNotSame(second, third)
-    assertEquals(first.chart to 86, third.chart to third.bpm)
+    assertSame(second, song())
     assertSame(measured, span())
     assertEquals(.1845f, lanes().getPose().translation.x, .0005f)
 
-    // Two Cs with the fingers an octave apart each, and then straight on to another key: playing
-    // after all. The song has lost its place, and starts again at once without a word.
+    // Another key before the hold completes cancels the gesture. Scoring continues without a gap.
+    pass((second.firstBeat - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
     see(false, .02f)
     see(true, .349f)
     midi.onNoteOn(48, 90, "Test piano")
     midi.onNoteOn(72, 90, "Test piano")
     pass(120)
-    assertFalse(songs().active)
-    midi.onNoteOn(64, 90, "Test piano")
-    clock.idle()
     assertTrue(songs().active)
-    assertNotSame(third, song())
-    assertSame(measured, span())
-    assertTrue(DiagLog.shared().text().contains("back to Ode to Joy"))
-
-    // Held a second time while the guide is still saying why the first did not do: that lines the keys up, and the song starts once.
-    see(false, .02f)
-    see(true, .349f)
-    midi.onNoteOn(48, 90, "Test piano")
-    midi.onNoteOn(72, 90, "Test piano")
-    see(true, null)
+    val beforeThird = second.matched + second.extra
+    midi.onNoteOn(64, 90, "Test piano")
     pass(700)
-    assertFalse(songs().active)
-    // The song would be starting again in the middle of this second hold. It waits for what the hold has to say.
-    pass(RealPianoGuide.TOLD_MS - 500)
+    assertTrue(songs().active)
+    assertSame(second, song())
+    assertEquals(beforeThird + 1, second.matched + second.extra)
+    assertSame(measured, span())
+
+    // Releasing either C cancels the gesture even if the tracked fingertips still look stationary.
+    for (released in listOf(48, 72)) {
+      together(48, 72, .02f, .349f, held = 120)
+      midi.onNoteOff(released, "Test piano", android.os.SystemClock.elapsedRealtime())
+      pass(700)
+      assertSame(second, song())
+      assertSame(measured, span())
+    }
+
+    // A subsequent intentional hold still works and starts the song only once.
     together(48, 72, .04f, .369f)
     clock.idle()
     assertTrue(songs().active)
     near(Vector3(.04f, .8f, -.5f), span()!!.ends.first.tip)
-    val fourth = song()!!
+    val third = song()!!
+    assertNotSame(second, third)
     assertEquals(.2045f, lanes().getPose().translation.x, .0005f)
     pass(RealPianoGuide.TOLD_MS)
-    assertSame(fourth, song())
+    assertSame(third, song())
 
     // Stopped by the player, the song gives way to the wheel of songs, on the same keys. Two Cs held
     // there line the keys up just the same, and it is the wheel that comes back where they are now.

@@ -24,9 +24,13 @@ runs:
       env:
         EXPECTED_VERSION: ${{ inputs.expected-version }}
       run: |
-        apk=app/build/outputs/apk/debug/app-debug.apk
+        apk=app/build/outputs/apk/release/app-release.apk
         build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
         "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+        if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then
+          echo "::error::Refusing to publish a debuggable APK"
+          exit 1
+        fi
         package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
         version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
         [[ "$package" == "com.pianoreflex.trainer" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]

@@ -1,6 +1,6 @@
 # Songs on Android XR
 
-Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys, and the notes come down it. In **Step by step**, each one waits for you at its key. You can look down, find the key and press it in your own time. A melody fits between one C and the next, and a piece for two hands between two octaves.
+Try the first few notes of *Ode to Joy*. A road runs over the lake to your keys, and the notes come down it. In **Step by step**, each one waits for you at its key. You can look down, find the key and press it in your own time. Some arrangements use a single octave and others use two.
 
 ## Play your first tune
 
@@ -100,6 +100,10 @@ These only change how fast you play from here on. The **Practice speed** on the 
 
 While the wheel is up, look at the violet outlines on your piano. They should sit on the black keys between the Cs. If the whole guide has shifted, hold the two Cs again with your index fingers until you hear the chime—re-aligning automatically clears any previous manual song offset. If just a small adjustment would help, choose **Adjust** beside the wheel. **Line further** and **Line nearer** move the places where notes land along the keys in 5 mm steps, **Move left** and **Move right** shift the road sideways in 2 mm steps, and **Reset** puts them back in one tap. The trainer remembers your adjustments.
 
+During a song, playing two Cs and moving straight on keeps your place. If the song uses both Cs, they always count as music. Return to the wheel to realign with those keys.
+
 ## Bring your own MIDI files
 
 Open **Settings → Songs → Import MIDI song** to bring standard `.mid` files from your device into the library. Choose a title, pick **Two hands** or **Single melody** (selecting a melody track when a file has several), and tap **Preview** to hear the opening notes before importing. Imported arrangements stay private on this device, appear in XR **Songs** and under the **My MIDI** filter in **All songs**, and support Step by step, Practice, Full tempo, Play-along, and stars. You can preview or delete imported songs from Settings anytime without affecting built-in songs or your stars.
+
+You can import the same file as **Two hands** and **Single melody** with the same title, or keep several melody tracks. Each arrangement keeps its own scores. Importing the same arrangement again updates its existing entry.

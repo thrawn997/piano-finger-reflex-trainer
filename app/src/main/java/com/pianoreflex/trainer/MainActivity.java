@@ -390,7 +390,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           midiSustainDown = false;
           if (midiSoundOn) audio.sustain(false);
         }
-        if (none && practice.holdDown) {
+        if (none && practice.holdingMidiAnchor()) {
           practice.clearHoldDown();
           showCard();
         }
@@ -412,6 +412,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       }
       @Override public void onNoteOff(int note, String dev, long at) {
         if (midiSoundOn) audio.noteOff(note);
+        if (studio != null) studio.songRelease(note);
         if (rhythm != null && rhythm.noteOff(note, at)) return;
         if (melody != null && melody.noteOff(note, at)) return;
         if (scale != null && scale.noteOff(note, at)) return;
@@ -888,7 +889,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   /** Counted when the day's figures are shown, which is after every press: the console asks many times a second. */
   int todayCount;
 
-  boolean isSprint() { return roundLength < 0; }
+  private FingerFocus.Target focusTarget;
+
+  int activeLength() { return focusTarget == null ? roundLength : FingerFocus.LENGTH; }
+  boolean isSprint() { return activeLength() < 0; }
   private int sprintTotalSec() { return isSprint() ? -roundLength : 0; }
 
   /** Tag delayed feedback so stopping a round can cancel just its own work, including a chime in flight. */
@@ -961,6 +965,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   }
 
   private String lastRoundPrefKey() {
+    if (focusTarget != null) return "lastRoundFocus";
     if (mixedReview) return "lastRoundMixed";
     int m = activeHistoryMode();
     if (m == StatsStore.STAFF_BASS) return "lastRoundStaffBass";
@@ -1015,7 +1020,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   }
 
   private PracticeRound.Settings practiceSettings() {
-    return new PracticeRound.Settings(mode(), handFilter, roundLength, dailyGoal, weakSpots, repeatAsAsked,
+    return new PracticeRound.Settings(mode(), handFilter, activeLength(), dailyGoal, weakSpots, repeatAsAsked,
         staffFingers, staffPairs, staffBass, staffLow, mixedReview, staffStage(staffBass));
   }
 
@@ -1139,6 +1144,17 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     badge.setLayoutParams(lp);
   }
 
+  void startFocus(FingerFocus.Target target) {
+    if (practice.running || atKeys() || target == null || !target.allowed(handFilter)) return;
+    studioHost.returnToPractice();
+    if (rhythmOpen) closeRhythm();
+    if (melodyOpen) closeMelody();
+    if (scaleOpen) closeScale();
+    modeGroup.check(MODE_BUTTON[StatsStore.FINGER]);
+    focusTarget = target;
+    start();
+  }
+
   private void start() {
     practice.start();
     roundStaffStageTreble = staffStage(false);
@@ -1154,7 +1170,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     sprintEndMs = isSprint() ? SystemClock.elapsedRealtime() + sprintTotalSec() * 1000L : 0L;
     if (studio != null) studio.roundStarted();
     String modeDesc = mixedReview ? "mixed" : StatsStore.modeWord(activeHistoryMode());
-    log("round started, " + modeDesc + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + roundLength
+    log("round started, " + modeDesc + ", " + (handFilter == 1 ? "right hand only" : handFilter == 2 ? "left hand only" : "either hand") + ", length " + activeLength()
         + ", finger recorder " + (hands.getRunning() ? "on" : "off")
         + (staffLandmarks && (staffNotes || mixedReview) ? ", staff landmarks on" : ""));
     // A recording only shows how well fingers can be told apart if each press says which finger it should have been.
@@ -1229,6 +1245,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       showIdleTimer();
       setIdleHint();
       resetRound();
+    }
+    if (focusTarget != null) {
+      focusTarget = null;
+      tvHoldCue.setVisibility(View.GONE);
+      if (!showingSummary) updateRoundHeader();
     }
     styleStartButton();
     if (pathDone != null && studio != null) studio.heard(pathDone);
@@ -2344,6 +2365,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   private void rhythmFinished(Rhythm.Result r, long start) {
     showRhythmRunning(false);
     int bpm = r.getBpm(), metre = r.getMetre();
+    int[] penalties = r.penaltiesByNote();
     long wall = System.currentTimeMillis(), now = SystemClock.elapsedRealtime();
     int number = 0;
     for (Rhythm.Judged j : r.getJudged()) {
@@ -2362,6 +2384,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           -1, -1, -1, false, name, 1, -1, press.getMidi(), press.getVelocity(), "",
           bpm, off, n.getBeats(), j.getHeldBeats(), Rep.NO_TIMING);
       rep.metre = metre;
+      rep.rhythmPenalties = penalties[number - 1];
       history.add(rep);
       persistRecorded(rep);
     }
@@ -2425,7 +2448,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     btnStart.setBackgroundTintList(ColorStateList.valueOf(bg));
     btnStart.setTextColor(fg);
     btnStart.setIconTint(ColorStateList.valueOf(fg));
-    btnPlayed.setEnabled(running);
+    btnPlayed.setEnabled(running && (mixedReview || !holdPlay));
     btnSkip.setEnabled(running);
     showPath();
     if (studio != null) studio.updateCue();
@@ -2467,10 +2490,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       roundBar.setVisibility(View.VISIBLE);
       roundBar.setMax(total);
       roundBar.setProgressCompat(left, running);
-    } else if (roundLength > 0) {
-      tvRound.setText(getString(R.string.round_progress, round.done, roundLength));
+    } else if (activeLength() > 0) {
+      tvRound.setText(getString(R.string.round_progress, round.done, activeLength()));
       roundBar.setVisibility(View.VISIBLE);
-      roundBar.setMax(roundLength);
+      roundBar.setMax(activeLength());
       roundBar.setProgressCompat(round.done, running);
     } else {
       tvRound.setText(getResources().getQuantityString(R.plurals.round_endless, round.done, round.done));
@@ -2532,7 +2555,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   private void nextCard() {
     ui.removeCallbacks(otherHandHint);
-    PracticeRound.PromptChosen chosen = practice.nextPrompt(practiceSettings(), history, SystemClock.elapsedRealtime());
+    PracticeRound.PromptChosen chosen = practice.nextPrompt(practiceSettings(), history, SystemClock.elapsedRealtime(),
+        System.currentTimeMillis(), focusTarget);
     if (chosen.logLine != null) log(chosen.logLine);
     voiceClock.prompted(practice.startMs);
     if (mixedReview) {
@@ -2607,9 +2631,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           ? com.google.android.material.R.attr.colorPrimaryContainer
           : com.google.android.material.R.attr.colorSecondaryContainer));
       tvHoldCue.setBackground(holdPill);
-    } else if (mixedReview) {
+    } else if (mixedReview || (focusTarget != null && practice.running)) {
       tvHoldCue.setVisibility(View.VISIBLE);
-      tvHoldCue.setText(getString(R.string.mixed_cue_drill, mixedDrillLabel(practice.activeMode)));
+      if (mixedReview) tvHoldCue.setText(getString(R.string.mixed_cue_drill, mixedDrillLabel(practice.activeMode)));
+      else tvHoldCue.setText(round.done < FingerFocus.WARM_UP ? R.string.focus_warm_up
+          : FingerFocus.focused(round.done) ? R.string.focus_middle : R.string.focus_review);
       tvHoldCue.setTextColor(Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer));
       GradientDrawable mixedPill = new GradientDrawable();
       mixedPill.setCornerRadius(Ui.dp(this, 100));
@@ -2662,12 +2688,16 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     if (rhythmScreenKey(keyIndex, false, at) || melodyScreenKey(keyIndex, false, at) || scaleScreenKey(keyIndex, false, at)) return;
     int semi = StatsStore.noteSemitone(WHITE[keyIndex % 7]);
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
-    onMidiNoteOff(pitch, at);
+    onKeyReleased(pitch, at, true);
   }
 
   void onMidiNoteOff(int midiNote, long at) {
+    onKeyReleased(midiNote, at, false);
+  }
+
+  void onKeyReleased(int midiNote, long at, boolean screen) {
     PracticeRound.InputOutcome out = practice.onNoteOff(practiceSettings(), history, midiNote,
-        at, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+        at, SystemClock.elapsedRealtime(), System.currentTimeMillis(), screen);
     if (out == null) return;
     applyOutcome(out);
     if (studio != null) studio.updateCue();
@@ -3009,7 +3039,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     String key = lastRoundPrefKey();
     int last = prefs.getInt(key, 0);
     // A round cut short after a few keys isn't a fair benchmark for the next one.
-    if (round.done >= Math.min(10, roundLength <= 0 ? 10 : roundLength)) prefs.edit().putInt(key, avg).apply();
+    if (round.done >= Math.min(10, activeLength() <= 0 ? 10 : activeLength())) prefs.edit().putInt(key, avg).apply();
 
     ((TextView) findViewById(R.id.tvSummaryAvg)).setText(Ui.seconds(avg));
     ((TextView) findViewById(R.id.tvSummaryAvg)).setTextColor(Ui.tierColor(this, Progress.paced(avg, mixedReview ? StatsStore.FINGER : mode())));

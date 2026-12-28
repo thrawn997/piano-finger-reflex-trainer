@@ -150,9 +150,9 @@ public class NativeMidiController {
         notifyDevices();
         if (done != null) done.accept(true);
       }
-      @Override public void onFailed(BleMidiLink l, String why, boolean reached) {
+      @Override public void onFailed(BleMidiLink l, String why, boolean trySystem) {
         links.remove(address, l);
-        if (reached) {
+        if (trySystem) {
           detail(name + ": " + why + ". Asking the system instead");
           if (l.stalePairing()) detail(name + ": if no notes arrive, its pairing is probably out of date. In Bluetooth settings forget the keyboard, pair it again, then connect here");
           openThroughSystem(bluetooth, name, done);
