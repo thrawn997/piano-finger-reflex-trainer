@@ -1,7 +1,6 @@
-<!-- v3.3.0 -->
-Two natural voices to choose from, and a new day starts afresh
+<!-- v3.4.0 -->
+Audited song library, 20 new songs, clearer lesson goals, and live runs coaching
 
-- **A new day starts at zero.** If the app is still open from the day before, the ring, the streak and the last result no longer carry over as if you had already practised today.
-- **Close, on the console, closes the app.** It takes the place of Exit: what is left to save is saved, the app ends, and the next opening is a fresh start. The way back to Home Space is under More.
-- **The guide finds the keys again after a break.** If the glasses were off for a while with the app still open, the lights and the card move back to your keys by themselves, a few seconds after you put them on again.
-- **New voices.** The prompts are spoken by a far more natural voice now, each recorded as one phrase instead of being put together from words. Settings → Voice switches between Female and Male.
+- **Clearer lesson goals and progress.** Each lesson step now spells out what to work on in plain language (whether to play faster, more accurately, more consistently, or slower for steadier runs—including which finger transition pauses), shows every requirement as a live checklist on the card and in Progress, labels the progress ring clearly, and keeps overall step progress from jumping up after a miss.
+- **Live runs pace coaching and plain-English progress summary.** Runs now label the pacing guide ring, show evenness right on the card at your keys with instant coaching when a run is rushed or pauses on a finger transition (and praise when steady), lead the end-of-round recap with evenness instead of raw speed, and add a **Your coaching summary** card in Progress highlighting what you are doing well and what to work on in plain terms.
+- **Audited and expanded song library.** *Moonlight Sonata* and several classical arrangements now follow their scores more faithfully (including true 4/4 triplet eighths in the two-hand edition), MIDI import now handles 6/8 tempo, 3/8 scaling, triplets, sixteenth notes, and named left/right tracks, and twenty new classical and folk songs join the library across single-line, two-octave, and two-hand play.

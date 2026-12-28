@@ -1,20 +1,15 @@
 {
-  "release": "3.3.0",
+  "release": "3.4.0",
   "questions": [
     {
-      "pr": 294,
+      "pr": 297,
       "important": false,
-      "question": "When you tap Close, does the app go away and leave you at the glasses' own home?"
+      "question": "On the lesson card and Lessons screen, are the progress ring, plain-English goal, and requirement pills clear and easy to read without crowding?"
     },
     {
-      "pr": 295,
+      "pr": 298,
       "important": false,
-      "question": "After a break with the app still open, are the lights back on your keys a few seconds after you put the glasses on?"
-    },
-    {
-      "pr": 296,
-      "important": false,
-      "question": "With the new voice, can you tell every key's name right away?"
+      "question": "During Runs, are the pace cue and the evenness coaching line at the bottom of the card easy to read while you play?"
     }
   ]
 }
