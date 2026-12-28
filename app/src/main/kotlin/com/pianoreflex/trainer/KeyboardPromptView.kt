@@ -403,7 +403,7 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       }
       if (hintOffered) corner(this, accent)
       // While it lasts, a caution or cheer banner takes the place of the progress bar and last time, only during prompts.
-      if (cue != null && !cautionBand(this) && !cheerBand(this)) {
+      if (cue != null && !cautionBand(this) && !cheerBand(this) && !paceBand(this, cue)) {
         footer(this)
       }
       if (cue != null && momentumOf > 0) gauge(this)
@@ -651,6 +651,11 @@ internal class KeyboardPromptView(context: Context) : View(context) {
 
   private fun cautionBand(c: Canvas) = messageBand(c, cautionShown, AMBER)
   private fun cheerBand(c: Canvas) = messageBand(c, cheerShown, GOLD)
+  private fun paceBand(c: Canvas, cue: KeyboardPrompt): Boolean {
+    if (cue.run == null || cue.step != 0 || cue.back || ahead < 0f) return false
+    val text = context.getString(if (cue.run == RunJudge.Way.TURN) R.string.card_run_turn_cue else R.string.card_run_pace_cue)
+    return messageBand(c, text, SKY)
+  }
 
   /** Dark lettering disappears against a bright piano. Light the words and keep the tint at the ends. */
   private fun messageBand(c: Canvas, word: String?, accent: Int): Boolean {
@@ -663,6 +668,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
       shape.glint(19f, 93.5f, 6f)
       shape.glint(W - 19f, 93.5f, 6f)
       c.drawPath(shape, ink)
+    } else if (accent == SKY) {
+      c.drawCircle(17f, 94f, 4f, ink)
+      c.drawCircle(W - 17f, 94f, 4f, ink)
     } else {
       c.drawRoundRect(14f, 86f, 19f, 101f, 2.5f, 2.5f, ink)
       c.drawRoundRect(W - 19f, 86f, W - 14f, 101f, 2.5f, 2.5f, ink)
@@ -859,9 +867,9 @@ internal class KeyboardPromptView(context: Context) : View(context) {
     private const val HAND_X = 240f
     /** The way of a run: where its first finger stands, the middle of its height, and how far along and up the next is. */
     private const val WAY_X = 116f
-    private const val WAY_Y = 60.5f
+    private const val WAY_Y = 58.5f
     private const val WAY_STEP = 19.7f
-    private const val WAY_RISE = 8f
+    private const val WAY_RISE = 7.2f
     private const val TURN_LARGE = 1.4f
     /** The light that shows the pace: how long after the prompt it sets out and stays at the end, and how much of the time between two keys it rests on the first. */
     private const val LEAD_AFTER_MS = 500L

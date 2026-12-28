@@ -1178,6 +1178,7 @@ final class PracticeRound {
 
     awaiting = true;
     round.answered(tallyKey, el, gap, turn ? -1 : runMs, even);
+    if (!turn && runMs >= 0) round.recordRunGap(press.slowGap);
     round.recordMode(recMode);
 
     FeedbackKind feedback;
@@ -1205,7 +1206,7 @@ final class PracticeRound {
       feedback = FeedbackKind.FIRST_LEVEL;
       positive = true;
       newLevel = now.level;
-    } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs) {
+    } else if (was.correctCount >= Progress.MIN_FOR_BEST && el < was.bestMs && (runMs < 0 || even >= Progress.EVEN_GOOD)) {
       feedback = FeedbackKind.BEST;
       positive = true;
       celebrate = true;

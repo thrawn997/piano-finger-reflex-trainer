@@ -28,6 +28,8 @@ final class ProgressPage {
   interface Host {
     List<Rep> history();
     boolean staffFingers();
+    int pathReached();
+    LessonPath.Standing[] pathStanding();
     void renderPath();
     void styleModeButtons(MaterialButtonToggleGroup group, int[] ids);
     void onImportRequested();
@@ -44,6 +46,7 @@ final class ProgressPage {
   private final TextView kpiWeek, kpiWeekNote, kpiAccuracy, kpiGap, kpiGapNote, kpiGapLabel;
   private final View handsCard;
   private final TextView tvByFinger, tvRecentNote, tvDaysSummary, tvNextPractice, tvWeeklySummary;
+  private final TextView tvCoachingEmpty, tvCoachingStrengthsLabel, tvCoachingStrengths, tvCoachingWeaknessesLabel, tvCoachingWeaknesses;
   private final TrendView trendRecent, trendWeekly, trendDays;
   private final LinearLayout masteryRows, rowFingers, dayRows;
   private final View[] masteryCells = new View[StatsStore.BLACK_NOTES.length], fingerCells = new View[5];
@@ -71,6 +74,11 @@ final class ProgressPage {
     tvRecentNote = activity.findViewById(R.id.tvRecentNote);
     tvDaysSummary = activity.findViewById(R.id.tvDaysSummary);
     tvNextPractice = activity.findViewById(R.id.tvNextPractice);
+    tvCoachingEmpty = activity.findViewById(R.id.tvCoachingEmpty);
+    tvCoachingStrengthsLabel = activity.findViewById(R.id.tvCoachingStrengthsLabel);
+    tvCoachingStrengths = activity.findViewById(R.id.tvCoachingStrengths);
+    tvCoachingWeaknessesLabel = activity.findViewById(R.id.tvCoachingWeaknessesLabel);
+    tvCoachingWeaknesses = activity.findViewById(R.id.tvCoachingWeaknesses);
     tvWeeklySummary = activity.findViewById(R.id.tvWeeklySummary);
     trendRecent = activity.findViewById(R.id.trendRecent);
     trendWeekly = activity.findViewById(R.id.trendWeekly);
@@ -188,6 +196,7 @@ final class ProgressPage {
       kpiWeekNote.setTextColor(d >= 30 ? ContextCompat.getColor(activity, R.color.tier_fast) : colorOnSurfaceVariant);
     }
     kpiAccuracy.setText(latest.isEmpty() ? activity.getString(R.string.dash) : activity.getString(R.string.percent, ms.size() * 100 / latest.size()));
+    renderCoaching(history);
     tvNextPractice.setText(adviceSentence(Progress.recommend(history, statsMode, now)));
     renderWeeklyTrend(mine, now);
     trendRecent.setValues(new ArrayList<>(ms.subList(Math.max(0, ms.size() - 25), ms.size())), statsMode);
@@ -272,6 +281,35 @@ final class ProgressPage {
       else { avg.setText(Ui.seconds(d.avgMs())); avg.setTextColor(Ui.tierColor(activity, Progress.paced(d.avgMs(), statsMode))); }
       dayRows.addView(row);
     }
+  }
+
+  private void renderCoaching(List<Rep> history) {
+    int reached = host.pathReached();
+    LessonPath.Standing[] standing = host.pathStanding();
+    int current = LessonPath.current(reached);
+    int nextMode = standing != null && current < LessonPath.STEPS && !standing[current].met()
+        ? LessonPath.MODE[current] : -1;
+    CoachingSummary.Report report = CoachingSummary.build(
+        activity.getResources(), history, reached, nextMode);
+    boolean empty = report.getEmpty();
+    tvCoachingEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+    boolean hasStrengths = !report.getStrengths().isEmpty();
+    tvCoachingStrengthsLabel.setVisibility(hasStrengths ? View.VISIBLE : View.GONE);
+    tvCoachingStrengths.setVisibility(hasStrengths ? View.VISIBLE : View.GONE);
+    if (hasStrengths) tvCoachingStrengths.setText(bullets(report.getStrengths()));
+    boolean hasWeaknesses = !report.getWeaknesses().isEmpty();
+    tvCoachingWeaknessesLabel.setVisibility(hasWeaknesses ? View.VISIBLE : View.GONE);
+    tvCoachingWeaknesses.setVisibility(hasWeaknesses ? View.VISIBLE : View.GONE);
+    if (hasWeaknesses) tvCoachingWeaknesses.setText(bullets(report.getWeaknesses()));
+  }
+
+  private static String bullets(List<String> items) {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < items.size(); i++) {
+      if (i > 0) sb.append("\n\n");
+      sb.append("• ").append(items.get(i));
+    }
+    return sb.toString();
   }
 
   private void renderWeeklyTrend(List<Rep> modeReps, long now) {

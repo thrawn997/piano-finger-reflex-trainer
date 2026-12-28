@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
   <string name="app_name">Finger Reflex Trainer</string>
 
   <string name="nav_practice">Practice</string>
@@ -62,8 +62,8 @@
   <string name="feedback_together_first">Hands together · %1$s</string>
   <string name="feedback_run_wrong">That was %1$s, not %2$s. Back to %3$s.</string>
   <string name="feedback_run_no_room">Not enough keys that way. Start from the other %1$s.</string>
-  <string name="feedback_run_even">Even run · %1$d%%</string>
-  <string name="feedback_run_uneven">%1$d%% even. Longest gap was between fingers %2$d and %3$d.</string>
+  <string name="feedback_run_even">Steady, even pace · %1$d%% even</string>
+  <string name="feedback_run_uneven">%1$d%% even (aim for equal time between every note). Longest pause was between fingers %2$d and %3$d.</string>
   <string name="feedback_free_play">Played %1$s. Tap Start to time yourself.</string>
   <string name="feedback_black_key">Black keys play, but this mode only uses the white keys A to G.</string>
   <string name="tier_fast">Instant</string>
@@ -151,6 +151,10 @@
   <string name="summary_hands_value">%1$d ms · %2$d/%3$d together</string>
   <string name="summary_even">Evenness</string>
   <string name="summary_run_time">Run time</string>
+  <string name="summary_runs_tip">Coaching</string>
+  <string name="summary_runs_tip_pause">Slow down for equal time between every note — paused most on fingers %1$d→%2$d.</string>
+  <string name="summary_runs_tip_uneven">Keep equal space between every note (like a steady beat) instead of playing faster.</string>
+  <string name="summary_runs_tip_steady">Steady, evenly spaced notes across your runs!</string>
   <string name="summary_key_time">%1$s · %2$s</string>
   <string name="percent">%1$d%%</string>
 
@@ -175,7 +179,7 @@
   <string name="gap_note">Typical gap between your hands. %1$d of your last %2$d landed together.</string>
   <string name="gap_note_empty">Appears once a few presses have been measured on the on-screen or a MIDI keyboard.</string>
   <string name="kpi_even">Evenness</string>
-  <string name="even_note">How evenly spaced the notes of your last runs were. A run takes you about %1$s.</string>
+  <string name="even_note">How evenly spaced the notes of your last runs were (like a steady metronome, not speed). A run takes you about %1$s.</string>
   <string name="even_note_empty">Appears once a few runs have been played on the on-screen or a MIDI keyboard.</string>
   <string name="streak_note">A missed day is fine</string>
   <string name="today_note_done">Goal reached</string>
@@ -230,7 +234,7 @@
   <string name="next_practice_run_start">Practise %1$s-hand runs starting on %2$s — about %3$s to start lately.</string>
   <string name="next_practice_run_start_plain">Practise %1$s-hand runs starting on %2$s next.</string>
   <string name="next_practice_next_hand">Your %1$s hand is ready — practise %2$s with your %3$s hand next.</string>
-  <string name="next_practice_evenness">Focus on keeping your %1$s-hand runs even — %2$d%% lately, aim for %3$d%%.</string>
+  <string name="next_practice_evenness">Focus on keeping equal spacing between every note in %1$s-hand runs (not speed) — %2$d%% even lately, aim for %3$d%%.</string>
   <string name="next_practice_hands_gap">Your keys are quick — focus on landing both hands together (about %1$d ms apart lately).</string>
   <string name="next_practice_advance">%1$s is mastered — try %2$s next.</string>
   <string name="next_practice_keep_sharp">All five lesson levels are mastered — play a quick round to keep your reflexes sharp.</string>
@@ -694,6 +698,40 @@
   <string name="pref_mastery_glow">Show key mastery on piano</string>
   <string name="pref_mastery_glow_summary">Lights your piano\'s keys between rounds in amber, cyan and gold to show how well you know each note.</string>
   <string name="card_recap_clean">Clean round! Tap here to go again</string>
+  <string name="card_run_even_badge">%1$d%% even</string>
+  <string name="card_run_steady">Steady pace! %1$d%% even</string>
+  <string name="card_run_pace_cue">Even pace · follow the ring</string>
+  <string name="card_run_turn_cue">Even pace · smooth the turn</string>
+  <string name="card_run_uneven_slower_at">Slower, even beat · pause on %1$d→%2$d</string>
+  <string name="card_run_uneven_slower">Slower — keep an even beat</string>
+  <string name="card_run_uneven_at">Even beat · pause on %1$d→%2$d</string>
+  <string name="card_run_uneven">Keep every note evenly spaced</string>
+  <string name="card_recap_run_headline">%1$d%% even timing</string>
+  <string name="card_recap_run_pause">Pause on %1$d→%2$d</string>
+  <string name="card_recap_run_slower">Try slower &amp; steadier</string>
+  <string name="card_recap_run_smooth">Smooth, even pace!</string>
+
+  <string name="coaching_title">Your coaching summary</string>
+  <string name="coaching_empty">Play a few rounds to see what you are doing well and what to work on next.</string>
+  <string name="coaching_strengths">Doing well</string>
+  <string name="coaching_weaknesses">What to work on</string>
+  <string name="coaching_steps_done" tools:ignore="PluralsCandidate">%1$d of %2$d lesson steps passed.</string>
+  <string name="coaching_runs_steady">Steady Runs: right hand %1$d%% even, left hand %2$d%% even.</string>
+  <string name="coaching_runs_meaning">Runs: \"even\" means keeping equal time between every note—like a steady beat, not playing faster.</string>
+  <string name="coaching_runs_both_hands">Left hand is %1$d%% even, right hand %2$d%% (goal %3$d%%).</string>
+  <string name="coaching_runs_one_hand">Your %1$s hand is %2$d%% even lately (goal %3$d%%).</string>
+  <string name="coaching_runs_pause" tools:ignore="PluralsCandidate">You pause longest between fingers %1$d and %2$d (%3$d of %4$d recent %5$s-hand runs).</string>
+  <string name="coaching_runs_pace_proof">Slowing down helps: your calmer runs (1.5–2.6 s) average %1$d%% even vs %2$d%% when rushed.</string>
+  <string name="coaching_runs_slow_tip">Try slowing down to about %1$s per run so every note gets equal time.</string>
+  <string name="coaching_accuracy_strong">Strong accuracy: %1$d%% right across your recent %2$s.</string>
+  <string name="coaching_accuracy_low">Accuracy on %1$s is %2$d%% lately—slow down a touch to cut out misses.</string>
+  <string name="coaching_faster_weeks" tools:ignore="PluralsCandidate">Getting faster on %1$s: %2$s quicker over your last %3$d weeks.</string>
+  <string name="coaching_hand_imbalance">Hand balance: your %1$s hand lags your %2$s by %3$s on %4$s (%5$s vs %6$s).</string>
+  <string name="coaching_strong_keys">Quickest keys on %1$s: %2$s.</string>
+  <string name="coaching_slow_keys">Slowest keys on %1$s: %2$s.</string>
+  <string name="coaching_slow_keys_and_fingers">Slowest on %1$s: keys %2$s; fingers %3$s.</string>
+  <string name="coaching_both_gap">Both hands: fingers land %1$d ms apart lately (goal under %2$d ms)—aim to drop both hands at the exact same instant.</string>
+  <string name="coaching_keep_going">Keep building consistency on %1$s to pass your current step.</string>
   <string name="guide_moved">Your keys turned up somewhere else, so the note guide has moved to them.</string>
   <string name="guide_lost">The note guide has lost your keys. Keep playing and it lines itself up again.</string>
   <string name="guide_removed">Note guide removed. It stays away until you hold two Cs at once with an index finger on each, or choose Align note guide; cancel that to have it line itself up again.</string>

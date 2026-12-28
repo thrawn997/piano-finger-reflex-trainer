@@ -34,8 +34,10 @@ final class RoundTally {
   final int[] modeDone = new int[StatsStore.ALL_MODES];
   /** Keys that went up a level in this round, as they are to be listed. */
   final List<String> levelUps = new ArrayList<>();
-  /** Both hands: the time between the two. Runs: how even each was, and how long it took. */
+  /** Both hands: the time between the two. Runs: how even each was, how long it took, and which gap was slowest. */
   final List<Integer> gaps = new ArrayList<>(), even = new ArrayList<>(), runMs = new ArrayList<>();
+  final int[] runSlowGap = new int[8];
+  int runGapSamples;
 
   /** A new round. Momentum is kept: it belongs to the playing, not to the round. */
   void reset() {
@@ -44,8 +46,28 @@ final class RoundTally {
     Arrays.fill(keyCount, 0);
     Arrays.fill(keyMiss, 0);
     Arrays.fill(modeDone, 0);
+    Arrays.fill(runSlowGap, 0);
+    runGapSamples = 0;
     levelUps.clear();
     gaps.clear(); even.clear(); runMs.clear();
+  }
+
+  /** Records which finger-to-finger gap was longest in a finished whole run. */
+  void recordRunGap(int gap) {
+    if (gap >= 0 && gap < runSlowGap.length) {
+      runSlowGap[gap]++;
+      runGapSamples++;
+    }
+  }
+
+  /** Returns the gap index that was longest in at least 40% of runs (min 2), or -1 if no clear habit. */
+  int dominantRunGap() {
+    if (runGapSamples < 2) return -1;
+    int best = -1, bestCount = 0;
+    for (int i = 0; i < runSlowGap.length; i++) {
+      if (runSlowGap[i] > bestCount) { bestCount = runSlowGap[i]; best = i; }
+    }
+    return bestCount * 5 >= runGapSamples * 2 ? best : -1;
   }
 
   /** Records one right answer under its underlying {@link StatsStore} mode. */
@@ -149,6 +171,23 @@ final class RoundTally {
       String prefix = sprintNewBest ? res.getString(R.string.sprint_new_best) + " · " : "";
       String avgStr = res.getString(R.string.guide_card_summary, Ui.seconds(avg));
       return new String[]{headline, prefix + avgStr + " · " + right + "\n" + again};
+    }
+    if (runs && !even.isEmpty()) {
+      int ev = evenness();
+      int pause = dominantRunGap();
+      String tip;
+      if (ev >= Progress.EVEN_GOOD) {
+        tip = res.getString(R.string.card_recap_run_smooth);
+      } else if (pause >= 0) {
+        int[] f = RunJudge.Way.WHOLE.finger;
+        tip = res.getString(R.string.card_recap_run_pause, f[pause], f[pause + 1]);
+      } else {
+        tip = res.getString(R.string.card_recap_run_slower);
+      }
+      return new String[]{
+          res.getString(R.string.card_recap_run_headline, ev),
+          right + " · " + tip + "\n" + res.getString(R.string.card_recap_again)
+      };
     }
     String against = last == 0 ? res.getQuantityString(runs ? R.plurals.card_recap_runs : R.plurals.card_recap_notes, done, done)
         : last - avg >= 50 ? res.getString(R.string.card_recap_faster, Ui.seconds(last - avg))
