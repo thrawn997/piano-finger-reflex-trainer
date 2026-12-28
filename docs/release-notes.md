@@ -1,4 +1,4 @@
-<!-- v3.6.0 -->
-Guided finger practice, more accurate rhythm scoring, and smoother MIDI and XR sessions
+<!-- v3.7.0 -->
+Learn 30 pieces at three levels and find arrangements that fit your keyboard
 
-- **Today’s finger practice** in Progress offers a 20-prompt session for a finger you choose or one the trainer suggests. Hold & play works on screen, Rhythm counts skipped and extra notes towards lesson accuracy, and you can keep several arrangements of one MIDI file.
+- **30 pieces, three levels each.** Learn a melody, add a simple bass line, then play both parts in a wider arrangement. Set your MIDI range or play the end keys in **Settings → Keyboard** so Songs shows what fits, including MIDI imports saved at their original range.
