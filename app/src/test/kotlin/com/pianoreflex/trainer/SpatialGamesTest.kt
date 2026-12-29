@@ -278,7 +278,8 @@ class SpatialGamesTest {
     val where = getField<SongPlacement>(games, "where")
     // The left end of the picture is where it comes from, and its other end looks from there towards the key.
     val star = ray.translation - ray.rotation * Vector3((RayView.WIDTH / 2f - RayView.START / 1000f) * where.scale, 0f, 0f)
-    val key = where.top(echo!!.notes[0].midi)
+    val shift = getField<Int>(chosen as EchoPlay, "shift")
+    val key = where.top(echo!!.notes[0].midi + shift)
     assertEquals(1f, (ray.rotation * Vector3.Right).dot((key - star).toNormalized()), .0005f)
     val melody = piano.panel("Constellation")!!.getPose().translation
     assertTrue("$star is on the picture of the melody, $melody", (star - melody).length < EchoShape.W / 2000f * where.scale)

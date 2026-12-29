@@ -13,6 +13,10 @@ import androidx.xr.scenecore.scene
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.navigation.NavigationBarView
 import java.time.Duration
+import java.util.Arrays
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -22,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAudioRecord
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
@@ -30,7 +35,26 @@ import org.robolectric.util.ReflectionHelpers.setField
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HumPitchMonitorTest {
-  @Before fun theRoomQuestionWasAnsweredBefore() = roomQuestionAnswered()
+  @Before fun setUp() {
+    roomQuestionAnswered()
+    ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+      override fun readInShortArray(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, isBlocking: Boolean): Int {
+        val end = minOf(offsetInShorts + sizeInShorts, audioData.size)
+        Arrays.fill(audioData, offsetInShorts, end, 0.toShort())
+        try {
+          Thread.sleep(50L)
+        } catch (_: InterruptedException) {
+          Thread.currentThread().interrupt()
+          return 0
+        }
+        return end - offsetInShorts
+      }
+    })
+  }
+
+  @After fun tearDown() {
+    ShadowAudioRecord.clearSource()
+  }
 
   private fun findSwitchRow(activity: MainActivity): View {
     val feedback = activity.findViewById<LinearLayout>(R.id.groupFeedback)
@@ -47,6 +71,8 @@ class HumPitchMonitorTest {
   }
 
   @Test fun defaultsOffAndShowsOverlayWhenGrantedAndClosesCleanly() {
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     val clock = shadowOf(Looper.getMainLooper())
     val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
     val activity = controller.get()
@@ -84,7 +110,11 @@ class HumPitchMonitorTest {
     val piano = activity.findViewById<PianoView>(R.id.piano)
     getField<PianoView.Listener>(piano, "listener").onBlackKey(6)
     clock.idle()
-    assertEquals(66, monitor.snapshot.targetMidi)
+    assertEquals(
+      "snapshot=${monitor.snapshot}, log=${DiagLog.shared()?.text().orEmpty()}",
+      66,
+      monitor.snapshot.targetMidi,
+    )
 
     // Closing turns it OFF and unchecks the Settings switch.
     monitor.setEnabled(false)
@@ -249,6 +279,62 @@ class HumPitchMonitorTest {
       }
       assertTrue("$name phone clipped text: $phoneCut", phoneCut.isEmpty())
     }
+    controller.pause().stop().destroy()
+  }
+
+  @Test fun detectsLiveHumFromAudioRecordAndMatchesPlayedNote() {
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    val clock = shadowOf(Looper.getMainLooper())
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    grantMic(activity)
+    clock.idle()
+
+    val monitor = getField<HumPitchMonitor>(activity, "humPitch")
+    ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+      private var phase = 0.0
+      override fun readInShortArray(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, isBlocking: Boolean): Int {
+        val rate = (getField<PitchAudioSource?>(monitor, "activeSource")?.sampleRate ?: 44100).toDouble()
+        val step = 2.0 * PI * 440.0 / rate
+        val end = minOf(offsetInShorts + sizeInShorts, audioData.size)
+        for (i in offsetInShorts until end) {
+          audioData[i] = (sin(phase) * 12000.0).toInt().toShort()
+          phase += step
+        }
+        try {
+          Thread.sleep(15L)
+        } catch (_: InterruptedException) {
+          Thread.currentThread().interrupt()
+          return 0
+        }
+        return end - offsetInShorts
+      }
+    })
+
+    monitor.setEnabled(true)
+    monitor.noteOn(69)
+    val deadline = System.currentTimeMillis() + 2000L
+    while (System.currentTimeMillis() < deadline) {
+      clock.idleFor(Duration.ofMillis(16))
+      val s = monitor.snapshot
+      if (s.detectedMidi == 69 && s.verdict == PitchVerdict.IN_TUNE) break
+      Thread.sleep(25L)
+    }
+    clock.idleFor(Duration.ofMillis(16))
+
+    val snap = monitor.snapshot
+    val worker = getField<Thread?>(monitor, "worker")
+    val diag = "snapshot=$snap, enabled=${monitor.enabled}, running=${getField<Boolean>(monitor, "running")}, " +
+      "destroyed=${getField<Boolean>(monitor, "destroyed")}, captureGen=${getField<Long>(monitor, "captureGen")}, " +
+      "lastPostedAtMs=${getField<Long>(monitor, "lastPostedAtMs")}, lastPostedState=${getField<PitchMonitorState?>(monitor, "lastPostedState")}, " +
+      "worker=${worker?.state}/${worker?.isAlive}, looperIdle=${clock.isIdle}, " +
+      "nextScheduled=${clock.nextScheduledTaskTime}, log=${DiagLog.shared()?.text().orEmpty()}"
+    assertEquals(diag, 69, snap.detectedMidi)
+    assertEquals(diag, PitchVerdict.IN_TUNE, snap.verdict)
+
+    monitor.setEnabled(false)
+    clock.idle()
     controller.pause().stop().destroy()
   }
 }

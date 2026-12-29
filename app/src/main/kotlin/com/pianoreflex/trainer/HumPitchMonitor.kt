@@ -135,7 +135,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
   private var lastPostedAtMs = 0L
   private var lastPostedState: PitchMonitorState? = null
   private var unavailable = false
-  @Volatile private var noteVersion = 0L
+  @Volatile private var captureGen = 0L
 
   private val permissionLauncher = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     askingPermission = false
@@ -254,36 +254,25 @@ internal class HumPitchMonitor @JvmOverloads constructor(
   @JvmOverloads
   fun noteOn(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteOn(midi, nowMs)
-    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   @JvmOverloads
   fun noteOff(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteOff(midi, nowMs)
-    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   @JvmOverloads
   fun noteTap(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteTap(midi, nowMs)
-    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   fun clearNotes() {
     tracker.notes.clear()
-    noteVersion++
     refreshTargetImmediately(SystemClock.elapsedRealtime())
   }
-
-  private fun freshTarget(state: PitchMonitorState, capturedVersion: Long): PitchMonitorState =
-    if (capturedVersion != noteVersion && (state.verdict == PitchVerdict.SILENT || state.status == PitchStatus.UNAVAILABLE)) {
-      state.copy(targetMidi = tracker.notes.activeTargets(SystemClock.elapsedRealtime()).lastOrNull() ?: -1)
-    } else {
-      state
-    }
 
   private fun refreshTargetImmediately(nowMs: Long) {
     if (!enabled) return
@@ -324,9 +313,10 @@ internal class HumPitchMonitor @JvmOverloads constructor(
     }
     activeSource = source
     running = true
+    val gen = ++captureGen
     lastPostedAtMs = 0L
     lastPostedState = null
-    val thread = Thread({ runCaptureLoop(source) }, "hum-pitch").apply {
+    val thread = Thread({ runCaptureLoop(source, gen) }, "hum-pitch").apply {
       isDaemon = true
       start()
     }
@@ -334,6 +324,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
   }
 
   private fun stopCapture() {
+    captureGen++
     running = false
     main.removeCallbacks(ticker)
     val source = activeSource
@@ -349,7 +340,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
     tracker.resetPitch()
   }
 
-  private fun runCaptureLoop(source: PitchAudioSource) {
+  private fun runCaptureLoop(source: PitchAudioSource, gen: Long) {
     try {
       Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
     } catch (_: RuntimeException) {
@@ -363,16 +354,15 @@ internal class HumPitchMonitor @JvmOverloads constructor(
     if (!ok) {
       source.stop()
       main.post {
+        if (gen != captureGen || !enabled || !started || destroyed) return@post
         if (activeSource === source) activeSource = null
         running = false
-        if (enabled && started && !destroyed) {
-          unavailable = true
-          snapshot = PitchMonitorState(
-            active = true,
-            status = PitchStatus.UNAVAILABLE,
-            targetMidi = tracker.notes.activeTargets(SystemClock.elapsedRealtime()).lastOrNull() ?: -1,
-          )
-        }
+        unavailable = true
+        snapshot = PitchMonitorState(
+          active = true,
+          status = PitchStatus.UNAVAILABLE,
+          targetMidi = tracker.notes.activeTargets(SystemClock.elapsedRealtime()).lastOrNull() ?: -1,
+        )
       }
       DiagLog.log("pitch", "hum pitch: microphone failed to start")
       return
@@ -391,9 +381,9 @@ internal class HumPitchMonitor @JvmOverloads constructor(
     var errors = 0
 
     try {
-      while (running) {
+      while (running && gen == captureGen) {
         val read = source.read(hop, 0, hopSize)
-        if (!running) break
+        if (!running || gen != captureGen) break
         if (read <= 0) {
           errors++
           if (errors >= MAX_READ_ERRORS) {
@@ -419,7 +409,6 @@ internal class HumPitchMonitor @JvmOverloads constructor(
         val reading = detector.detect(frame, frameSize)
         if (reading != null) pitched++
         val now = SystemClock.elapsedRealtime()
-        val capturedVersion = noteVersion
         val state = tracker.evaluate(reading, detector.lastRms, now)
         if (!loggedFirst && state.detectedMidi >= 0) {
           loggedFirst = true
@@ -435,7 +424,12 @@ internal class HumPitchMonitor @JvmOverloads constructor(
           lastPostedAtMs = now
           lastPostedState = state
           main.post {
-            if (running && enabled && !destroyed) snapshot = freshTarget(state, capturedVersion)
+            if (gen != captureGen || !running || !enabled || destroyed) return@post
+            snapshot = if (state.verdict == PitchVerdict.SILENT || state.status == PitchStatus.UNAVAILABLE) {
+              state.copy(targetMidi = tracker.notes.activeTargets(SystemClock.elapsedRealtime()).lastOrNull() ?: -1)
+            } else {
+              state
+            }
           }
         }
       }
@@ -443,6 +437,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
       source.stop()
       DiagLog.log("pitch", "hum pitch stopped (frames=$frames, pitched=$pitched)")
       main.post {
+        if (gen != captureGen) return@post
         if (activeSource === source) activeSource = null
         val failed = errors >= MAX_READ_ERRORS
         if (running && failed && enabled && started && !destroyed) {
