@@ -88,6 +88,9 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
   /** Bundled device questions for this release, shown one at a time after a round ends. */
   internal var questions = DeviceQuestions(activity.getSharedPreferences("piano_reflex_prefs", Context.MODE_PRIVATE), DeviceQuestions.fromAssets(activity))
   private var questionPanel: DeviceQuestionPanel? = null
+  /** Movable floating hum pitch monitor panel shown to the left of the console or app window when enabled. */
+  private var pitchPanel: SpatialPitchPanel? = null
+  private val askingMic get() = host.humPitch()?.askingPermission == true
   /** The trainer's console in the room, which stands in for the app's own window while a real piano is played. */
   private var dock: SpatialDock? = null
   /** Shows the app's window or puts it away. */
@@ -541,7 +544,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     }
     val console = dock
     val wanted = console != null && studioDockEligible
-    val hideWindow = wanted && !menuOpen && !memory.asking && !headLean.asking
+    val hideWindow = wanted && !menuOpen && !memory.asking && !headLean.asking && !askingMic
     val dockWindow = wanted && !hideWindow && (menuOpen || guide?.songSpan() != null)
     try {
       val stand = current.scene.mainPanelEntity
@@ -567,6 +570,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       }
       guide?.updateCue()
       repositionQuestion()
+      updatePitchPanel()
     } catch (t: Throwable) {
       log("the console could not stand in for the app's window: $t")
       keepPanel = true
@@ -1675,6 +1679,31 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     panel.reposition(questionAnchor(), current.scene.mainPanelEntity, statsPanel?.isEnabled() == true)
   }
 
+  /** Shows or hides the movable hum pitch monitor panel in Full Space. */
+  fun humPitchChanged() {
+    if (host.humPitch()?.enabled == true) pitchPanel?.home()
+    updatePitchPanel()
+  }
+
+  /** Keeps the main window visible while the OS microphone permission dialog is open. */
+  fun humPitchPermissionChanged() {
+    home()
+  }
+
+  private fun updatePitchPanel() {
+    val current = session ?: run { pitchPanel?.hide(); return }
+    val monitor = host.humPitch() ?: run { pitchPanel?.hide(); return }
+    if (!monitor.enabled || !inStudio || (!practiceVisible && !menuOpen) ||
+        !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      pitchPanel?.hide()
+      return
+    }
+    val panel = pitchPanel ?: SpatialPitchPanel(activity, current, monitor) {
+      monitor.setEnabled(false)
+    }.also { pitchPanel = it }
+    panel.show(questionAnchor(), current.scene.mainPanelEntity)
+  }
+
   /** One line for the top of the diagnostic log. */
   fun summary(): String =
     (if (session == null) "not opened" else if (inStudio) "open" else "session open, not in a full space") +
@@ -1691,6 +1720,8 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     lowerStage()
     questionPanel?.close()
     questionPanel = null
+    pitchPanel?.close()
+    pitchPanel = null
     songs?.close()
     songs = null
     games?.close()
@@ -1769,7 +1800,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
       // leaving the app a moment after closing the menu is only that.
       val after = stayedAway()
       // Not while the device's own questions are up: whatever it does to the app then is its doing.
-      if (!awayProven && !memory.asking && !headLean.asking && !host.closing()) {
+      if (!awayProven && !memory.asking && !headLean.asking && !askingMic && !host.closing()) {
         stoppedHidden = if (after < PUT_AWAY_WATCH_MS) stoppedHidden + 1 else 0
         if (after < PUT_AWAY_TRIAL_MS || stoppedHidden >= 2) {
           keepPanel = true
@@ -1782,6 +1813,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     // its window. Each by itself, so that whatever becomes of the one the other is asked for.
     spatialAudio.stop()
     questionPanel?.hide()
+    pitchPanel?.hide()
     try { dock?.show(false) } catch (t: Throwable) { log("could not put the console away: $t") }
     if (panelHidden && !host.closing()) windowBack()
     offer(false)
@@ -1800,6 +1832,7 @@ class SpatialStudio(private val activity: MainActivity) : DefaultLifecycleObserv
     // window put away there is no other way to a console that is out of sight.
     dock?.home()
     window?.home()
+    pitchPanel?.home()
     if (inStudio) refresh()
   }
 

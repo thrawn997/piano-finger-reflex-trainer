@@ -685,6 +685,15 @@ class SpatialPanelRenderTest {
         "After a round, does the question panel appear to the right, readable, without covering the keys or the prompt?", important = true), 3))
       captures += Capture("device-question-normal", question(DeviceQuestion(42,
         "Do the two gold stars appear beside the check every ten right notes?", important = false), 1))
+
+      fun pitch(state: PitchMonitorState) = renderPanel(activity, SpatialPitchPanel.UNITS, SpatialPitchPanel.PANEL_UNITS) {
+        StudioTheme { PitchMonitorCard(state, {}, compact = false) }
+      }
+      captures += Capture("pitch-listening", pitch(PitchMonitorState(active = true, status = PitchStatus.LISTENING, verdict = PitchVerdict.SILENT)))
+      captures += Capture("pitch-in-tune", pitch(PitchMonitorState(active = true, verdict = PitchVerdict.IN_TUNE, level = 0.75f,
+        detectedHz = 164.8f, detectedMidi = 52, detectedCents = 4, targetMidi = 64, centsFromTarget = 4, octaveShift = -1)))
+      captures += Capture("pitch-off", pitch(PitchMonitorState(active = true, verdict = PitchVerdict.OFF, level = 0.7f,
+        detectedHz = 146.8f, detectedMidi = 50, detectedCents = 0, targetMidi = 64, centsFromTarget = -200, octaveShift = -1)))
     }
 
     // 7. The games: their card, and everything that is seen of them at the keys.

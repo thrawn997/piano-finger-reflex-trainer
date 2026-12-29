@@ -117,4 +117,6 @@ interface StudioHost {
   /** Closes the app for good, once what it has to write is written; and whether it is at that. */
   void closeApp();
   boolean closing();
+  /** Optional opt-in microphone hum pitch monitor. */
+  default HumPitchMonitor humPitch() { return null; }
 }
