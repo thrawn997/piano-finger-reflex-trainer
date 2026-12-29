@@ -1,6 +1,6 @@
 name: Check pull request
 # Tests, lint and a build for every pull request, so that a branch is checked before it is merged.
-# Pure-JVM tests + APK build, lint, and 4 balanced Robolectric test shards all run in parallel.
+# Pure-JVM tests + APK build, lint, and 8 balanced Robolectric test shards all run in parallel.
 # Nothing here signs with the release key or publishes: that is build-apk.yml / release.yml, on main only.
 on:
   pull_request:
@@ -20,7 +20,7 @@ jobs:
       - name: The version and the release notes agree
         run: python3 tools/cut_release.py --check
       - name: Verify test sharding covers every test class
-        run: python3 tools/test_shards.py --verify 4
+        run: python3 tools/test_shards.py --verify 8
       - name: Check whether app or build files changed
         id: scope
         run: |
@@ -91,7 +91,7 @@ jobs:
           retention-days: 7
 
   robolectric-tests:
-    name: Robolectric tests (${{ matrix.shard }}/4)
+    name: Robolectric tests (${{ matrix.shard }}/8)
     needs: plan
     if: needs.plan.outputs.needs_gradle == 'true'
     runs-on: ubuntu-latest
@@ -99,22 +99,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
-      - name: Select tests for shard ${{ matrix.shard }}/4
+      - name: Select tests for shard ${{ matrix.shard }}/8
         id: shard
         run: |
-          python3 tools/test_shards.py robo "${{ matrix.shard }}" 4
-          has_panels=$(python3 tools/test_shards.py --has-panels robo "${{ matrix.shard }}" 4)
+          python3 tools/test_shards.py robo "${{ matrix.shard }}" 8
+          has_panels=$(python3 tools/test_shards.py --has-panels robo "${{ matrix.shard }}" 8)
           echo "has_panels=$has_panels" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-android-gradle
         with:
           robolectric-cache: "true"
           cache-read-only: "true"
-      - name: Run Robolectric shard ${{ matrix.shard }}/4
+      - name: Run Robolectric shard ${{ matrix.shard }}/8
         run: |
-          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 4)
+          mapfile -t test_args < <(python3 tools/test_shards.py --gradle-args robo "${{ matrix.shard }}" 8)
           if [ "${#test_args[@]}" -gt 0 ]; then
             gradle :app:testDebugUnitTest "${test_args[@]}" --no-daemon --stacktrace
           fi

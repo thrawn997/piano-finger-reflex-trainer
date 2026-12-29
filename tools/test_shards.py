@@ -2,14 +2,15 @@
 """Partitions unit test classes into balanced shards for parallel CI jobs.
 
 Pure-JVM tests (no Robolectric) run together in ~3s inside the lint-and-build job.
-Robolectric tests are sorted by source size descending and snake-drafted across N
-parallel CI shards so each shard runs roughly equal work in a single worker JVM.
+Robolectric tests are weighted by measured CI runtime (with a heuristic fallback
+for unmeasured classes) and balanced across N parallel CI shards via capped LPT
+bin-packing so each shard runs in a single worker JVM with minimal tail time.
 
 Usage:
-    python3 tools/test_shards.py --verify 4
+    python3 tools/test_shards.py --verify 8
     python3 tools/test_shards.py --gradle-args jvm
-    python3 tools/test_shards.py --gradle-args robo 0 4
-    python3 tools/test_shards.py --has-panels robo 2 4
+    python3 tools/test_shards.py --gradle-args robo 0 8
+    python3 tools/test_shards.py --has-panels robo 2 8
 """
 import argparse
 import os
@@ -21,13 +22,53 @@ ROOT = Path(__file__).resolve().parents[1]
 TEST_ROOT = ROOT / "app" / "src" / "test"
 PANEL_TEST = "com.pianoreflex.trainer.SpatialPanelRenderTest"
 
+# Measured CI durations (seconds) so heavy UI/studio classes are balanced evenly across shards.
+KNOWN_SECONDS = {
+    "SpatialDockTest": 33.2,
+    "SpatialDrillsTest": 20.6,
+    "SpatialPanelRenderTest": 20.3,
+    "KeyboardMemoryTest": 19.1,
+    "BlackKeyLogTest": 17.3,
+    "AlignmentReplayHarnessTest": 16.8,
+    "GuideAtTheKeysTest": 16.1,
+    "MixedReviewUiTest": 14.5,
+    "SpatialGamesTest": 14.5,
+    "RhythmViewTest": 13.2,
+    "SpokenPromptsTest": 13.2,
+    "StudioSafeStartTest": 13.2,
+    "PianoStrikeEffectsTest": 12.2,
+    "MelodyDrillTest": 11.9,
+    "SongRoadTest": 8.6,
+    "HumPitchMonitorTest": 6.3,
+    "ClosingTest": 5.8,
+    "PictureCheckTest": 5.1,
+    "KeyLightsTest": 4.0,
+    "LessonPathScreenTest": 3.5,
+    "ProgressPageTest": 1.7,
+    "SongBrowserTest": 1.3,
+    "CrashLeadUpLogTest": 1.1,
+    "StudioModelsTest": 0.6,
+    "RoundTallyTest": 0.2,
+    "CoachingSummaryTest": 0.1,
+    "StaffCoachTest": 0.1,
+    "SongSignTest": 0.1,
+}
+
 PKG_RE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
 CLASS_RE = re.compile(r"(?:^|\s)class\s+(\w+)\b")
 TEST_RE = re.compile(r"@Test\b")
 
 
+def robo_weight(stem, text, size):
+    if stem in KNOWN_SECONDS:
+        return KNOWN_SECONDS[stem]
+    if any(token in text for token in ("MainActivity", "AtThePiano", "SpatialStudio")):
+        return max(3.0, size / 1500.0)
+    return max(1.0, size / 4000.0)
+
+
 def discover():
-    """Returns (jvm_classes, robo_classes), each a list of (size_bytes, fqcn)."""
+    """Returns (jvm_classes, robo_classes), each a list of (weight, fqcn)."""
     jvm, robo = [], []
     paths = sorted(list(TEST_ROOT.rglob("*.java")) + list(TEST_ROOT.rglob("*.kt")))
     for path in paths:
@@ -46,24 +87,29 @@ def discover():
         fqcn = f"{pkg}.{stem}" if pkg else stem
         size = path.stat().st_size
         if "RobolectricTestRunner" in text:
-            robo.append((size, fqcn))
+            robo.append((robo_weight(stem, text, size), fqcn))
         else:
             jvm.append((size, fqcn))
-    # Sort descending by file size, breaking ties deterministically by class name.
+    # Sort descending by weight, breaking ties deterministically by class name.
     jvm.sort(key=lambda item: (-item[0], item[1]))
     robo.sort(key=lambda item: (-item[0], item[1]))
     return jvm, robo
 
 
 def robo_shards(robo, total):
-    """Snake-drafts Robolectric classes across `total` shards for even balance."""
+    """Balances Robolectric classes across `total` shards with capped LPT bin-packing."""
     if total < 1:
         sys.exit("shard total must be >= 1")
     buckets = [[] for _ in range(total)]
-    for i, (_, fqcn) in enumerate(robo):
-        band = i // total
-        slot = (i % total) if band % 2 == 0 else (total - 1 - (i % total))
+    loads = [0.0] * total
+    cap = (len(robo) + total - 1) // total
+    for weight, fqcn in robo:
+        slot = min(
+            (i for i in range(total) if len(buckets[i]) < cap),
+            key=lambda i: (loads[i], len(buckets[i]), i),
+        )
         buckets[slot].append(fqcn)
+        loads[slot] += weight
     return buckets
 
 
