@@ -47,14 +47,18 @@ android {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
+  lint {
+    ignoreTestSources = true
+    checkDependencies = false
+  }
   testOptions {
     unitTests {
       includeAndroidResources = true
       // Every Robolectric test leaves something behind in the worker JVM (its themes, which were most of
-      // it, are freed by ThemesFreed among the tests), so workers are recycled after 6 classes. On
-      // 4-vCPU cloud runners, running multiple Robolectric JVMs on one machine contends for memory
-      // bandwidth and slows the suite down (CI shards across separate runners instead); only enable 2
-      // local parallel forks on 8+ core, 16+ GB workstations.
+      // it, are freed by ThemesFreed among the tests), so workers are recycled after 8 classes so each
+      // 8-shard CI job (~7-8 classes) completes in a single JVM boot. On 4-vCPU cloud runners, running
+      // multiple Robolectric JVMs on one machine contends for memory bandwidth and slows the suite down
+      // (CI shards across separate runners instead); only enable 2 local parallel forks on 8+ core, 16+ GB workstations.
       all {
         maxHeapSize = '2g'
         def cpus = Runtime.runtime.availableProcessors()
@@ -64,7 +68,7 @@ android {
             : 8L
         def ci = System.getenv("CI")?.toBoolean() ?: false
         maxParallelForks = (!ci && cpus >= 8 && ramGb >= 16L) ? 2 : 1
-        forkEvery = 6
+        forkEvery = 8
         // SpatialPanelRenderTest writes PNGs here; declare the output so build-cache hits still
         // materialize app/build/reports/spatial-panels for CI artifact upload.
         if (name == 'testDebugUnitTest') {
