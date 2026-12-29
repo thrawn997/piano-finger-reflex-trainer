@@ -1,4 +1,4 @@
-<!-- v3.7.1 -->
-Fix play-along timing and restore the Für Elise and Moonlight Sonata duets
+<!-- v3.8.0 -->
+Movable floating hum pitch monitor for glasses and phone
 
-- The other hand keeps its notes when you play early in Step by step, and virtual piano keys follow the score’s timing and dynamics. Für Elise and Moonlight Sonata have revised 24-key arrangements and new original-key versions for wider keyboards.
+- **Hum pitch monitor.** Turn on a movable floating pitch window in Settings → Sound and feel to see the note you hum and whether it matches the keys you play (in any octave), on both the glasses and the phone.

@@ -1,4 +1,10 @@
 {
-  "release": "3.7.1",
-  "questions": []
+  "release": "3.8.0",
+  "questions": [
+    {
+      "pr": 303,
+      "important": false,
+      "question": "With Hum pitch monitor on and headphones plugged in, does the pitch panel sit clearly to the left of the console and track the notes you hum?"
+    }
+  ]
 }
