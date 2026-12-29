@@ -415,7 +415,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         if (none) {
           midiSustainDown = false;
           if (midiSoundOn) audio.sustain(false);
-          if (humPitch != null) humPitch.clearNotes();
+          if (hadKeyboard && humPitch != null) humPitch.clearNotes();
         }
         if (none && practice.holdingMidiAnchor()) {
           practice.clearHoldDown();
