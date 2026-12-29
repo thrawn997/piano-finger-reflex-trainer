@@ -135,6 +135,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
   private var lastPostedAtMs = 0L
   private var lastPostedState: PitchMonitorState? = null
   private var unavailable = false
+  @Volatile private var noteVersion = 0L
 
   private val permissionLauncher = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     askingPermission = false
@@ -253,25 +254,36 @@ internal class HumPitchMonitor @JvmOverloads constructor(
   @JvmOverloads
   fun noteOn(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteOn(midi, nowMs)
+    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   @JvmOverloads
   fun noteOff(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteOff(midi, nowMs)
+    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   @JvmOverloads
   fun noteTap(midi: Int, nowMs: Long = SystemClock.elapsedRealtime()) {
     tracker.notes.noteTap(midi, nowMs)
+    noteVersion++
     refreshTargetImmediately(nowMs)
   }
 
   fun clearNotes() {
     tracker.notes.clear()
+    noteVersion++
     refreshTargetImmediately(SystemClock.elapsedRealtime())
   }
+
+  private fun freshTarget(state: PitchMonitorState, capturedVersion: Long): PitchMonitorState =
+    if (capturedVersion != noteVersion && (state.verdict == PitchVerdict.SILENT || state.status == PitchStatus.UNAVAILABLE)) {
+      state.copy(targetMidi = tracker.notes.activeTargets(SystemClock.elapsedRealtime()).lastOrNull() ?: -1)
+    } else {
+      state
+    }
 
   private fun refreshTargetImmediately(nowMs: Long) {
     if (!enabled) return
@@ -407,6 +419,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
         val reading = detector.detect(frame, frameSize)
         if (reading != null) pitched++
         val now = SystemClock.elapsedRealtime()
+        val capturedVersion = noteVersion
         val state = tracker.evaluate(reading, detector.lastRms, now)
         if (!loggedFirst && state.detectedMidi >= 0) {
           loggedFirst = true
@@ -422,7 +435,7 @@ internal class HumPitchMonitor @JvmOverloads constructor(
           lastPostedAtMs = now
           lastPostedState = state
           main.post {
-            if (running && enabled && !destroyed) snapshot = state
+            if (running && enabled && !destroyed) snapshot = freshTarget(state, capturedVersion)
           }
         }
       }
