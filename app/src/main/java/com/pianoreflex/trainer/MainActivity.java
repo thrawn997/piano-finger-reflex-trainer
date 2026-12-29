@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
@@ -37,6 +38,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import androidx.lifecycle.Lifecycle;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigationrail.NavigationRailView;
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
@@ -169,6 +171,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   /** The Settings switch for remembering the keyboard, which the studio switches off itself where the device will not have it. */
   MaterialSwitch rememberKeysSwitch;
   MaterialSwitch headLeanSwitch;
+  MaterialSwitch humPitchSwitch;
+  HumPitchMonitor humPitch;
+  private FloatingPitchOverlay pitchOverlay;
   boolean studioActive, studioMidiConnected;
   private TextView tvHands;
   private com.google.android.material.button.MaterialButton btnHands;
@@ -353,6 +358,19 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     colorOnSurfaceVariant = Ui.attr(this, com.google.android.material.R.attr.colorOnSurfaceVariant);
 
     bindViews();
+    humPitch = new HumPitchMonitor(this, on -> {
+      if (humPitchSwitch != null && humPitchSwitch.isChecked() != on) humPitchSwitch.setChecked(on);
+      updateFloatingPitchOverlay();
+      if (studio != null) studio.humPitchChanged();
+      return kotlin.Unit.INSTANCE;
+    }, () -> {
+      if (studio != null) studio.humPitchPermissionChanged();
+      return kotlin.Unit.INSTANCE;
+    });
+    pitchOverlay = new FloatingPitchOverlay(this, (FrameLayout) pages, humPitch, () -> {
+      humPitch.setEnabled(false);
+      return kotlin.Unit.INSTANCE;
+    });
     setUpInsets();
     setUpPractice();
     if (getPackageManager().hasSystemFeature("android.software.xr.api.spatial")) {
@@ -397,6 +415,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         if (none) {
           midiSustainDown = false;
           if (midiSoundOn) audio.sustain(false);
+          if (humPitch != null) humPitch.clearNotes();
         }
         if (none && practice.holdingMidiAnchor()) {
           practice.clearHoldDown();
@@ -420,6 +439,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       }
       @Override public void onNoteOff(int note, String dev, long at) {
         if (keyboardRange.noteOff(dev, note)) return;
+        if (humPitch != null) humPitch.noteOff(note, at);
         if (midiSoundOn) audio.noteOff(note);
         if (studio != null) studio.songRelease(note);
         if (rhythm != null && rhythm.noteOff(note, at)) return;
@@ -434,6 +454,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           onCalibrationTap(at);
           return;
         }
+        if (humPitch != null) humPitch.noteOn(note, at);
         if (midiSoundOn) audio.noteOn(note, vel);
         if (studio != null) studio.played(note, vel);
         // The Rhythm drill takes every key while its click runs: any key answers, and none belongs to anything else.
@@ -844,6 +865,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     piano.setListener(new PianoView.Listener() {
       @Override public void onWhiteKey(String note) {
         int key = piano.consumeLastTouched();
+        if (humPitch != null && key >= 0) {
+          int pitch = 60 + StatsStore.noteSemitone(WHITE[key % 7]) + (key >= 7 ? 12 : 0);
+          humPitch.noteOn(pitch, piano.touchedAt());
+        }
         if (rhythmScreenKey(key, true, piano.touchedAt()) || melodyScreenKey(key, true, piano.touchedAt())
             || scaleScreenKey(key, true, piano.touchedAt())) return;
         onInput(note, key, true, key, -1, piano.touchedAt());
@@ -852,6 +877,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         onScreenWhiteKeyUp(keyIndex, piano.touchedAt());
       }
       @Override public void onBlackKey(int semitone) {
+        if (humPitch != null) humPitch.noteTap(60 + semitone, piano.touchedAt());
         if (promptBlackKeys()) {
           onInput(practice.blackNameForPrompt(semitone), semitone, true, semitone, -1, piano.touchedAt());
         } else {
@@ -2695,9 +2721,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   private void onScreenWhiteKeyUp(int keyIndex, long at) {
     if (keyIndex < 0) return;
-    if (rhythmScreenKey(keyIndex, false, at) || melodyScreenKey(keyIndex, false, at) || scaleScreenKey(keyIndex, false, at)) return;
     int semi = StatsStore.noteSemitone(WHITE[keyIndex % 7]);
     int pitch = 60 + semi + (keyIndex >= 7 ? 12 : 0);
+    if (humPitch != null) humPitch.noteOff(pitch, at);
     onKeyReleased(pitch, at, true);
   }
 
@@ -3606,6 +3632,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       hapticsOn = on; save("hapticsOn", on);
       if (on) buzz(true);
     });
+    humPitchSwitch = addSwitch(inf, feedback, R.string.pref_hum_pitch, R.string.pref_hum_pitch_summary,
+        humPitch != null && humPitch.getEnabled(), on -> {
+          if (humPitch != null) humPitch.setEnabled(on);
+        });
     View timingRow = inf.inflate(R.layout.row_timing, feedback, false);
     feedback.addView(timingRow);
     tvTimingSummary = timingRow.findViewById(R.id.tvTimingSummary);
@@ -3939,6 +3969,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     // Open the audio stream before the first key press, so even that one sounds without delay.
     openSound();
     refreshAudioRoute();
+    if (humPitch != null) humPitch.onStart();
+    updateFloatingPitchOverlay();
     if (windowInfo == null) windowInfo = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
     windowInfo.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), onWindowLayout);
     if (Build.VERSION.SDK_INT >= 30) {
@@ -3959,6 +3991,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     }
     if (userSongsUi != null) userSongsUi.stopPreview();
     if (keyboardRange != null) keyboardRange.dismiss();
+    if (humPitch != null) humPitch.onStop();
+    if (pitchOverlay != null) pitchOverlay.setVisible(false);
     voice.quiet();
     if (rhythm != null && rhythm.getRunning()) stopRhythm();
     if (melody != null && melody.getRunning()) stopMelody();
@@ -3983,6 +4017,13 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   static long closeWithin = 6000;
 
   boolean closing() { return closing; }
+
+  void updateFloatingPitchOverlay() {
+    if (pitchOverlay == null) return;
+    boolean show = humPitch != null && humPitch.getEnabled() && !studioActive
+        && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+    pitchOverlay.setVisible(show);
+  }
 
   /**
    * Closes the app for good: its task goes from Recents and its process ends, so that the next opening is a fresh start.
@@ -4028,6 +4069,8 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   }
 
   @Override protected void onDestroy() {
+    if (pitchOverlay != null) pitchOverlay.detach();
+    if (humPitch != null) humPitch.onDestroy();
     if (userSongsUi != null) userSongsUi.dispose();
     ui.removeCallbacksAndMessages(null);
     if (midi != null) midi.close();

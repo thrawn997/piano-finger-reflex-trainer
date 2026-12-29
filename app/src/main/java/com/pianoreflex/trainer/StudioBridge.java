@@ -348,6 +348,7 @@ final class StudioBridge implements StudioHost {
 
   void dispatchKey(int semitone, int whiteIndex) {
     if (a.currentPage != R.id.nav_practice || !a.studioActive) return;
+    if (a.humPitch != null) a.humPitch.noteOn(60 + semitone);
     if (a.studio != null && a.studio.virtualPress(60 + semitone, SystemClock.elapsedRealtime())) return;
     if (whiteIndex < 0) {
       if (a.promptBlackKeys()) {
@@ -360,7 +361,9 @@ final class StudioBridge implements StudioHost {
   }
 
   @Override public void releaseKey(int semitone, int whiteIndex) {
-    if (a.currentPage != R.id.nav_practice || !a.studioActive || whiteIndex < 0) return;
+    if (a.currentPage != R.id.nav_practice || !a.studioActive) return;
+    if (a.humPitch != null) a.humPitch.noteOff(60 + semitone);
+    if (whiteIndex < 0) return;
     a.onKeyReleased(60 + semitone, SystemClock.elapsedRealtime(), true);
   }
 
@@ -370,6 +373,7 @@ final class StudioBridge implements StudioHost {
     a.pianoCard.setVisibility(active ? View.GONE : View.VISIBLE);
     a.arranged = false;
     a.adapt(a.root.getWidth(), a.pages.getHeight() - a.pages.getPaddingTop() - a.pages.getPaddingBottom());
+    a.updateFloatingPitchOverlay();
   }
 
   @Override public int pathStepNumber() { int step = a.pathStep(); return step >= LessonPath.STEPS ? 0 : step + 1; }
@@ -417,4 +421,6 @@ final class StudioBridge implements StudioHost {
   @Override public void updateLogCopy() { a.updateLogCopy(); }
 
   @Override public void syncStatsCopy() { a.syncStatsCopy(); }
+
+  @Override public HumPitchMonitor humPitch() { return a.humPitch; }
 }

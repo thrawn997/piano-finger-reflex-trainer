@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pref_hum_pitch">Hum pitch monitor</string>
+  <string name="pref_hum_pitch_summary">Shows a movable floating window with the pitch you hum, compared against the keys you play. Works best with headphones.</string>
+  <string name="pitch_title">HUM PITCH</string>
+  <string name="pitch_close">Close hum pitch monitor</string>
+  <string name="pitch_listening">Hum a note</string>
+  <string name="pitch_play_to_compare">Play a key to compare</string>
+  <string name="pitch_played_label">PLAYED</string>
+  <string name="pitch_in_tune">In tune</string>
+  <string name="pitch_in_tune_oct_low">In tune · %1$d oct low</string>
+  <string name="pitch_in_tune_oct_high">In tune · %1$d oct high</string>
+  <string name="pitch_oct_low">−%1$d oct</string>
+  <string name="pitch_oct_high">+%1$d oct</string>
+  <string name="pitch_unison">Same oct</string>
+  <string name="pitch_flat">Slightly flat (%1$d¢)</string>
+  <string name="pitch_sharp">Slightly sharp (+%1$d¢)</string>
+  <string name="pitch_aim_up">Too low · aim up for %1$s</string>
+  <string name="pitch_aim_down">Too high · aim down for %1$s</string>
+  <string name="pitch_mic_unavailable">Microphone unavailable</string>
+  <string name="pitch_mic_denied">Allow microphone access to measure humming.</string>
+  <string name="pitch_hz">%1$d Hz</string>
+</resources>
