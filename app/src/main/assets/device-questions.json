@@ -1,10 +1,10 @@
 {
-  "release": "3.8.0",
+  "release": "3.9.0",
   "questions": [
     {
-      "pr": 303,
+      "pr": 306,
       "important": false,
-      "question": "With Hum pitch monitor on and headphones plugged in, does the pitch panel sit clearly to the left of the console and track the notes you hum?"
+      "question": "In Staff pairs Stage 1, do the interval cue (`2nd · neighbors` / `3rd · skip 1`) and bottom miss coaching line read clearly beside the hand without feeling cramped?"
     }
   ]
 }

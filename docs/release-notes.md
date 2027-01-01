@@ -1,4 +1,4 @@
-<!-- v3.8.0 -->
-Movable floating hum pitch monitor for glasses and phone
+<!-- v3.9.0 -->
+Progressive 3-stage ramp and optional fingerings for Staff pairs
 
-- **Hum pitch monitor.** Turn on a movable floating pitch window in Settings → Sound and feel to see the note you hum and whether it matches the keys you play (in any octave), on both the glasses and the phone.
+- **Gentler Staff pairs.** Staff pairs now ramps through three stages (C4–G4 2nds & 3rds, then C4–C5 2nds–5ths, then full C4–A5), defaults to any comfortable fingers (following **Finger numbers on staff notes** in Settings when you want finger checks too), shows interval shape cues on Stage 1 and in hints, and points out which note to move on a miss.
