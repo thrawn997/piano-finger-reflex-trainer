@@ -441,14 +441,13 @@ private fun InteractiveStaffVisual(slide: GuideSlide, liveMidi: Int, modifier: M
         val midDy = -(p.ascent() + p.descent()) / 2f
         nc.drawText("C", lineX, midCY + midDy, p)
 
-        // Stacked finger numbers (3 over 1) for the Staff pairs illustration.
+        // Interval label ("3rd") beside the stacked C4+E4 pair in the Staff pairs illustration.
         if (slide.visual == GuideVisual.TREBLE_PAIRS && liveMidi < 0) {
-          val noteX = cx + staffWidth * .14f
-          p.color = Color.White.toArgb()
-          p.textAlign = Paint.Align.CENTER
-          p.textSize = gap * 1.1f
-          nc.drawText("3", noteX, bottom - 4f * gap - gap * .6f, p)
-          nc.drawText("1", noteX, bottom - 4f * gap + gap * .55f, p)
+          val noteX = cx + staffWidth * .24f
+          p.color = Staff.LANDMARK_COLOR_XR
+          p.textAlign = Paint.Align.LEFT
+          p.textSize = gap * 1.15f
+          nc.drawText("3rd", noteX, bottom - gap * 0.45f, p)
         }
       }
     }

@@ -25,6 +25,9 @@ internal object StaffCoach {
   const val UNLOCK_WINDOW = 15
   const val UNLOCK_RIGHT = 13
 
+  /** Maximum median response time (ms) among first-try correct pairs to unlock the next pair stage. */
+  const val PAIR_UNLOCK_MEDIAN_MS = 4000
+
   /** Treble stages: C4-G4 (5 notes) -> C4-C5 (8 notes) -> C4-A5 (13 notes). */
   const val TREBLE_STAGE1_HIGH = 67 // G4
   const val TREBLE_STAGE2_HIGH = 72 // C5
@@ -208,10 +211,132 @@ internal object StaffCoach {
     return res.getString(R.string.staff_hook_format, name, detail)
   }
 
-  /** Memory hook for a stacked Staff pair (names both notes cleanly). */
+  /**
+   * Computes the current unlocked Staff pairs stage (1, 2, or 3) monotonically from saved history.
+   * Requires 13+ first-try correct pairs AND median first-try response <= 4.0 s over a 15-prompt
+   * window. Never jumps ahead based on legacy high MIDI notes so prior Stage 3 attempts do not lock
+   * players out of the beginner ramp.
+   */
+  @JvmStatic
+  fun pairStageFor(history: List<Rep>, allNotesOverride: Boolean): Int {
+    if (allNotesOverride) return STAGE_FULL
+    val rows = StatsStore.forMode(history, StatsStore.STAFF_PAIR)
+    if (rows.isEmpty()) return STAGE_ANCHOR
+
+    val outcomes = ArrayList<Pair<Boolean, Int>>() // (firstTryCorrect, pathMs)
+    var i = 0
+    while (i < rows.size) {
+      val first = rows[i]
+      var j = i
+      while (!rows[j].correct && j + 1 < rows.size && rows[j + 1].rightHand == first.rightHand &&
+        rows[j + 1].finger == first.finger && rows[j + 1].note == first.note
+      ) {
+        j++
+      }
+      val last = rows[j]
+      val firstTry = first.correct && first.attempt <= 1
+      val pathMs = if (last.correct) last.pathMs() else -1
+      outcomes += firstTry to pathMs
+      i = j + 1
+    }
+
+    var stage = STAGE_ANCHOR
+    val recent = ArrayDeque<Pair<Boolean, Int>>(UNLOCK_WINDOW)
+    var rightInWindow = 0
+    for (outcome in outcomes) {
+      if (stage >= STAGE_FULL) break
+      recent.addLast(outcome)
+      if (outcome.first) rightInWindow++
+      if (recent.size > UNLOCK_WINDOW) {
+        if (recent.removeFirst().first) rightInWindow--
+      }
+      if (recent.size == UNLOCK_WINDOW && rightInWindow >= UNLOCK_RIGHT) {
+        val times = recent.mapNotNull { (ok, ms) -> ms.takeIf { ok && it > 0 } }.sorted()
+        val medianMs = if (times.isEmpty()) Int.MAX_VALUE else {
+          val mid = times.size / 2
+          if (times.size % 2 == 1) times[mid] else (times[mid - 1] + times[mid]) / 2
+        }
+        if (medianMs <= PAIR_UNLOCK_MEDIAN_MS) {
+          stage++
+          recent.clear()
+          rightInWindow = 0
+        }
+      }
+    }
+    return stage
+  }
+
+  /** Short badge label for the active Staff pairs stage, or empty on Stage 3. */
+  @JvmStatic
+  fun pairStageBadge(res: Resources, stage: Int): String = when {
+    stage <= STAGE_ANCHOR -> res.getString(R.string.staff_pair_stage_1)
+    stage == STAGE_OCTAVE -> res.getString(R.string.staff_pair_stage_2)
+    else -> ""
+  }
+
+  /** Cheer banner shown when Staff pairs unlocks Stage 2 or Stage 3 mid-round. */
+  @JvmStatic
+  fun pairUnlockCheer(res: Resources, newStage: Int): String = if (newStage >= STAGE_FULL) {
+    res.getString(R.string.staff_pair_stage_unlocked_full)
+  } else {
+    res.getString(R.string.staff_pair_stage_unlocked_2)
+  }
+
+  /** Memory hook for a stacked Staff pair (names both notes and the interval shape). */
   @JvmStatic
   fun pairHook(res: Resources, lowMidi: Int, highMidi: Int): String =
-    res.getString(R.string.staff_pair_hook, Staff.name(lowMidi), Staff.name(highMidi))
+    res.getString(R.string.staff_pair_hook, Staff.name(lowMidi), Staff.name(highMidi), StaffPairs.intervalCue(res, lowMidi, highMidi))
+
+  /** Compact post-answer confirmation badge for a Staff pair, e.g. "C4+E4 · 3rd · 1.85 s". */
+  @JvmStatic
+  fun pairAnsweredBadge(res: Resources, lowMidi: Int, highMidi: Int, ms: Int): String {
+    val interval = StaffPairs.intervalShort(res, lowMidi, highMidi)
+    return if (lowMidi >= 0 && highMidi >= 0 && Staff.isWhite(lowMidi) && Staff.isWhite(highMidi) && interval.isNotEmpty()) {
+      String.format(Locale.US, "%s+%s \u00B7 %s \u00B7 %s", Staff.name(lowMidi), Staff.name(highMidi), interval, Ui.seconds(ms))
+    } else {
+      Ui.seconds(ms)
+    }
+  }
+
+  /** Per-note directional coaching for a wrong Staff pair press so players adjust just the missed note or gap. */
+  @JvmStatic
+  fun pairMissCue(res: Resources, playedNotes: IntArray?, pair: StaffPair, octaveMiss: Boolean): String {
+    if (playedNotes == null || playedNotes.isEmpty()) return res.getString(R.string.staff_card_pair_look_again)
+    if (playedNotes.size > 2) return res.getString(R.string.staff_card_pair_extra_key)
+    if (octaveMiss) {
+      val avgPlayed = playedNotes.average()
+      val avgTarget = (pair.lowMidi + pair.highMidi) / 2.0
+      return when {
+        avgPlayed < avgTarget -> res.getString(R.string.staff_card_pair_octave_higher)
+        avgPlayed > avgTarget -> res.getString(R.string.staff_card_pair_octave_lower)
+        else -> res.getString(R.string.staff_card_octave_other, StaffPairs.describeKeys(playedNotes))
+      }
+    }
+    if (playedNotes.size == 2) {
+      val a = minOf(playedNotes[0], playedNotes[1])
+      val b = maxOf(playedNotes[0], playedNotes[1])
+      if (a == pair.lowMidi || b == pair.lowMidi) {
+        val other = if (a == pair.lowMidi) b else a
+        return res.getString(
+          if (other < pair.highMidi) R.string.staff_card_pair_top_higher else R.string.staff_card_pair_top_lower,
+          Staff.name(pair.lowMidi),
+        )
+      }
+      if (a == pair.highMidi || b == pair.highMidi) {
+        val other = if (a == pair.highMidi) b else a
+        return res.getString(
+          if (other < pair.lowMidi) R.string.staff_card_pair_bottom_higher else R.string.staff_card_pair_bottom_lower,
+          Staff.name(pair.highMidi),
+        )
+      }
+      if (a < pair.lowMidi && b < pair.highMidi) return res.getString(R.string.staff_card_pair_both_higher)
+      if (a > pair.lowMidi && b > pair.highMidi) return res.getString(R.string.staff_card_pair_both_lower)
+      return res.getString(
+        if (b - a < pair.highMidi - pair.lowMidi) R.string.staff_card_pair_wider else R.string.staff_card_pair_closer,
+      )
+    }
+    return res.getString(R.string.staff_card_pair_look_again)
+  }
 
   /**
    * Directional coaching banner for a wrong press on the staff so the player immediately learns

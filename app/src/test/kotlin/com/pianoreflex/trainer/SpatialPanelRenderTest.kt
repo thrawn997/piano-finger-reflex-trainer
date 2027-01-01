@@ -371,6 +371,14 @@ class SpatialPanelRenderTest {
         wrongHand(StaffCoach.hook(activity.resources, 67, bass = false), again = false)
       }
       captures += Capture("prompt-staff-hint", renderView(staffHintCard, promptW, promptH))
+      val staffPairStage1Card = KeyboardPromptView(activity).apply {
+        display(KeyboardPrompt("", "Right hand", "3rd \u00B7 skip 1", KeyboardPrompt.RIGHT, staff = 60, staffSecond = 64, staffLandmarks = true, staffAnchorLabels = true))
+        offerHint(true)
+        progress(4, 20)
+        result(StaffCoach.pairAnsweredBadge(activity.resources, 60, 64, 1850), quick = true)
+        wrongHand(StaffCoach.pairMissCue(activity.resources, intArrayOf(60, 62), StaffPair(60, 64, 1, 3), octaveMiss = false), again = false)
+      }
+      captures += Capture("prompt-staff-pair-stage1", renderView(staffPairStage1Card, promptW, promptH))
       for ((name, midi) in listOf("prompt-bass-low-c" to 36, "prompt-bass-d3" to 50, "prompt-bass-middle-c" to 60)) {
         val bassPrompt = KeyboardPromptView(activity).apply {
           display(KeyboardPrompt("", "Left hand", "", KeyboardPrompt.LEFT, staff = midi, staffBass = true))

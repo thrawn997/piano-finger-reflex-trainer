@@ -97,7 +97,7 @@ final class PracticeRound {
     boolean staffPairs() { return staff() && staffPairs; }
     boolean staffBass() { return staff() && staffBass; }
     int historyMode() { return staffPairs() ? StatsStore.STAFF_PAIR : staffBass() ? StatsStore.STAFF_BASS : mode; }
-    boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffPairs && !staffFingers); }
+    boolean noFinger() { return PracticeRound.noFinger(mode) || (staff() && !staffFingers); }
   }
 
   /** The prompt just chosen to show next. */
@@ -587,18 +587,18 @@ final class PracticeRound {
     }
 
     if (eff.staffPairs()) {
-      curPair = StaffPairs.pick(running ? curPair : null, rng);
+      curPair = StaffPairs.pick(running ? curPair : null, rng, eff.staffStage);
       curRight = true;
       curFinger = curPair.lowFinger;
       curNote = curPair.getLowLetter();
       curMidi = curPair.lowMidi;
       startMs = nowElapsedMs;
       pairJudge.reset(curPair, startMs);
-      lastPick = new PromptPicker.Pick(true, curPair.lowFinger, idxOf(curNote), "");
+      lastPick = new PromptPicker.Pick(true, eff.noFinger() ? 0 : curPair.lowFinger, idxOf(curNote), "");
       String logLine = running
-          ? "prompt chosen: right " + curPair.getFingersLabel() + " on " + curPair.getLabel()
+          ? "prompt chosen: right " + (eff.noFinger() ? "pair" : curPair.getFingersLabel()) + " on " + curPair.getLabel()
           : null;
-      return new PromptChosen(true, curPair.lowFinger, curNote, activeMode, logLine);
+      return new PromptChosen(true, eff.noFinger() ? 0 : curPair.lowFinger, curNote, activeMode, logLine);
     }
     pairJudge.reset(null, nowElapsedMs);
 
@@ -779,7 +779,7 @@ final class PracticeRound {
     Settings eff = activeSettings(cfg);
     if (eff.staffPairs()) {
       boolean rightKey = curPair != null && curPair.contains(midiNote);
-      int askedFinger = curPair != null ? curPair.fingerFor(midiNote) : 0;
+      int askedFinger = eff.noFinger() || curPair == null ? 0 : curPair.fingerFor(midiNote);
       boolean checked = rightKey;
       boolean wait = checked && eff.repeatAsAsked && turnedDown < TURN_DOWN_MAX;
       String logLine = null;
@@ -861,10 +861,11 @@ final class PracticeRound {
       // "I played it" has no key at all and is taken at its word.
       if (midiNote < 0 && keyIndex < 0) {
         int el = (int) Math.max(80L, pressedAt - startMs);
-        String logLine = "staff pair: " + curPair.getLabel() + " (" + curPair.getFingersLabel() + "), marked played, " + el + " ms";
+        String fingerPart = eff.noFinger() ? "" : " (" + curPair.getFingersLabel() + ")";
+        String logLine = "staff pair: " + curPair.getLabel() + fingerPart + ", marked played, " + el + " ms";
         Press press = new Press(curPair.getLowLetter(), -1, -1, curPair.lowMidi, -1, 0, true, el, -1, -1, -1, 0,
             false, null, handledAt, 0, false, StaffPairJudge.Verdict.RIGHT, null, curPair.highMidi);
-        Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, curPair.lowFinger);
+        Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, eff.noFinger() ? 0 : curPair.lowFinger);
         return new InputOutcome(OutcomeKind.SCORED, curPair.getLowLetter(), -1, -1, -1, curPair.lowMidi, semi, false, false,
             eventAt, false, false, false, true, false, false, false, false, true, true,
             Progress.paced(el, StatsStore.STAFF_PAIR) < FAST_MS, el, true, true, logLine, press, scored);
@@ -1034,7 +1035,8 @@ final class PracticeRound {
           : answer.verdict == StaffPairJudge.Verdict.APART ? "too far apart"
           : answer.verdict == StaffPairJudge.Verdict.WRONG_OCTAVE ? "wrong octave"
           : "wrong key";
-      String logLine = "staff pair: " + curPair.getLabel() + " (" + curPair.getFingersLabel() + "), played "
+      String fingerPart = eff.noFinger() ? "" : " (" + curPair.getFingersLabel() + ")";
+      String logLine = "staff pair: " + curPair.getLabel() + fingerPart + ", played "
           + lastPairPlayed + ", " + verdictWord + ", " + answer.reactionMs + " ms"
           + (answer.gapMs >= 0 ? ", gap " + answer.gapMs + " ms" : "");
       int el = (int) Math.min(3600000L, answer.reactionMs);
@@ -1051,7 +1053,7 @@ final class PracticeRound {
       if (answer.getOk() && pairExpectedVerdicts > 0) {
         if (pairPendingFault != AS_ASKED || pairReceivedVerdicts >= pairExpectedVerdicts) {
           int f = pairPendingFault;
-          int faultFinger = pairFaultAskedFinger > 0 ? pairFaultAskedFinger : curPair.lowFinger;
+          int faultFinger = pairFaultAskedFinger > 0 ? pairFaultAskedFinger : (eff.noFinger() ? 0 : curPair.lowFinger);
           resetPairVerdicts();
           Scored scored = score(cfg, history, press, f, handledAt, nowWallMs, faultFinger);
           boolean ok = scored.ok;
@@ -1066,7 +1068,7 @@ final class PracticeRound {
             true, true, answerFast, el, true, true, logLine, press, null);
       }
       resetPairVerdicts();
-      Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, curPair.lowFinger);
+      Scored scored = score(cfg, history, press, AS_ASKED, handledAt, nowWallMs, eff.noFinger() ? 0 : curPair.lowFinger);
       return new InputOutcome(OutcomeKind.SCORED, lastLetter, -1, keyId, fromMidi ? lastMidi : -1, lastMidi, semi,
           false, false, eventAt, false, !answer.getOk(), true, answer.getOk(), false, fromMidi, false, false,
           true, answer.getOk(), answerFast, el, true, answer.getOk(), logLine, press, scored);

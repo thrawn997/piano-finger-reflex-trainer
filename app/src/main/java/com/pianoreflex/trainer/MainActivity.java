@@ -83,7 +83,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   /** Bitmask of 1-based lesson steps (bit i = step i+1) whose interactive guide has been viewed. */
   private int guideSeenMask;
   /** Active progressive Staff stages captured at round start so mid-round unlocks fire a celebration once. */
-  private int roundStaffStageTreble = StaffCoach.STAGE_ANCHOR, roundStaffStageBass = StaffCoach.STAGE_ANCHOR;
+  private int roundStaffStageTreble = StaffCoach.STAGE_ANCHOR, roundStaffStageBass = StaffCoach.STAGE_ANCHOR, roundStaffStagePairs = StaffCoach.STAGE_ANCHOR;
   private View staffToolsRow;
   private MaterialButton btnStaffGuide, btnStaffHint;
   /** With the voice on: whether it waits, to see if the player needs it, or reads each prompt out at once. */
@@ -1018,6 +1018,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     return StaffCoach.stageFor(history, bass, staffAllNotes);
   }
 
+  int staffPairStage() {
+    return StaffCoach.pairStageFor(history, staffAllNotes);
+  }
+
   boolean guideSeen(int step) {
     if (step < 1 || step > LessonPath.STEPS) return true;
     return stepDone(step - 1) || (guideSeenMask & (1 << (step - 1))) != 0;
@@ -1057,7 +1061,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
 
   private PracticeRound.Settings practiceSettings() {
     return new PracticeRound.Settings(mode(), handFilter, activeLength(), dailyGoal, weakSpots, repeatAsAsked,
-        staffFingers, staffPairs, staffBass, staffLow, mixedReview, staffStage(staffBass));
+        staffFingers, staffPairs, staffBass, staffLow, mixedReview, staffPairs ? staffPairStage() : staffStage(staffBass));
   }
 
   void refreshMixedAvailability() {
@@ -1195,6 +1199,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     practice.start();
     roundStaffStageTreble = staffStage(false);
     roundStaffStageBass = staffStage(true);
+    roundStaffStagePairs = staffPairStage();
     if (btnStaffHint != null) btnStaffHint.setEnabled(!mixedReview && staffNotes);
     staffFrom = history.size();
     endlessUnsynced = 0;
@@ -1219,7 +1224,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     styleStartButton();
     say(getString(mixedReview ? R.string.hint_round_start_mixed : bothHands ? R.string.hint_round_start_both : runs ? R.string.hint_round_start_runs
         : blackKeys ? R.string.hint_round_start_black : holdPlay ? R.string.hint_round_start_hold
-        : staffNotes ? (staffPairs ? R.string.hint_round_start_staff_pairs : staffBass ? R.string.hint_round_start_staff_bass : R.string.hint_round_start_staff)
+        : staffNotes ? (staffPairs ? (staffFingers ? R.string.hint_round_start_staff_pairs : R.string.hint_round_start_staff_pairs_free) : staffBass ? R.string.hint_round_start_staff_bass : R.string.hint_round_start_staff)
         : newcomer() ? R.string.hint_round_start_first : R.string.hint_round_start), false);
     nextCard();
     if (studio != null) {
@@ -2501,7 +2506,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
   private void setIdleHint() {
     if (mixedReview) { say(getString(R.string.hint_idle_mixed), false); return; }
     if (newcomer() && lettersOnly) { say(getString(R.string.hint_idle_first), false); return; }
-    say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? R.string.hint_idle_staff_pairs : staffBass ? R.string.hint_idle_staff_bass : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
+    say(getString(lettersOnly ? R.string.hint_idle_letters : bothHands ? R.string.hint_idle_both : runs ? R.string.hint_idle_runs : blackKeys ? R.string.hint_idle_black : holdPlay ? R.string.hint_idle_hold : staffNotes ? (staffPairs ? (staffFingers ? R.string.hint_idle_staff_pairs : R.string.hint_idle_staff_pairs_free) : staffBass ? R.string.hint_idle_staff_bass : R.string.hint_idle_staff) : R.string.hint_idle_finger), false);
   }
 
   /** Shown when one hand is down and the other hasn't followed. */
@@ -2628,12 +2633,13 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     badge.setLabel(StatsStore.noteDisplay(curNote));
     if (pair != null) badge.setStaffPair(pair.lowMidi, pair.highMidi);
     else badge.setStaff(curStaff ? practice.curMidi : -1, curStaff && practice.curBass);
-    badge.setStaffAnchorLabels(curStaff && pair == null && staffLandmarks && staffStage(practice.curBass) < StaffCoach.STAGE_FULL);
+    badge.setStaffAnchorLabels(curStaff && staffLandmarks && (pair != null ? staffPairStage() < StaffCoach.STAGE_FULL : staffStage(practice.curBass) < StaffCoach.STAGE_FULL));
     badge.setColors(accent, onAccent);
     String hand = getString(curBoth ? R.string.hand_both : curRight ? R.string.hand_right : R.string.hand_left);
     String spoken = StatsStore.noteSpoken(curNote);
     badge.setContentDescription(pair != null
-        ? getString(R.string.prompt_description_staff_pairs, hand, pair.lowFinger, pair.highFinger)
+        ? (curNoFinger ? getString(R.string.prompt_description_staff_pairs_no_finger, hand)
+            : getString(R.string.prompt_description_staff_pairs, hand, pair.lowFinger, pair.highFinger))
         : curStaff
         ? (curNoFinger ? getString(practice.curBass ? R.string.prompt_description_staff_bass : R.string.prompt_description_staff, hand)
             : getString(practice.curBass ? R.string.prompt_description_staff_bass_finger : R.string.prompt_description_staff_finger, hand, curFinger))
@@ -2677,6 +2683,17 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       mixedPill.setCornerRadius(Ui.dp(this, 100));
       mixedPill.setColor(Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer));
       tvHoldCue.setBackground(mixedPill);
+    } else if (pair != null && !mixedReview && staffPairStage() < StaffCoach.STAGE_FULL) {
+      int pairStage = staffPairStage();
+      tvHoldCue.setVisibility(View.VISIBLE);
+      tvHoldCue.setText(pairStage == StaffCoach.STAGE_ANCHOR
+          ? getString(R.string.staff_pair_stage_1_cue, StaffPairs.intervalCue(getResources(), pair.lowMidi, pair.highMidi))
+          : StaffCoach.pairStageBadge(getResources(), pairStage));
+      tvHoldCue.setTextColor(Ui.attr(this, com.google.android.material.R.attr.colorOnSecondaryContainer));
+      GradientDrawable stagePill = new GradientDrawable();
+      stagePill.setCornerRadius(Ui.dp(this, 100));
+      stagePill.setColor(Ui.attr(this, com.google.android.material.R.attr.colorSecondaryContainer));
+      tvHoldCue.setBackground(stagePill);
     } else if (curStaff && pair == null && !mixedReview && staffStage(practice.curBass) < StaffCoach.STAGE_FULL) {
       tvHoldCue.setVisibility(View.VISIBLE);
       tvHoldCue.setText(StaffCoach.stageBadge(getResources(), practice.curBass, staffStage(practice.curBass), staffLow));
@@ -2689,7 +2706,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       tvHoldCue.setVisibility(View.GONE);
     }
     String[] fingerNames = getResources().getStringArray(R.array.finger_names);
-    if (pair != null) {
+    if (pair != null && !curNoFinger) {
       tvFinNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 40f);
       tvFinNum.setText(getString(R.string.staff_pair_fingers_stack, pair.highFinger, pair.lowFinger));
       tvFinNum.setTextColor(accent);
@@ -2766,6 +2783,10 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
           && (out.scored.mode == StatsStore.STAFF || out.scored.mode == StatsStore.STAFF_BASS)
           && out.scored.press.targetMidi >= 0) {
         studio.guideAnswered(true, StaffCoach.answeredBadge(out.scored.press.targetMidi, out.answerMs), out.answerFast);
+      } else if (out.answerOk && out.scored != null
+          && out.scored.mode == StatsStore.STAFF_PAIR
+          && out.scored.press.targetMidi >= 0 && out.scored.press.pairSecondMidi >= 0) {
+        studio.guideAnswered(true, StaffCoach.pairAnsweredBadge(getResources(), out.scored.press.targetMidi, out.scored.press.pairSecondMidi, out.answerMs), out.answerFast);
       } else {
         studio.guideAnswered(out.answerOk, out.answerOk ? Ui.seconds(out.answerMs) : null, out.answerFast);
       }
@@ -2898,14 +2919,19 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
             log("staff pair auto-rescue after " + practice.promptTries + " misses: " + hook);
             studio.guideCaution(hook);
             studio.revealHint();
-          } else if (practice.lastOctaveMiss) {
-            studio.guideCaution(getString(R.string.staff_card_octave_other, practice.lastPairPlayed));
+          } else {
+            studio.guideCaution(StaffCoach.pairMissCue(getResources(), scored.press.pairPlayedNotes, practice.curPair, practice.lastOctaveMiss));
           }
         }
       }
       if (scored.fault == PracticeRound.AS_ASKED && practice.promptTries >= 2
           && (scored.mode == StatsStore.STAFF || scored.mode == StatsStore.STAFF_BASS)) {
         say(StaffCoach.hook(getResources(), practice.curMidi, practice.curBass), false);
+      } else if (scored.fault == PracticeRound.AS_ASKED && practice.promptTries >= 2
+          && scored.mode == StatsStore.STAFF_PAIR && practice.curPair != null
+          && scored.feedback != PracticeRound.FeedbackKind.STAFF_PAIR_ONE_KEY
+          && scored.feedback != PracticeRound.FeedbackKind.STAFF_PAIR_APART) {
+        say(StaffCoach.pairHook(getResources(), practice.curPair.lowMidi, practice.curPair.highMidi), false);
       }
       if (scored.feedback == PracticeRound.FeedbackKind.HOLD_LIFTED) showCard();
       // Re-speak the active prompt after a wrong key so an eyes-on-keys player can recover if they misheard it.
@@ -2938,6 +2964,16 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
         if (isBass) roundStaffStageBass = newStage; else roundStaffStageTreble = newStage;
         String unlocked = StaffCoach.unlockCheer(getResources(), isBass, newStage, staffLow);
         log("staff progressive stage unlocked (" + (isBass ? "bass" : "treble") + "): " + newStage + "/3");
+        cheer = unlocked;
+        say(unlocked, true);
+        if (soundOn) afterAnswer(() -> studioHost.milestoneChime(PracticeRound.AWARD_LEVEL_UP), 100L);
+      }
+    } else if (scored.mode == StatsStore.STAFF_PAIR) {
+      int newStage = staffPairStage();
+      if (newStage > roundStaffStagePairs) {
+        roundStaffStagePairs = newStage;
+        String unlocked = StaffCoach.pairUnlockCheer(getResources(), newStage);
+        log("staff pairs progressive stage unlocked: " + newStage + "/3");
         cheer = unlocked;
         say(unlocked, true);
         if (soundOn) afterAnswer(() -> studioHost.milestoneChime(PracticeRound.AWARD_LEVEL_UP), 100L);
@@ -2976,6 +3012,11 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     PracticeRound.Press p = s.press;
     boolean curStaff = s.mode == StatsStore.STAFF || s.mode == StatsStore.STAFF_BASS || s.mode == StatsStore.STAFF_PAIR;
     boolean curPairs = s.mode == StatsStore.STAFF_PAIR;
+    if (curPairs && !s.ok && practice.curPair != null && s.fault == PracticeRound.AS_ASKED
+        && s.feedback != PracticeRound.FeedbackKind.STAFF_PAIR_ONE_KEY
+        && s.feedback != PracticeRound.FeedbackKind.STAFF_PAIR_APART) {
+      return StaffCoach.pairMissCue(getResources(), p.pairPlayedNotes, practice.curPair, practice.lastOctaveMiss);
+    }
     if (curPairs && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_pairs_octave_miss, practice.lastPairPlayed);
     if (curStaff && !s.ok && practice.lastOctaveMiss) return getString(R.string.staff_octave_miss, shownNote);
     switch (s.feedback) {
@@ -3556,7 +3597,7 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
       if (MainActivity.this.practice.running && (staffNotes || mixedReview)) stop();
       staffFingers = on; save("staffFingers", on);
       log("finger numbers on staff notes switched " + (on ? "on" : "off"));
-      if (staffNotes || mixedReview) { applyMode(); showCard(); }
+      if (staffNotes || mixedReview) { applyMode(); showCard(); setIdleHint(); }
     });
     addSwitch(inf, practice, R.string.pref_staff_landmarks, R.string.pref_staff_landmarks_summary, staffLandmarks, on -> {
       staffLandmarks = on; save("staffLandmarks", on);
@@ -3941,9 +3982,9 @@ public class MainActivity extends AppCompatActivity implements BackupHost {
     boolean noFinger = promptNoFinger() || !mixedReview && runs && practice.run.getWay() == RunJudge.Way.WHOLE;
     // The voice names the hand, and the finger where one is asked for, but never a note on the staff: that is what is being read.
     return new SpokenPrompt(both ? 0 : pair || practice.curRight ? 1 : -1,
-        pair ? practice.curPair.lowFinger : noFinger ? 0 : practice.curFinger,
+        pair && !noFinger ? practice.curPair.lowFinger : noFinger ? 0 : practice.curFinger,
         promptStaffNotes() ? "" : StatsStore.noteSpoken(practice.curNote),
-        pair ? practice.curPair.highFinger : 0,
+        pair && !noFinger ? practice.curPair.highFinger : 0,
         hold ? StatsStore.noteSpoken(practice.holdNote) : "", hold ? practice.holdFinger : 0,
         !mixedReview && runs && practice.run.getBack());
   }

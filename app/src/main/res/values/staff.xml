@@ -8,11 +8,14 @@
   <string name="staff_round_pairs">Pairs</string>
   <string name="hint_idle_staff">Tap Start, then play the key each note on the staff stands for, with your right hand.</string>
   <string name="hint_idle_staff_pairs">Tap Start, then play both stacked notes on the staff together with your right hand, using the fingers shown.</string>
+  <string name="hint_idle_staff_pairs_free">Tap Start, then play both stacked notes on the staff together with your right hand.</string>
   <string name="hint_round_start_staff">Play the key each note stands for. The octave counts.</string>
   <string name="hint_round_start_staff_pairs">Strike both keys together with your right hand. The octave and fingers count.</string>
+  <string name="hint_round_start_staff_pairs_free">Strike both keys together with your right hand. Any comfortable fingers work.</string>
   <string name="prompt_description_staff">%1$s, play the note on the treble staff</string>
   <string name="prompt_description_staff_finger">%1$s, finger %2$d, play the note on the treble staff</string>
   <string name="prompt_description_staff_pairs" tools:ignore="PluralsCandidate">%1$s, fingers %2$d and %3$d, play both notes on the treble staff together</string>
+  <string name="prompt_description_staff_pairs_no_finger">%1$s, play both notes on the treble staff together</string>
   <string name="staff_octave_miss">That was %1$s, but in another octave. Look at where the note sits.</string>
   <string name="staff_pairs_octave_miss">That was %1$s, but in another octave. Look at where both notes sit.</string>
   <string name="staff_wrong">That was %1$s. Look at the note again.</string>
@@ -25,7 +28,7 @@
   <string name="staff_pair_fingers_stack">%1$d\n%2$d</string>
   <string name="staff_pair_finger_names">%1$s · %2$s</string>
   <string name="pref_staff_fingers">Finger numbers on staff notes</string>
-  <string name="pref_staff_fingers_summary">Print a finger number above each note in Staff notes, and check it as Finger + key does.</string>
+  <string name="pref_staff_fingers_summary">Print finger numbers in Staff notes and Staff pairs, and check them as Finger + key does.</string>
   <string name="guide_card_staff">Treble staff</string>
   <string name="mode_staff_bass">Bass staff notes</string>
   <string name="mode_staff_bass_short">Bass</string>
@@ -47,7 +50,22 @@
   <string name="staff_stage_unlocked_full">Full staff unlocked! %1$s</string>
   <string name="staff_hook_format">%1$s · %2$s</string>
   <string name="staff_hook_black">%1$s · black key (staff drills use white keys)</string>
-  <string name="staff_pair_hook">Play %1$s + %2$s together</string>
+  <string name="staff_pair_hook">Play %1$s + %2$s together · %3$s</string>
+  <string name="staff_interval_2nd">2nd</string>
+  <string name="staff_interval_3rd">3rd</string>
+  <string name="staff_interval_4th">4th</string>
+  <string name="staff_interval_5th">5th</string>
+  <string name="staff_interval_6th">6th</string>
+  <string name="staff_interval_cue_2nd">2nd · neighbors</string>
+  <string name="staff_interval_cue_3rd">3rd · skip 1</string>
+  <string name="staff_interval_cue_4th">4th · skip 2</string>
+  <string name="staff_interval_cue_5th">5th · skip 3</string>
+  <string name="staff_interval_cue_6th">6th · skip 4</string>
+  <string name="staff_pair_stage_1">Stage 1/3 · C4–G4 · 2nds &amp; 3rds</string>
+  <string name="staff_pair_stage_2">Stage 2/3 · C4–C5 · 2nds–5ths</string>
+  <string name="staff_pair_stage_1_cue">Stage 1/3 · C4–G4 · %1$s</string>
+  <string name="staff_pair_stage_unlocked_2">Stage 2 unlocked! C4–C5 · 2nds–5ths</string>
+  <string name="staff_pair_stage_unlocked_full">Full pairs unlocked! C4–A5 · 2nds–6ths</string>
   <string name="staff_pos_middle_c_below">Middle C (line below)</string>
   <string name="staff_pos_middle_c_above">Middle C (line above)</string>
   <string name="staff_pos_space_below">space below 1st line</string>
@@ -72,10 +90,22 @@
   <string name="staff_card_try_higher">That was %1$s · note is higher ↑</string>
   <string name="staff_card_try_lower">That was %1$s · note is lower ↓</string>
   <string name="staff_card_look_again">Look at the line or space again</string>
+  <string name="staff_card_pair_top_higher">%1$s ✓ · top note is higher ↑</string>
+  <string name="staff_card_pair_top_lower">%1$s ✓ · top note is lower ↓</string>
+  <string name="staff_card_pair_bottom_higher">%1$s ✓ · bottom note is higher ↑</string>
+  <string name="staff_card_pair_bottom_lower">%1$s ✓ · bottom note is lower ↓</string>
+  <string name="staff_card_pair_both_higher">Both notes are higher ↑</string>
+  <string name="staff_card_pair_both_lower">Both notes are lower ↓</string>
+  <string name="staff_card_pair_wider">Stretch further apart — wider gap</string>
+  <string name="staff_card_pair_closer">Move closer together — smaller gap</string>
+  <string name="staff_card_pair_extra_key">Brushed an extra key — play just 2</string>
+  <string name="staff_card_pair_octave_higher">Right letters · try higher ↑</string>
+  <string name="staff_card_pair_octave_lower">Right letters · try lower ↓</string>
+  <string name="staff_card_pair_look_again">Look at both notes again</string>
   <string name="staff_phone_guide_button">Guide</string>
   <string name="staff_phone_hint_button">Hint</string>
   <string name="staff_phone_guide_title">How to read %1$s</string>
   <string name="staff_phone_guide_treble" formatted="false">Every step up (line → space → line) is one white key to the right.\n\n• Middle C sits on a short ledger line just below the 5 lines.\n• 5 lines (bottom → top): E – G – B – D – F (Every Green Bus Drives Fast). The treble clef swirl wraps around G (line 2).\n• 4 spaces (bottom → top): F – A – C – E (spells FACE).\n• Ledger lines: count lines AND spaces outward (E → D → Middle C below; F → G → A above).\n\nPractice starts with 5 keys (C4–G4), expands to C4–C5, then unlocks all 13 notes (C4–A5) at 85%+ accuracy.</string>
   <string name="staff_phone_guide_bass" formatted="false">Every step down (line → space → line) is one white key to the left.\n\n• Middle C sits on a short ledger line just above the 5 lines.\n• 5 lines (bottom → top): G – B – D – F – A (Good Boys Deserve Fine Apples). The bass clef’s two dots hug F (line 4).\n• 4 spaces (bottom → top): A – C – E – G (All Cows Eat Grass).\n\nPractice starts with 5 keys (F3–C4), expands to C3–C4, then unlocks the full bass staff (G2–C4) at 85%+ accuracy.</string>
-  <string name="staff_phone_guide_pairs">Two stacked notes mean play both keys together with your right hand (within 120 ms).\n\n• The lower finger number goes on the lower note.\n• The upper finger number goes on the upper note.\n• Start by spotting the lower note using Middle C or G (clef swirl), then see how many steps up the upper note sits.</string>
+  <string name="staff_phone_guide_pairs" formatted="false">Two stacked notes mean play both keys together with your right hand (within 120 ms).\n\n• Start with the bottom note using Middle C or G (clef swirl), then spot the interval shape: 2nd = neighbors, 3rd = skip 1 key, 4th = skip 2, 5th = skip 3.\n• Use any comfortable fingers by default. Turn on “Finger numbers on staff notes” in Settings whenever you want finger checks too.\n\nPractice starts in your 5-finger home (C4–G4, 2nds &amp; 3rds), expands to C4–C5 (2nds–5ths), then unlocks all pairs (C4–A5, 2nds–6ths) at 85%+ accuracy and ≤4.0 s.</string>
 </resources>

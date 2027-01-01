@@ -83,9 +83,9 @@
   <string name="tutorial_s5_4_tip">Gold C &amp; G tags guide Stages 1–2 and fade out once you reach Stage 3</string>
 
   <string name="tutorial_s6_1_title">Stacked notes = play together</string>
-  <string name="tutorial_s6_1_body">Two notes stacked vertically are pressed at the same time with your right hand. Bottom finger plays the lower note; top finger plays the higher note.</string>
-  <string name="tutorial_s6_2_title">Spot the bottom note first</string>
-  <string name="tutorial_s6_2_body">Anchor on the lower note using Middle C or G (line 2), then read how many steps up the upper note sits. Tap ? anytime to light both keys.</string>
+  <string name="tutorial_s6_1_body">Two stacked notes are pressed together with your right hand using any comfortable fingers. Turn on finger numbers in Settings whenever you want finger checks too.</string>
+  <string name="tutorial_s6_2_title">Spot bottom note + shape</string>
+  <string name="tutorial_s6_2_body" formatted="false">Starts in C4–G4 (2nds = neighbors, 3rds = skip 1 key), then expands to C4–C5 (2nds–5ths), then full C4–A5. Tap ? anytime to light both keys.</string>
   <string name="tutorial_s6_2_tip" formatted="false">Goal: 30 pairs, 85% first try, both keys within 120 ms</string>
 
   <string name="tutorial_s7_1_title">Read note lengths with the click</string>

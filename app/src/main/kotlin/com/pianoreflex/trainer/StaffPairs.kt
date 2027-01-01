@@ -1,5 +1,6 @@
 package com.pianoreflex.trainer
 
+import android.content.res.Resources
 import java.util.Random
 
 /**
@@ -16,6 +17,7 @@ data class StaffPair(
   val highLetter: String get() = Staff.letter(highMidi)
   val label: String get() = "${Staff.name(lowMidi)}+${Staff.name(highMidi)}"
   val fingersLabel: String get() = "$lowFinger+$highFinger"
+  val span: Int get() = StaffPairs.span(lowMidi, highMidi)
 
   /** Expected right-hand finger for [midi], or 0 if [midi] is not one of this pair's two keys. */
   fun fingerFor(midi: Int): Int = when (midi) {
@@ -38,6 +40,15 @@ object StaffPairs {
   /** Maximum strike gap in milliseconds for two notes to count as struck together. */
   const val WINDOW_MS = 120L
 
+  private val ANCHOR_FINGERINGS: Array<Array<IntArray>> = arrayOf(
+    emptyArray(), // 0: unison (unused)
+    arrayOf(intArrayOf(1, 2)),                           // 1: 2nd
+    arrayOf(intArrayOf(1, 3), intArrayOf(2, 4)),         // 2: 3rd
+    arrayOf(intArrayOf(1, 4)),                           // 3: 4th
+    arrayOf(intArrayOf(1, 5)),                           // 4: 5th
+    arrayOf(intArrayOf(1, 5)),                           // 5: 6th
+  )
+
   private val FINGERINGS: Array<Array<IntArray>> = arrayOf(
     emptyArray(), // 0: unison (unused)
     arrayOf(intArrayOf(1, 2), intArrayOf(2, 3), intArrayOf(3, 4), intArrayOf(4, 5)), // 1: 2nd
@@ -59,6 +70,24 @@ object StaffPairs {
     }
   }
 
+  /** Stage 1 (5-finger home, C4..G4): 2nds and 3rds only (7 pairs). */
+  private val STAGE1_PAIRS: List<Pair<Int, Int>> = notePairs.filter { (lo, hi) ->
+    lo >= Staff.TREBLE_LOW && hi <= StaffCoach.TREBLE_STAGE1_HIGH && span(lo, hi) in 1..2
+  }
+
+  /** Stage 2 (one octave, C4..C5): 2nds through 5ths (22 pairs). */
+  private val STAGE2_PAIRS: List<Pair<Int, Int>> = notePairs.filter { (lo, hi) ->
+    lo >= Staff.TREBLE_LOW && hi <= StaffCoach.TREBLE_STAGE2_HIGH && span(lo, hi) in 1..4
+  }
+
+  /** Active pair pool for progressive [stage] (1 = C4–G4 2nds/3rds, 2 = C4–C5 2nds–5ths, 3 = full). */
+  @JvmStatic
+  fun pairsForStage(stage: Int): List<Pair<Int, Int>> = when {
+    stage <= StaffCoach.STAGE_ANCHOR -> STAGE1_PAIRS
+    stage == StaffCoach.STAGE_OCTAVE -> STAGE2_PAIRS
+    else -> notePairs
+  }
+
   /** Diatonic step distance between two white keys, or -1 if either key is black or not ordered. */
   @JvmStatic
   fun span(lowMidi: Int, highMidi: Int): Int {
@@ -66,18 +95,42 @@ object StaffPairs {
     return Staff.step(Staff.Clef.TREBLE, highMidi) - Staff.step(Staff.Clef.TREBLE, lowMidi)
   }
 
-  /** Picks a random pair with a natural right-hand fingering, never repeating [previous]'s exact two keys. */
+  /** Picks a random pair for [stage] with a natural right-hand fingering, never repeating [previous]'s exact two keys. */
+  @JvmOverloads
   @JvmStatic
-  fun pick(previous: StaffPair?, rng: Random): StaffPair {
-    var chosen = notePairs[rng.nextInt(notePairs.size)]
-    if (previous != null && chosen.first == previous.lowMidi && chosen.second == previous.highMidi) {
-      val idx = (notePairs.indexOf(chosen) + 1 + rng.nextInt(notePairs.size - 1)) % notePairs.size
-      chosen = notePairs[idx]
+  fun pick(previous: StaffPair?, rng: Random, stage: Int = StaffCoach.STAGE_FULL): StaffPair {
+    val pool = pairsForStage(stage)
+    var chosen = pool[rng.nextInt(pool.size)]
+    if (previous != null && pool.size > 1 && chosen.first == previous.lowMidi && chosen.second == previous.highMidi) {
+      val idx = (pool.indexOf(chosen) + 1 + rng.nextInt(pool.size - 1)) % pool.size
+      chosen = pool[idx]
     }
     val s = span(chosen.first, chosen.second)
-    val options = FINGERINGS[s]
+    val options = (if (stage < StaffCoach.STAGE_FULL) ANCHOR_FINGERINGS else FINGERINGS)[s]
     val fingers = options[rng.nextInt(options.size)]
     return StaffPair(chosen.first, chosen.second, fingers[0], fingers[1])
+  }
+
+  /** Short interval name for a pair (e.g. "2nd", "3rd"), or empty if outside 2nd..6th. */
+  @JvmStatic
+  fun intervalShort(res: Resources, lowMidi: Int, highMidi: Int): String = when (span(lowMidi, highMidi)) {
+    1 -> res.getString(R.string.staff_interval_2nd)
+    2 -> res.getString(R.string.staff_interval_3rd)
+    3 -> res.getString(R.string.staff_interval_4th)
+    4 -> res.getString(R.string.staff_interval_5th)
+    5 -> res.getString(R.string.staff_interval_6th)
+    else -> ""
+  }
+
+  /** Compact interval shape cue for Stage 1 and hints (e.g. "3rd · skip 1"), or empty if outside 2nd..6th. */
+  @JvmStatic
+  fun intervalCue(res: Resources, lowMidi: Int, highMidi: Int): String = when (span(lowMidi, highMidi)) {
+    1 -> res.getString(R.string.staff_interval_cue_2nd)
+    2 -> res.getString(R.string.staff_interval_cue_3rd)
+    3 -> res.getString(R.string.staff_interval_cue_4th)
+    4 -> res.getString(R.string.staff_interval_cue_5th)
+    5 -> res.getString(R.string.staff_interval_cue_6th)
+    else -> ""
   }
 
   /** Default preview pair before the first round starts (C4+E4 with fingers 1 and 3). */
