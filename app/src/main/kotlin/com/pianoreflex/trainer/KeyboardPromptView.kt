@@ -522,6 +522,10 @@ internal class KeyboardPromptView(context: Context) : View(context) {
           text(c, cue.finger.toString(), from, 76f, 42f, Color.WHITE, bold, Paint.Align.LEFT)
           hand(c, middle + 15f, 80f, .42f, right, cue.finger, accent)
         }
+        cue.detail.isNotEmpty() -> {
+          fitted(c, cue.detail, from, 43f, 13.5f, GOLD, semibold, room)
+          hand(c, middle, 84f, .36f, right, 0, accent)
+        }
         else -> hand(c, middle, 81f, .50f, right, 0, accent)
       }
     } else if (cue.finger > 0 && cue.secondFinger > 0) {

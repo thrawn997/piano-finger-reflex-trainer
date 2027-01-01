@@ -148,10 +148,18 @@ final class StudioBridge implements StudioHost {
     String[] fingerNames = a.getResources().getStringArray(R.array.finger_names);
     if (curPairs) {
       StaffPair p = a.practice.curPair;
+      int pairStage = a.staffPairStage();
+      boolean pairAnchors = a.staffLandmarks && pairStage < StaffCoach.STAGE_FULL;
+      if (curNoFinger) {
+        String cue = pairStage == StaffCoach.STAGE_ANCHOR
+            ? StaffPairs.intervalCue(a.getResources(), p.lowMidi, p.highMidi) : "";
+        return new KeyboardPrompt("", hand, cue, KeyboardPrompt.RIGHT, 0, "",
+            0, null, "", 0, false, p.lowMidi, p.highMidi, 0, false, a.staffLandmarks, pairAnchors, false, 0);
+      }
       String pairName = fingerNames[p.highFinger - 1] + " \u00B7 " + fingerNames[p.lowFinger - 1];
       String detail = a.getString(R.string.guide_finger, p.lowFinger, pairName);
       return new KeyboardPrompt("", hand, detail, KeyboardPrompt.RIGHT, p.lowFinger, pairName,
-          0, null, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, false, false, 0);
+          0, null, "", 0, false, p.lowMidi, p.highMidi, p.highFinger, false, a.staffLandmarks, pairAnchors, false, 0);
     }
     RunJudge.Way way = curRuns ? a.practice.run.getWay() : null;
     int finger = curRuns ? way.finger[step] : a.practice.curFinger;
@@ -392,6 +400,10 @@ final class StudioBridge implements StudioHost {
     if (step == 5) {
       int stage = a.staffStage(false);
       return stage < StaffCoach.STAGE_FULL ? StaffCoach.stageBadge(a.getResources(), false, stage, false) : "";
+    }
+    if (step == 6) {
+      int stage = a.staffPairStage();
+      return stage < StaffCoach.STAGE_FULL ? StaffCoach.pairStageBadge(a.getResources(), stage) : "";
     }
     if (step == 8) {
       int stage = a.staffStage(true);

@@ -109,11 +109,55 @@ class StaffCoachTest {
     assertTrue(StaffCoach.hook(res, 43, bass = true).contains("G-B-D-F-A"))
     assertTrue(StaffCoach.hook(res, 36, bass = true).contains("low C"))
 
-    assertEquals("Play C4 + E4 together", StaffCoach.pairHook(res, 60, 64))
+    assertEquals("Play C4 + E4 together · 3rd · skip 1", StaffCoach.pairHook(res, 60, 64))
+    assertEquals("C4+E4 · 3rd · 1.85 s", StaffCoach.pairAnsweredBadge(res, 60, 64, 1850))
+
+    val c4e4 = StaffPair(60, 64, 1, 3)
+    assertEquals("C4 ✓ · top note is higher ↑", StaffCoach.pairMissCue(res, intArrayOf(60, 62), c4e4, octaveMiss = false))
+    assertEquals("C4 ✓ · top note is lower ↓", StaffCoach.pairMissCue(res, intArrayOf(60, 65), c4e4, octaveMiss = false))
+    assertEquals("E4 ✓ · bottom note is higher ↑", StaffCoach.pairMissCue(res, intArrayOf(59, 64), c4e4, octaveMiss = false))
+    assertEquals("E4 ✓ · bottom note is lower ↓", StaffCoach.pairMissCue(res, intArrayOf(62, 64), c4e4, octaveMiss = false))
+    assertEquals("Both notes are higher ↑", StaffCoach.pairMissCue(res, intArrayOf(55, 59), c4e4, octaveMiss = false))
+    assertEquals("Both notes are lower ↓", StaffCoach.pairMissCue(res, intArrayOf(65, 69), c4e4, octaveMiss = false))
+    assertEquals("Stretch further apart — wider gap", StaffCoach.pairMissCue(res, intArrayOf(62, 65), StaffPair(60, 67, 1, 5), octaveMiss = false))
+    assertEquals("Move closer together — smaller gap", StaffCoach.pairMissCue(res, intArrayOf(59, 69), StaffPair(60, 65, 1, 4), octaveMiss = false))
+    assertEquals("Brushed an extra key — play just 2", StaffCoach.pairMissCue(res, intArrayOf(60, 62, 64), c4e4, octaveMiss = false))
+    assertEquals("Right letters · try higher ↑", StaffCoach.pairMissCue(res, intArrayOf(48, 52), c4e4, octaveMiss = true))
+    assertEquals("Right letters · try lower ↓", StaffCoach.pairMissCue(res, intArrayOf(72, 76), c4e4, octaveMiss = true))
+
     assertEquals("Right letter (C) · try higher ↑", StaffCoach.missCue(res, 48, 60, octaveMiss = true))
     assertEquals("Right letter (C) · try lower ↓", StaffCoach.missCue(res, 72, 60, octaveMiss = true))
     assertEquals("That was D · note is higher ↑", StaffCoach.missCue(res, 62, 67, octaveMiss = false))
     assertEquals("That was G · note is lower ↓", StaffCoach.missCue(res, 67, 64, octaveMiss = false))
     assertEquals("G4 · 1.42 s", StaffCoach.answeredBadge(67, 1420))
+  }
+
+  @Test fun pairStageRequiresAccuracyAndSpeedAndIgnoresLegacyHighMidiNotes() {
+    val history = mutableListOf<Rep>()
+    var at = 1_700_000_000_000L
+    fun addPair(lowMidi: Int, ok: Boolean, ms: Int) {
+      at += 5000
+      history += Rep(at, StatsStore.STAFF_PAIR, true, 0, Staff.letter(lowMidi), ms, ok, 20, -1, -1, true, Staff.letter(lowMidi), 1,
+        lowMidi, lowMidi + 4, 80, "treble", 0, Rep.NO_TIMING, Float.NaN, Float.NaN, Rep.NO_TIMING)
+    }
+
+    assertEquals(StaffCoach.STAGE_ANCHOR, StaffCoach.pairStageFor(history, allNotesOverride = false))
+    assertEquals(StaffCoach.STAGE_FULL, StaffCoach.pairStageFor(history, allNotesOverride = true))
+
+    // High MIDI notes from older Stage 3 sessions do not jump out of Stage 1.
+    repeat(10) { addPair(77, true, 5000) }
+    assertEquals(StaffCoach.STAGE_ANCHOR, StaffCoach.pairStageFor(history, allNotesOverride = false))
+
+    // Even 15/15 accurate stays in Stage 1 while median response is > 4000 ms.
+    repeat(15) { addPair(60, true, 5000) }
+    assertEquals(StaffCoach.STAGE_ANCHOR, StaffCoach.pairStageFor(history, allNotesOverride = false))
+
+    // 13 fast first-try correct pairs (<= 4000 ms) unlock Stage 2.
+    repeat(13) { addPair(60, true, 3200) }
+    assertEquals(StaffCoach.STAGE_OCTAVE, StaffCoach.pairStageFor(history, allNotesOverride = false))
+
+    // Next 13 fast pairs unlock Stage 3 (full range).
+    repeat(13) { addPair(64, true, 2800) }
+    assertEquals(StaffCoach.STAGE_FULL, StaffCoach.pairStageFor(history, allNotesOverride = false))
   }
 }

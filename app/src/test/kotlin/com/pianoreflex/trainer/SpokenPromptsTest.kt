@@ -85,6 +85,7 @@ class SpokenPromptsTest {
     draw(200, "staffNotes", "staffFingers")
     draw(200, "staffNotes", "staffBass", "staffFingers")
     draw(500, "staffNotes", "staffPairs")
+    draw(500, "staffNotes", "staffPairs", "staffFingers")
     draw(300, "mixedReview")
     // A run that went wrong is begun again from the white key it began with.
     for (note in PracticeRound.WHITE) asked += SpokenPrompt(1, 0, note, back = true).words(activity.resources)

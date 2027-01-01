@@ -22,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
 
@@ -45,8 +46,36 @@ class StaffPairsTest {
     assertFalse("a seventh (C4+B4) is excluded", (60 to 71) in all)
     assertFalse("an octave (C4+C5) is excluded", (60 to 72) in all)
 
+    // Stage 1: C4..G4, 2nds & 3rds only (7 pairs); Stage 2: C4..C5, 2nds..5ths (22 pairs); Stage 3: full (55 pairs).
+    val s1 = StaffPairs.pairsForStage(StaffCoach.STAGE_ANCHOR)
+    val s2 = StaffPairs.pairsForStage(StaffCoach.STAGE_OCTAVE)
+    val s3 = StaffPairs.pairsForStage(StaffCoach.STAGE_FULL)
+    assertEquals(7, s1.size)
+    assertTrue(s1.all { (lo, hi) -> lo >= Staff.TREBLE_LOW && hi <= StaffCoach.TREBLE_STAGE1_HIGH && StaffPairs.span(lo, hi) in 1..2 })
+    assertEquals(22, s2.size)
+    assertTrue(s2.all { (lo, hi) -> lo >= Staff.TREBLE_LOW && hi <= StaffCoach.TREBLE_STAGE2_HIGH && StaffPairs.span(lo, hi) in 1..4 })
+    assertEquals(all.size, s3.size)
+    assertEquals(50, s3.size)
+
     val rng = Random(42)
     var prev: StaffPair? = null
+    repeat(100) {
+      val p1 = StaffPairs.pick(prev, rng, StaffCoach.STAGE_ANCHOR)
+      assertTrue("stage 1 pair in C4..G4: $p1", p1.lowMidi >= Staff.TREBLE_LOW && p1.highMidi <= StaffCoach.TREBLE_STAGE1_HIGH && p1.span in 1..2)
+      if (p1.span == 1) assertEquals("stage 1 2nd uses 1+2", "1+2", p1.fingersLabel)
+      if (p1.span == 2) assertTrue("stage 1 3rd uses anchor fingering: $p1", p1.fingersLabel == "1+3" || p1.fingersLabel == "2+4")
+      prev = p1
+    }
+    prev = null
+    repeat(100) {
+      val p2 = StaffPairs.pick(prev, rng, StaffCoach.STAGE_OCTAVE)
+      assertTrue("stage 2 pair in C4..C5: $p2", p2.lowMidi >= Staff.TREBLE_LOW && p2.highMidi <= StaffCoach.TREBLE_STAGE2_HIGH && p2.span in 1..4)
+      if (p2.span == 3) assertEquals("stage 2 4th uses 1+4", "1+4", p2.fingersLabel)
+      if (p2.span == 4) assertEquals("stage 2 5th uses 1+5", "1+5", p2.fingersLabel)
+      prev = p2
+    }
+
+    prev = null
     repeat(200) {
       val p = StaffPairs.pick(prev, rng)
       assertTrue("low white in C4..A5: $p", p.lowMidi in Staff.TREBLE_LOW..Staff.TREBLE_HIGH && Staff.isWhite(p.lowMidi))
@@ -147,7 +176,7 @@ class StaffPairsTest {
   @Test
   fun fingerCheckHoldsPairUntilBothFingersAgreeAndTurnsDownWrongFinger() {
     val practice = PracticeRound(RoundTally(), Random(7))
-    val cfg = PracticeRound.Settings(StatsStore.STAFF, 0, 20, 50, false, true, false, true)
+    val cfg = PracticeRound.Settings(StatsStore.STAFF, 0, 20, 50, false, true, true, true)
     val history = mutableListOf<Rep>()
     val wall = 1_797_000_000_000L
 
@@ -239,7 +268,7 @@ class StaffPairsTest {
 
     activity.findViewById<View>(R.id.staffPairs).performClick()
     clock.idle()
-    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fingerCol).visibility)
+    assertEquals("pairs default to any comfortable fingers", View.GONE, activity.findViewById<View>(R.id.fingerCol).visibility)
 
     activity.findViewById<View>(R.id.btnStart).performClick()
     clock.idle()
@@ -248,18 +277,25 @@ class StaffPairsTest {
     assertTrue(practice.running)
     val pair = practice.curPair
     assertNotNull(pair)
+    assertTrue("new player starts in Stage 1 (C4..G4, 2nd or 3rd): $pair",
+      pair.lowMidi >= Staff.TREBLE_LOW && pair.highMidi <= StaffCoach.TREBLE_STAGE1_HIGH && pair.span in 1..2)
+    val cfg = callInstanceMethod<PracticeRound.Settings>(activity, "practiceSettings")
+    assertEquals(0, practice.prepareFingerCheck(cfg, pair.lowMidi).askedFinger)
 
-    // Stacked finger numbers on the phone (high over low) and XR card at the keys.
-    assertEquals("${pair.highFinger}\n${pair.lowFinger}", activity.findViewById<TextView>(R.id.tvFinNum).text.toString())
+    // Stage 1 defaults to finger-free with interval cue on both the phone pill and the XR card.
+    val intervalCue = StaffPairs.intervalCue(activity.resources, pair.lowMidi, pair.highMidi)
+    assertTrue(activity.findViewById<TextView>(R.id.tvHoldCue).text.toString().contains(intervalCue))
     val cardPrompt = activity.studioHost().keyboardPrompt()!!
     assertEquals(pair.lowMidi, cardPrompt.staff)
     assertEquals(pair.highMidi, cardPrompt.staffSecond)
-    assertEquals(pair.lowFinger, cardPrompt.finger)
-    assertEquals(pair.highFinger, cardPrompt.secondFinger)
+    assertEquals(0, cardPrompt.finger)
+    assertEquals(0, cardPrompt.secondFinger)
+    assertEquals(intervalCue, cardPrompt.detail)
+    assertTrue(cardPrompt.staffAnchorLabels)
     assertEquals("", cardPrompt.note)
     assertEquals(GuideCue.Clear, activity.studioHost().guideCue())
 
-    // XR card draws stacked fingers + two stacked notes onto a bitmap cleanly.
+    // XR card draws two stacked notes + interval cue onto a bitmap cleanly.
     val cardView = KeyboardPromptView(activity)
     cardView.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(216, View.MeasureSpec.EXACTLY))
     cardView.layout(0, 0, 600, 216)
@@ -267,6 +303,18 @@ class StaffPairsTest {
     cardView.draw(Canvas(Bitmap.createBitmap(600, 216, Bitmap.Config.ARGB_8888)))
 
     val midi = getField<NativeMidiController.Listener>(getField<NativeMidiController>(activity, "midi"), "listener")
+
+    // 0) Bottom note right + top note wrong -> directional per-note coaching.
+    val wrongTop = if (pair.highMidi + 2 <= 81 && Staff.isWhite(pair.highMidi + 2)) pair.highMidi + 2 else pair.highMidi + 1
+    ShadowSystemClock.advanceBy(Duration.ofMillis(700))
+    midi.onNoteOn(pair.lowMidi, 80, "Test Piano", SystemClock.elapsedRealtime())
+    midi.onNoteOn(wrongTop, 80, "Test Piano", SystemClock.elapsedRealtime())
+    ShadowSystemClock.advanceBy(Duration.ofMillis(90))
+    midi.onNoteOff(pair.lowMidi, "Test Piano", SystemClock.elapsedRealtime())
+    midi.onNoteOff(wrongTop, "Test Piano", SystemClock.elapsedRealtime())
+    clock.idle()
+    val missFeedback = activity.findViewById<TextView>(R.id.tvFeedback).text.toString()
+    assertTrue(missFeedback, missFeedback.contains("${Staff.name(pair.lowMidi)} \u2713") && missFeedback.contains("top note"))
 
     // 1) One right key alone -> miss naming one key.
     ShadowSystemClock.advanceBy(Duration.ofMillis(700))
@@ -344,5 +392,17 @@ class StaffPairsTest {
     clock.idle()
     val ended = DiagLog.shared().text().substringAfterLast("staff pairs in the round: ")
     assertTrue(ended, ended.contains("2 pairs") && ended.contains("median gap") && ended.contains("1 one-key misses, 1 apart misses"))
+
+    // Turning on Finger numbers on staff notes shows stacked fingers on both phone and XR card.
+    setField(activity, "staffFingers", true)
+    callInstanceMethod<Unit>(activity, "applyMode")
+    activity.findViewById<View>(R.id.btnStart).performClick()
+    clock.idle()
+    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fingerCol).visibility)
+    val fp = practice.curPair
+    assertEquals("${fp.highFinger}\n${fp.lowFinger}", activity.findViewById<TextView>(R.id.tvFinNum).text.toString())
+    val fingeredCard = activity.studioHost().keyboardPrompt()!!
+    assertEquals(fp.lowFinger, fingeredCard.finger)
+    assertEquals(fp.highFinger, fingeredCard.secondFinger)
   }
 }
